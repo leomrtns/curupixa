@@ -36,16 +36,10 @@ crpx_quartet_index_new (const crpx_tree *tree, const crpx_node_id *tips, size_t 
       return CRPX_ERROR_INVALID_ARGUMENT;
     }
     for (size_t j = 0; j < i; j++)
-      if (tips[i] == tips[j]) {
-        crpx_ancestry_index_free (ancestry);
-        return CRPX_ERROR_INVALID_ARGUMENT;
-      }
+      if (tips[i] == tips[j]) { crpx_ancestry_index_free (ancestry); return CRPX_ERROR_INVALID_ARGUMENT; }
   }
   index = calloc (1, sizeof (*index));
-  if (!index) {
-    crpx_ancestry_index_free (ancestry);
-    return CRPX_ERROR_ALLOCATION;
-  }
+  if (!index) { crpx_ancestry_index_free (ancestry); return CRPX_ERROR_ALLOCATION; }
   index->taxa = taxa;
   index->distances = taxa ? calloc (taxa * taxa, sizeof (*index->distances)) : NULL;
   if (taxa && !index->distances) {
@@ -57,14 +51,10 @@ crpx_quartet_index_new (const crpx_tree *tree, const crpx_node_id *tips, size_t 
     for (size_t j = 0; j < i; j++) {
       crpx_node_id ancestor;
       status = crpx_ancestry_index_lca (ancestry, tips[i], tips[j], &ancestor);
-      if (status != CRPX_OK) {
-        crpx_ancestry_index_free (ancestry);
-        crpx_quartet_index_free (index);
-        return status;
-      }
-      uint64_t distance = (uint64_t) crpx_ancestry_index_depth (ancestry, tips[i]) +
+      if (status != CRPX_OK) { crpx_ancestry_index_free (ancestry); crpx_quartet_index_free (index); return status; }
+      uint64_t distance = (uint64_t)crpx_ancestry_index_depth (ancestry, tips[i]) +
                           crpx_ancestry_index_depth (ancestry, tips[j]) -
-                          2 * (uint64_t) crpx_ancestry_index_depth (ancestry, ancestor);
+                          2 * (uint64_t)crpx_ancestry_index_depth (ancestry, ancestor);
       index->distances[i * taxa + j] = index->distances[j * taxa + i] = distance;
     }
   crpx_ancestry_index_free (ancestry);

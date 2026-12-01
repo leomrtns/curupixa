@@ -1,0 +1,19 @@
+# Shared C layout. tools/format_c.py adds short multi-statement blocks and
+# for/if compaction, wraps prose comments at 140 and joins closing delimiters.
+BasedOnStyle: LLVM
+IndentWidth: 2
+ColumnLimit: 120
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterFunction: true
+  AfterControlStatement: Never
+AlwaysBreakAfterReturnType: AllDefinitions
+AllowShortFunctionsOnASingleLine: None
+AllowShortBlocksOnASingleLine: Always
+AllowShortIfStatementsOnASingleLine: AllIfsAndElse
+AllowShortLoopsOnASingleLine: true
+SpaceBeforeParens: Always
+SortIncludes: Never
+ReflowComments: false
+BreakStringLiterals: false
+MaxEmptyLinesToKeep: 1

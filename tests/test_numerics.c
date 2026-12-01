@@ -1,6 +1,6 @@
 /* Copyright (C) 2026 Leonardo de Oliveira Martins; SPDX-License-Identifier: MIT */
 /*! \file test_numerics.c
-    \brief Analytic QR/SVD cases, rank, finite bounds and scale regressions. */
+   \brief Analytic QR/SVD cases, rank, finite bounds and scale regressions. */
 #include "numerics.h"
 #include "random_stream.h"
 #include "global/random_number_generators.h"
@@ -12,67 +12,67 @@
 static void
 check_qr (void)
 {
-  const double a[] = {1,-1, 1,0, 1,1};
-  const double y[] = {0,0,6}; /* 2+3t plus residual (1,-2,1). */
-  double x[] = {-17,-17};
-  assert (crpx_lstsq (a,3,2,y,x) == CRPX_OK);
-  assert (fabs(x[0]-2)<1e-13 && fabs(x[1]-3)<1e-13);
-  const double rank_deficient[] = {1,2, 2,4, 3,6};
-  x[0]=x[1]=-17;
-  assert (crpx_lstsq (rank_deficient,3,2,y,x) == CRPX_ERROR_RANK);
-  assert (x[0]==-17 && x[1]==-17);
-  assert (crpx_lstsq (a,0,2,y,x) == CRPX_ERROR_INVALID_ARGUMENT);
-  assert (crpx_lstsq (a,SIZE_MAX,2,y,x) == CRPX_ERROR_INVALID_ARGUMENT);
+  const double a[] = {1, -1, 1, 0, 1, 1};
+  const double y[] = {0, 0, 6}; /* 2+3t plus residual (1,-2,1). */
+  double x[] = {-17, -17};
+  assert (crpx_lstsq (a, 3, 2, y, x) == CRPX_OK);
+  assert (fabs (x[0] - 2) < 1e-13 && fabs (x[1] - 3) < 1e-13);
+  const double rank_deficient[] = {1, 2, 2, 4, 3, 6};
+  x[0] = x[1] = -17;
+  assert (crpx_lstsq (rank_deficient, 3, 2, y, x) == CRPX_ERROR_RANK);
+  assert (x[0] == -17 && x[1] == -17);
+  assert (crpx_lstsq (a, 0, 2, y, x) == CRPX_ERROR_INVALID_ARGUMENT);
+  assert (crpx_lstsq (a, SIZE_MAX, 2, y, x) == CRPX_ERROR_INVALID_ARGUMENT);
 }
 
-/* Compare known singular values and reconstructed entries for tall and wide
-   matrices, and guard against treating tiny units as numerical rank loss. */
+/* Compare known singular values and reconstructed entries for tall and wide matrices, and guard against treating tiny units as numerical
+   rank loss. */
 static void
 check_svd (void)
 {
-  const double a[] = {3,0, 0,2, 0,0};
+  const double a[] = {3, 0, 0, 2, 0, 0};
   double u[6], s[2], vt[4];
   crpx_report report;
-  assert (crpx_svd_array (a,3,2,u,s,vt,NULL,&report)==CRPX_OK);
-  assert (s[0]==3 && s[1]==2 && report.reason==CRPX_STOP_RELATIVE);
-  for (size_t i=0;i<3;++i)
-    for (size_t j=0;j<2;++j) {
-      double value=0;
-      for (size_t k=0;k<2;++k) value+=u[i*2+k]*s[k]*vt[k*2+j];
-      assert (fabs(value-a[i*2+j])<1e-14);
+  assert (crpx_svd_array (a, 3, 2, u, s, vt, NULL, &report) == CRPX_OK);
+  assert (s[0] == 3 && s[1] == 2 && report.reason == CRPX_STOP_RELATIVE);
+  for (size_t i = 0; i < 3; ++i)
+    for (size_t j = 0; j < 2; ++j) {
+      double value = 0;
+      for (size_t k = 0; k < 2; ++k) value += u[i * 2 + k] * s[k] * vt[k * 2 + j];
+      assert (fabs (value - a[i * 2 + j]) < 1e-14);
     }
-  const double wide[] = {3,0,0, 0,2,0};
+  const double wide[] = {3, 0, 0, 0, 2, 0};
   double wu[4], wvt[6];
-  assert (crpx_svd_array (wide,2,3,wu,s,wvt,NULL,NULL)==CRPX_OK);
-  assert (s[0]==3 && s[1]==2);
-  const double tiny[] = {1e-200,0, 0,2e-200};
-  assert (crpx_svd_array (tiny,2,2,u,s,vt,NULL,NULL)==CRPX_OK);
-  assert (fabs(s[0]/2e-200-1)<1e-14 && fabs(s[1]/1e-200-1)<1e-14);
-  const double correlated[] = {1,1, 0,1, 1,0};
-  crpx_control bound={1,0,0};
-  assert (crpx_svd_array (correlated,3,2,u,s,vt,&bound,&report)==CRPX_ERROR_CONVERGENCE);
-  assert (report.reason==CRPX_STOP_LIMIT && report.iterations==1);
-  assert (crpx_svd_array (a,0,2,u,s,vt,NULL,NULL)==CRPX_ERROR_INVALID_ARGUMENT);
+  assert (crpx_svd_array (wide, 2, 3, wu, s, wvt, NULL, NULL) == CRPX_OK);
+  assert (s[0] == 3 && s[1] == 2);
+  const double tiny[] = {1e-200, 0, 0, 2e-200};
+  assert (crpx_svd_array (tiny, 2, 2, u, s, vt, NULL, NULL) == CRPX_OK);
+  assert (fabs (s[0] / 2e-200 - 1) < 1e-14 && fabs (s[1] / 1e-200 - 1) < 1e-14);
+  const double correlated[] = {1, 1, 0, 1, 1, 0};
+  crpx_control bound = {1, 0, 0};
+  assert (crpx_svd_array (correlated, 3, 2, u, s, vt, &bound, &report) == CRPX_ERROR_CONVERGENCE);
+  assert (report.reason == CRPX_STOP_LIMIT && report.iterations == 1);
+  assert (crpx_svd_array (a, 0, 2, u, s, vt, NULL, NULL) == CRPX_ERROR_INVALID_ARGUMENT);
 }
 
-/* Rank-deficient round-off/subnormal columns must deflate rather than rotate
-   indefinitely. This was the source of a compiler-dependent downstream stall. */
+/* Rank-deficient round-off/subnormal columns must deflate rather than rotate indefinitely. This was the source of a compiler-dependent
+   downstream stall. */
 static void
 check_null_columns (void)
 {
-  const double a[]={1,0,0, 0,1e-310,1e-310, 0,1e-310,2e-310};
-  double u[9],s[3],vt[9];
-  assert (crpx_svd_array (a,3,3,u,s,vt,NULL,NULL)==CRPX_OK);
-  assert (s[0]==1 && s[1]==0 && s[2]==0);
+  const double a[] = {1, 0, 0, 0, 1e-310, 1e-310, 0, 1e-310, 2e-310};
+  double u[9], s[3], vt[9];
+  assert (crpx_svd_array (a, 3, 3, u, s, vt, NULL, NULL) == CRPX_OK);
+  assert (s[0] == 1 && s[1] == 0 && s[2] == 0);
 }
 
-/* Known SplitMix64 first output and independent distribution moments, including
-   the nonnegative normal's analytic half-normal mean E[X]=sqrt(2/pi). */
+/* Known SplitMix64 first output and independent distribution moments, including the nonnegative normal's analytic half-normal mean
+   E[X]=sqrt(2/pi). */
 static void
 check_streams (void)
 {
   uint64_t raw = 0, state = 0;
-  assert (crpx_rng_splitmix_seed64 (&raw) == UINT64_C(0xe220a8397b1dcdaf));
+  assert (crpx_rng_splitmix_seed64 (&raw) == UINT64_C (0xe220a8397b1dcdaf));
   double first = crpx_splitmix_uniform (&state);
   assert (first > 0 && first < 1 && state == raw);
   assert (isnan (crpx_splitmix_uniform (NULL)));
@@ -81,28 +81,30 @@ check_streams (void)
   double normal = 0, square = 0, gamma = 0, half = 0;
   for (size_t i = 0; i < 100000; ++i) {
     double value = crpx_splitmix_normal (&state);
-    normal += value; square += value * value;
+    normal += value;
+    square += value * value;
     gamma += crpx_splitmix_gamma (&state, 2);
     half += crpx_splitmix_trunc_normal (&state, 0, 1);
   }
-  assert (fabs(normal/100000) < .02);
-  assert (fabs(square/100000-1) < .03);
-  assert (fabs(gamma/100000-2) < .03);
-  assert (fabs(half/100000-sqrt(2/3.14159265358979323846)) < .02);
+  assert (fabs (normal / 100000) < .02);
+  assert (fabs (square / 100000 - 1) < .03);
+  assert (fabs (gamma / 100000 - 2) < .03);
+  assert (fabs (half / 100000 - sqrt (2 / 3.14159265358979323846)) < .02);
   crpx_rng_stream stream;
   crpx_rng_stream_init (&stream, 0, 1);
   uint64_t selected;
   assert (crpx_rng_stream_range (&stream, 0, &selected) == CRPX_ERROR_INVALID_ARGUMENT);
   for (size_t i = 0; i < 10000; ++i) {
 #if defined(__SIZEOF_INT128__)
-    /* Independent native wide product checks the portable limb reduction,
-       including bounds whose rejection threshold occupies most low bits. */
+    /* Independent native wide product checks the portable limb reduction, including bounds whose rejection threshold occupies most low
+       bits. */
     crpx_rng_stream reference = stream;
-    uint64_t bound = i % 2 ? UINT64_C(0x8000000000000001) : UINT64_MAX;
+    uint64_t bound = i % 2 ? UINT64_C (0x8000000000000001) : UINT64_MAX;
     uint64_t threshold = (uint64_t)(-bound) % bound;
     __uint128_t product;
-    do { product = (__uint128_t)crpx_rng_stream_next (&reference) * bound; }
-    while ((uint64_t)product < threshold);
+    do {
+      product = (__uint128_t)crpx_rng_stream_next (&reference) * bound;
+    } while ((uint64_t)product < threshold);
     assert (crpx_rng_stream_range (&stream, bound, &selected) == CRPX_OK);
     assert (selected == (uint64_t)(product >> 64));
 #endif

@@ -42,10 +42,7 @@ crpx_quasi_random_reset (crpx_quasi_random_t q)
 {
   if (!q) return;
   q->iteration = 0;
-  for (size_t i = 0; i < q->size; i++) {
-    q->r[i] = 0;
-    q->ko[i] = crpx_random_double_positive (q->cglob);
-  }
+  for (size_t i = 0; i < q->size; i++) { q->r[i] = 0; q->ko[i] = crpx_random_double_positive (q->cglob); }
 }
 void
 crpx_quasi_random_next_korobov (crpx_quasi_random_t q)
@@ -64,8 +61,7 @@ crpx_quasi_random_next_halton (crpx_quasi_random_t q)
   crpx_status status = crpx_quasi_sequence_seek (q->reverse, ++q->iteration);
   if (status == CRPX_OK) status = crpx_quasi_sequence_next (q->reverse, q->r, q->size);
   if (status != CRPX_OK)
-    for (size_t i = 0; i < q->size; i++)
-      q->r[i] = NAN;
+    for (size_t i = 0; i < q->size; i++) q->r[i] = NAN;
 }
 void
 crpx_quasi_random_next_halton_original (crpx_quasi_random_t q)
@@ -74,8 +70,7 @@ crpx_quasi_random_next_halton_original (crpx_quasi_random_t q)
   crpx_status status = crpx_quasi_sequence_seek (q->halton, ++q->iteration);
   if (status == CRPX_OK) status = crpx_quasi_sequence_next (q->halton, q->r, q->size);
   if (status != CRPX_OK)
-    for (size_t i = 0; i < q->size; i++)
-      q->r[i] = NAN;
+    for (size_t i = 0; i < q->size; i++) q->r[i] = NAN;
   /* Preserve the original interface's reversed coordinate order. */
   for (size_t i = 0; i < q->size / 2; i++) {
     double x = q->r[i];

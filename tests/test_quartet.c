@@ -11,8 +11,8 @@ map_tips (const crpx_tree *tree, const char *names, size_t taxa, crpx_node_id *t
   for (size_t i = 0; i < taxa; i++) {
     tips[i] = CRPX_NODE_NONE;
     for (size_t j = 0; j < crpx_tree_node_count (tree); j++) {
-      const char *label = crpx_tree_label (tree, (crpx_node_id) j);
-      if (label && label[0] == names[i] && !label[1]) tips[i] = (crpx_node_id) j;
+      const char *label = crpx_tree_label (tree, (crpx_node_id)j);
+      if (label && label[0] == names[i] && !label[1]) tips[i] = (crpx_node_id)j;
     }
     assert (tips[i] != CRPX_NODE_NONE);
   }
@@ -47,7 +47,10 @@ main (void)
   crpx_quartet_index *index = NULL;
   a[1] = a[0];
   assert (crpx_quartet_index_new (first, a, 4, &index) == CRPX_ERROR_INVALID_ARGUMENT && !index);
-  crpx_tree_free (first); crpx_tree_free (second); crpx_tree_free (star); crpx_tree_free (unary);
+  crpx_tree_free (first);
+  crpx_tree_free (second);
+  crpx_tree_free (star);
+  crpx_tree_free (unary);
   OK (crpx_tree_from_newick ("(((A,B),C),(D,E));", &first, NULL));
   map_tips (first, "ABCDE", 5, a);
   OK (crpx_quartet_index_new (first, a, 5, &index));

@@ -20,14 +20,13 @@ crpx_particle_normalise (const double *logs, size_t count, double *weights, doub
   }
   if (!isfinite (maximum)) return CRPX_ERROR_NOT_FOUND;
   long double total = 0, squares = 0;
-  for (size_t i = 0; i < count; i++)
-    total += expl ((long double) logs[i] - maximum);
+  for (size_t i = 0; i < count; i++) total += expl ((long double)logs[i] - maximum);
   for (size_t i = 0; i < count; i++) {
-    weights[i] = (double) (expl ((long double) logs[i] - maximum) / total);
-    squares += (long double) weights[i] * weights[i];
+    weights[i] = (double)(expl ((long double)logs[i] - maximum) / total);
+    squares += (long double)weights[i] * weights[i];
   }
-  *log_sum = maximum + (double) logl (total);
-  *ess = (double) (1 / squares);
+  *log_sum = maximum + (double)logl (total);
+  *ess = (double)(1 / squares);
   return CRPX_OK;
 }
 crpx_status
@@ -39,20 +38,14 @@ crpx_particle_temperature (const double *weights, const double *scores, size_t c
     return CRPX_ERROR_INVALID_ARGUMENT;
   crpx_status status = check_weights (weights, count);
   if (status != CRPX_OK) return status;
-  for (size_t i = 0; i < count; i++)
-    if (!isfinite (scores[i])) return CRPX_ERROR_INVALID_ARGUMENT;
+  for (size_t i = 0; i < count; i++) if (!isfinite (scores[i])) return CRPX_ERROR_INVALID_ARGUMENT;
   double low = beta, high = 1, target = fraction * count;
-  if (conditional_ess (weights, scores, count, 1 - beta) >= target) {
-    *next_beta = 1;
-    return CRPX_OK;
-  }
+  if (conditional_ess (weights, scores, count, 1 - beta) >= target) { *next_beta = 1; return CRPX_OK; }
   for (unsigned iteration = 0; iteration < 64; iteration++) {
     double middle = low + (high - low) / 2;
     if (middle == low || middle == high) break;
-    if (conditional_ess (weights, scores, count, middle - beta) >= target)
-      low = middle;
-    else
-      high = middle;
+    if (conditional_ess (weights, scores, count, middle - beta) >= target) low = middle;
+    else high = middle;
   }
   if (low == beta) return CRPX_ERROR_CONVERGENCE;
   *next_beta = low;
@@ -77,9 +70,8 @@ crpx_particle_resample (const double *weights, size_t count, size_t offspring, b
       status = crpx_sample_uniform (uniform, state, &draw);
       if (status != CRPX_OK) return status;
     }
-    long double point = ((long double) i + draw) / offspring;
-    while (source + 1 < count && (weights[source] == 0 || point >= cumulative))
-      cumulative += weights[++source];
+    long double point = ((long double)i + draw) / offspring;
+    while (source + 1 < count && (weights[source] == 0 || point >= cumulative)) cumulative += weights[++source];
     indices[i] = source;
   }
   return CRPX_OK;
@@ -99,14 +91,13 @@ static double
 conditional_ess (const double *weights, const double *scores, size_t count, double delta)
 {
   double maximum = -INFINITY;
-  for (size_t i = 0; i < count; i++)
-    if (weights[i] > 0 && scores[i] > maximum) maximum = scores[i];
+  for (size_t i = 0; i < count; i++) if (weights[i] > 0 && scores[i] > maximum) maximum = scores[i];
   long double first = 0, second = 0;
   for (size_t i = 0; i < count; i++) {
     if (weights[i] == 0) continue;
-    long double value = expl ((long double) delta * ((long double) scores[i] - maximum));
+    long double value = expl ((long double)delta * ((long double)scores[i] - maximum));
     first += weights[i] * value;
     second += weights[i] * value * value;
   }
-  return (double) (count * first * first / second);
+  return (double)(count * first * first / second);
 }

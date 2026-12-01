@@ -39,8 +39,8 @@ crpx_rng_lnorm (crpx_rng_stream *stream, double meanlog, double sdlog)
   return exp (crpx_rng_norm (stream, meanlog, sdlog));
 }
 
-/* Marsaglia and Tsang, A Simple Method for Generating Gamma Variables (2000). All proposal state is local; shape < 1
-   uses the standard power transformation. */
+/* Marsaglia and Tsang, A Simple Method for Generating Gamma Variables (2000). All proposal state is local; shape < 1 uses the standard
+   power transformation. */
 double
 crpx_rng_gamma (crpx_rng_stream *stream, double alpha, double beta)
 {
@@ -99,12 +99,7 @@ struct crpx_discrete_sampler_struct {
 void
 crpx_discrete_sampler_free (crpx_discrete_sampler_t sampler)
 {
-  if (sampler) {
-    free (sampler->aliases);
-    free (sampler->thresholds);
-    free (sampler->probabilities);
-    free (sampler);
-  }
+  if (sampler) { free (sampler->aliases); free (sampler->thresholds); free (sampler->probabilities); free (sampler); }
 }
 
 crpx_status
@@ -121,8 +116,7 @@ crpx_discrete_sampler_new (const double *weights, size_t size, crpx_discrete_sam
   }
   if (maximum == 0) return CRPX_ERROR_INVALID_ARGUMENT;
   long double total = 0;
-  for (size_t i = 0; i < size; ++i)
-    total += (long double) weights[i] / maximum;
+  for (size_t i = 0; i < size; ++i) total += (long double)weights[i] / maximum;
   crpx_discrete_sampler_t sampler = calloc (1, sizeof (*sampler));
   if (!sampler) return CRPX_ERROR_ALLOCATION;
   sampler->size = size;
@@ -140,22 +134,18 @@ crpx_discrete_sampler_new (const double *weights, size_t size, crpx_discrete_sam
   }
   size_t small_count = 0, large_count = 0;
   for (size_t i = 0; i < size; ++i) {
-    sampler->probabilities[i] = (double) (((long double) weights[i] / maximum) / total);
-    scaled[i] = (double) ((((long double) weights[i] / maximum) / total) * size);
-    if (scaled[i] < 1)
-      small[small_count++] = i;
-    else
-      large[large_count++] = i;
+    sampler->probabilities[i] = (double)(((long double)weights[i] / maximum) / total);
+    scaled[i] = (double)((((long double)weights[i] / maximum) / total) * size);
+    if (scaled[i] < 1) small[small_count++] = i;
+    else large[large_count++] = i;
   }
   while (small_count && large_count) {
     size_t low = small[--small_count], high = large[--large_count];
     sampler->thresholds[low] = scaled[low];
     sampler->aliases[low] = high;
     scaled[high] = (scaled[high] - 1) + scaled[low];
-    if (scaled[high] < 1)
-      small[small_count++] = high;
-    else
-      large[large_count++] = high;
+    if (scaled[high] < 1) small[small_count++] = high;
+    else large[large_count++] = high;
   }
   while (large_count) {
     size_t index = large[--large_count];
@@ -187,7 +177,7 @@ crpx_discrete_sampler_sample (const struct crpx_discrete_sampler_struct *sampler
   uint64_t column;
   crpx_status status = crpx_rng_stream_range (stream, sampler->size, &column);
   if (status != CRPX_OK) return status;
-  *out = crpx_rng_stream_double (stream) < sampler->thresholds[column] ? (size_t) column : sampler->aliases[column];
+  *out = crpx_rng_stream_double (stream) < sampler->thresholds[column] ? (size_t)column : sampler->aliases[column];
   return CRPX_OK;
 }
 

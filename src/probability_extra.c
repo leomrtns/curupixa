@@ -46,10 +46,8 @@ crpx_dweibull (double x, double shape, double scale, bool log_p)
 {
   if (isnan (x) || !isfinite (shape) || shape <= 0 || !isfinite (scale) || scale <= 0) return NAN;
   double value;
-  if (x < 0 || isinf (x))
-    value = -INFINITY;
-  else if (x == 0)
-    value = shape < 1 ? INFINITY : shape == 1 ? -log (scale) : -INFINITY;
+  if (x < 0 || isinf (x)) value = -INFINITY;
+  else if (x == 0) value = shape < 1 ? INFINITY : shape == 1 ? -log (scale) : -INFINITY;
   else {
     double z = log (x) - log (scale), power = exp (shape * z);
     value = isinf (power) ? -INFINITY : log (shape) - log (scale) + (shape - 1) * z - power;

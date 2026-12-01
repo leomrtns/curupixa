@@ -32,10 +32,7 @@ crpx_tree_prior_sample (const crpx_tree_prior *prior, size_t leaves, const char 
   size_t *children = calloc (2 * leaves, sizeof (*children));
   size_t *active = malloc (nodes * sizeof (*active)), *parent = malloc (nodes * sizeof (*parent));
   double *ages = calloc (nodes, sizeof (*ages)), *times = calloc (leaves, sizeof (*times));
-  if (!children || !active || !parent || !ages || !times) {
-    status = CRPX_ERROR_ALLOCATION;
-    goto done;
-  }
+  if (!children || !active || !parent || !ages || !times) { status = CRPX_ERROR_ALLOCATION; goto done; }
   if (prior->kind == CRPX_TREE_PRIOR_UNIFORM && leaves > 1) {
     root = leaves;
     children[0] = 0;
@@ -55,10 +52,8 @@ crpx_tree_prior_sample (const crpx_tree_prior *prior, size_t leaves, const char 
       children[2 * (inserted - leaves) + 1] = tip;
       parent[inserted] = old_parent;
       parent[edge] = parent[tip] = inserted;
-      if (old_parent == SIZE_MAX)
-        root = inserted;
-      else
-        children[2 * (old_parent - leaves) + (children[2 * (old_parent - leaves)] != edge)] = inserted;
+      if (old_parent == SIZE_MAX) root = inserted;
+      else children[2 * (old_parent - leaves) + (children[2 * (old_parent - leaves)] != edge)] = inserted;
       active[used++] = inserted;
       active[used++] = tip;
     }
@@ -72,7 +67,7 @@ crpx_tree_prior_sample (const crpx_tree_prior *prior, size_t leaves, const char 
       /* A midpoint convention avoids infinite waiting times for a valid zero draw. */
       if (draw == 0) draw = 0x1p-54;
       if (prior->kind == CRPX_TREE_PRIOR_COALESCENT) {
-        double lineages = (double) (leaves - i);
+        double lineages = (double)(leaves - i);
         age += -log1p (-draw) * prior->coalescent_scale / (lineages * (lineages - 1) / 2);
         times[i] = age;
       } else {
@@ -80,14 +75,10 @@ crpx_tree_prior_sample (const crpx_tree_prior *prior, size_t leaves, const char 
         times[i] = difference == 0 ? probability / (birth * (1 - probability))
                                    : -log1p (-(difference * probability) / (birth - death * probability)) / difference;
       }
-      if (!isfinite (times[i]) || times[i] <= 0) {
-        status = CRPX_ERROR_OVERFLOW;
-        goto done;
-      }
+      if (!isfinite (times[i]) || times[i] <= 0) { status = CRPX_ERROR_OVERFLOW; goto done; }
     }
     if (prior->kind != CRPX_TREE_PRIOR_COALESCENT) qsort (times, leaves - 1, sizeof (*times), compare_double);
-    for (size_t i = 0; i < leaves; i++)
-      active[i] = i;
+    for (size_t i = 0; i < leaves; i++) active[i] = i;
     for (size_t remaining = leaves; remaining > 1; remaining--) {
       size_t first, second, node = leaves + (leaves - remaining);
       status = draw_index (remaining, uniform, state, &first);
@@ -125,18 +116,13 @@ crpx_tree_prior_log_density (const crpx_tree_prior *prior, const crpx_tree *tree
   if (!leaves) return CRPX_ERROR_INVALID_ARGUMENT;
   double score = 0;
   if (prior->kind == CRPX_TREE_PRIOR_UNIFORM) {
-    for (size_t i = 2; i <= leaves; i++)
-      score -= log (2 * (double) i - 3);
+    for (size_t i = 2; i <= leaves; i++) score -= log (2 * (double)i - 3);
     *value = score;
     return CRPX_OK;
   }
   crpx_tree_workspace *traversal = NULL;
   double *ages = calloc (nodes, sizeof (*ages)), *times = malloc (leaves * sizeof (*times));
-  if (!ages || !times) {
-    free (ages);
-    free (times);
-    return CRPX_ERROR_ALLOCATION;
-  }
+  if (!ages || !times) { free (ages); free (times); return CRPX_ERROR_ALLOCATION; }
   status = crpx_tree_workspace_new (CRPX_TREE_WORKSPACE_TRAVERSAL, &traversal);
   if (status == CRPX_OK) status = crpx_tree_workspace_refresh (traversal, tree);
   if (status != CRPX_OK) goto done;
@@ -150,10 +136,7 @@ crpx_tree_prior_log_density (const crpx_tree_prior *prior, const crpx_tree *tree
       double length;
       status = crpx_tree_branch_length (tree, child, &length);
       if (status != CRPX_OK) goto done;
-      if (length <= 0 || !isfinite (length)) {
-        status = CRPX_ERROR_INVALID_ARGUMENT;
-        goto done;
-      }
+      if (length <= 0 || !isfinite (length)) { status = CRPX_ERROR_INVALID_ARGUMENT; goto done; }
       double candidate = ages[child] + length;
       if (!first && fabs (candidate - ages[node]) > 1e-9 * fmax (1, candidate)) {
         status = CRPX_ERROR_INVALID_ARGUMENT;
@@ -168,7 +151,7 @@ crpx_tree_prior_log_density (const crpx_tree_prior *prior, const crpx_tree *tree
   if (prior->kind == CRPX_TREE_PRIOR_COALESCENT) {
     double previous = 0;
     for (size_t i = 0; i < count; i++) {
-      double remaining = (double) (leaves - i), rate = remaining * (remaining - 1) / (2 * prior->coalescent_scale);
+      double remaining = (double)(leaves - i), rate = remaining * (remaining - 1) / (2 * prior->coalescent_scale);
       score -= log (prior->coalescent_scale) + rate * (times[i] - previous);
       previous = times[i];
     }
@@ -177,18 +160,13 @@ crpx_tree_prior_log_density (const crpx_tree_prior *prior, const crpx_tree *tree
     double normaliser = log (bd_cdf (prior->origin_age, birth, death));
     score = crpx_lgammafn ((double)leaves, NULL);
     for (size_t i = 0; i < count; i++) {
-      if (times[i] >= prior->origin_age) {
-        score = -INFINITY;
-        break;
-      }
-      double remaining = (double) (leaves - i);
+      if (times[i] >= prior->origin_age) { score = -INFINITY; break; }
+      double remaining = (double)(leaves - i);
       score += bd_log_density (times[i], birth, death) - normaliser - log (remaining * (remaining - 1) / 2);
     }
   }
-  if (isnan (score))
-    status = CRPX_ERROR_OVERFLOW;
-  else
-    *value = score;
+  if (isnan (score)) status = CRPX_ERROR_OVERFLOW;
+  else *value = score;
 done:
   free (ages);
   free (times);
@@ -203,7 +181,7 @@ crpx_tree_resolution_sample (const crpx_tree *constraint, crpx_uniform_function 
   *out = NULL;
   if (!constraint) return CRPX_ERROR_INVALID_ARGUMENT;
   for (size_t node = 0; node < crpx_tree_node_count (constraint); node++) {
-    crpx_node_id child = crpx_tree_first_child (constraint, (crpx_node_id) node);
+    crpx_node_id child = crpx_tree_first_child (constraint, (crpx_node_id)node);
     if (child != CRPX_NODE_NONE && crpx_tree_next_sibling (constraint, child) == CRPX_NODE_NONE)
       return CRPX_ERROR_UNSUPPORTED;
   }
@@ -237,12 +215,11 @@ crpx_tree_resolution_log_density (const crpx_tree *constraint, const crpx_node_i
   double score = 0;
   for (size_t node = 0; node < crpx_tree_node_count (constraint); node++) {
     size_t children = 0;
-    for (crpx_node_id child = crpx_tree_first_child (constraint, (crpx_node_id) node); child != CRPX_NODE_NONE;
+    for (crpx_node_id child = crpx_tree_first_child (constraint, (crpx_node_id)node); child != CRPX_NODE_NONE;
          child = crpx_tree_next_sibling (constraint, child))
       children++;
     if (children == 1) return CRPX_ERROR_UNSUPPORTED;
-    for (size_t i = 2; i <= children; i++)
-      score -= log (2 * (double) i - 3);
+    for (size_t i = 2; i <= children; i++) score -= log (2 * (double)i - 3);
   }
   *value = score;
   return CRPX_OK;
@@ -267,14 +244,8 @@ static double
 bd_cdf (double age, double birth, double death)
 {
   double difference = birth - death;
-  if (!difference) {
-    double product = birth * age;
-    return isinf (product) ? 1 : product / (1 + product);
-  }
-  if (difference < 0) {
-    double loss = -expm1 (difference * age);
-    return birth * loss / (-difference + birth * loss);
-  }
+  if (!difference) { double product = birth * age; return isinf (product) ? 1 : product / (1 + product); }
+  if (difference < 0) { double loss = -expm1 (difference * age); return birth * loss / (-difference + birth * loss); }
   double z = -expm1 (-difference * age);
   return birth * z / (difference + death * z);
 }
@@ -293,7 +264,7 @@ bd_log_density (double age, double birth, double death)
 static int
 compare_double (const void *a, const void *b)
 {
-  double first = *(const double *) a, second = *(const double *) b;
+  double first = *(const double *)a, second = *(const double *)b;
   return (first > second) - (first < second);
 }
 static crpx_status
@@ -301,7 +272,7 @@ draw_index (size_t count, crpx_uniform_function uniform, void *state, size_t *ou
 {
   double draw;
   crpx_status status = crpx_sample_uniform (uniform, state, &draw);
-  if (status == CRPX_OK) *out = (size_t) ((long double) draw * count);
+  if (status == CRPX_OK) *out = (size_t)((long double)draw * count);
   return status;
 }
 
@@ -324,8 +295,8 @@ crpx_tree_prior_split_log_probability (const crpx_tree_prior *prior, size_t leav
 }
 
 crpx_status
-crpx_tree_prior_sample_split (const crpx_tree_prior *prior, size_t leaves, const char *const *labels,
-                              const bool *side, crpx_uniform_function uniform, void *state, crpx_tree **out)
+crpx_tree_prior_sample_split (const crpx_tree_prior *prior, size_t leaves, const char *const *labels, const bool *side,
+                              crpx_uniform_function uniform, void *state, crpx_tree **out)
 { /* Sample the conditional topology directly. For ranked histories the Doob transition chooses a side in proportion
      to its number of remaining within-side mergers. Times are independent of the ranked labelled topology. */
   if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
@@ -372,7 +343,8 @@ crpx_tree_prior_sample_split (const crpx_tree_prior *prior, size_t leaves, const
   crpx_tree_workspace_free (traversal);
   size_t used = 0;
   if (status == CRPX_OK) {
-    for (size_t v = 0; v < nodes; v++) if (crpx_tree_first_child (tree, v) != CRPX_NODE_NONE) times[used++] = original[v];
+    for (size_t v = 0; v < nodes; v++)
+      if (crpx_tree_first_child (tree, v) != CRPX_NODE_NONE) times[used++] = original[v];
     qsort (times, used, sizeof (*times), compare_double);
     size_t offset[2] = {0, counts[0]}, next[2] = {0, counts[0]};
     for (size_t i = 0; i < leaves; i++) active[next[side[i]]++] = i;
@@ -400,6 +372,11 @@ crpx_tree_prior_sample_split (const crpx_tree_prior *prior, size_t leaves, const
     }
     if (status == CRPX_OK) status = crpx_tree_from_binary_history (leaves, children, nodes - 1, ages, labels, out);
   }
-  free (original); free (ages); free (times); free (active); free (children); crpx_tree_free (tree);
+  free (original);
+  free (ages);
+  free (times);
+  free (active);
+  free (children);
+  crpx_tree_free (tree);
   return status;
 }

@@ -8,7 +8,7 @@ rf_score (const crpx_tree *tree, void *target, double *score)
 {
   size_t distance;
   crpx_status status = crpx_tree_rf_distance (tree, target, true, &distance);
-  if (status == CRPX_OK) *score = (double) distance;
+  if (status == CRPX_OK) *score = (double)distance;
   return status;
 }
 static crpx_status
@@ -16,7 +16,7 @@ unrooted_rf_score (const crpx_tree *tree, void *target, double *score)
 {
   size_t distance;
   crpx_status status = crpx_tree_rf_distance (tree, target, false, &distance);
-  if (status == CRPX_OK) *score = (double) distance;
+  if (status == CRPX_OK) *score = (double)distance;
   return status;
 }
 int

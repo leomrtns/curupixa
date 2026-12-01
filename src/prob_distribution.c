@@ -66,30 +66,28 @@ crpx_qexp_dt (double p, double lambda, double m, bool log_p)
   return fmax (0, fmin (m, ceil (-x / lambda - 1.)));
 }
 
-/* Positive log-gamma without POSIX lgamma_r or the shared signgam of lgamma.
-   Standard C tgamma is safe from overflow on [1/2,32]. Recurrence handles tiny
-   arguments without overflowing Gamma(x). Beyond 32, the Stirling expansion
-   (DLMF 5.11.1) through x^-11 has a first omitted term below 2e-20; this is
-   below double round-off there. The coefficients are Bernoulli-number ratios. */
+/* Positive log-gamma without POSIX lgamma_r or the shared signgam of lgamma. Standard C tgamma is safe from overflow on [1/2,32].
+   Recurrence handles tiny arguments without overflowing Gamma(x). Beyond 32, the Stirling expansion (DLMF 5.11.1) through x^-11 has a first
+   omitted term below 2e-20; this is below double round-off there. The coefficients are Bernoulli-number ratios. */
 static double
 positive_log_gamma (double x)
 {
   if (x < .5) return log (tgamma (1 + x)) - log (x);
   if (x <= 32) return log (tgamma (x));
   double inverse = 1 / x, square = inverse * inverse;
-  double correction = inverse * (1.0 / 12 + square * (-1.0 / 360 + square *
-      (1.0 / 1260 + square * (-1.0 / 1680 + square * (1.0 / 1188 - square * 691.0 / 360360)))));
+  double correction =
+      inverse *
+      (1.0 / 12 +
+       square * (-1.0 / 360 +
+                 square * (1.0 / 1260 + square * (-1.0 / 1680 + square * (1.0 / 1188 - square * 691.0 / 360360)))));
   double logarithm = log (x);
-  /* Group before multiplication so a representable final log-gamma does not
-     overflow merely because x*log(x) is larger than x*(log(x)-1). */
+  /* Group before multiplication so a representable final log-gamma does not overflow merely because x*log(x) is larger than x*(log(x)-1). */
   return x * (logarithm - 1) - .5 * logarithm + .91893853320467274178 + correction;
 }
 
-/* Reflection gives both log-magnitude and sign locally. Reduce the distance
-   to the nearest integer before taking sine; multiplying a large x by pi
-   would lose that distance. Near poles, log(sin(pi*r))=log(pi)+log(r)+O(r^2)
-   also avoids subnormal sine rounding. Pole/infinity signs retain the previous
-   lgamma_r interface behaviour, including the distinction between +/- zero. */
+/* Reflection gives both log-magnitude and sign locally. Reduce the distance to the nearest integer before taking sine; multiplying a large
+   x by pi would lose that distance. Near poles, log(sin(pi*r))=log(pi)+log(r)+O(r^2) also avoids subnormal sine rounding. Pole/infinity
+   signs retain the previous lgamma_r interface behaviour, including the distinction between +/- zero. */
 double
 crpx_lgammafn (double x, int *sign)
 {
@@ -202,14 +200,11 @@ crpx_qpois (double p, double lambda, bool log_p)
   if (target == -INFINITY || lambda == 0) return 0;
   if (target == 0) return INFINITY;
   double low = -1, high = fmax (1, ceil (lambda + sqrt (lambda) * crpx_private_normal_quantile (target)));
-  while (crpx_ppois (high, lambda, true) < target)
-    high = high * 2 + 1;
+  while (crpx_ppois (high, lambda, true) < target) high = high * 2 + 1;
   while (high - low > 1) {
     double mid = floor (low + (high - low) / 2);
-    if (crpx_ppois (mid, lambda, true) >= target)
-      high = mid;
-    else
-      low = mid;
+    if (crpx_ppois (mid, lambda, true) >= target) high = mid;
+    else low = mid;
   }
   return high;
 }
@@ -278,22 +273,17 @@ crpx_discrete_gamma (double alpha, double beta, double *rates, size_t count)
   for (size_t i = 0; i < count; ++i) {
     double probability = 1;
     if (i + 1 < count) {
-      double boundary = crpx_qgamma ((double) (i + 1) / (double) count, alpha, beta, false);
+      double boundary = crpx_qgamma ((double)(i + 1) / (double)count, alpha, beta, false);
       probability = crpx_pgamma (boundary, alpha + 1, beta, false);
     }
-    means[i] = (double) ((long double) (probability - previous) * count * alpha / beta);
-    if (!isfinite (means[i]) || means[i] < 0) {
-      free (means);
-      return CRPX_ERROR_OUT_OF_RANGE;
-    }
+    means[i] = (double)((long double)(probability - previous) * count * alpha / beta);
+    if (!isfinite (means[i]) || means[i] < 0) { free (means); return CRPX_ERROR_OUT_OF_RANGE; }
     previous = probability;
   }
-  for (size_t i = 0; i < count; ++i)
-    rates[i] = means[i];
+  for (size_t i = 0; i < count; ++i) rates[i] = means[i];
   free (means);
   return CRPX_OK;
 }
-
 
 double
 crpx_pgamma_tail (double x, double shape, double rate, bool upper, bool log_p)

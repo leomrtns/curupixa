@@ -28,8 +28,13 @@ struct crpx_tanglegram_workspace {
 static void
 free_ordered_tree (ordered_tree *tree)
 {
-  free (tree->offset); free (tree->children); free (tree->initial);
-  free (tree->stack); free (tree->order); free (tree->best_order); free (tree->rank);
+  free (tree->offset);
+  free (tree->children);
+  free (tree->initial);
+  free (tree->stack);
+  free (tree->order);
+  free (tree->best_order);
+  free (tree->rank);
 }
 
 void
@@ -54,8 +59,8 @@ snapshot_order (const crpx_tree *source, ordered_tree *tree)
   tree->leaves = crpx_tree_leaf_count (source);
   tree->root = crpx_tree_root (source);
   if (!tree->nodes) return CRPX_ERROR_TOPOLOGY;
-  if (tree->nodes > SIZE_MAX / sizeof (size_t) - 1 ||
-      tree->nodes > SIZE_MAX / sizeof (crpx_node_id)) return CRPX_ERROR_OVERFLOW;
+  if (tree->nodes > SIZE_MAX / sizeof (size_t) - 1 || tree->nodes > SIZE_MAX / sizeof (crpx_node_id))
+    return CRPX_ERROR_OVERFLOW;
   tree->offset = malloc ((tree->nodes + 1) * sizeof (*tree->offset));
   tree->children = malloc (tree->nodes * sizeof (*tree->children));
   tree->initial = malloc (tree->nodes * sizeof (*tree->initial));
@@ -63,12 +68,14 @@ snapshot_order (const crpx_tree *source, ordered_tree *tree)
   tree->order = malloc (tree->leaves * sizeof (*tree->order));
   tree->best_order = malloc (tree->leaves * sizeof (*tree->best_order));
   tree->rank = malloc (tree->nodes * sizeof (*tree->rank));
-  if (!tree->offset || !tree->children || !tree->initial || !tree->stack ||
-      !tree->order || !tree->best_order || !tree->rank) return CRPX_ERROR_ALLOCATION;
+  if (!tree->offset || !tree->children || !tree->initial || !tree->stack || !tree->order || !tree->best_order ||
+      !tree->rank)
+    return CRPX_ERROR_ALLOCATION;
   for (size_t node = 0; node < tree->nodes; node++) {
     tree->offset[node] = used;
-    for (crpx_node_id child = crpx_tree_first_child (source, (crpx_node_id) node);
-         child != CRPX_NODE_NONE; child = crpx_tree_next_sibling (source, child)) tree->children[used++] = child;
+    for (crpx_node_id child = crpx_tree_first_child (source, (crpx_node_id)node); child != CRPX_NODE_NONE;
+         child = crpx_tree_next_sibling (source, child))
+      tree->children[used++] = child;
   }
   tree->offset[tree->nodes] = used;
   memcpy (tree->initial, tree->children, used * sizeof (*tree->initial));
@@ -76,9 +83,8 @@ snapshot_order (const crpx_tree *source, ordered_tree *tree)
 }
 
 crpx_status
-crpx_tanglegram_workspace_new (const crpx_tree *first, const crpx_tree *second,
-                              const crpx_tanglegram_link *links, size_t count,
-                              crpx_tanglegram_workspace **result)
+crpx_tanglegram_workspace_new (const crpx_tree *first, const crpx_tree *second, const crpx_tanglegram_link *links,
+                               size_t count, crpx_tanglegram_workspace **result)
 { /* Snapshot both topologies and group links by endpoint for repeated crossing counts. */
   crpx_tanglegram_workspace *workspace;
   crpx_status status;
@@ -111,12 +117,11 @@ crpx_tanglegram_workspace_new (const crpx_tree *first, const crpx_tree *second,
   for (size_t i = 0; i < count; i++) workspace->link_offsets[links[i].first + 1]++;
   for (size_t node = 1; node <= workspace->first.nodes; node++)
     workspace->link_offsets[node] += workspace->link_offsets[node - 1];
-  /* The traversal stack is free scratch during construction. Fill backwards so the offsets themselves remain available
-   without another allocation. */
+  /* The traversal stack is free scratch during construction. Fill backwards so the offsets themselves remain available without another
+     allocation. */
   for (size_t node = 0; node < workspace->first.nodes; node++)
-    workspace->first.stack[node] = (crpx_node_id) workspace->link_offsets[node + 1];
-  for (size_t i = 0; i < count; i++)
-    workspace->targets[--workspace->first.stack[links[i].first]] = links[i].second;
+    workspace->first.stack[node] = (crpx_node_id)workspace->link_offsets[node + 1];
+  for (size_t i = 0; i < count; i++) workspace->targets[--workspace->first.stack[links[i].first]] = links[i].second;
   workspace->count = count;
   *result = workspace;
   return CRPX_OK;
@@ -133,8 +138,11 @@ leaf_order (ordered_tree *tree)
   while (pending) {
     crpx_node_id node = tree->stack[--pending];
     size_t start = tree->offset[node], end = tree->offset[node + 1];
-    if (start == end) { tree->rank[node] = leaves; tree->order[leaves++] = node; }
-    else while (end > start) tree->stack[pending++] = tree->children[--end];
+    if (start == end) {
+      tree->rank[node] = leaves;
+      tree->order[leaves++] = node;
+    } else
+      while (end > start) tree->stack[pending++] = tree->children[--end];
   }
 }
 
@@ -154,8 +162,8 @@ evaluate_order (crpx_tanglegram_workspace *workspace)
       for (size_t position = rank; position; position &= position - 1) prefix += workspace->fenwick[position];
       crossings += previous - prefix;
     }
-    /* Query the whole group before inserting it: links sharing this endpoint cannot cross. Inclusive prefix sums similarly
-   exclude equal right tips. */
+    /* Query the whole group before inserting it: links sharing this endpoint cannot cross. Inclusive prefix sums similarly exclude equal
+       right tips. */
     for (size_t link = start; link < end; link++) {
       size_t rank = workspace->second.rank[workspace->targets[link]] + 1;
       for (size_t position = rank; position <= workspace->second.leaves; position += position & (~position + 1))
@@ -166,10 +174,8 @@ evaluate_order (crpx_tanglegram_workspace *workspace)
   workspace->evaluations++;
   if (crossings < workspace->best) {
     workspace->best = crossings;
-    memcpy (workspace->first.best_order, workspace->first.order,
-            workspace->first.leaves * sizeof (crpx_node_id));
-    memcpy (workspace->second.best_order, workspace->second.order,
-            workspace->second.leaves * sizeof (crpx_node_id));
+    memcpy (workspace->first.best_order, workspace->first.order, workspace->first.leaves * sizeof (crpx_node_id));
+    memcpy (workspace->second.best_order, workspace->second.order, workspace->second.leaves * sizeof (crpx_node_id));
   }
   return crossings;
 }
@@ -203,8 +209,10 @@ improve_orders (crpx_tanglegram_workspace *workspace, uint64_t current)
             if (!workspace->best || !budget_available (workspace)) return;
             swap_children (tree->children + i, tree->children + j);
             uint64_t candidate = evaluate_order (workspace);
-            if (candidate < current) { current = candidate; improved = true; }
-            else swap_children (tree->children + i, tree->children + j);
+            if (candidate < current) {
+              current = candidate;
+              improved = true;
+            } else swap_children (tree->children + i, tree->children + j);
           }
     }
   }
@@ -213,12 +221,12 @@ improve_orders (crpx_tanglegram_workspace *workspace, uint64_t current)
 static int
 compare_nodes (const void *first, const void *second)
 {
-  crpx_node_id a = *(const crpx_node_id *) first, b = *(const crpx_node_id *) second;
+  crpx_node_id a = *(const crpx_node_id *)first, b = *(const crpx_node_id *)second;
   return (a > b) - (a < b);
 }
 
-/* Advance one digit of a mixed-radix enumeration of child permutations. Exhausted digits return to ascending order
-   before carrying to the next. */
+/* Advance one digit of a mixed-radix enumeration of child permutations. Exhausted digits return to ascending order before carrying to the
+   next. */
 static bool
 next_order (ordered_tree *tree)
 {
@@ -240,8 +248,7 @@ next_order (ordered_tree *tree)
 }
 
 crpx_status
-crpx_tanglegram_optimise (crpx_tanglegram_workspace *workspace, size_t max_evaluations,
-                         crpx_tanglegram_result *result)
+crpx_tanglegram_optimise (crpx_tanglegram_workspace *workspace, size_t max_evaluations, crpx_tanglegram_result *result)
 { /* Improve both orders, then enumerate permutations until completion or the evaluation limit. */
   ordered_tree *trees[2];
   bool complete = false;
@@ -265,8 +272,8 @@ crpx_tanglegram_optimise (crpx_tanglegram_workspace *workspace, size_t max_evalu
       complete = !next_order (trees[0]) && !next_order (trees[1]);
     } while (!complete && workspace->best && budget_available (workspace));
   }
-  *result = (crpx_tanglegram_result) {workspace->best, workspace->evaluations,
-    complete || workspace->best == 0, trees[0]->best_order, trees[1]->best_order,
-    trees[0]->leaves, trees[1]->leaves};
+  *result = (crpx_tanglegram_result){workspace->best,      workspace->evaluations, complete || workspace->best == 0,
+                                     trees[0]->best_order, trees[1]->best_order,   trees[0]->leaves,
+                                     trees[1]->leaves};
   return CRPX_OK;
 }

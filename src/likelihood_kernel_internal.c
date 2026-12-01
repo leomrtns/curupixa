@@ -11,21 +11,15 @@ crpx_private_likelihood_log_add (double a, double b)
 {
   if (a == -INFINITY) return b;
   if (b == -INFINITY) return a;
-  if (a < b) {
-    double swap = a;
-    a = b;
-    b = swap;
-  }
+  if (a < b) { double swap = a; a = b; b = swap; }
   return a + log1p (exp (b - a));
 }
 void
 crpx_private_likelihood_prepare_kernel (const crpx_substitution_model *m, double t, crpx_branch_mode mode,
                                         crpx_log_kernel *k)
 {
-  if (m->rates)
-    crpx_private_rates_log_matrix (m, t, mode, k->matrix);
-  else if (m->hky)
-    crpx_private_hky_log_matrix (m, t, mode, k->matrix);
+  if (m->rates) crpx_private_rates_log_matrix (m, t, mode, k->matrix);
+  else if (m->hky) crpx_private_hky_log_matrix (m, t, mode, k->matrix);
   else if (!t || !m->base_decay) {
     k->factor = 0;
     k->loss = -INFINITY;
@@ -49,14 +43,12 @@ crpx_private_likelihood_project (const crpx_substitution_model *m, const crpx_lo
   if (m->hky || m->rates) {
     for (size_t i = 0; i < 4; ++i) {
       double value = -INFINITY;
-      for (size_t j = 0; j < 4; ++j)
-        value = crpx_private_likelihood_log_add (value, k->matrix[i * 4 + j] + child[j]);
+      for (size_t j = 0; j < 4; ++j) value = crpx_private_likelihood_log_add (value, k->matrix[i * 4 + j] + child[j]);
       out[i] = value;
     }
   } else {
     double value = -INFINITY;
-    for (size_t j = 0; j < m->states; ++j)
-      value = crpx_private_likelihood_log_add (value, log_pi[j] + child[j]);
+    for (size_t j = 0; j < m->states; ++j) value = crpx_private_likelihood_log_add (value, log_pi[j] + child[j]);
     for (size_t i = 0; i < m->states; ++i)
       out[i] = crpx_private_likelihood_log_add (k->loss + value, k->factor + child[i]);
   }
@@ -73,11 +65,9 @@ crpx_private_likelihood_project_transpose (const crpx_substitution_model *m, con
     }
     return;
   }
-  for (size_t i = 0; i < m->states; ++i)
-    scratch[i] = parent[i] - log_pi[i];
+  for (size_t i = 0; i < m->states; ++i) scratch[i] = parent[i] - log_pi[i];
   crpx_private_likelihood_project (m, k, scratch, log_pi, out);
-  for (size_t i = 0; i < m->states; ++i)
-    out[i] += log_pi[i];
+  for (size_t i = 0; i < m->states; ++i) out[i] += log_pi[i];
 }
 
 /* One transition entry shared by joint reconstruction and conditional sampling. */
@@ -110,8 +100,7 @@ crpx_private_likelihood_project_max (const crpx_substitution_model *model, const
         second = best;
         best = value;
         selected = state;
-      } else if (value > second)
-        second = value;
+      } else if (value > second) second = value;
     }
     for (size_t parent = 0; parent < model->states; parent++) {
       double diagonal = child[parent] + crpx_private_likelihood_log_transition (model, kernel, parent, parent);

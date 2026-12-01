@@ -6,8 +6,17 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#define CHECK(x) do { if (!(x)) { fprintf (stderr, "%s:%d: %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
-struct points { const double *values; bool fail; };
+#define CHECK(x)                                                                                                       \
+  do {                                                                                                                 \
+    if (!(x)) {                                                                                                        \
+      fprintf (stderr, "%s:%d: %s\n", __FILE__, __LINE__, #x);                                                         \
+      return 1;                                                                                                        \
+    }                                                                                                                  \
+  } while (0)
+struct points {
+  const double *values;
+  bool fail;
+};
 static crpx_status
 distance (void *data, size_t first, size_t second, double *values, size_t components)
 {
@@ -51,8 +60,10 @@ main (void)
         for (size_t j = 0; j < 3; j++) if (brute_medoids[j] == candidate) selected = true;
         if (selected) continue;
         for (size_t slot = 0; slot < 3; slot++) {
-          size_t old = brute_medoids[slot]; brute_medoids[slot] = candidate;
-          double next = cost (points, 12, brute_medoids, 3); brute_medoids[slot] = old;
+          size_t old = brute_medoids[slot];
+          brute_medoids[slot] = candidate;
+          double next = cost (points, 12, brute_medoids, 3);
+          brute_medoids[slot] = old;
           if (next < best) { best = next; best_candidate = candidate; best_slot = slot; }
         }
       }

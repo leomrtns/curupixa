@@ -25,7 +25,7 @@ crpx_private_normal_logcdf (double x)
   if (isinf (x)) return -INFINITY;
   double inverse = 1 / x / x, term = 1, sum = 1;
   for (unsigned i = 1; i < 100; i++) {
-    double next = term * (-(2 * (double) i - 1) * inverse);
+    double next = term * (-(2 * (double)i - 1) * inverse);
     if (fabs (next) > fabs (term)) break;
     sum += next;
     term = next;
@@ -59,8 +59,7 @@ crpx_private_normal_quantile (double log_p)
           z * (t < 8 ? polynomial (z, ndtri_P1, 8) / denominator (z, ndtri_Q1, 8)
                      : polynomial (z, ndtri_P2, 8) / denominator (z, ndtri_Q2, 8)));
     if (t > 64 && t < 262144)
-      for (unsigned i = 0; i < 2; i++)
-        x -= (crpx_private_normal_logcdf (x) - tail) / (-x + 1 / (-x));
+      for (unsigned i = 0; i < 2; i++) x -= (crpx_private_normal_logcdf (x) - tail) / (-x + 1 / (-x));
     if (reflect) x = -x;
   }
   return x;
@@ -72,12 +71,12 @@ crpx_private_gamma_factor (double a, double x)
   if (a >= 8 && fabs (x - a) < .4 * a) {
     double r = 1 / a, r2 = r * r;
     double correction =
-      r * (1.0 / 12 +
-           r2 * (-1.0 / 360 +
-                 r2 * (1.0 / 1260 + r2 * (-1.0 / 1680 + r2 * (1.0 / 1188 + r2 * (-691.0 / 360360 + r2 / 156))))));
+        r * (1.0 / 12 +
+             r2 * (-1.0 / 360 +
+                   r2 * (1.0 / 1260 + r2 * (-1.0 / 1680 + r2 * (1.0 / 1188 + r2 * (-691.0 / 360360 + r2 / 156))))));
     return a * crpx_log1pmx ((x - a) / a) + .5 * log (a) - .91893853320467274178 - correction;
   }
-  return (double) ((long double) a * log (x) - x - crpx_lgammafn (a, NULL));
+  return (double)((long double)a * log (x) - x - crpx_lgammafn (a, NULL));
 }
 double
 crpx_private_gamma_tail (double a, double x, int upper)
@@ -100,8 +99,8 @@ crpx_private_gamma_tail (double a, double x, int upper)
       if (fabsl (term) < LDBL_EPSILON * fabsl (sum)) break;
     }
     long double q =
-      -expm1l ((long double) a * log (x) - g) - expl ((long double) a * log (x) - crpx_lgammafn (a, NULL)) * sum;
-    double lq = (double) logl (q);
+        -expm1l ((long double)a * log (x) - g) - expl ((long double)a * log (x) - crpx_lgammafn (a, NULL)) * sum;
+    double lq = (double)logl (q);
     return upper ? lq : complement (lq);
   }
   double factor = crpx_private_gamma_factor (a, x);
@@ -118,7 +117,7 @@ crpx_private_gamma_tail (double a, double x, int upper)
   } else {
     double b = x + 1 - a, c = 1 / DBL_MIN, d = 1 / b, h = d;
     for (unsigned n = 1; n < 100000; n++) {
-      double an = -(double) n * (n - a);
+      double an = -(double)n * (n - a);
       b += 2;
       d = an * d + b;
       if (fabs (d) < DBL_MIN) d = DBL_MIN;
@@ -159,8 +158,7 @@ crpx_qgamma (double p, double alpha, double beta, bool log_p)
   if (alpha > 1) {
     double z = crpx_private_normal_quantile (lower_p), t = 1 - 1 / (9 * alpha) + z / (3 * sqrt (alpha));
     x = alpha * t * t * t;
-  } else
-    x = exp ((lower_p + crpx_private_log_gamma_one_plus (alpha)) / alpha);
+  } else x = exp ((lower_p + crpx_private_log_gamma_one_plus (alpha)) / alpha);
   if (lower_p < -3 * alpha) x = exp ((lower_p + crpx_private_log_gamma_one_plus (alpha)) / alpha);
   if (!isfinite (x) || x <= 0) x = fmax (alpha, 1);
   if (crpx_private_gamma_tail (alpha, DBL_TRUE_MIN, 0) > lower_p)
@@ -177,10 +175,8 @@ crpx_qgamma (double p, double alpha, double beta, bool log_p)
   for (unsigned i = 0; i < 160; i++) {
     double y = crpx_private_gamma_tail (alpha, x, upper), f = y - target;
     if (fabs (f) < 4e-15 * fmax (1, fabs (target))) return x / beta;
-    if (upper ? f > 0 : f < 0)
-      low = x;
-    else
-      high = x;
+    if (upper ? f > 0 : f < 0) low = x;
+    else high = x;
     if (nextafter (low, INFINITY) >= high) {
       double first = fabs (crpx_private_gamma_tail (alpha, low, upper) - target);
       double second = fabs (crpx_private_gamma_tail (alpha, high, upper) - target);
@@ -205,8 +201,7 @@ temme (double a, double x, int upper)
   int sign = upper ? 1 : -1;
   double z = sign * eta * sqrt (a), value = crpx_private_normal_logcdf (-z), powers[25] = {1}, sum = 0, inverse = 1,
          old = INFINITY;
-  for (unsigned n = 1; n < 25; n++)
-    powers[n] = powers[n - 1] * eta;
+  for (unsigned n = 1; n < 25; n++) powers[n] = powers[n - 1] * eta;
   for (unsigned k = 0; k < 25; k++) {
     double coefficient = igam_asymp_coeff_d[k][0];
     for (unsigned n = 1; n < 25; n++) {
@@ -232,16 +227,14 @@ static double
 polynomial (double x, const double *c, unsigned n)
 {
   double value = c[0];
-  for (unsigned i = 1; i <= n; i++)
-    value = value * x + c[i];
+  for (unsigned i = 1; i <= n; i++) value = value * x + c[i];
   return value;
 }
 static double
 denominator (double x, const double *c, unsigned n)
 {
   double value = x + c[0];
-  for (unsigned i = 1; i < n; i++)
-    value = value * x + c[i];
+  for (unsigned i = 1; i < n; i++) value = value * x + c[i];
   return value;
 }
 
@@ -261,7 +254,6 @@ crpx_private_log_gamma_one_plus (double a)
       power *= a;
       g += (n % 2 ? -1 : 1) * (n <= 12 ? zeta[n - 2] : 1.0L) * power / n;
     }
-  } else
-    g = crpx_lgammafn (1 + a, NULL);
-  return (double) g;
+  } else g = crpx_lgammafn (1 + a, NULL);
+  return (double)g;
 }

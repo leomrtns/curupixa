@@ -11,10 +11,7 @@
 void
 crpx_triplet_index_free (crpx_triplet_index *index)
 {
-  if (index) {
-    free (index->mrca_depth);
-    free (index);
-  }
+  if (index) { free (index->mrca_depth); free (index); }
 }
 crpx_status
 crpx_triplet_index_new (const crpx_tree *tree, const crpx_node_id *tips, size_t taxa, crpx_triplet_index **out)
@@ -28,31 +25,19 @@ crpx_triplet_index_new (const crpx_tree *tree, const crpx_node_id *tips, size_t 
   crpx_status status = crpx_ancestry_index_new (tree, &ancestry);
   if (status != CRPX_OK) return status;
   crpx_triplet_index *index = calloc (1, sizeof (*index));
-  if (!index) {
-    crpx_ancestry_index_free (ancestry);
-    return CRPX_ERROR_ALLOCATION;
-  }
+  if (!index) { crpx_ancestry_index_free (ancestry); return CRPX_ERROR_ALLOCATION; }
   index->taxa = taxa;
   index->mrca_depth = taxa ? calloc (taxa * taxa, sizeof (uint32_t)) : NULL;
-  if (taxa && !index->mrca_depth) {
-    status = CRPX_ERROR_ALLOCATION;
-    goto done;
-  }
+  if (taxa && !index->mrca_depth) { status = CRPX_ERROR_ALLOCATION; goto done; }
   for (size_t i = 0; i < taxa; i++) {
-    if (!crpx_ancestry_index_is_leaf (ancestry, tips[i])) {
-      status = CRPX_ERROR_INVALID_ARGUMENT;
-      goto done;
-    }
+    if (!crpx_ancestry_index_is_leaf (ancestry, tips[i])) { status = CRPX_ERROR_INVALID_ARGUMENT; goto done; }
     for (size_t j = 0; j < i; j++) {
-      if (tips[i] == tips[j]) {
-        status = CRPX_ERROR_INVALID_ARGUMENT;
-        goto done;
-      }
+      if (tips[i] == tips[j]) { status = CRPX_ERROR_INVALID_ARGUMENT; goto done; }
       crpx_node_id ancestor;
       status = crpx_ancestry_index_lca (ancestry, tips[i], tips[j], &ancestor);
       if (status != CRPX_OK) goto done;
       index->mrca_depth[i * taxa + j] = index->mrca_depth[j * taxa + i] =
-        crpx_ancestry_index_depth (ancestry, ancestor);
+          crpx_ancestry_index_depth (ancestry, ancestor);
     }
   }
   *out = index;

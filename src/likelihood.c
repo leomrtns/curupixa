@@ -52,19 +52,16 @@ crpx_likelihood_workspace_clear (crpx_likelihood_workspace *w)
 void
 crpx_likelihood_workspace_free (crpx_likelihood_workspace *w)
 {
-  if (w) {
-    crpx_likelihood_workspace_clear (w);
-    free (w);
-  }
+  if (w) { crpx_likelihood_workspace_clear (w); free (w); }
 }
 size_t
 crpx_likelihood_workspace_storage_size (const crpx_likelihood_workspace *w)
 {
   return w ? sizeof (*w) +
-               (w->partial_capacity + w->scale_capacity + w->pattern_capacity + 2 * w->state_capacity +
-                w->pi_capacity) *
-                 sizeof (double) +
-               w->kernel_capacity * sizeof (crpx_log_kernel)
+                 (w->partial_capacity + w->scale_capacity + w->pattern_capacity + 2 * w->state_capacity +
+                  w->pi_capacity) *
+                     sizeof (double) +
+                 w->kernel_capacity * sizeof (crpx_log_kernel)
            : 0;
 }
 struct crpx_likelihood_binding {
@@ -79,7 +76,7 @@ crpx_likelihood_binding_free (crpx_likelihood_binding *b)
   if (!b) return;
   crpx_tree_workspace_free (b->traversal);
   crpx_tree_free (b->tree);
-  crpx_character_data_free ((crpx_character_data *) b->data);
+  crpx_character_data_free ((crpx_character_data *)b->data);
   free (b->tip_index);
   free (b);
 }
@@ -93,34 +90,23 @@ crpx_likelihood_binding_new (const crpx_tree *tree, const crpx_character_data *d
   if (nodes > SIZE_MAX / sizeof (size_t) || taxa > SIZE_MAX / sizeof (crpx_node_id)) return CRPX_ERROR_OVERFLOW;
   crpx_likelihood_binding *b = calloc (1, sizeof (*b));
   crpx_node_id *tips = malloc (taxa * sizeof (*tips));
-  if (!b || !tips) {
-    free (b);
-    free (tips);
-    return CRPX_ERROR_ALLOCATION;
-  }
+  if (!b || !tips) { free (b); free (tips); return CRPX_ERROR_ALLOCATION; }
   crpx_status status = crpx_character_data_retain (data);
-  if (status == CRPX_OK) {
-    b->data = data;
-    status = crpx_tree_clone (tree, &b->tree);
-  }
+  if (status == CRPX_OK) { b->data = data; status = crpx_tree_clone (tree, &b->tree); }
   if (status == CRPX_OK) {
     b->tip_index = malloc (nodes * sizeof (*b->tip_index));
     if (!b->tip_index) status = CRPX_ERROR_ALLOCATION;
   }
   if (status == CRPX_OK) status = crpx_character_data_map_tips (data, b->tree, tips, taxa);
   if (status == CRPX_OK) {
-    for (size_t i = 0; i < nodes; ++i)
-      b->tip_index[i] = SIZE_MAX;
-    for (size_t i = 0; i < taxa; ++i)
-      b->tip_index[tips[i]] = i;
+    for (size_t i = 0; i < nodes; ++i) b->tip_index[i] = SIZE_MAX;
+    for (size_t i = 0; i < taxa; ++i) b->tip_index[tips[i]] = i;
     status = crpx_tree_workspace_new (CRPX_TREE_WORKSPACE_TRAVERSAL, &b->traversal);
   }
   if (status == CRPX_OK) status = crpx_tree_workspace_refresh (b->traversal, b->tree);
   free (tips);
-  if (status != CRPX_OK)
-    crpx_likelihood_binding_free (b);
-  else
-    *out = b;
+  if (status != CRPX_OK) crpx_likelihood_binding_free (b);
+  else *out = b;
   return status;
 }
 static crpx_status
@@ -159,16 +145,10 @@ evaluate_core (const crpx_tree *tree, const crpx_character_data *data, const crp
   crpx_tree_workspace *traversal = binding ? binding->traversal : NULL;
   crpx_node_id *tips = binding ? NULL : malloc (taxa * sizeof (*tips));
   size_t *tip_index = binding ? binding->tip_index : malloc (nodes * sizeof (*tip_index));
-  if (!tip_index || (!binding && !tips)) {
-    status = CRPX_ERROR_ALLOCATION;
-    goto done;
-  }
+  if (!tip_index || (!binding && !tips)) { status = CRPX_ERROR_ALLOCATION; goto done; }
   if (nodes > w->kernel_capacity) {
     crpx_log_kernel *grown = realloc (w->kernels, nodes * sizeof (*grown));
-    if (!grown) {
-      status = CRPX_ERROR_ALLOCATION;
-      goto done;
-    }
+    if (!grown) { status = CRPX_ERROR_ALLOCATION; goto done; }
     w->kernels = grown;
     w->kernel_capacity = nodes;
   }
@@ -179,16 +159,13 @@ evaluate_core (const crpx_tree *tree, const crpx_character_data *data, const crp
   if (!binding) {
     status = crpx_character_data_map_tips (data, tree, tips, taxa);
     if (status != CRPX_OK) goto done;
-    for (size_t i = 0; i < nodes; ++i)
-      tip_index[i] = SIZE_MAX;
-    for (size_t i = 0; i < taxa; ++i)
-      tip_index[tips[i]] = i;
+    for (size_t i = 0; i < nodes; ++i) tip_index[i] = SIZE_MAX;
+    for (size_t i = 0; i < taxa; ++i) tip_index[tips[i]] = i;
     status = crpx_tree_workspace_new (CRPX_TREE_WORKSPACE_TRAVERSAL, &traversal);
     if (status == CRPX_OK) status = crpx_tree_workspace_refresh (traversal, tree);
     if (status != CRPX_OK) goto done;
   }
-  for (size_t i = 0; i < states; ++i)
-    log_pi[i] = log (m->pi[i]);
+  for (size_t i = 0; i < states; ++i) log_pi[i] = log (m->pi[i]);
   crpx_node_id root = crpx_tree_root (tree), first = CRPX_NODE_NONE, second = CRPX_NODE_NONE;
   if (o->collapse_binary_root) {
     first = crpx_tree_first_child (tree, root);
@@ -199,33 +176,25 @@ evaluate_core (const crpx_tree *tree, const crpx_character_data *data, const crp
       goto done;
     }
   }
-  for (size_t node = 0; node < nodes; ++node)
-    if (node != root) {
-      double value;
-      if (node == first)
-        value = o->root_edge_value;
-      else if (node == second)
-        value = 0;
-      else if (o->edge_values)
-        value = o->edge_values[node];
-      else if (o->branch_mode == CRPX_BRANCH_SITEWISE_EXPONENTIAL)
-        value = o->mean_branch_length;
-      else {
-        status = crpx_tree_branch_length (tree, (crpx_node_id) node, &value);
-        if (status != CRPX_OK) goto done;
-      }
-      if (!isfinite (value) || value < 0) {
-        status = CRPX_ERROR_INVALID_ARGUMENT;
-        goto done;
-      }
-      crpx_private_likelihood_prepare_kernel (m, value, o->branch_mode, kernels + node);
-      if (m->hky || m->rates)
-        for (size_t entry = 0; entry < 16; ++entry)
-          if (isnan (kernels[node].matrix[entry]) || kernels[node].matrix[entry] == INFINITY) {
-            status = CRPX_ERROR_OVERFLOW;
-            goto done;
-          }
+  for (size_t node = 0; node < nodes; ++node) if (node != root) {
+    double value;
+    if (node == first) value = o->root_edge_value;
+    else if (node == second) value = 0;
+    else if (o->edge_values) value = o->edge_values[node];
+    else if (o->branch_mode == CRPX_BRANCH_SITEWISE_EXPONENTIAL) value = o->mean_branch_length;
+    else {
+      status = crpx_tree_branch_length (tree, (crpx_node_id)node, &value);
+      if (status != CRPX_OK) goto done;
     }
+    if (!isfinite (value) || value < 0) { status = CRPX_ERROR_INVALID_ARGUMENT; goto done; }
+    crpx_private_likelihood_prepare_kernel (m, value, o->branch_mode, kernels + node);
+    if (m->hky || m->rates)
+      for (size_t entry = 0; entry < 16; ++entry)
+        if (isnan (kernels[node].matrix[entry]) || kernels[node].matrix[entry] == INFINITY) {
+          status = CRPX_ERROR_OVERFLOW;
+          goto done;
+        }
+  }
   status = reserve (&w->partials, &w->partial_capacity, blocks * nodes * states);
   if (status == CRPX_OK) status = reserve (&w->scales, &w->scale_capacity, blocks * nodes);
   if (status == CRPX_OK) status = reserve (&w->pattern_logs, &w->pattern_capacity, patterns);
@@ -253,7 +222,7 @@ evaluate_core (const crpx_tree *tree, const crpx_character_data *data, const crp
     double *vectors = w->partials + block * nodes * states, *scales = w->scales + block * nodes;
     for (size_t k = 0; k < nodes; ++k) {
       crpx_node_id node = order[k], child = crpx_tree_first_child (tree, node);
-      double *v = vectors + (size_t) node * states;
+      double *v = vectors + (size_t)node * states;
       scales[node] = 0;
       if (child == CRPX_NODE_NONE) {
         const double *input = observations + (p * taxa + tip_index[node]) * states;
@@ -262,48 +231,38 @@ evaluate_core (const crpx_tree *tree, const crpx_character_data *data, const crp
           v[s] = log (input[s]);
           if (v[s] > maximum) maximum = v[s];
         }
-        for (size_t s = 0; s < states; ++s)
-          v[s] -= maximum;
+        for (size_t s = 0; s < states; ++s) v[s] -= maximum;
         scales[node] = maximum;
       } else {
-        for (size_t s = 0; s < states; ++s)
-          v[s] = 0;
+        for (size_t s = 0; s < states; ++s) v[s] = 0;
         for (; child != CRPX_NODE_NONE; child = crpx_tree_next_sibling (tree, child)) {
           if (joint)
-            crpx_private_likelihood_project_max (m, kernels + child, vectors + (size_t) child * states, w->projected);
+            crpx_private_likelihood_project_max (m, kernels + child, vectors + (size_t)child * states, w->projected);
           else
-            crpx_private_likelihood_project (m, kernels + child, vectors + (size_t) child * states, log_pi,
+            crpx_private_likelihood_project (m, kernels + child, vectors + (size_t)child * states, log_pi,
                                              w->projected);
           double maximum = -INFINITY;
           for (size_t s = 0; s < states; ++s) {
             v[s] += w->projected[s];
             if (v[s] > maximum) maximum = v[s];
           }
-          if (maximum == -INFINITY) {
-            scales[node] = 0;
-            continue;
-          }
+          if (maximum == -INFINITY) { scales[node] = 0; continue; }
           scales[node] += scales[child] + maximum;
-          if (!isfinite (scales[node])) {
-            status = CRPX_ERROR_OVERFLOW;
-            goto done;
-          }
-          for (size_t s = 0; s < states; ++s)
-            v[s] -= maximum;
+          if (!isfinite (scales[node])) { status = CRPX_ERROR_OVERFLOW; goto done; }
+          for (size_t s = 0; s < states; ++s) v[s] -= maximum;
         }
       }
     }
     double log_probability = -INFINITY;
     for (size_t s = 0; s < states; ++s) {
-      double candidate = log_pi[s] + vectors[(size_t) root * states + s];
+      double candidate = log_pi[s] + vectors[(size_t)root * states + s];
       if (joint) {
         if (candidate > log_probability) log_probability = candidate;
-      } else
-        log_probability = crpx_private_likelihood_log_add (log_probability, candidate);
+      } else log_probability = crpx_private_likelihood_log_add (log_probability, candidate);
     }
     if (log_probability != -INFINITY) log_probability += scales[root];
     w->pattern_logs[p] = log_probability;
-    if (weights[p]) total += (long double) weights[p] * log_probability;
+    if (weights[p]) total += (long double)weights[p] * log_probability;
   }
   if (isnan (total) || total > DBL_MAX || (isfinite (total) && total < -DBL_MAX)) {
     status = CRPX_ERROR_OVERFLOW;
@@ -314,13 +273,9 @@ evaluate_core (const crpx_tree *tree, const crpx_character_data *data, const crp
   w->patterns = patterns;
   w->retained = o->retain_partials;
   w->valid = true;
-  *result = (double) total;
+  *result = (double)total;
 done:
-  if (!binding) {
-    free (tips);
-    free (tip_index);
-    crpx_tree_workspace_free (traversal);
-  }
+  if (!binding) { free (tips); free (tip_index); crpx_tree_workspace_free (traversal); }
   return status;
 }
 crpx_status
@@ -366,8 +321,7 @@ crpx_likelihood_workspace_partial (crpx_likelihood_workspace *w, crpx_node_id no
   double offset;
   crpx_status status = crpx_likelihood_workspace_log_partial (w, node, pattern, &logs, &offset);
   if (status != CRPX_OK) return status;
-  for (size_t s = 0; s < w->states; ++s)
-    w->scratch[s] = exp (logs[s]);
+  for (size_t s = 0; s < w->states; ++s) w->scratch[s] = exp (logs[s]);
   *values = w->scratch;
   *scale = offset;
   return CRPX_OK;

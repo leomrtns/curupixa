@@ -22,7 +22,7 @@ crpx_clock_sample (const crpx_clock_model *model, const crpx_tree *tree, const d
   for (size_t i = 0; i < count; i++) {
     crpx_node_id node = order[i], parent = crpx_tree_parent (tree, node);
     double mean =
-      parent == CRPX_NODE_NONE || model->kind != CRPX_CLOCK_AUTOCORRELATED ? model->mean_rate : rates[parent];
+        parent == CRPX_NODE_NONE || model->kind != CRPX_CLOCK_AUTOCORRELATED ? model->mean_rate : rates[parent];
     double v = parent == CRPX_NODE_NONE ? 0 : variance (model, tree, ages, node);
     if (parent == CRPX_NODE_NONE || model->kind == CRPX_CLOCK_STRICT ||
         (model->kind == CRPX_CLOCK_AUTOCORRELATED && !v))
@@ -34,10 +34,7 @@ crpx_clock_sample (const crpx_clock_model *model, const crpx_tree *tree, const d
       if (!u) u = 0x1p-54;
       rates[node] = model->kind == CRPX_CLOCK_EXPONENTIAL ? -mean * log1p (-u)
                                                           : crpx_qlnorm (u, log (mean) - v / 2, sqrt (v), false);
-      if (!isfinite (rates[node]) || rates[node] <= 0) {
-        status = CRPX_ERROR_OVERFLOW;
-        break;
-      }
+      if (!isfinite (rates[node]) || rates[node] <= 0) { status = CRPX_ERROR_OVERFLOW; break; }
     }
   }
   crpx_tree_workspace_reset (workspace);
@@ -52,21 +49,16 @@ crpx_clock_log_density (const crpx_clock_model *model, const crpx_tree *tree, co
   if (status != CRPX_OK) return status;
   double total = 0;
   for (size_t i = 0; i < count; i++) {
-    crpx_node_id node = (crpx_node_id) i, parent = crpx_tree_parent (tree, node);
-    if (!isfinite (rates[node]) || rates[node] <= 0) {
-      status = CRPX_ERROR_INVALID_ARGUMENT;
-      break;
-    }
+    crpx_node_id node = (crpx_node_id)i, parent = crpx_tree_parent (tree, node);
+    if (!isfinite (rates[node]) || rates[node] <= 0) { status = CRPX_ERROR_INVALID_ARGUMENT; break; }
     double mean =
-      parent == CRPX_NODE_NONE || model->kind != CRPX_CLOCK_AUTOCORRELATED ? model->mean_rate : rates[parent];
+        parent == CRPX_NODE_NONE || model->kind != CRPX_CLOCK_AUTOCORRELATED ? model->mean_rate : rates[parent];
     double v = parent == CRPX_NODE_NONE ? 0 : variance (model, tree, ages, node);
     if (parent == CRPX_NODE_NONE || model->kind == CRPX_CLOCK_STRICT ||
         (model->kind == CRPX_CLOCK_AUTOCORRELATED && !v)) {
       if (rates[node] != mean) total = -INFINITY;
-    } else if (model->kind == CRPX_CLOCK_EXPONENTIAL)
-      total += -log (mean) - rates[node] / mean;
-    else
-      total += crpx_dlnorm (rates[node], log (mean) - v / 2, sqrt (v), true);
+    } else if (model->kind == CRPX_CLOCK_EXPONENTIAL) total += -log (mean) - rates[node] / mean;
+    else total += crpx_dlnorm (rates[node], log (mean) - v / 2, sqrt (v), true);
   }
   crpx_tree_workspace_reset (workspace);
   if (status != CRPX_OK) return status;
@@ -91,13 +83,13 @@ prepare (const crpx_clock_model *model, const crpx_tree *tree, const double *age
     return CRPX_ERROR_INVALID_ARGUMENT;
   }
   for (size_t node = 0; node < count; node++) {
-    crpx_node_id parent = crpx_tree_parent (tree, (crpx_node_id) node);
+    crpx_node_id parent = crpx_tree_parent (tree, (crpx_node_id)node);
     if (!isfinite (ages[node]) ||
         (parent != CRPX_NODE_NONE && (!isfinite (ages[parent] - ages[node]) || ages[parent] < ages[node]))) {
       crpx_tree_workspace_reset (workspace);
       return CRPX_ERROR_INVALID_ARGUMENT;
     }
-    if (parent != CRPX_NODE_NONE && !isfinite (variance (model, tree, ages, (crpx_node_id) node))) {
+    if (parent != CRPX_NODE_NONE && !isfinite (variance (model, tree, ages, (crpx_node_id)node))) {
       crpx_tree_workspace_reset (workspace);
       return CRPX_ERROR_OVERFLOW;
     }

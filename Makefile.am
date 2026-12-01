@@ -13,6 +13,7 @@ pkgconfig_DATA += curupixa-inference.pc
 endif
 EXTRA_DIST = CMakeLists.txt cmake/config.h.in cmake/curupixaConfig.cmake.in cmake/InstallPkgConfig.cmake.in \
   tools/module_map.py docs/source-map.md \
+  .clang-format tools/format_c.py docs/c-style.md \
   curupixa.pc.in curupixa-core.pc.in curupixa-runtime.pc.in curupixa-phylogenetics.pc.in curupixa-gene-species.pc.in curupixa-inference.pc.in \
   docs/261107.mit-licence-audit.md docs/261107.licence-provenance-findings.csv \
   docs/mit-transition.md docs/integer-mixers.md docs/rooting.md docs/graph-clustering.md docs/sequence-hashing.md docs/licence-provenance-update.md docs/random-hashing.md docs/probability-numerics.md docs/molecular-clocks.md docs/comparative-methods.md docs/tree-sampling.md \

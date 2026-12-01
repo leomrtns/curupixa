@@ -34,19 +34,14 @@ crpx_quasi_sequence_new (crpx_quasi_kind kind, size_t dimensions, crpx_quasi_seq
     static const unsigned initial[8][5] = {{0},       {1},          {1, 3},        {1, 3, 1},
                                            {1, 1, 1}, {1, 1, 3, 3}, {1, 3, 5, 13}, {1, 1, 5, 5, 17}};
     sequence->directions = calloc (dimensions * 64, sizeof (uint64_t));
-    if (!sequence->directions) {
-      crpx_quasi_sequence_free (sequence);
-      return CRPX_ERROR_ALLOCATION;
-    }
+    if (!sequence->directions) { crpx_quasi_sequence_free (sequence); return CRPX_ERROR_ALLOCATION; }
     for (size_t dimension = 0; dimension < dimensions; dimension++) {
       uint64_t *directions = sequence->directions + dimension * 64;
       if (!dimension)
-        for (unsigned bit = 0; bit < 64; bit++)
-          directions[bit] = UINT64_C (1) << (63 - bit);
+        for (unsigned bit = 0; bit < 64; bit++) directions[bit] = UINT64_C (1) << (63 - bit);
       else {
         unsigned order = degree[dimension];
-        for (unsigned bit = 0; bit < order; bit++)
-          directions[bit] = (uint64_t) initial[dimension][bit] << (63 - bit);
+        for (unsigned bit = 0; bit < order; bit++) directions[bit] = (uint64_t)initial[dimension][bit] << (63 - bit);
         for (unsigned bit = order; bit < 64; bit++) {
           directions[bit] = directions[bit - order] ^ (directions[bit - order] >> order);
           for (unsigned term = 1; term < order; term++)
@@ -56,14 +51,10 @@ crpx_quasi_sequence_new (crpx_quasi_kind kind, size_t dimensions, crpx_quasi_seq
     }
   } else {
     sequence->bases = malloc (dimensions * sizeof (*sequence->bases));
-    if (!sequence->bases) {
-      crpx_quasi_sequence_free (sequence);
-      return CRPX_ERROR_ALLOCATION;
-    }
+    if (!sequence->bases) { crpx_quasi_sequence_free (sequence); return CRPX_ERROR_ALLOCATION; }
     unsigned prime = 2;
     for (size_t i = 0; i < dimensions; i++) {
-      while (!is_prime (prime))
-        prime++;
+      while (!is_prime (prime)) prime++;
       sequence->bases[i] = prime++;
     }
   }
@@ -73,11 +64,7 @@ crpx_quasi_sequence_new (crpx_quasi_kind kind, size_t dimensions, crpx_quasi_seq
 void
 crpx_quasi_sequence_free (crpx_quasi_sequence *sequence)
 {
-  if (sequence) {
-    free (sequence->directions);
-    free (sequence->bases);
-    free (sequence);
-  }
+  if (sequence) { free (sequence->directions); free (sequence->bases); free (sequence); }
 }
 crpx_status
 crpx_quasi_sequence_seek (crpx_quasi_sequence *sequence, uint64_t next_index)
@@ -95,20 +82,19 @@ crpx_quasi_sequence_next (crpx_quasi_sequence *sequence, double *point, size_t c
     uint64_t index = sequence->index;
     if (sequence->kind == CRPX_QUASI_SOBOL) {
       uint64_t gray = index ^ (index >> 1), value = 0;
-      for (unsigned bit = 0; gray; bit++, gray >>= 1)
-        if (gray & 1) value ^= sequence->directions[dimension * 64 + bit];
-      point[dimension] = (double) (value >> 11) * 0x1p-53;
+      for (unsigned bit = 0; gray; bit++, gray >>= 1) if (gray & 1) value ^= sequence->directions[dimension * 64 + bit];
+      point[dimension] = (double)(value >> 11) * 0x1p-53;
     } else {
       unsigned base = sequence->bases[dimension];
       long double value = 0, place = 1.0L / base;
       while (index) {
-        unsigned digit = (unsigned) (index % base);
+        unsigned digit = (unsigned)(index % base);
         if (sequence->kind == CRPX_QUASI_REVERSE_HALTON && digit) digit = base - digit;
         value += digit * place;
         place /= base;
         index /= base;
       }
-      point[dimension] = fmin ((double) value, nextafter (1.0, 0.0));
+      point[dimension] = fmin ((double)value, nextafter (1.0, 0.0));
     }
   }
   sequence->index++;
@@ -117,7 +103,6 @@ crpx_quasi_sequence_next (crpx_quasi_sequence *sequence, double *point, size_t c
 static bool
 is_prime (unsigned number)
 {
-  for (unsigned divisor = 2; divisor <= number / divisor; divisor++)
-    if (!(number % divisor)) return false;
+  for (unsigned divisor = 2; divisor <= number / divisor; divisor++) if (!(number % divisor)) return false;
   return number >= 2;
 }

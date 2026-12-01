@@ -53,22 +53,16 @@ crpx_phylogenetic_prediction (const crpx_tree *tree, const crpx_node_id *tips, s
   double *cross = NULL, *variances = NULL;
   crpx_status status = prepare_context (tree, tips, count, options, &context);
   if (status != CRPX_OK) goto done;
-  if (context.nodes > SIZE_MAX / count / sizeof (double)) {
-    status = CRPX_ERROR_OVERFLOW;
-    goto done;
-  }
+  if (context.nodes > SIZE_MAX / count / sizeof (double)) { status = CRPX_ERROR_OVERFLOW; goto done; }
   status = observed_covariance (&context, tips, count, &observed);
   if (status != CRPX_OK) goto done;
   cross = malloc (context.nodes * count * sizeof (double));
   variances = malloc (context.nodes * sizeof (double));
-  if (!cross || !variances) {
-    status = CRPX_ERROR_ALLOCATION;
-    goto done;
-  }
+  if (!cross || !variances) { status = CRPX_ERROR_ALLOCATION; goto done; }
   for (size_t node = 0; node < context.nodes; node++) {
-    variances[node] = covariance_entry (&context, (crpx_node_id) node, (crpx_node_id) node);
+    variances[node] = covariance_entry (&context, (crpx_node_id)node, (crpx_node_id)node);
     for (size_t tip = 0; tip < count; tip++)
-      cross[node * count + tip] = covariance_entry (&context, (crpx_node_id) node, tips[tip]);
+      cross[node * count + tip] = covariance_entry (&context, (crpx_node_id)node, tips[tip]);
   }
   status = crpx_gaussian_prediction_new (observed, cross, variances, context.nodes, out);
 done:
@@ -106,8 +100,7 @@ prepare_context (const crpx_tree *tree, const crpx_node_id *tips, size_t count,
   if (!context->heights) return CRPX_ERROR_ALLOCATION;
   for (size_t i = 0; i < count; i++) {
     if (!crpx_ancestry_index_is_leaf (context->ancestry, tips[i])) return CRPX_ERROR_INVALID_ARGUMENT;
-    for (size_t j = 0; j < i; j++)
-      if (tips[i] == tips[j]) return CRPX_ERROR_INVALID_ARGUMENT;
+    for (size_t j = 0; j < i; j++) if (tips[i] == tips[j]) return CRPX_ERROR_INVALID_ARGUMENT;
     if (options->tip_error_variances &&
         (!isfinite (options->tip_error_variances[i]) || options->tip_error_variances[i] < 0))
       return CRPX_ERROR_INVALID_ARGUMENT;
@@ -123,15 +116,9 @@ prepare_context (const crpx_tree *tree, const crpx_node_id *tips, size_t count,
       double length;
       status = crpx_tree_branch_length (tree, node, &length);
       if (status != CRPX_OK) break;
-      if (!isfinite (length) || length < 0) {
-        status = CRPX_ERROR_INVALID_ARGUMENT;
-        break;
-      }
+      if (!isfinite (length) || length < 0) { status = CRPX_ERROR_INVALID_ARGUMENT; break; }
       context->heights[node] = context->heights[parent] + length;
-      if (!isfinite (context->heights[node])) {
-        status = CRPX_ERROR_OVERFLOW;
-        break;
-      }
+      if (!isfinite (context->heights[node])) { status = CRPX_ERROR_OVERFLOW; break; }
     }
   }
   crpx_tree_workspace_free (traversal);
@@ -143,11 +130,11 @@ covariance_entry (const trait_context *context, crpx_node_id first, crpx_node_id
 {
   crpx_node_id ancestor;
   /* Indices were validated during preparation; every query addresses the snapshot. */
-  (void) crpx_ancestry_index_lca (context->ancestry, first, second, &ancestor);
+  (void)crpx_ancestry_index_lca (context->ancestry, first, second, &ancestor);
   double value = context->heights[ancestor];
   if (context->options.kind == CRPX_TRAIT_OU_STATIONARY) {
-    double distance =
-      (context->heights[first] - context->heights[ancestor]) + (context->heights[second] - context->heights[ancestor]);
+    double distance = (context->heights[first] - context->heights[ancestor]) +
+                      (context->heights[second] - context->heights[ancestor]);
     value = exp (-context->options.alpha * distance) / (2 * context->options.alpha);
   }
   return first == second ? value : value * context->options.lambda;

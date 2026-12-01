@@ -24,6 +24,9 @@ The [MIT transition record](docs/mit-transition.md) describes retained third-par
 The guides to [probability kernels](docs/probability-numerics.md) and [random generators and hashes](docs/random-hashing.md) describe the APIs, permissive numerical sources, changed sequences and measured performance.
 ## Find the public interface and implementation
 
+The shared [C layout guide](docs/c-style.md) documents the 120-column code style,
+140-column block comments and compact control flow, including the formatter command.
+
 Public headers are in [`include/curupixa/`](include/curupixa/). Implementation
 files and private headers are in [`src/`](src/); private headers are not
 installed. Start with the header for your operation, or a component umbrella.
@@ -44,7 +47,7 @@ cmake -S . -B build/shared -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON
 cmake --build build/shared --parallel
 ctest --test-dir build/shared --output-on-failure
 ```
-This produces three shared libraries. Omit `-DBUILD_SHARED_LIBS=ON` for static archives. Compression support and OpenMP compilation are optional; no additional packages are downloaded. To build only general phylogenetics, add `-DCURUPIXA_BUILD_GENE_SPECIES=OFF -DCURUPIXA_BUILD_INFERENCE=OFF`. See [build options](docs/build-systems.md) for other configurations and Autotools.
+This produces the enabled foundation, runtime and domain libraries. Omit `-DBUILD_SHARED_LIBS=ON` for static archives. Compression support and OpenMP compilation are optional; no additional packages are downloaded. To build only general phylogenetics, add `-DCURUPIXA_BUILD_GENE_SPECIES=OFF -DCURUPIXA_BUILD_INFERENCE=OFF`. See [build options](docs/build-systems.md) for other configurations and Autotools.
 ## Use Curupixa in your C or C++ project
 Add the repository as a submodule:
 ```sh
@@ -60,7 +63,7 @@ Here `curupixa::phylogenetics` is a **CMake target name**, not C, C++ or R synta
 In C or C++, include the interface you need, for example `#include <tree.h>` or `#include <gene_species_distances.h>`. The component headers `phylogenetics.h`, `gene_species.h` and `inference.h` collect related interfaces; `curupixa.h` includes all three. [C examples](examples) show complete calculations.
 For an installed copy, replace `add_subdirectory()` with `find_package(curupixa CONFIG REQUIRED)`. Other build systems can obtain compiler and linker flags with `pkg-config --cflags --libs curupixa-phylogenetics`, or select `curupixa-gene-species`, `curupixa-inference` or the umbrella `curupixa` package. Add `--static` for static linking. Installation paths and dependency details are in [Library organisation](docs/library-architecture.md).
 ## Use from Python
-All three libraries export C functions and can be called through Python's `ctypes`, CFFI or a compiled extension. There is no packaged Python wrapper yet. The runnable [ctypes example](examples/python_api.py) calls each library:
+The libraries export C functions and can be called through Python's `ctypes`, CFFI or a compiled extension. There is no packaged Curupixa Python wrapper yet. The runnable [ctypes example](examples/python_api.py) calls the domain libraries:
 ```sh
 python3 examples/python_api.py build/shared
 ```

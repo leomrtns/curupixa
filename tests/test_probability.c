@@ -54,10 +54,10 @@ main (void)
   for (int lambda = 1; lambda <= 100; lambda += 11) {
     long double term = expl (-lambda), cumulative = 0;
     for (int x = 0; x < lambda + 20; ++x) {
-      if (x) term *= (long double) lambda / x;
+      if (x) term *= (long double)lambda / x;
       cumulative += term;
-      CLOSE (crpx_ppois (x, lambda, false), (double) cumulative, 1e-13);
-      CLOSE (crpx_dpois (x, lambda, false), (double) term, 1e-14);
+      CLOSE (crpx_ppois (x, lambda, false), (double)cumulative, 1e-13);
+      CLOSE (crpx_dpois (x, lambda, false), (double)term, 1e-14);
     }
     for (size_t j = 0; j < sizeof (probabilities) / sizeof (probabilities[0]); ++j) {
       double quantile = crpx_qpois (probabilities[j], lambda, false);
@@ -69,14 +69,10 @@ main (void)
   }
   double rates[8], total = 0;
   CHECK (crpx_discrete_gamma (0.5, 0.5, rates, 8) == CRPX_OK);
-  for (size_t i = 0; i < 8; ++i) {
-    CHECK (rates[i] > 0);
-    total += rates[i];
-  }
+  for (size_t i = 0; i < 8; ++i) { CHECK (rates[i] > 0); total += rates[i]; }
   CLOSE (total, 8, 1e-13);
   CHECK (crpx_discrete_gamma (1, DBL_MIN, rates, 8) == CRPX_OK);
-  for (size_t i = 0; i < 8; ++i)
-    CHECK (rates[i] > 0 && isfinite (rates[i]));
+  for (size_t i = 0; i < 8; ++i) CHECK (rates[i] > 0 && isfinite (rates[i]));
   CHECK (crpx_discrete_gamma (-1, 1, rates, 8) == CRPX_ERROR_INVALID_ARGUMENT);
   for (int i = 0; i <= 9; ++i) {
     double probability = crpx_pexp_dt (i, 0.3, 9, false);
@@ -91,9 +87,8 @@ main (void)
   int sign;
   CLOSE (crpx_lgammafn (-0.5, &sign), log (2 * sqrt (3.14159265358979323846)), 1e-14);
   CHECK (sign == -1);
-  /* Independent log-gamma fixtures exercise the portable MSVC path as well
-     as Unix builds. Tiny gamma itself overflows although its logarithm does
-     not; the near-overflow fixture detects premature x*log(x) overflow. */
+  /* Independent log-gamma fixtures exercise the portable MSVC path as well as Unix builds. Tiny gamma itself overflows although its
+     logarithm does not; the near-overflow fixture detects premature x*log(x) overflow. */
   CLOSE (crpx_lgammafn (-1.5, &sign), .8600470153764810145, 2e-15);
   CHECK (sign == 1);
   CLOSE (crpx_lgammafn (-2.5, &sign), -.05624371649767405067, 2e-15);
@@ -131,7 +126,7 @@ main (void)
   CLOSE (log (crpx_qweibull (-1000, 2, 1, true)), -500, 1e-13);
   CLOSE (log (crpx_qexp (-1000, 1e-300, true)), -1000 - log (1e-300), 1e-13);
   for (unsigned i = 1; i < 99; i++) {
-    double p = (double) i / 100, x = crpx_qweibull (p, 1.7, 2, false);
+    double p = (double)i / 100, x = crpx_qweibull (p, 1.7, 2, false);
     CLOSE (crpx_pweibull (x, 1.7, 2, false), p, 3e-15);
     CLOSE (crpx_dweibull (x, 1, 2, false), crpx_dexp (x, .5, false), 2e-15);
     CLOSE (crpx_plogis (crpx_qlogis (p, 1, 2, false), 1, 2, false), p, 3e-15);
@@ -141,8 +136,7 @@ main (void)
   crpx_rng_stream stream, duplicate;
   crpx_rng_stream_init (&stream, 11, 42);
   crpx_rng_stream_init (&duplicate, 11, 42);
-  for (int i = 0; i < 100; ++i)
-    CHECK (crpx_rng_gamma (&stream, 0.5, 2) == crpx_rng_gamma (&duplicate, 0.5, 2));
+  for (int i = 0; i < 100; ++i) CHECK (crpx_rng_gamma (&stream, 0.5, 2) == crpx_rng_gamma (&duplicate, 0.5, 2));
   double normal_sum = 0, gamma_sum = 0, poisson_sum = 0;
   for (int i = 0; i < 10000; ++i) {
     normal_sum += crpx_rng_norm (&stream, 2, 1);

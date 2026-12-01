@@ -9,7 +9,13 @@
 #include <stdio.h>
 #include <string.h>
 
-#define CHECK(x) do { if (!(x)) { fprintf (stderr, "%s:%d: %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
+#define CHECK(x)                                                                                                       \
+  do {                                                                                                                 \
+    if (!(x)) {                                                                                                        \
+      fprintf (stderr, "%s:%d: %s\n", __FILE__, __LINE__, #x);                                                         \
+      return 1;                                                                                                        \
+    }                                                                                                                  \
+  } while (0)
 
 static double
 brute (const double *costs, size_t rows, size_t columns, size_t row, unsigned used)
@@ -32,26 +38,29 @@ main (void)
   crpx_rng_stream_init (&stream, 378, 0);
   double costs[24], copy[24], total, old_total;
   size_t assignment[4], old_assignment[4];
-  for (size_t rows = 1; rows <= 4; rows++) for (size_t columns = rows; columns <= 6; columns++)
-    for (size_t repeat = 0; repeat < 40; repeat++) {
-      for (size_t i = 0; i < rows * columns; i++) costs[i] = (double)(crpx_rng_stream_next (&stream) % 13);
-      memcpy (copy, costs, sizeof (costs));
-      CHECK (crpx_assignment_jv_with_workspace (work, costs, rows, columns, assignment, &total) == CRPX_OK);
-      CHECK (crpx_assignment_solve (costs, rows, columns, old_assignment, &old_total) == CRPX_OK);
-      CHECK (total == old_total && total == brute (costs, rows, columns, 0, 0));
-      CHECK (!memcmp (copy, costs, sizeof (costs)));
-      unsigned used = 0;
-      double actual = 0;
-      for (size_t i = 0; i < rows; i++) {
-        CHECK (assignment[i] < columns && !(used & (1U << assignment[i])));
-        used |= 1U << assignment[i]; actual += costs[i * columns + assignment[i]];
+  for (size_t rows = 1; rows <= 4; rows++)
+    for (size_t columns = rows; columns <= 6; columns++)
+      for (size_t repeat = 0; repeat < 40; repeat++) {
+        for (size_t i = 0; i < rows * columns; i++) costs[i] = (double)(crpx_rng_stream_next (&stream) % 13);
+        memcpy (copy, costs, sizeof (costs));
+        CHECK (crpx_assignment_jv_with_workspace (work, costs, rows, columns, assignment, &total) == CRPX_OK);
+        CHECK (crpx_assignment_solve (costs, rows, columns, old_assignment, &old_total) == CRPX_OK);
+        CHECK (total == old_total && total == brute (costs, rows, columns, 0, 0));
+        CHECK (!memcmp (copy, costs, sizeof (costs)));
+        unsigned used = 0;
+        double actual = 0;
+        for (size_t i = 0; i < rows; i++) {
+          CHECK (assignment[i] < columns && !(used & (1U << assignment[i])));
+          used |= 1U << assignment[i];
+          actual += costs[i * columns + assignment[i]];
+        }
+        CHECK (actual == total);
       }
-      CHECK (actual == total);
-    }
   memset (costs, 0, sizeof (costs));
   CHECK (crpx_assignment_jv (costs, 4, 6, assignment, &total) == CRPX_OK && total == 0);
   for (size_t i = 0; i < 4; i++) CHECK (assignment[i] == i);
-  total = -1; assignment[0] = 99;
+  total = -1;
+  assignment[0] = 99;
   costs[0] = NAN;
   CHECK (crpx_assignment_jv_with_workspace (work, costs, 2, 2, assignment, &total) == CRPX_ERROR_INVALID_ARGUMENT);
   CHECK (assignment[0] == 99 && total == -1);

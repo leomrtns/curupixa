@@ -36,7 +36,7 @@ popcount (uint64_t x)
   x -= (x >> 1) & UINT64_C (0x5555555555555555);
   x = (x & UINT64_C (0x3333333333333333)) + ((x >> 2) & UINT64_C (0x3333333333333333));
   x = (x + (x >> 4)) & UINT64_C (0x0f0f0f0f0f0f0f0f);
-  return (size_t) ((x * UINT64_C (0x0101010101010101)) >> 56);
+  return (size_t)((x * UINT64_C (0x0101010101010101)) >> 56);
 }
 static uint64_t
 mask (size_t bits)
@@ -79,10 +79,7 @@ crpx_spr_workspace_new (crpx_spr_workspace **out)
 void
 crpx_spr_workspace_free (crpx_spr_workspace *w)
 {
-  if (w) {
-    crpx_spr_workspace_clear (w);
-    free (w);
-  }
+  if (w) { crpx_spr_workspace_clear (w); free (w); }
 }
 size_t
 crpx_spr_workspace_storage_size (const crpx_spr_workspace *w)
@@ -90,35 +87,26 @@ crpx_spr_workspace_storage_size (const crpx_spr_workspace *w)
   if (!w) return 0;
   const spr_set *sets[] = {&w->a, &w->b, &w->agree, &w->disagree};
   size_t n = sizeof (*w);
-  for (size_t i = 0; i < 4; ++i)
-    n += sets[i]->capacity * (sizeof (spr_row) + sets[i]->stride * sizeof (uint64_t));
+  for (size_t i = 0; i < 4; ++i) n += sets[i]->capacity * (sizeof (spr_row) + sets[i]->stride * sizeof (uint64_t));
   return n + w->assignment_capacity * w->assignment_capacity * sizeof (double) +
          (w->assignment_capacity + w->index_capacity) * sizeof (size_t) + w->scratch_words * sizeof (uint64_t);
 }
 static crpx_status
 set_reserve (spr_set *s, size_t rows, size_t words)
 {
-  if (rows <= s->capacity && words <= s->stride) {
-    s->count = 0;
-    return CRPX_OK;
-  }
+  if (rows <= s->capacity && words <= s->stride) { s->count = 0; return CRPX_OK; }
   size_t capacity = rows > s->capacity ? rows : s->capacity, stride = words > s->stride ? words : s->stride;
   if (capacity > SIZE_MAX / sizeof (spr_row) || (stride && capacity > SIZE_MAX / stride / sizeof (uint64_t)))
     return CRPX_ERROR_OVERFLOW;
   spr_row *r = capacity ? calloc (capacity, sizeof (*r)) : NULL;
   uint64_t *storage = capacity && stride ? calloc (capacity * stride, sizeof (*storage)) : NULL;
-  if (capacity && (!r || !storage)) {
-    free (r);
-    free (storage);
-    return CRPX_ERROR_ALLOCATION;
-  }
+  if (capacity && (!r || !storage)) { free (r); free (storage); return CRPX_ERROR_ALLOCATION; }
   set_free (s);
   s->rows = r;
   s->storage = storage;
   s->capacity = capacity;
   s->stride = stride;
-  for (size_t i = 0; i < capacity; ++i)
-    r[i].words = storage + i * stride;
+  for (size_t i = 0; i < capacity; ++i) r[i].words = storage + i * stride;
   return CRPX_OK;
 }
 static void
@@ -128,12 +116,10 @@ normalise (spr_row *r, size_t bits)
   r->ones = 0;
   if (!r->nwords) return;
   r->words[r->nwords - 1] &= mask (bits);
-  for (size_t i = 0; i < r->nwords; ++i)
-    r->ones += popcount (r->words[i]);
+  for (size_t i = 0; i < r->nwords; ++i) r->ones += popcount (r->words[i]);
   /* Match the reference orientation: equal-size sides retain bit zero. */
   if (r->ones > bits - r->ones || (r->ones == bits - r->ones && !(r->words[0] & 1))) {
-    for (size_t i = 0; i < r->nwords; ++i)
-      r->words[i] = ~r->words[i];
+    for (size_t i = 0; i < r->nwords; ++i) r->words[i] = ~r->words[i];
     r->words[r->nwords - 1] &= mask (bits);
     r->ones = bits - r->ones;
   }
@@ -171,10 +157,8 @@ simplify (spr_set *s, size_t bits)
 {
   for (size_t i = 0; i < s->count;) {
     normalise (s->rows + i, bits);
-    if (s->rows[i].ones < 2)
-      erase (s, i);
-    else
-      ++i;
+    if (s->rows[i].ones < 2) erase (s, i);
+    else ++i;
   }
   if (s->count > 1) qsort (s->rows, s->count, sizeof (spr_row), compare_rows);
   /* Do not overwrite row descriptors: each owns a distinct slice of storage. */
@@ -183,8 +167,7 @@ simplify (spr_set *s, size_t bits)
       spr_row removed = s->rows[i];
       memmove (s->rows + i, s->rows + i + 1, (s->count - i - 1) * sizeof (spr_row));
       s->rows[--s->count] = removed;
-    } else
-      ++i;
+    } else ++i;
   }
 }
 static void
@@ -192,12 +175,8 @@ agreement (crpx_spr_workspace *w)
 {
   for (size_t i = 0; i < w->a.count;) {
     size_t j = 0;
-    for (; j < w->b.count; ++j)
-      if (equal (w->a.rows + i, w->b.rows + j)) break;
-    if (j == w->b.count) {
-      ++i;
-      continue;
-    }
+    for (; j < w->b.count; ++j) if (equal (w->a.rows + i, w->b.rows + j)) break;
+    if (j == w->b.count) { ++i; continue; }
     row_copy (w->agree.rows + w->agree.count++, w->a.rows + i);
     erase (&w->a, i);
     erase (&w->b, j);
@@ -207,10 +186,8 @@ static void
 bit_set (spr_row *r, size_t i, bool value)
 {
   uint64_t bit = UINT64_C (1) << (i % 64);
-  if (value)
-    r->words[i / 64] |= bit;
-  else
-    r->words[i / 64] &= ~bit;
+  if (value) r->words[i / 64] |= bit;
+  else r->words[i / 64] &= ~bit;
 }
 static bool
 bit_get (const spr_row *r, size_t i)
@@ -222,8 +199,7 @@ replace_bit (crpx_spr_workspace *w, size_t to, size_t from)
 {
   spr_set *sets[] = {&w->a, &w->b, &w->agree};
   for (size_t k = 0; k < 3; ++k)
-    for (size_t i = 0; i < sets[k]->count; ++i)
-      bit_set (sets[k]->rows + i, to, bit_get (sets[k]->rows + i, from));
+    for (size_t i = 0; i < sets[k]->count; ++i) bit_set (sets[k]->rows + i, to, bit_get (sets[k]->rows + i, from));
 }
 static void
 resize_sets (crpx_spr_workspace *w)
@@ -237,19 +213,13 @@ compress_agreement (crpx_spr_workspace *w)
 {
   for (;;) {
     size_t i = 0;
-    for (; i < w->agree.count; ++i)
-      if (w->agree.rows[i].ones == 2) break;
+    for (; i < w->agree.count; ++i) if (w->agree.rows[i].ones == 2) break;
     if (i == w->agree.count) break;
     size_t first = SIZE_MAX, second = SIZE_MAX;
-    for (size_t bit = 0; bit < w->bits; ++bit)
-      if (bit_get (w->agree.rows + i, bit)) {
-        if (first == SIZE_MAX)
-          first = bit;
-        else {
-          second = bit;
-          break;
-        }
-      }
+    for (size_t bit = 0; bit < w->bits; ++bit) if (bit_get (w->agree.rows + i, bit)) {
+      if (first == SIZE_MAX) first = bit;
+      else { second = bit; break; }
+    }
     if (second < w->bits - 1) replace_bit (w, second, w->bits - 1);
     --w->bits;
     resize_sets (w);
@@ -262,16 +232,12 @@ assign (crpx_spr_workspace *w, uint64_t *score)
   *score = 0;
   w->disagree.count = 0;
   if (!n) return CRPX_OK;
-  if (n > SIZE_MAX / n || n * n > SIZE_MAX / sizeof (double) || (long double) n * (w->bits / 2) > 9007199254740992.0L)
+  if (n > SIZE_MAX / n || n * n > SIZE_MAX / sizeof (double) || (long double)n * (w->bits / 2) > 9007199254740992.0L)
     return CRPX_ERROR_OVERFLOW;
   if (n > w->assignment_capacity) {
     double *costs = malloc (n * n * sizeof (double));
     size_t *a = malloc (n * sizeof (size_t));
-    if (!costs || !a) {
-      free (costs);
-      free (a);
-      return CRPX_ERROR_ALLOCATION;
-    }
+    if (!costs || !a) { free (costs); free (a); return CRPX_ERROR_ALLOCATION; }
     free (w->costs);
     free (w->assignment);
     w->costs = costs;
@@ -282,30 +248,27 @@ assign (crpx_spr_workspace *w, uint64_t *score)
   for (size_t i = 0; i < w->a.count; ++i)
     for (size_t j = 0; j < w->b.count; ++j) {
       size_t ones = 0;
-      for (size_t k = 0; k < words_for (w->bits); ++k)
-        ones += popcount (w->a.rows[i].words[k] ^ w->b.rows[j].words[k]);
+      for (size_t k = 0; k < words_for (w->bits); ++k) ones += popcount (w->a.rows[i].words[k] ^ w->b.rows[j].words[k]);
       if (w->bits - ones < ones) ones = w->bits - ones;
-      w->costs[i * n + j] = (double) ones;
+      w->costs[i * n + j] = (double)ones;
     }
   double total;
   crpx_status status = crpx_assignment_solve (w->costs, n, n, w->assignment, &total);
   if (status != CRPX_OK) return status;
-  *score = (uint64_t) total;
-  for (size_t i = 0; i < w->a.count; ++i)
-    if (w->assignment[i] < w->b.count) {
-      spr_row *r = w->disagree.rows + w->disagree.count++;
-      for (size_t k = 0; k < words_for (w->bits); ++k)
-        r->words[k] = w->a.rows[i].words[k] ^ w->b.rows[w->assignment[i]].words[k];
-      normalise (r, w->bits);
-    }
+  *score = (uint64_t)total;
+  for (size_t i = 0; i < w->a.count; ++i) if (w->assignment[i] < w->b.count) {
+    spr_row *r = w->disagree.rows + w->disagree.count++;
+    for (size_t k = 0; k < words_for (w->bits); ++k)
+      r->words[k] = w->a.rows[i].words[k] ^ w->b.rows[w->assignment[i]].words[k];
+    normalise (r, w->bits);
+  }
   if (w->disagree.count > 1) qsort (w->disagree.rows, w->disagree.count, sizeof (spr_row), compare_rows);
   for (size_t i = 1; i < w->disagree.count;) {
     if (equal (w->disagree.rows + i, w->disagree.rows + i - 1)) {
       spr_row removed = w->disagree.rows[i];
       memmove (w->disagree.rows + i, w->disagree.rows + i + 1, (w->disagree.count - i - 1) * sizeof (spr_row));
       w->disagree.rows[--w->disagree.count] = removed;
-    } else
-      ++i;
+    } else ++i;
   }
   return CRPX_OK;
 }
@@ -385,22 +348,18 @@ crpx_splitset_spr_distance (const crpx_splitset *a, const crpx_splitset *b, crpx
     uint64_t cost;
     status = assign (w, &cost);
     if (status != CRPX_OK) return status;
-    if (first_assignment) {
-      result.reduced_hdist = cost;
-      first_assignment = false;
-    }
+    if (first_assignment) { result.reduced_hdist = cost; first_assignment = false; }
     if (!w->disagree.count) return CRPX_ERROR_TOPOLOGY;
     spr_row prune = {w->scratch, 0, words_for (w->bits)};
     row_copy (&prune, w->disagree.rows);
     if (prune.ones > 1) {
       bool found = false;
       for (size_t i = 0; i < w->disagree.count && !found; ++i)
-        for (size_t j = 0; j < w->agree.count; ++j)
-          if (equal (w->disagree.rows + i, w->agree.rows + j)) {
-            row_copy (&prune, w->disagree.rows + i);
-            found = true;
-            break;
-          }
+        for (size_t j = 0; j < w->agree.count; ++j) if (equal (w->disagree.rows + i, w->agree.rows + j)) {
+          row_copy (&prune, w->disagree.rows + i);
+          found = true;
+          break;
+        }
       for (size_t i = 0; i < w->a.count; ++i)
         if (!subset (w->a.rows + i, &prune, false, w->bits) && !subset (w->a.rows + i, &prune, true, w->bits)) {
           ++result.spr_extra;
@@ -409,17 +368,14 @@ crpx_splitset_spr_distance (const crpx_splitset *a, const crpx_splitset *b, crpx
     }
     if (!prune.ones || prune.ones >= w->bits) return CRPX_ERROR_TOPOLOGY;
     size_t n = w->bits - prune.ones, used = 0;
-    for (size_t bit = 0; bit < w->bits; ++bit)
-      if (bit_get (&prune, bit)) w->indices[used++] = bit;
+    for (size_t bit = 0; bit < w->bits; ++bit) if (bit_get (&prune, bit)) w->indices[used++] = bit;
     /* Reference tail-swap restriction preserves its deterministic tie behaviour. */
     size_t low = 0, high = prune.ones;
     for (size_t tail = w->bits; tail > n;) {
       --tail;
       if (w->indices[low] >= n) break;
-      if (high && tail == w->indices[high - 1])
-        --high;
-      else
-        replace_bit (w, w->indices[low++], tail);
+      if (high && tail == w->indices[high - 1]) --high;
+      else replace_bit (w, w->indices[low++], tail);
     }
     w->bits = n;
     ++result.spr;

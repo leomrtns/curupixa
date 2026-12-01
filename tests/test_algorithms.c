@@ -16,11 +16,10 @@ brute_assignment (const double *costs, size_t rows, size_t columns, size_t row, 
 {
   if (row == rows) return 0;
   double best = INFINITY;
-  for (size_t j = 0; j < columns; ++j)
-    if (!(used & (1u << j))) {
-      double cost = costs[row * columns + j] + brute_assignment (costs, rows, columns, row + 1, used | (1u << j));
-      if (cost < best) best = cost;
-    }
+  for (size_t j = 0; j < columns; ++j) if (!(used & (1u << j))) {
+    double cost = costs[row * columns + j] + brute_assignment (costs, rows, columns, row + 1, used | (1u << j));
+    if (cost < best) best = cost;
+  }
   return best;
 }
 static void
@@ -35,15 +34,11 @@ test_assignment (void)
     for (size_t cols = rows; cols <= 6; ++cols) {
       double costs[30], total;
       size_t assignment[5];
-      for (size_t i = 0; i < rows * cols; ++i)
-        costs[i] = (double) ((i * 37 + rows * 13 + i * i * 19) % 23);
+      for (size_t i = 0; i < rows * cols; ++i) costs[i] = (double)((i * 37 + rows * 13 + i * i * 19) % 23);
       assert (crpx_assignment_solve (costs, rows, cols, assignment, &total) == CRPX_OK);
       assert (total == brute_assignment (costs, rows, cols, 0, 0));
       unsigned int used = 0;
-      for (size_t i = 0; i < rows; ++i) {
-        assert (!(used & (1u << assignment[i])));
-        used |= 1u << assignment[i];
-      }
+      for (size_t i = 0; i < rows; ++i) { assert (!(used & (1u << assignment[i]))); used |= 1u << assignment[i]; }
     }
 }
 static void
@@ -67,8 +62,8 @@ static crpx_node_id
 leaf (const crpx_tree *tree, const char *label)
 {
   for (size_t i = 0; i < crpx_tree_node_count (tree); ++i) {
-    const char *s = crpx_tree_label (tree, (crpx_node_id) i);
-    if (s && !strcmp (s, label)) return (crpx_node_id) i;
+    const char *s = crpx_tree_label (tree, (crpx_node_id)i);
+    if (s && !strcmp (s, label)) return (crpx_node_id)i;
   }
   return CRPX_NODE_NONE;
 }
@@ -82,14 +77,11 @@ test_splits (void)
   assert (crpx_tree_from_newick ("(A,B,C,D);", &star, NULL) == CRPX_OK);
   const char *names[] = {"A", "B", "C", "D"};
   crpx_node_id tips[4];
-  for (size_t i = 0; i < 4; ++i)
-    tips[i] = leaf (a, names[i]);
+  for (size_t i = 0; i < 4; ++i) tips[i] = leaf (a, names[i]);
   assert (crpx_splitset_from_tree (a, tips, 4, &x) == CRPX_OK);
-  for (size_t i = 0; i < 4; ++i)
-    tips[i] = leaf (b, names[i]);
+  for (size_t i = 0; i < 4; ++i) tips[i] = leaf (b, names[i]);
   assert (crpx_splitset_from_tree (b, tips, 4, &y) == CRPX_OK);
-  for (size_t i = 0; i < 4; ++i)
-    tips[i] = leaf (star, names[i]);
+  for (size_t i = 0; i < 4; ++i) tips[i] = leaf (star, names[i]);
   assert (crpx_splitset_from_tree (star, tips, 4, &z) == CRPX_OK);
   size_t rf;
   uint64_t h;
@@ -105,7 +97,7 @@ test_splits (void)
   crpx_node_id mapping[9];
   assert (crpx_tree_node_count (b) == 9);
   for (size_t node = 0; node < 9; ++node) {
-    const char *label = crpx_tree_label (b, (crpx_node_id) node);
+    const char *label = crpx_tree_label (b, (crpx_node_id)node);
     char name[2] = {label && *label ? *label : '?', 0};
     mapping[node] = leaf (a, name);
   }
@@ -117,8 +109,7 @@ test_splits (void)
   assert (ordered.exact && !ordered.crossings && ordered.first_leaves == 5 && ordered.second_leaves == 4);
   crpx_tanglegram_workspace_free (tanglegram);
   assert (crpx_gene_species_splitsets (b, a, mapping, &x, &y) == CRPX_OK);
-  for (size_t repeat = 0; repeat < 5; repeat++)
-    assert (crpx_splitset_compare (x, y, &rf, NULL) == CRPX_OK && rf == 0);
+  for (size_t repeat = 0; repeat < 5; repeat++) assert (crpx_splitset_compare (x, y, &rf, NULL) == CRPX_OK && rf == 0);
   crpx_splitset_free (x);
   crpx_splitset_free (y);
   crpx_gene_species_comparison *prepared;
@@ -142,10 +133,7 @@ balanced_subtree (crpx_tree *tree, crpx_node_id parent, crpx_node_id *tips, size
 {
   crpx_node_id node;
   assert (crpx_tree_add_node (tree, parent, &node) == CRPX_OK);
-  if (count == 1) {
-    tips[first] = node;
-    return;
-  }
+  if (count == 1) { tips[first] = node; return; }
   balanced_subtree (tree, node, tips, first, count / 2);
   balanced_subtree (tree, node, tips, first + count / 2, count - count / 2);
 }

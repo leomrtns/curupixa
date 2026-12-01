@@ -15,14 +15,14 @@ map_tips (const crpx_tree *gene, const crpx_tree *species, crpx_node_id *mapping
 {
   for (size_t node = 0; node < crpx_tree_node_count (gene); node++) {
     mapping[node] = CRPX_NODE_NONE;
-    if (crpx_tree_first_child (gene, (crpx_node_id) node) != CRPX_NODE_NONE) continue;
-    const char *label = crpx_tree_label (gene, (crpx_node_id) node);
+    if (crpx_tree_first_child (gene, (crpx_node_id)node) != CRPX_NODE_NONE) continue;
+    const char *label = crpx_tree_label (gene, (crpx_node_id)node);
     size_t length = strcspn (label, "|");
     for (size_t tip = 0; tip < crpx_tree_node_count (species); tip++) {
-      if (crpx_tree_first_child (species, (crpx_node_id) tip) != CRPX_NODE_NONE) continue;
-      const char *species_label = crpx_tree_label (species, (crpx_node_id) tip);
+      if (crpx_tree_first_child (species, (crpx_node_id)tip) != CRPX_NODE_NONE) continue;
+      const char *species_label = crpx_tree_label (species, (crpx_node_id)tip);
       if (strlen (species_label) == length && !strncmp (label, species_label, length))
-        mapping[node] = (crpx_node_id) tip;
+        mapping[node] = (crpx_node_id)tip;
     }
     assert (mapping[node] != CRPX_NODE_NONE);
   }
@@ -38,7 +38,7 @@ check_two_species (bool dated)
   map_tips (gene, species, map);
   double ages[3];
   for (size_t node = 0; node < 3; node++)
-    ages[node] = crpx_tree_first_child (species, (crpx_node_id) node) == CRPX_NODE_NONE ? 0 : 1;
+    ages[node] = crpx_tree_first_child (species, (crpx_node_id)node) == CRPX_NODE_NONE ? 0 : 1;
   crpx_dtl_species *prepared;
   OK (crpx_dtl_species_new (species, dated ? ages : NULL, 2, &prepared));
   crpx_dtl_workspace *workspace;
@@ -54,8 +54,8 @@ check_two_species (bool dated)
   assert (!counts.duplications && !counts.transfers && !counts.losses);
   assert (mapping[crpx_tree_root (gene)].event == CRPX_DTL_SPECIATION);
   OK (crpx_dtl_evaluate (gene, prepared, map, &costs, CRPX_DTL_LOG_PARTITION, workspace, &value));
-  /* Enumerate the four observed histories: speciation; loss then A->B transfer;
-   * loss then B->A transfer; root-stem duplication with two subsequent losses. */
+  /* Enumerate the four observed histories: speciation; loss then A->B transfer; loss then B->A transfer; root-stem duplication with two
+     subsequent losses. */
   double partition = 1 + 2 * exp (-costs.loss - costs.transfer) + exp (-costs.duplication - 2 * costs.loss);
   assert (fabs (value - log (partition)) < 1e-12);
   assert (crpx_dtl_traceback (workspace, mapping, 3, &counts) == CRPX_ERROR_INVALID_ARGUMENT);
@@ -66,7 +66,8 @@ check_two_species (bool dated)
   map[1] = CRPX_NODE_NONE;
   value = 123;
   assert (crpx_dtl_evaluate (gene, prepared, map, &costs, CRPX_DTL_MINIMUM_COST, workspace, &value) ==
-          CRPX_ERROR_INVALID_ARGUMENT && value == 123);
+              CRPX_ERROR_INVALID_ARGUMENT &&
+          value == 123);
   crpx_dtl_workspace_free (workspace);
   crpx_dtl_species_free (prepared);
   crpx_tree_free (gene);
@@ -123,7 +124,7 @@ check_dates_and_shapes (void)
   size_t nodes = crpx_tree_node_count (species);
   double ages[5];
   for (size_t node = 0; node < nodes; node++) {
-    ages[node] = crpx_tree_first_child (species, (crpx_node_id) node) == CRPX_NODE_NONE ? 0 : 1;
+    ages[node] = crpx_tree_first_child (species, (crpx_node_id)node) == CRPX_NODE_NONE ? 0 : 1;
     if (node == crpx_tree_root (species)) ages[node] = 2;
   }
   OK (crpx_dtl_species_new (species, ages, 3, &prepared));
@@ -140,7 +141,7 @@ check_dates_and_shapes (void)
   crpx_dtl_counts counts;
   OK (crpx_dtl_traceback (workspace, mapping, 5, &counts));
   assert (counts.transfers >= 1 && value == counts.transfers * costs.transfer + counts.losses * costs.loss +
-          counts.duplications * costs.duplication);
+                                                counts.duplications * costs.duplication);
   crpx_tree_free (gene);
   crpx_dtl_species_free (prepared);
   ages[crpx_tree_root (species)] = 1;
@@ -180,8 +181,8 @@ check_temporal_restriction (void)
   crpx_dtl_mapping mapping[11];
   crpx_dtl_counts counts;
   OK (crpx_dtl_traceback (workspace, mapping, 11, &counts));
-  assert (dated_cost == counts.duplications * costs.duplication + counts.transfers * costs.transfer +
-          counts.losses * costs.loss);
+  assert (dated_cost ==
+          counts.duplications * costs.duplication + counts.transfers * costs.transfer + counts.losses * costs.loss);
   crpx_dtl_workspace_free (workspace);
   crpx_dtl_species_free (dated);
   crpx_dtl_species_free (undated);

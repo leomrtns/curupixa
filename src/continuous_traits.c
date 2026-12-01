@@ -56,7 +56,7 @@ tree_prepare (const crpx_tree *tree, const crpx_node_id *tips, const double *val
   for (size_t node = 0; node < index->nodes; ++node) {
     index->values[node] = NAN;
     if (node != index->root) {
-      status = crpx_tree_branch_length (tree, (crpx_node_id) node, index->length + node);
+      status = crpx_tree_branch_length (tree, (crpx_node_id)node, index->length + node);
       if (status != CRPX_OK) return status;
       if (!isfinite (index->length[node]) || index->length[node] <= 0) return CRPX_ERROR_INVALID_ARGUMENT;
     }
@@ -79,11 +79,7 @@ crpx_brownian_options_init (crpx_brownian_options *o)
 void
 crpx_brownian_result_free (crpx_brownian_result *r)
 {
-  if (r) {
-    free (r->mean);
-    free (r->variance);
-    free (r);
-  }
+  if (r) { free (r->mean); free (r->variance); free (r); }
 }
 size_t
 crpx_brownian_result_nodes (const crpx_brownian_result *r)
@@ -143,10 +139,7 @@ crpx_brownian_fit (const crpx_tree *tree, const crpx_node_id *tip_nodes, const d
   }
   r = calloc (1, sizeof (*r));
   scratch = calloc (n * arrays, sizeof (double));
-  if (!r || !scratch) {
-    status = CRPX_ERROR_ALLOCATION;
-    goto done;
-  }
+  if (!r || !scratch) { status = CRPX_ERROR_ALLOCATION; goto done; }
   r->nodes = n;
   r->tips = index.tips;
   if (reconstruct) {
@@ -154,10 +147,7 @@ crpx_brownian_fit (const crpx_tree *tree, const crpx_node_id *tip_nodes, const d
     last = malloc (n * sizeof (*last));
     r->mean = malloc (n * sizeof (double));
     r->variance = malloc (n * sizeof (double));
-    if (!previous || !last || !r->mean || !r->variance) {
-      status = CRPX_ERROR_ALLOCATION;
-      goto done;
-    }
+    if (!previous || !last || !r->mean || !r->variance) { status = CRPX_ERROR_ALLOCATION; goto done; }
   }
   double *dm = index.values, *dv = scratch;
   const crpx_node_id *postorder = crpx_tree_workspace_postorder (index.workspace);
@@ -169,27 +159,17 @@ crpx_brownian_fit (const crpx_tree *tree, const crpx_node_id *tip_nodes, const d
     bool first = true;
     crpx_node_id prev = CRPX_NODE_NONE;
     for (; child != CRPX_NODE_NONE; child = crpx_tree_next_sibling (tree, child)) {
-      if (reconstruct) {
-        previous[child] = prev;
-        prev = child;
-        last[node] = child;
-      }
+      if (reconstruct) { previous[child] = prev; prev = child; last[node] = child; }
       double v = dv[child] + index.length[child];
-      if (!isfinite (v) || v <= 0) {
-        status = CRPX_ERROR_OVERFLOW;
-        goto done;
-      }
+      if (!isfinite (v) || v <= 0) { status = CRPX_ERROR_OVERFLOW; goto done; }
       if (first) {
         dm[node] = dm[child];
         dv[node] = v;
         first = false;
       } else {
         double sum = dv[node] + v;
-        long double z = ((long double) dm[node] - dm[child]) / sqrt (sum);
-        if (!isfinite (sum) || !isfinite (z)) {
-          status = CRPX_ERROR_OVERFLOW;
-          goto done;
-        }
+        long double z = ((long double)dm[node] - dm[child]) / sqrt (sum);
+        if (!isfinite (sum) || !isfinite (z)) { status = CRPX_ERROR_OVERFLOW; goto done; }
         sse += z * z;
         logdet += log (sum);
         crpx_private_gaussian_product (dm[node], dv[node], dm[child], v, dm + node, dv + node);
@@ -198,26 +178,17 @@ crpx_brownian_fit (const crpx_tree *tree, const crpx_node_id *tip_nodes, const d
   }
   logdet += log (dv[index.root]);
   r->root_mean = dm[index.root];
-  long double sigma2 = sse / (long double) index.tips;
+  long double sigma2 = sse / (long double)index.tips;
   if (!isfinite (sse) || !isfinite (logdet) || !isfinite (r->root_mean) || sigma2 > DBL_MAX) {
     status = CRPX_ERROR_OVERFLOW;
     goto done;
   }
-  r->sigma2 = (double) sigma2;
-  if (!(sigma2 > 0)) {
-    status = CRPX_ERROR_INVALID_ARGUMENT;
-    goto done;
-  }
-  if (!(r->sigma2 > 0)) {
-    status = CRPX_ERROR_OVERFLOW;
-    goto done;
-  }
-  long double log_likelihood = -0.5L * ((long double) index.tips * (LOG_2PI + log (r->sigma2) + 1) + logdet);
-  if (!isfinite (log_likelihood) || fabsl (log_likelihood) > DBL_MAX) {
-    status = CRPX_ERROR_OVERFLOW;
-    goto done;
-  }
-  r->log_likelihood = (double) log_likelihood;
+  r->sigma2 = (double)sigma2;
+  if (!(sigma2 > 0)) { status = CRPX_ERROR_INVALID_ARGUMENT; goto done; }
+  if (!(r->sigma2 > 0)) { status = CRPX_ERROR_OVERFLOW; goto done; }
+  long double log_likelihood = -0.5L * ((long double)index.tips * (LOG_2PI + log (r->sigma2) + 1) + logdet);
+  if (!isfinite (log_likelihood) || fabsl (log_likelihood) > DBL_MAX) { status = CRPX_ERROR_OVERFLOW; goto done; }
+  r->log_likelihood = (double)log_likelihood;
   if (reconstruct) {
     double *um = dv + n, *uv = um + n, *lm = uv + n, *lv = lm + n;
     uv[index.root] = INFINITY;
@@ -226,12 +197,9 @@ crpx_brownian_fit (const crpx_tree *tree, const crpx_node_id *tip_nodes, const d
       crpx_node_id node = preorder[i];
       crpx_private_gaussian_product (dm[node], dv[node], um[node], uv[node], r->mean + node, r->variance + node);
       r->variance[node] *= r->sigma2;
-      if (!isfinite (r->mean[node]) || !isfinite (r->variance[node])) {
-        status = CRPX_ERROR_OVERFLOW;
-        goto done;
-      }
-      /* Prefix/suffix products exclude each child without subtracting nearly equal precisions. Every edge participates in a
-   bounded number of products. */
+      if (!isfinite (r->mean[node]) || !isfinite (r->variance[node])) { status = CRPX_ERROR_OVERFLOW; goto done; }
+      /* Prefix/suffix products exclude each child without subtracting nearly equal precisions. Every edge participates in a bounded number
+         of products. */
       double pm = um[node], pv = uv[node];
       for (crpx_node_id child = crpx_tree_first_child (tree, node); child != CRPX_NODE_NONE;
            child = crpx_tree_next_sibling (tree, child)) {
@@ -261,12 +229,7 @@ done:
 void
 crpx_pic_result_free (crpx_pic_result *r)
 {
-  if (r) {
-    free (r->node);
-    free (r->contrast);
-    free (r->variance);
-    free (r);
-  }
+  if (r) { free (r->node); free (r->contrast); free (r->variance); free (r); }
 }
 size_t
 crpx_pic_result_count (const crpx_pic_result *r)
@@ -299,23 +262,14 @@ crpx_pic_calculate (const crpx_tree *tree, const crpx_node_id *tip_nodes, const 
   double *variance = NULL;
   crpx_status status = tree_prepare (tree, tip_nodes, values, count, &index);
   if (status != CRPX_OK) goto done;
-  if (index.tips - 1 > SIZE_MAX / sizeof (crpx_node_id)) {
-    status = CRPX_ERROR_OVERFLOW;
-    goto done;
-  }
+  if (index.tips - 1 > SIZE_MAX / sizeof (crpx_node_id)) { status = CRPX_ERROR_OVERFLOW; goto done; }
   r = calloc (1, sizeof (*r));
   variance = calloc (index.nodes, sizeof (double));
-  if (!r || !variance) {
-    status = CRPX_ERROR_ALLOCATION;
-    goto done;
-  }
+  if (!r || !variance) { status = CRPX_ERROR_ALLOCATION; goto done; }
   r->node = malloc ((index.tips - 1) * sizeof (crpx_node_id));
   r->contrast = malloc ((index.tips - 1) * sizeof (double));
   r->variance = malloc ((index.tips - 1) * sizeof (double));
-  if (!r->node || !r->contrast || !r->variance) {
-    status = CRPX_ERROR_ALLOCATION;
-    goto done;
-  }
+  if (!r->node || !r->contrast || !r->variance) { status = CRPX_ERROR_ALLOCATION; goto done; }
   const crpx_node_id *order = crpx_tree_workspace_postorder (index.workspace);
   double *mean = index.values;
   for (size_t i = 0; i < index.nodes; ++i) {
@@ -327,13 +281,13 @@ crpx_pic_calculate (const crpx_tree *tree, const crpx_node_id *tip_nodes, const 
       goto done;
     }
     double av = variance[a] + index.length[a], bv = variance[b] + index.length[b], v = av + bv;
-    long double contrast = ((long double) mean[a] - mean[b]) / sqrt (v);
+    long double contrast = ((long double)mean[a] - mean[b]) / sqrt (v);
     if (!isfinite (v) || !isfinite (contrast) || fabsl (contrast) > DBL_MAX) {
       status = CRPX_ERROR_OVERFLOW;
       goto done;
     }
     r->node[r->count] = node;
-    r->contrast[r->count] = (double) contrast;
+    r->contrast[r->count] = (double)contrast;
     r->variance[r->count++] = v;
     crpx_private_gaussian_product (mean[a], av, mean[b], bv, mean + node, variance + node);
   }

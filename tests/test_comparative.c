@@ -9,8 +9,8 @@ static crpx_node_id
 leaf (const crpx_tree *tree, const char *label)
 {
   for (size_t i = 0; i < crpx_tree_node_count (tree); i++) {
-    const char *name = crpx_tree_label (tree, (crpx_node_id) i);
-    if (name && !strcmp (name, label)) return (crpx_node_id) i;
+    const char *name = crpx_tree_label (tree, (crpx_node_id)i);
+    if (name && !strcmp (name, label)) return (crpx_node_id)i;
   }
   assert (0);
   return CRPX_NODE_NONE;
@@ -19,7 +19,7 @@ static void
 map (const crpx_tree *tree, size_t count, crpx_node_id *tips)
 {
   for (size_t i = 0; i < count; i++) {
-    char name[] = {(char) ('A' + i), 0};
+    char name[] = {(char)('A' + i), 0};
     tips[i] = leaf (tree, name);
   }
 }
@@ -135,8 +135,7 @@ gaussian_predictions (void)
   OK (crpx_regression_workspace_new (&workspace));
   OK (crpx_logistic_mixed_fit (covariance, design, 1, binary, 1e-10, 100, workspace, &result));
   assert (fabs (result->coefficients[0]) < 1e-10);
-  for (size_t i = 0; i < 4; i++)
-    assert (fabs (binary[i] - result->probabilities[i] - result->latent[i] / .1) < 1e-8);
+  for (size_t i = 0; i < 4; i++) assert (fabs (binary[i] - result->probabilities[i] - result->latent[i] / .1) < 1e-8);
   crpx_logistic_result_free (result);
   crpx_regression_workspace_free (workspace);
   crpx_covariance_free (covariance);
@@ -168,8 +167,7 @@ enumerate_pairs (const unsigned *states, uint64_t paths[4][4], unsigned remainin
                  size_t support, crpx_pairing_result *best)
 {
   if (!remaining) {
-    if (pairs > best->pairs)
-      *best = (crpx_pairing_result){pairs, support, support, 4};
+    if (pairs > best->pairs) *best = (crpx_pairing_result){pairs, support, support, 4};
     else if (pairs == best->pairs) {
       if (support < best->supporting_minimum) best->supporting_minimum = support;
       if (support > best->supporting_maximum) best->supporting_maximum = support;
@@ -177,8 +175,7 @@ enumerate_pairs (const unsigned *states, uint64_t paths[4][4], unsigned remainin
     return;
   }
   unsigned first = 0;
-  while (!(remaining & (1u << first)))
-    first++;
+  while (!(remaining & (1u << first))) first++;
   remaining &= ~(1u << first);
   enumerate_pairs (states, paths, remaining, used, pairs, support, best);
   for (unsigned second = first + 1; second < 4; second++)
@@ -199,10 +196,8 @@ association (void)
     for (size_t j = i + 1; j < 4; j++) {
       crpx_node_id ancestor;
       OK (crpx_tree_lca (tree, tips[i], tips[j], &ancestor));
-      for (crpx_node_id x = tips[i]; x != ancestor; x = crpx_tree_parent (tree, x))
-        paths[i][j] |= UINT64_C (1) << x;
-      for (crpx_node_id x = tips[j]; x != ancestor; x = crpx_tree_parent (tree, x))
-        paths[i][j] |= UINT64_C (1) << x;
+      for (crpx_node_id x = tips[i]; x != ancestor; x = crpx_tree_parent (tree, x)) paths[i][j] |= UINT64_C (1) << x;
+      for (crpx_node_id x = tips[j]; x != ancestor; x = crpx_tree_parent (tree, x)) paths[i][j] |= UINT64_C (1) << x;
     }
   OK (crpx_association_workspace_new (&workspace));
   for (unsigned code = 0; code < 256; code++) {
@@ -210,8 +205,8 @@ association (void)
     unsigned states[4];
     for (unsigned i = 0; i < 4; i++) {
       states[i] = (code >> (2 * i)) & 3;
-      first[i] = (uint8_t) (states[i] >> 1);
-      second[i] = (uint8_t) (states[i] & 1);
+      first[i] = (uint8_t)(states[i] >> 1);
+      second[i] = (uint8_t)(states[i] & 1);
     }
     crpx_pairing_result result, oracle = {0, SIZE_MAX, 0, 4};
     enumerate_pairs (states, paths, 15, 0, 0, 0, &oracle);

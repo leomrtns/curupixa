@@ -26,10 +26,7 @@ crpx_parsimony_workspace_new (crpx_parsimony_workspace **out)
   crpx_parsimony_workspace *w = calloc (1, sizeof (*w));
   if (!w) return CRPX_ERROR_ALLOCATION;
   crpx_status status = crpx_tree_workspace_new (CRPX_TREE_WORKSPACE_TRAVERSAL, &w->traversal);
-  if (status != CRPX_OK) {
-    free (w);
-    return status;
-  }
+  if (status != CRPX_OK) { free (w); return status; }
   *out = w;
   return CRPX_OK;
 }
@@ -37,11 +34,7 @@ crpx_parsimony_workspace_new (crpx_parsimony_workspace **out)
 void
 crpx_parsimony_workspace_free (crpx_parsimony_workspace *w)
 {
-  if (w) {
-    crpx_tree_workspace_free (w->traversal);
-    free (w->costs);
-    free (w);
-  }
+  if (w) { crpx_tree_workspace_free (w->traversal); free (w->costs); free (w); }
 }
 
 crpx_status
@@ -64,18 +57,11 @@ crpx_parsimony_score (const crpx_tree *tree, const crpx_node_id *tips, size_t ti
   for (size_t i = 0; i < patterns * tip_count; ++i)
     if (!masks[i] || (masks[i] & ~allowed)) return CRPX_ERROR_INVALID_ARGUMENT;
   status = crpx_tree_workspace_refresh (w->traversal, tree);
-  if (status != CRPX_OK) {
-    crpx_tree_workspace_reset (w->traversal);
-    return status;
-  }
+  if (status != CRPX_OK) { crpx_tree_workspace_reset (w->traversal); return status; }
   tip_index = malloc (nodes * sizeof (size_t));
   scores = patterns ? malloc (patterns * sizeof (uint64_t)) : NULL;
-  if (!tip_index || (patterns && !scores)) {
-    status = CRPX_ERROR_ALLOCATION;
-    goto done;
-  }
-  for (size_t i = 0; i < nodes; ++i)
-    tip_index[i] = SIZE_MAX;
+  if (!tip_index || (patterns && !scores)) { status = CRPX_ERROR_ALLOCATION; goto done; }
+  for (size_t i = 0; i < nodes; ++i) tip_index[i] = SIZE_MAX;
   for (size_t i = 0; i < tip_count; ++i) {
     if (tips[i] >= nodes || crpx_tree_first_child (tree, tips[i]) != CRPX_NODE_NONE || tip_index[tips[i]] != SIZE_MAX) {
       status = CRPX_ERROR_INVALID_ARGUMENT;
@@ -86,10 +72,7 @@ crpx_parsimony_score (const crpx_tree *tree, const crpx_node_id *tips, size_t ti
   size_t required = nodes * states;
   if (required > w->capacity) {
     uint64_t *costs = realloc (w->costs, required * sizeof (uint64_t));
-    if (!costs) {
-      status = CRPX_ERROR_ALLOCATION;
-      goto done;
-    }
+    if (!costs) { status = CRPX_ERROR_ALLOCATION; goto done; }
     w->costs = costs;
     w->capacity = required;
   }
@@ -98,23 +81,21 @@ crpx_parsimony_score (const crpx_tree *tree, const crpx_node_id *tips, size_t ti
   for (size_t pattern = 0; pattern < patterns; ++pattern) {
     for (size_t i = 0; i < nodes; ++i) {
       crpx_node_id node = order[i];
-      uint64_t *costs = w->costs + (size_t) node * states;
+      uint64_t *costs = w->costs + (size_t)node * states;
       crpx_node_id child = crpx_tree_first_child (tree, node);
       if (child == CRPX_NODE_NONE) {
         uint64_t mask = masks[pattern * tip_count + tip_index[node]];
         for (unsigned int state = 0; state < states; ++state)
           costs[state] = mask & (UINT64_C (1) << state) ? 0 : infinity;
       } else {
-        for (unsigned int state = 0; state < states; ++state)
-          costs[state] = 0;
+        for (unsigned int state = 0; state < states; ++state) costs[state] = 0;
         for (; child != CRPX_NODE_NONE; child = crpx_tree_next_sibling (tree, child)) {
-          crpx_private_parsimony_unit_accumulate (costs, w->costs + (size_t) child * states, states, infinity);
+          crpx_private_parsimony_unit_accumulate (costs, w->costs + (size_t)child * states, states, infinity);
         }
       }
     }
-    uint64_t score = infinity, *root = w->costs + (size_t) crpx_tree_root (tree) * states;
-    for (unsigned int state = 0; state < states; ++state)
-      if (root[state] < score) score = root[state];
+    uint64_t score = infinity, *root = w->costs + (size_t)crpx_tree_root (tree) * states;
+    for (unsigned int state = 0; state < states; ++state) if (root[state] < score) score = root[state];
     uint64_t weight = weights ? weights[pattern] : 1;
     if ((score && weight > UINT64_MAX / score) || sum > UINT64_MAX - score * weight) {
       status = CRPX_ERROR_OVERFLOW;
@@ -145,29 +126,23 @@ crpx_parsimony_score_alignment (const crpx_tree *tree, const crpx_alignment *a, 
   crpx_node_id *tips = malloc (taxa * sizeof (*tips));
   uint64_t *masks = patterns ? malloc (patterns * taxa * sizeof (*masks)) : NULL;
   bool *seen = calloc (taxa, sizeof (*seen));
-  if (!tips || (patterns && !masks) || !seen) {
-    free (tips);
-    free (masks);
-    free (seen);
-    return CRPX_ERROR_ALLOCATION;
-  }
+  if (!tips || (patterns && !masks) || !seen) { free (tips); free (masks); free (seen); return CRPX_ERROR_ALLOCATION; }
   crpx_status status = CRPX_OK;
   for (size_t node = 0; node < crpx_tree_node_count (tree); ++node) {
-    if (crpx_tree_first_child (tree, (crpx_node_id) node) != CRPX_NODE_NONE) continue;
-    const char *label = crpx_tree_label (tree, (crpx_node_id) node);
+    if (crpx_tree_first_child (tree, (crpx_node_id)node) != CRPX_NODE_NONE) continue;
+    const char *label = crpx_tree_label (tree, (crpx_node_id)node);
     size_t taxon;
     if (!label || crpx_alignment_find_taxon (a, label, &taxon) != CRPX_OK || seen[taxon]) {
       status = CRPX_ERROR_INVALID_ARGUMENT;
       goto done;
     }
     seen[taxon] = true;
-    tips[taxon] = (crpx_node_id) node;
+    tips[taxon] = (crpx_node_id)node;
   }
   const unsigned char *data = crpx_alignment_pattern_data (a);
-  for (size_t i = 0; i < patterns * taxa; ++i)
-    masks[i] = crpx_dna_state_mask (data[i]);
+  for (size_t i = 0; i < patterns * taxa; ++i) masks[i] = crpx_dna_state_mask (data[i]);
   status =
-    crpx_parsimony_score (tree, tips, taxa, 4, patterns, masks, crpx_alignment_pattern_weights (a), w, score, NULL);
+      crpx_parsimony_score (tree, tips, taxa, 4, patterns, masks, crpx_alignment_pattern_weights (a), w, score, NULL);
 done:
   free (tips);
   free (masks);

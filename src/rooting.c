@@ -18,8 +18,8 @@ struct crpx_rooting_workspace {
 };
 static crpx_status reserve (crpx_rooting_workspace *w, size_t n);
 static void traverse (crpx_rooting_workspace *w, crpx_node_id source);
-static crpx_status locate (const crpx_tree *tree, crpx_rooting_workspace *workspace,
-                           crpx_root_location *out, unsigned method);
+static crpx_status locate (const crpx_tree *tree, crpx_rooting_workspace *workspace, crpx_root_location *out,
+                           unsigned method);
 static long double clamp (long double x, long double length);
 
 crpx_status
@@ -34,9 +34,21 @@ void
 crpx_rooting_workspace_free (crpx_rooting_workspace *w)
 {
   if (!w) return;
-  free (w->order); free (w->parent); free (w->original); free (w->first); free (w->next);
-  free (w->length); free (w->distance); free (w->depth); free (w->sum); free (w->square);
-  free (w->a); free (w->b); free (w->value); free (w->tips); free (w);
+  free (w->order);
+  free (w->parent);
+  free (w->original);
+  free (w->first);
+  free (w->next);
+  free (w->length);
+  free (w->distance);
+  free (w->depth);
+  free (w->sum);
+  free (w->square);
+  free (w->a);
+  free (w->b);
+  free (w->value);
+  free (w->tips);
+  free (w);
 }
 
 crpx_status
@@ -61,8 +73,8 @@ static crpx_status
 locate (const crpx_tree *tree, crpx_rooting_workspace *workspace, crpx_root_location *out, unsigned method)
 {
   if (!tree || !out) return CRPX_ERROR_INVALID_ARGUMENT;
-  crpx_status status = crpx_tree_validate_policy (tree, CRPX_TREE_REQUIRE_COMPLETE_LENGTHS |
-                                                      CRPX_TREE_REQUIRE_NONNEGATIVE_LENGTHS);
+  crpx_status status =
+      crpx_tree_validate_policy (tree, CRPX_TREE_REQUIRE_COMPLETE_LENGTHS | CRPX_TREE_REQUIRE_NONNEGATIVE_LENGTHS);
   if (status != CRPX_OK) return status;
   size_t n = crpx_tree_node_count (tree), ntips = crpx_tree_leaf_count (tree);
   crpx_node_id root = crpx_tree_root (tree), child = crpx_tree_first_child (tree, root);
@@ -97,8 +109,9 @@ locate (const crpx_tree *tree, crpx_rooting_workspace *workspace, crpx_root_loca
   if (!method) {
     for (size_t pass = 0; pass < 2; pass++) {
       endpoint = CRPX_NODE_NONE;
-      for (crpx_node_id v = 0; v < n; v++) if (w->first[v] == CRPX_NODE_NONE &&
-          (endpoint == CRPX_NODE_NONE || w->distance[v] > w->distance[endpoint])) endpoint = v;
+      for (crpx_node_id v = 0; v < n; v++)
+        if (w->first[v] == CRPX_NODE_NONE && (endpoint == CRPX_NODE_NONE || w->distance[v] > w->distance[endpoint]))
+          endpoint = v;
       if (!pass) traverse (w, endpoint);
     }
     /* For every edge, the farthest distances from the two diameter endpoints determine its eccentricity. */
@@ -136,16 +149,17 @@ locate (const crpx_tree *tree, crpx_rooting_workspace *workspace, crpx_root_loca
       traverse (w, tip);
       memset (w->sum, 0, n * sizeof (*w->sum));
       memset (w->square, 0, n * sizeof (*w->square));
-      for (crpx_node_id v = 0; v < n; v++) if (w->first[v] == CRPX_NODE_NONE && w->distance[v] > 0) {
-        long double inverse = 1 / w->distance[v];
-        w->sum[v] = inverse;
-        w->square[v] = inverse * inverse;
-        if (v > tip) {
-          long double deviation = (w->depth[tip] - w->depth[v]) * inverse;
-          base += deviation * deviation;
-          denominator++;
+      for (crpx_node_id v = 0; v < n; v++)
+        if (w->first[v] == CRPX_NODE_NONE && w->distance[v] > 0) {
+          long double inverse = 1 / w->distance[v];
+          w->sum[v] = inverse;
+          w->square[v] = inverse * inverse;
+          if (v > tip) {
+            long double deviation = (w->depth[tip] - w->depth[v]) * inverse;
+            base += deviation * deviation;
+            denominator++;
+          }
         }
-      }
       for (size_t k = n; k-- > 1;) {
         crpx_node_id v = w->order[k], p = w->parent[v];
         crpx_node_id edge = w->original[v] == p ? v : p;
@@ -231,11 +245,26 @@ reserve (crpx_rooting_workspace *w, size_t n)
   if (n <= w->capacity) return CRPX_OK;
   if (n > SIZE_MAX / sizeof (long double)) return CRPX_ERROR_OVERFLOW;
   /* Independent reallocations leave every successful allocation reusable after a later failure. */
-#define GROW(field) do { void *memory = realloc (w->field, n * sizeof (*w->field)); \
-  if (!memory) { return CRPX_ERROR_ALLOCATION; } w->field = memory; } while (0)
-  GROW (order); GROW (parent); GROW (original); GROW (first); GROW (next);
-  GROW (length); GROW (distance); GROW (depth); GROW (sum); GROW (square);
-  GROW (a); GROW (b); GROW (value); GROW (tips);
+#define GROW(field)                                                                                                    \
+  do {                                                                                                                 \
+    void *memory = realloc (w->field, n * sizeof (*w->field));                                                         \
+    if (!memory) { return CRPX_ERROR_ALLOCATION; }                                                                     \
+    w->field = memory;                                                                                                 \
+  } while (0)
+  GROW (order);
+  GROW (parent);
+  GROW (original);
+  GROW (first);
+  GROW (next);
+  GROW (length);
+  GROW (distance);
+  GROW (depth);
+  GROW (sum);
+  GROW (square);
+  GROW (a);
+  GROW (b);
+  GROW (value);
+  GROW (tips);
 #undef GROW
   w->capacity = n;
   return CRPX_OK;

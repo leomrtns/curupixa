@@ -75,8 +75,7 @@ crpx_trait_contrasting_pairs (const crpx_tree *tree, const crpx_node_id *tips, s
         if (!first_pairing.valid || !second_pairing.valid) continue;
         pairing candidate = {first_pairing.pairs + second_pairing.pairs, first_pairing.minimum + second_pairing.minimum,
                              first_pairing.maximum + second_pairing.maximum, true};
-        if (a == 4 || b == 4)
-          keep (target + (a == 4 ? b : a), candidate);
+        if (a == 4 || b == 4) keep (target + (a == 4 ? b : a), candidate);
         else if ((a ^ b) == 3) {
           candidate.pairs++;
           candidate.minimum += a == 0 || a == 3;
@@ -104,10 +103,7 @@ crpx_trait_binary_dispersion (const crpx_tree *tree, const crpx_node_id *tips, s
   size_t nodes = crpx_tree_node_count (tree);
   memset (workspace->variances, 0, nodes * sizeof (double));
   for (size_t i = 0; i < count; i++) {
-    if (values[i] > 1) {
-      status = CRPX_ERROR_INVALID_ARGUMENT;
-      goto done;
-    }
+    if (values[i] > 1) { status = CRPX_ERROR_INVALID_ARGUMENT; goto done; }
     workspace->means[tips[i]] = values[i];
   }
   const crpx_node_id *order = crpx_tree_workspace_postorder (workspace->traversal);
@@ -120,10 +116,7 @@ crpx_trait_binary_dispersion (const crpx_tree *tree, const crpx_node_id *tips, s
     status = crpx_tree_branch_length (tree, first, &first_length);
     if (status == CRPX_OK) status = crpx_tree_branch_length (tree, second, &second_length);
     if (status != CRPX_OK) goto done;
-    if (first_length <= 0 || second_length <= 0) {
-      status = CRPX_ERROR_INVALID_ARGUMENT;
-      goto done;
-    }
+    if (first_length <= 0 || second_length <= 0) { status = CRPX_ERROR_INVALID_ARGUMENT; goto done; }
     if (!isfinite (first_length + workspace->variances[first]) ||
         !isfinite (second_length + workspace->variances[second])) {
       status = CRPX_ERROR_OVERFLOW;
@@ -135,10 +128,8 @@ crpx_trait_binary_dispersion (const crpx_tree *tree, const crpx_node_id *tips, s
     total += fabs (workspace->means[first] - workspace->means[node]) +
              fabs (workspace->means[second] - workspace->means[node]);
   }
-  if (!isfinite (total))
-    status = CRPX_ERROR_OVERFLOW;
-  else
-    *score = (double) total;
+  if (!isfinite (total)) status = CRPX_ERROR_OVERFLOW;
+  else *score = (double)total;
 done:
   crpx_tree_workspace_reset (workspace->traversal);
   return status;
@@ -158,8 +149,7 @@ static void
 keep (pairing *best, pairing candidate)
 {
   if (!candidate.valid) return;
-  if (!best->valid || candidate.pairs > best->pairs)
-    *best = candidate;
+  if (!best->valid || candidate.pairs > best->pairs) *best = candidate;
   else if (candidate.pairs == best->pairs) {
     if (candidate.minimum < best->minimum) best->minimum = candidate.minimum;
     if (candidate.maximum > best->maximum) best->maximum = candidate.maximum;

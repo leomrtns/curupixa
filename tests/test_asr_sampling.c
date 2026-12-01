@@ -43,7 +43,7 @@ main (void)
   assert (fabs (crpx_likelihood_reconstruction_score (reconstruction) - log (sum)) < 1e-11);
   for (size_t node = 0; node < 3; node++)
     for (size_t state = 0; state < 4; state++)
-      assert (fabs (crpx_likelihood_reconstruction_probabilities (reconstruction, (crpx_node_id) node, 0)[state] -
+      assert (fabs (crpx_likelihood_reconstruction_probabilities (reconstruction, (crpx_node_id)node, 0)[state] -
                     marginal[node][state] / sum) < 1e-11);
   crpx_likelihood_reconstruction_free (reconstruction);
   crpx_joint_reconstruction *joint;
@@ -59,7 +59,7 @@ main (void)
     crpx_joint_reconstruction_free (joint);
   }
   for (size_t state = 0; state < 4; state++)
-    assert (fabs ((double) counts[state] / 2000 - marginal[0][state] / sum) < .05);
+    assert (fabs ((double)counts[state] / 2000 - marginal[0][state] / sum) < .05);
   crpx_reconstruction_workspace_free (workspace);
   crpx_character_data_free (data);
   crpx_tree_free (tree);
@@ -84,7 +84,7 @@ main (void)
     total += history->count;
     crpx_branch_history_free (history);
   }
-  assert (fabs ((double) total / 2000 - 1 / tanh (1)) < .08);
+  assert (fabs ((double)total / 2000 - 1 / tanh (1)) < .08);
   assert (crpx_substitution_bridge_sample (model, 100, 0, 1, 1e-10, 1, uniform, &stream, mapping, &history) ==
           CRPX_ERROR_CONVERGENCE);
   crpx_mapping_workspace_free (mapping);
@@ -98,8 +98,7 @@ main (void)
   OK (crpx_substitution_model_transition (model, .7, CRPX_BRANCH_SITEWISE_EXPONENTIAL, matrix, 16));
   assert (fabs (matrix[3] - .25 * (1 - 2 / 2.4 + 1 / 3.8)) < 1e-13);
   OK (crpx_substitution_model_transition (model, 1e200, CRPX_BRANCH_FIXED, matrix, 16));
-  for (size_t i = 0; i < 16; i++)
-    assert (fabs (matrix[i] - .25) < 1e-12);
+  for (size_t i = 0; i < 16; i++) assert (fabs (matrix[i] - .25) < 1e-12);
   crpx_substitution_model_free (model);
   return 0;
 }

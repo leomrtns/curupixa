@@ -9,8 +9,7 @@
 #include <math.h>
 
 static crpx_status
-evaluate (const crpx_tree *tree, crpx_tree_objective objective, void *state,
-          double *score, size_t *evaluations)
+evaluate (const crpx_tree *tree, crpx_tree_objective objective, void *state, double *score, size_t *evaluations)
 {
   crpx_status status;
   if (*evaluations == SIZE_MAX) return CRPX_ERROR_OVERFLOW;
@@ -21,8 +20,8 @@ evaluate (const crpx_tree *tree, crpx_tree_objective objective, void *state,
 }
 
 static crpx_status
-search_nni (const crpx_tree *start, crpx_tree_objective objective, void *state,
-            size_t max_moves, bool suppress_root, crpx_tree_search_result *result)
+search_nni (const crpx_tree *start, crpx_tree_objective objective, void *state, size_t max_moves, bool suppress_root,
+            crpx_tree_search_result *result)
 { /* Evaluate neighbouring topologies with the supplied objective and accept only strict improvements. */
   crpx_tree_search_result search = {0};
   crpx_status status;
@@ -37,7 +36,7 @@ search_nni (const crpx_tree *start, crpx_tree_objective objective, void *state,
     double best_score = search.score;
     crpx_node_id best_child = CRPX_NODE_NONE, best_sibling = CRPX_NODE_NONE;
     for (size_t index = 0; index < crpx_tree_node_count (search.tree); index++) {
-      crpx_node_id node = (crpx_node_id) index, child = crpx_tree_first_child (search.tree, node);
+      crpx_node_id node = (crpx_node_id)index, child = crpx_tree_first_child (search.tree, node);
       crpx_node_id parent = crpx_tree_parent (search.tree, node), sibling;
       if (parent == CRPX_NODE_NONE || child == CRPX_NODE_NONE) continue;
       sibling = crpx_tree_first_child (search.tree, parent);
@@ -51,15 +50,11 @@ search_nni (const crpx_tree *start, crpx_tree_objective objective, void *state,
         if (status != CRPX_OK) goto failed;
         status = crpx_tree_swap_subtrees (search.tree, children[side], sibling);
         if (status != CRPX_OK) goto failed;
-        if (score < best_score) {
-          best_score = score;
-          best_child = children[side];
-          best_sibling = sibling;
-        }
+        if (score < best_score) { best_score = score; best_child = children[side]; best_sibling = sibling; }
       }
     }
-    /* Suppress the artificial binary root conceptually. Its two incident edges form one unrooted edge, whose NNI
-   alternatives exchange grandchildren on opposite sides. Ordinary rooted moves only relocate this root. */
+    /* Suppress the artificial binary root conceptually. Its two incident edges form one unrooted edge, whose NNI alternatives exchange
+       grandchildren on opposite sides. Ordinary rooted moves only relocate this root. */
     if (suppress_root) {
       crpx_node_id left = crpx_tree_first_child (search.tree, crpx_tree_root (search.tree));
       crpx_node_id right = crpx_tree_next_sibling (search.tree, left);
@@ -76,9 +71,7 @@ search_nni (const crpx_tree *start, crpx_tree_objective objective, void *state,
             if (status != CRPX_OK) goto failed;
             status = crpx_tree_swap_subtrees (search.tree, a, alternatives[side]);
             if (status != CRPX_OK) goto failed;
-            if (score < best_score) {
-              best_score = score; best_child = a; best_sibling = alternatives[side];
-            }
+            if (score < best_score) { best_score = score; best_child = a; best_sibling = alternatives[side]; }
           }
         }
       }
@@ -100,15 +93,15 @@ failed:
 }
 
 crpx_status
-crpx_tree_search_nni (const crpx_tree *start, crpx_tree_objective objective,
-                      void *state, size_t max_moves, crpx_tree_search_result *result)
+crpx_tree_search_nni (const crpx_tree *start, crpx_tree_objective objective, void *state, size_t max_moves,
+                      crpx_tree_search_result *result)
 {
   return search_nni (start, objective, state, max_moves, false, result);
 }
 
 crpx_status
-crpx_tree_search_unrooted_nni (const crpx_tree *start, crpx_tree_objective objective,
-                               void *state, size_t max_moves, crpx_tree_search_result *result)
+crpx_tree_search_unrooted_nni (const crpx_tree *start, crpx_tree_objective objective, void *state, size_t max_moves,
+                               crpx_tree_search_result *result)
 {
   return search_nni (start, objective, state, max_moves, true, result);
 }

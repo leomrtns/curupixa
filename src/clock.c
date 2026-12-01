@@ -17,14 +17,14 @@ crpx_clock_lengths (const crpx_tree *tree, const double *ages, const double *rat
   if (status != CRPX_OK) return status;
   for (size_t node = 0; node < count; node++) {
     if (!isfinite (ages[node])) return CRPX_ERROR_INVALID_ARGUMENT;
-    crpx_node_id parent = crpx_tree_parent (tree, (crpx_node_id) node);
+    crpx_node_id parent = crpx_tree_parent (tree, (crpx_node_id)node);
     if (parent == CRPX_NODE_NONE) continue;
     double rate = rates ? rates[node] : mean_rate, duration = ages[parent] - ages[node];
     if (!isfinite (rate) || rate <= 0 || !isfinite (duration) || duration < 0) return CRPX_ERROR_INVALID_ARGUMENT;
     if (!isfinite (duration * rate)) return CRPX_ERROR_OVERFLOW;
   }
   for (size_t node = 0; node < count; node++) {
-    crpx_node_id parent = crpx_tree_parent (tree, (crpx_node_id) node);
+    crpx_node_id parent = crpx_tree_parent (tree, (crpx_node_id)node);
     lengths[node] = parent == CRPX_NODE_NONE ? 0 : (ages[parent] - ages[node]) * (rates ? rates[node] : mean_rate);
   }
   return CRPX_OK;
@@ -39,10 +39,7 @@ crpx_tree_ages (const crpx_tree *tree, const double *tip_ages, double tolerance,
   crpx_status status = crpx_tree_workspace_refresh (workspace, tree);
   if (status != CRPX_OK) return status;
   const crpx_node_id *order = crpx_tree_workspace_postorder (workspace);
-  if (!order) {
-    crpx_tree_workspace_reset (workspace);
-    return CRPX_ERROR_INVALID_ARGUMENT;
-  }
+  if (!order) { crpx_tree_workspace_reset (workspace); return CRPX_ERROR_INVALID_ARGUMENT; }
   for (size_t i = 0; i < count && status == CRPX_OK; i++) {
     crpx_node_id node = order[i], child = crpx_tree_first_child (tree, node);
     if (child == CRPX_NODE_NONE) {
@@ -56,10 +53,7 @@ crpx_tree_ages (const crpx_tree *tree, const double *tip_ages, double tolerance,
       status = crpx_tree_branch_length (tree, child, &length);
       if (status != CRPX_OK) break;
       double candidate = ages[child] + length;
-      if (length < 0 || !isfinite (candidate)) {
-        status = CRPX_ERROR_INVALID_ARGUMENT;
-        break;
-      }
+      if (length < 0 || !isfinite (candidate)) { status = CRPX_ERROR_INVALID_ARGUMENT; break; }
       if (!first && fabs (candidate - ages[node]) > tolerance * fmax (1, fmax (fabs (candidate), fabs (ages[node])))) {
         status = CRPX_ERROR_INVALID_ARGUMENT;
         break;

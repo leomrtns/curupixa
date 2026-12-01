@@ -37,11 +37,7 @@ crpx_mapping_workspace_free (crpx_mapping_workspace *workspace)
 void
 crpx_branch_history_free (crpx_branch_history *history)
 {
-  if (history) {
-    free (history->times);
-    free (history->states);
-    free (history);
-  }
+  if (history) { free (history->times); free (history->states); free (history); }
 }
 crpx_status
 crpx_substitution_bridge_sample (const crpx_substitution_model *model, double length, size_t first, size_t last,
@@ -70,15 +66,13 @@ crpx_substitution_bridge_sample (const crpx_substitution_model *model, double le
   if (status != CRPX_OK) return status;
   double probability = transition[first * states + last], rate = 0;
   if (probability <= 0) return CRPX_ERROR_NOT_FOUND;
-  for (size_t i = 0; i < states; i++)
-    if (-generator[i * states + i] > rate) rate = -generator[i * states + i];
+  for (size_t i = 0; i < states; i++) if (-generator[i * states + i] > rate) rate = -generator[i * states + i];
   double mean = rate * length;
   if (!isfinite (mean)) return CRPX_ERROR_OVERFLOW;
   for (size_t i = 0; i < states; i++)
     for (size_t j = 0; j < states; j++)
       transition[i * states + j] = rate ? generator[i * states + j] / rate + (i == j) : (i == j);
-  for (size_t i = 0; i < states; i++)
-    workspace->backward[i] = i == last;
+  for (size_t i = 0; i < states; i++) workspace->backward[i] = i == last;
   long double cumulative = 0;
   size_t terms = 0;
   double bound = INFINITY;
@@ -87,15 +81,15 @@ crpx_substitution_bridge_sample (const crpx_substitution_model *model, double le
       for (size_t i = 0; i < states; i++) {
         long double value = 0;
         for (size_t j = 0; j < states; j++)
-          value += (long double) transition[i * states + j] * workspace->backward[(events - 1) * states + j];
-        workspace->backward[events * states + i] = (double) value;
+          value += (long double)transition[i * states + j] * workspace->backward[(events - 1) * states + j];
+        workspace->backward[events * states + i] = (double)value;
       }
-    double log_poisson = mean ? -mean + events * log (mean) - lgamma ((double) events + 1) : (events ? -INFINITY : 0);
+    double log_poisson = mean ? -mean + events * log (mean) - lgamma ((double)events + 1) : (events ? -INFINITY : 0);
     workspace->weights[events] = log_poisson + log (workspace->backward[events * states + first]);
     cumulative += expl (log_poisson);
-    bound = (double) ((fmaxl (0, 1 - cumulative) + 64 * DBL_EPSILON * (events + 1)) / probability);
+    bound = (double)((fmaxl (0, 1 - cumulative) + 64 * DBL_EPSILON * (events + 1)) / probability);
     terms = events + 1;
-    if ((double) events >= mean && bound <= tolerance) break;
+    if ((double)events >= mean && bound <= tolerance) break;
   }
   if (bound > tolerance) return CRPX_ERROR_CONVERGENCE;
   size_t events;
@@ -105,10 +99,7 @@ crpx_substitution_bridge_sample (const crpx_substitution_model *model, double le
   if (!history) return CRPX_ERROR_ALLOCATION;
   history->times = events ? malloc (events * sizeof (double)) : NULL;
   history->states = malloc ((events + 1) * sizeof (size_t));
-  if ((events && !history->times) || !history->states) {
-    status = CRPX_ERROR_ALLOCATION;
-    goto done;
-  }
+  if ((events && !history->times) || !history->states) { status = CRPX_ERROR_ALLOCATION; goto done; }
   for (size_t i = 0; i < events; i++) {
     double draw;
     status = crpx_sample_uniform (uniform, state, &draw);
@@ -123,7 +114,7 @@ crpx_substitution_bridge_sample (const crpx_substitution_model *model, double le
   for (size_t i = 0; i < events; i++) {
     for (size_t next = 0; next < states; next++)
       workspace->state_weights[next] =
-        log (transition[current * states + next]) + log (workspace->backward[(events - i - 1) * states + next]);
+          log (transition[current * states + next]) + log (workspace->backward[(events - i - 1) * states + next]);
     size_t next;
     status = crpx_sample_log_weights (workspace->state_weights, states, uniform, state, &next);
     if (status != CRPX_OK) goto done;
@@ -153,6 +144,6 @@ reserve (double **array, size_t *capacity, size_t count)
 static int
 compare_times (const void *a, const void *b)
 {
-  double first = *(const double *) a, second = *(const double *) b;
+  double first = *(const double *)a, second = *(const double *)b;
   return (first > second) - (first < second);
 }

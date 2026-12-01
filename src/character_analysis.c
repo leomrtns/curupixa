@@ -28,10 +28,7 @@ crpx_character_analysis_new (crpx_character_analysis **out)
   if (!analysis) return CRPX_ERROR_ALLOCATION;
   crpx_status status = crpx_likelihood_workspace_new (&analysis->likelihood);
   if (status == CRPX_OK) status = crpx_tree_workspace_new (CRPX_TREE_WORKSPACE_TRAVERSAL, &analysis->traversal);
-  if (status != CRPX_OK) {
-    crpx_character_analysis_free (analysis);
-    return status;
-  }
+  if (status != CRPX_OK) { crpx_character_analysis_free (analysis); return status; }
   *out = analysis;
   return CRPX_OK;
 }
@@ -102,10 +99,7 @@ crpx_character_analysis_parsimony (const crpx_tree *tree, const crpx_character_d
   crpx_status status = reserve_work (analysis, nodes, states, patterns, taxa);
   if (status == CRPX_OK) status = crpx_character_data_map_tips (data, tree, analysis->tips, taxa);
   if (status == CRPX_OK) status = crpx_tree_workspace_refresh (analysis->traversal, tree);
-  if (status != CRPX_OK) {
-    crpx_tree_workspace_reset (analysis->traversal);
-    return status;
-  }
+  if (status != CRPX_OK) { crpx_tree_workspace_reset (analysis->traversal); return status; }
   const crpx_node_id *order = crpx_tree_workspace_postorder (analysis->traversal);
   const double *values = crpx_character_data_pattern_data (data);
   const size_t *weights = crpx_character_data_pattern_weights (data);
@@ -113,18 +107,17 @@ crpx_character_analysis_parsimony (const crpx_tree *tree, const crpx_character_d
   uint64_t integer_total = 0;
   for (size_t pattern = 0; pattern < patterns; ++pattern) {
     for (size_t taxon = 0; taxon < taxa; ++taxon) {
-      double *tip = analysis->node_costs + (size_t) analysis->tips[taxon] * states;
+      double *tip = analysis->node_costs + (size_t)analysis->tips[taxon] * states;
       for (size_t state = 0; state < states; ++state)
         tip[state] = values[(pattern * taxa + taxon) * states + state] > 0 ? 0 : INFINITY;
     }
     for (size_t i = 0; i < nodes; ++i) {
       crpx_node_id node = order[i], child = crpx_tree_first_child (tree, node);
       if (child == CRPX_NODE_NONE) continue;
-      double *parent_costs = analysis->node_costs + (size_t) node * states;
-      for (size_t state = 0; state < states; ++state)
-        parent_costs[state] = 0;
+      double *parent_costs = analysis->node_costs + (size_t)node * states;
+      for (size_t state = 0; state < states; ++state) parent_costs[state] = 0;
       for (; child != CRPX_NODE_NONE; child = crpx_tree_next_sibling (tree, child)) {
-        const double *child_costs = analysis->node_costs + (size_t) child * states;
+        const double *child_costs = analysis->node_costs + (size_t)child * states;
         double *message = analysis->node_costs + nodes * states;
         crpx_private_parsimony_transform (child_costs, message, states, costs ? 2 : 0, costs, false);
         for (size_t state = 0; state < states; state++)
@@ -132,16 +125,12 @@ crpx_character_analysis_parsimony (const crpx_tree *tree, const crpx_character_d
       }
     }
     double minimum = INFINITY;
-    const double *root = analysis->node_costs + (size_t) crpx_tree_root (tree) * states;
-    for (size_t state = 0; state < states; ++state)
-      if (root[state] < minimum) minimum = root[state];
-    if (!isfinite (minimum)) {
-      status = CRPX_ERROR_OVERFLOW;
-      goto done;
-    }
+    const double *root = analysis->node_costs + (size_t)crpx_tree_root (tree) * states;
+    for (size_t state = 0; state < states; ++state) if (root[state] < minimum) minimum = root[state];
+    if (!isfinite (minimum)) { status = CRPX_ERROR_OVERFLOW; goto done; }
     if (!costs) {
       const uint64_t limit = UINT64_C (9007199254740992);
-      uint64_t unit_score = (uint64_t) minimum;
+      uint64_t unit_score = (uint64_t)minimum;
       if (unit_score &&
           (weights[pattern] > limit / unit_score || integer_total > limit - unit_score * weights[pattern])) {
         status = CRPX_ERROR_OVERFLOW;
@@ -150,15 +139,12 @@ crpx_character_analysis_parsimony (const crpx_tree *tree, const crpx_character_d
       integer_total += unit_score * weights[pattern];
       total = integer_total;
     } else {
-      total += (long double) minimum * weights[pattern];
-      if (total > DBL_MAX) {
-        status = CRPX_ERROR_OVERFLOW;
-        goto done;
-      }
+      total += (long double)minimum * weights[pattern];
+      if (total > DBL_MAX) { status = CRPX_ERROR_OVERFLOW; goto done; }
     }
     analysis->scores[pattern] = minimum;
   }
-  *score = (double) total;
+  *score = (double)total;
   analysis->valid_patterns = patterns;
 done:
   crpx_tree_workspace_reset (analysis->traversal);

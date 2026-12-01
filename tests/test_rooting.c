@@ -6,7 +6,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#define CHECK(x) do { if (!(x)) { fprintf (stderr, "%s:%d: %s\n", __FILE__, __LINE__, #x); exit (1); } } while (0)
+#define CHECK(x)                                                                                                       \
+  do {                                                                                                                 \
+    if (!(x)) {                                                                                                        \
+      fprintf (stderr, "%s:%d: %s\n", __FILE__, __LINE__, #x);                                                         \
+      exit (1);                                                                                                        \
+    }                                                                                                                  \
+  } while (0)
 #define MAX_NODES 32
 static double distances[MAX_NODES][MAX_NODES];
 static size_t tips[MAX_NODES], count, ntips;
@@ -14,7 +20,8 @@ static size_t tips[MAX_NODES], count, ntips;
 static void
 prepare (const crpx_tree *tree)
 { /* Independent all-pairs shortest paths, deliberately unrelated to the production traversal. */
-  count = crpx_tree_node_count (tree); ntips = 0;
+  count = crpx_tree_node_count (tree);
+  ntips = 0;
   CHECK (count <= MAX_NODES);
   for (size_t i = 0; i < count; i++) {
     for (size_t j = 0; j < count; j++) distances[i][j] = i == j ? 0 : INFINITY;
@@ -29,9 +36,10 @@ prepare (const crpx_tree *tree)
       distances[i][p] = distances[p][i] = length;
     }
   }
-  for (size_t k = 0; k < count; k++) for (size_t i = 0; i < count; i++) for (size_t j = 0; j < count; j++)
-    if (distances[i][k] + distances[k][j] < distances[i][j])
-      distances[i][j] = distances[i][k] + distances[k][j];
+  for (size_t k = 0; k < count; k++)
+    for (size_t i = 0; i < count; i++)
+      for (size_t j = 0; j < count; j++)
+        if (distances[i][k] + distances[k][j] < distances[i][j]) distances[i][j] = distances[i][k] + distances[k][j];
 }
 
 static double
@@ -52,10 +60,11 @@ objective (const crpx_tree *tree, size_t edge, double x, unsigned method)
     return result / ntips;
   }
   /* Shared root-to-LCA paths cancel in the difference of tip distances. */
-  for (size_t i = 0; i < ntips; i++) for (size_t j = i + 1; j < ntips; j++) {
-    double path = distances[tips[i]][tips[j]];
-    if (path > 0) { double r = (d[i] - d[j]) / path; result += r * r; pairs++; }
-  }
+  for (size_t i = 0; i < ntips; i++)
+    for (size_t j = i + 1; j < ntips; j++) {
+      double path = distances[tips[i]][tips[j]];
+      if (path > 0) { double r = (d[i] - d[j]) / path; result += r * r; pairs++; }
+    }
   return sqrt (result / pairs);
 }
 
@@ -66,9 +75,9 @@ check_tree (crpx_tree *tree, crpx_rooting_workspace *workspace)
   for (unsigned method = 0; method < 3; method++) {
     crpx_root_location actual;
     uint64_t revision = crpx_tree_revision (tree);
-    crpx_status status = method == 0 ? crpx_tree_root_midpoint (tree, workspace, &actual) :
-                         method == 1 ? crpx_tree_root_minvar (tree, workspace, &actual) :
-                                       crpx_tree_root_mad (tree, workspace, &actual);
+    crpx_status status = method == 0   ? crpx_tree_root_midpoint (tree, workspace, &actual)
+                         : method == 1 ? crpx_tree_root_minvar (tree, workspace, &actual)
+                                       : crpx_tree_root_mad (tree, workspace, &actual);
     CHECK (status == CRPX_OK && crpx_tree_revision (tree) == revision);
     double best = INFINITY, length;
     for (size_t edge = 0; edge < count; edge++) if (edge != crpx_tree_root (tree)) {
@@ -86,7 +95,8 @@ check_tree (crpx_tree *tree, crpx_rooting_workspace *workspace)
     CHECK (crpx_tree_branch_length (tree, actual.child, &length) == CRPX_OK);
     double measured = objective (tree, actual.child, length * actual.fraction, method);
     if (fabs (measured - best) > 2e-7 * (1 + best) || fabs (measured - actual.score) > 2e-7 * (1 + best)) {
-      fprintf (stderr, "method %u: expected %.12g measured %.12g reported %.12g\n", method, best, measured, actual.score);
+      fprintf (stderr, "method %u: expected %.12g measured %.12g reported %.12g\n", method, best, measured,
+               actual.score);
       exit (1);
     }
     crpx_tree *copy = NULL;
@@ -95,15 +105,19 @@ check_tree (crpx_tree *tree, crpx_rooting_workspace *workspace)
     bool binary = crpx_tree_next_sibling (copy, crpx_tree_next_sibling (copy, first)) == CRPX_NODE_NONE;
     crpx_node_id new_root;
     CHECK (crpx_tree_reroot_edge (copy, actual.child, actual.fraction,
-             binary && ntips > 2 ? CRPX_TREE_REUSE_BINARY_ROOT : CRPX_TREE_KEEP_OLD_ROOT, &new_root) == CRPX_OK);
+                                  binary && ntips > 2 ? CRPX_TREE_REUSE_BINARY_ROOT : CRPX_TREE_KEEP_OLD_ROOT,
+                                  &new_root) == CRPX_OK);
     CHECK (crpx_tree_validate (copy) == CRPX_OK);
-    double original[MAX_NODES][MAX_NODES]; memcpy (original, distances, sizeof (original));
+    double original[MAX_NODES][MAX_NODES];
+    memcpy (original, distances, sizeof (original));
     size_t original_tips[MAX_NODES], original_ntips = ntips;
     memcpy (original_tips, tips, sizeof (tips));
     prepare (copy);
     CHECK (ntips == original_ntips);
-    for (size_t i = 0; i < ntips; i++) for (size_t j = 0; j < ntips; j++)
-      CHECK (fabs (distances[original_tips[i]][original_tips[j]] - original[original_tips[i]][original_tips[j]]) < 1e-9);
+    for (size_t i = 0; i < ntips; i++)
+      for (size_t j = 0; j < ntips; j++)
+        CHECK (fabs (distances[original_tips[i]][original_tips[j]] - original[original_tips[i]][original_tips[j]]) <
+               1e-9);
     crpx_tree_free (copy);
     prepare (tree);
   }
@@ -114,17 +128,23 @@ main (void)
 {
   crpx_rooting_workspace *workspace = NULL;
   CHECK (crpx_rooting_workspace_new (&workspace) == CRPX_OK);
-  const char *examples[] = {"((a:1,b:1):2,(c:2,d:2):1);", "(a:1,b:2,c:7,d:3);",
-    "((a:0,b:0):2,c:3,d:1);", "(((a:1):2,b:4):1,(c:2,d:6):2);", "(a:2,b:8);",
-    "((a:0,b:1):0,(c:0,d:3):0);", "(a:1,(b:2,c:3):4,(d:2,(e:1,f:6):3):1);"};
+  const char *examples[] = {"((a:1,b:1):2,(c:2,d:2):1);",
+                            "(a:1,b:2,c:7,d:3);",
+                            "((a:0,b:0):2,c:3,d:1);",
+                            "(((a:1):2,b:4):1,(c:2,d:6):2);",
+                            "(a:2,b:8);",
+                            "((a:0,b:1):0,(c:0,d:3):0);",
+                            "(a:1,(b:2,c:3):4,(d:2,(e:1,f:6):3):1);"};
   for (size_t e = 0; e < sizeof (examples) / sizeof (*examples); e++) {
     crpx_tree *tree = NULL;
     CHECK (crpx_tree_from_newick (examples[e], &tree, NULL) == CRPX_OK);
     check_tree (tree, e % 2 ? NULL : workspace);
     if (e == 0 || e == 6) {
       for (unsigned replicate = 0; replicate < 120; replicate++) {
-        for (crpx_node_id v = 0; v < crpx_tree_node_count (tree); v++) if (v != crpx_tree_root (tree))
-          CHECK (crpx_tree_set_branch_length (tree, v, (double)((replicate * 71 + v * 137 + replicate * v * 17) % 101) / 13) == CRPX_OK);
+        for (crpx_node_id v = 0; v < crpx_tree_node_count (tree); v++)
+          if (v != crpx_tree_root (tree))
+            CHECK (crpx_tree_set_branch_length (
+                       tree, v, (double)((replicate * 71 + v * 137 + replicate * v * 17) % 101) / 13) == CRPX_OK);
         check_tree (tree, workspace);
       }
     }
@@ -138,8 +158,7 @@ main (void)
     crpx_root_location location;
     CHECK (crpx_tree_root_minvar (oriented, workspace, &location) == CRPX_OK);
     crpx_node_id new_root;
-    CHECK (crpx_tree_reroot_edge (oriented, location.child, .23,
-                                 CRPX_TREE_KEEP_OLD_ROOT, &new_root) == CRPX_OK);
+    CHECK (crpx_tree_reroot_edge (oriented, location.child, .23, CRPX_TREE_KEEP_OLD_ROOT, &new_root) == CRPX_OK);
   }
   crpx_tree_free (oriented);
   /* Scaling all lengths preserves fractions and has the specified effect on scores. */
