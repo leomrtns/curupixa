@@ -1,6 +1,17 @@
 # Probability kernels and provenance
 Historical review: the [MIT transition record](mit-transition.md) supersedes statements below about the current project licence and unresolved items.
-The public `prob_distribution.h` interface retains its existing signatures: gamma takes shape and rate, normal takes mean and standard deviation, and `log_p` selects log probabilities or log probability inputs for quantiles. The R-derived numerical kernels have been replaced. The library links platform libm, including its re-entrant `lgamma_r`; it has no R, GSL, SciPy or C++ runtime dependency.
+The public `prob_distribution.h` interface retains its existing signatures: gamma takes shape and rate, normal takes mean and standard deviation, and `log_p` selects log probabilities or log probability inputs for quantiles. The R-derived numerical kernels have been replaced. The library uses standard C maths; it has no R, GSL, SciPy or C++ runtime dependency.
+
+Log-gamma is portable to MSVC as well as Unix toolchains. It uses standard
+`tgamma` on `[1/2,32]`, recurrence for smaller positive arguments, and the
+Stirling expansion through inverse power 11 for larger arguments. Reflection
+handles negative non-integers, with the sine argument reduced before evaluation
+and a logarithmic near-pole form for subnormal distances. The sign is computed
+locally: no `lgamma_r` symbol or process-global `signgam` is required. The
+expansion is an original implementation of the mathematical formula in
+[DLMF 5.11.1](https://dlmf.nist.gov/5.11.E1), using Bernoulli-number ratios, not
+copied numerical source. Poles and non-finite values follow the documented
+`crpx_lgammafn` contract.
 ## Source provenance
 | Files | Current source and method |
 | --- | --- |

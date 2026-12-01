@@ -62,14 +62,46 @@ crpx_qexp_dt (double p, double lambda, double m, bool log_p)
   return fmax (0, fmin (m, ceil (-x / lambda - 1.)));
 }
 
+/* Positive log-gamma without POSIX lgamma_r or the shared signgam of lgamma.
+   Standard C tgamma is safe from overflow on [1/2,32]. Recurrence handles tiny
+   arguments without overflowing Gamma(x). Beyond 32, the Stirling expansion
+   (DLMF 5.11.1) through x^-11 has a first omitted term below 2e-20; this is
+   below double round-off there. The coefficients are Bernoulli-number ratios. */
+static double
+positive_log_gamma (double x)
+{
+  if (x < .5) return log (tgamma (1 + x)) - log (x);
+  if (x <= 32) return log (tgamma (x));
+  double inverse = 1 / x, square = inverse * inverse;
+  double correction = inverse * (1.0 / 12 + square * (-1.0 / 360 + square *
+      (1.0 / 1260 + square * (-1.0 / 1680 + square * (1.0 / 1188 - square * 691.0 / 360360)))));
+  double logarithm = log (x);
+  /* Group before multiplication so a representable final log-gamma does not
+     overflow merely because x*log(x) is larger than x*(log(x)-1). */
+  return x * (logarithm - 1) - .5 * logarithm + .91893853320467274178 + correction;
+}
+
+/* Reflection gives both log-magnitude and sign locally. Reduce the distance
+   to the nearest integer before taking sine; multiplying a large x by pi
+   would lose that distance. Near poles, log(sin(pi*r))=log(pi)+log(r)+O(r^2)
+   also avoids subnormal sine rounding. Pole/infinity signs retain the previous
+   lgamma_r interface behaviour, including the distinction between +/- zero. */
 double
 crpx_lgammafn (double x, int *sign)
-{ /* The re-entrant libm entry point never writes the process-global signgam. */
-  extern double lgamma_r (double, int *);
-  int local;
-  double value = lgamma_r (x, &local);
-  if (sign) *sign = local;
-  return value;
+{
+  if (sign) *sign = 1;
+  if (isnan (x) || isinf (x)) return fabs (x);
+  if (x == 0) {
+    if (sign && signbit (x)) *sign = -1;
+    return INFINITY;
+  }
+  if (x > 0) return positive_log_gamma (x);
+  if (x == floor (x)) return INFINITY;
+  if (sign) *sign = fmod (x, 2) > -1 ? -1 : 1;
+  double distance = fabs (remainder (x, 1));
+  double reflected = positive_log_gamma (1 - x);
+  if (distance < 1e-8) return -log (distance) - reflected;
+  return 1.14472988584940017414 - log (sin (3.14159265358979323846 * distance)) - reflected;
 }
 double
 crpx_log1pmx (double x)

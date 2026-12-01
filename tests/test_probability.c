@@ -91,6 +91,29 @@ main (void)
   int sign;
   CLOSE (crpx_lgammafn (-0.5, &sign), log (2 * sqrt (3.14159265358979323846)), 1e-14);
   CHECK (sign == -1);
+  /* Independent log-gamma fixtures exercise the portable MSVC path as well
+     as Unix builds. Tiny gamma itself overflows although its logarithm does
+     not; the near-overflow fixture detects premature x*log(x) overflow. */
+  CLOSE (crpx_lgammafn (-1.5, &sign), .8600470153764810145, 2e-15);
+  CHECK (sign == 1);
+  CLOSE (crpx_lgammafn (-2.5, &sign), -.05624371649767405067, 2e-15);
+  CHECK (sign == -1);
+  CLOSE (crpx_lgammafn (DBL_TRUE_MIN, &sign), -log (DBL_TRUE_MIN), 1e-13);
+  CHECK (sign == 1);
+  CLOSE (crpx_lgammafn (-DBL_TRUE_MIN, &sign), -log (DBL_TRUE_MIN), 1e-13);
+  CHECK (sign == -1);
+  CLOSE (crpx_lgammafn (2.55e305, NULL) / 1.7906725941420035e308, 1, 3e-15);
+  CHECK (crpx_lgammafn (2.56e305, NULL) == INFINITY);
+  CLOSE (crpx_lgammafn (1, NULL), 0, 0);
+  CLOSE (crpx_lgammafn (2, NULL), 0, 0);
+  CLOSE (crpx_lgammafn (32, NULL), 78.09222355331531063, 3e-14);
+  CLOSE (crpx_lgammafn (33, NULL), 81.55795945611503718, 3e-14);
+  CHECK (crpx_lgammafn (0.0, &sign) == INFINITY && sign == 1);
+  CHECK (crpx_lgammafn (-0.0, &sign) == INFINITY && sign == -1);
+  CHECK (crpx_lgammafn (-2, &sign) == INFINITY && sign == 1);
+  CHECK (crpx_lgammafn (INFINITY, &sign) == INFINITY && sign == 1);
+  CHECK (crpx_lgammafn (-INFINITY, &sign) == INFINITY && sign == 1);
+  CHECK (isnan (crpx_lgammafn (NAN, &sign)) && sign == 1);
 
   CLOSE (crpx_pnorm_tail (40, 0, 1, true, true), -804.60844201375378817, 2e-12);
   CLOSE (crpx_pgamma_tail (1000, 1, 1, true, true), -1000, 1e-13);

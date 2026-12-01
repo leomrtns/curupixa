@@ -36,6 +36,13 @@ double crpx_qexp_dt (double p, double lambda, double maximum, bool log_p);
 /* Equal-probability categories represented by their conditional means. */
 crpx_status crpx_discrete_gamma (double alpha, double beta, double *rates, size_t count);
 
+/*! \brief Evaluate log(abs(Gamma(x))) using portable C maths and a local sign.
+    x may be any double. Optional sign receives +1/-1 for finite non-pole
+    arguments. Poles return +infinity with sign +1, except negative zero has
+    sign -1; either infinity returns +infinity and NaN returns NaN, with sign +1.
+    The implementation uses tgamma on a bounded positive interval, recurrence,
+    reflection and a Stirling expansion. It requires neither POSIX lgamma_r nor
+    the process-global signgam used by some lgamma implementations. */
 double crpx_lgammafn (double x, int *sign);
 double crpx_gammafn (double x);
 double crpx_log1p (double x);
