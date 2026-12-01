@@ -1,8 +1,10 @@
-AM_CPPFLAGS = -I$(top_srcdir)/lib -I$(top_builddir)/lib/global
+AM_CPPFLAGS = -I$(top_srcdir)/include/curupixa -I$(top_srcdir)/include/curupixa/global -I$(top_srcdir)/src -I$(top_builddir)/src/global
 AM_CFLAGS = @AM_CFLAGS@ @OPENMP_CFLAGS@ -UNDEBUG
-LDADD = ../lib/libcurupixa_phylogenetics.la @OPENMP_CFLAGS@
+# Tests call foundation/runtime entry points directly as well as tree APIs;
+# shared ELF linking must name each directly used library, not rely on DT_NEEDED.
+LDADD = ../src/libcurupixa_phylogenetics.la ../src/libcurupixa_runtime.la ../src/libcurupixa_core.la @OPENMP_CFLAGS@
 check_PROGRAMS = test_numerics
-test_numerics_LDADD = ../lib/libcurupixa_core.la
+test_numerics_LDADD = ../src/libcurupixa_core.la
 if BUILD_PHYLOGENETICS
 check_PROGRAMS += test_rooting test_core test_tree test_runtime test_statistics test_probability test_hashing test_rng_hash test_graph test_assignment test_kmedoids test_density_clustering test_sequence_hash \
   test_suffix_index test_topology test_alignment test_compression test_gff3 \
@@ -12,19 +14,19 @@ check_PROGRAMS += test_quartet test_tanglegram test_dtl test_comparative test_as
 if BUILD_GENE_SPECIES
 check_PROGRAMS += test_phylogenetics test_algorithms test_spr test_reconciliation_roots test_paralog_quartets
 # These suites exercise both ordinary and explicitly mapped operations.
-test_paralog_quartets_LDADD = ../lib/libcurupixa_gene_species.la $(LDADD)
-test_phylogenetics_LDADD = ../lib/libcurupixa_gene_species.la $(LDADD)
-test_algorithms_LDADD = ../lib/libcurupixa_gene_species.la $(LDADD)
-test_spr_LDADD = ../lib/libcurupixa_gene_species.la $(LDADD)
-test_reconciliation_roots_LDADD = ../lib/libcurupixa_gene_species.la $(LDADD)
+test_paralog_quartets_LDADD = ../src/libcurupixa_gene_species.la $(LDADD)
+test_phylogenetics_LDADD = ../src/libcurupixa_gene_species.la $(LDADD)
+test_algorithms_LDADD = ../src/libcurupixa_gene_species.la $(LDADD)
+test_spr_LDADD = ../src/libcurupixa_gene_species.la $(LDADD)
+test_reconciliation_roots_LDADD = ../src/libcurupixa_gene_species.la $(LDADD)
 endif
 if BUILD_INFERENCE
 check_PROGRAMS += test_amalgamation test_inference test_tree_search test_tree_priors test_clocks
-test_clocks_LDADD = ../lib/libcurupixa_inference.la $(LDADD)
-test_tree_priors_LDADD = ../lib/libcurupixa_inference.la $(LDADD)
-test_tree_search_LDADD = ../lib/libcurupixa_inference.la $(LDADD)
-test_amalgamation_LDADD = ../lib/libcurupixa_inference.la $(LDADD)
-test_inference_LDADD = ../lib/libcurupixa_inference.la $(LDADD)
+test_clocks_LDADD = ../src/libcurupixa_inference.la $(LDADD)
+test_tree_priors_LDADD = ../src/libcurupixa_inference.la $(LDADD)
+test_tree_search_LDADD = ../src/libcurupixa_inference.la $(LDADD)
+test_amalgamation_LDADD = ../src/libcurupixa_inference.la $(LDADD)
+test_inference_LDADD = ../src/libcurupixa_inference.la $(LDADD)
 endif
 endif
 TESTS = $(check_PROGRAMS)

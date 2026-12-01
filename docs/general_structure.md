@@ -1,6 +1,6 @@
 # Source and installed files
 ## Repository layout
-`lib/` contains public object interfaces and their implementations. `lib/global/` contains context, logging, random-number and hash primitives. Private synchronisation and constants stay outside the installed API.
+`lib/` contains public object interfaces and their implementations. `src/global/` contains context, logging, random-number and hash primitives. Private synchronisation and constants stay outside the installed API.
 
 `tests/test_*.c` contains the regression suites. `examples/` demonstrates public API use, and `docs/` contains these guides.
 ## Build files

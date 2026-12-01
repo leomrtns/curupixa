@@ -14,7 +14,7 @@ static void *checked_realloc(void *ptr,size_t size)
 #define malloc checked_malloc
 #define calloc checked_calloc
 #define realloc checked_realloc
-#include "../lib/tree.c"
+#include "../src/tree.c"
 #undef malloc
 #undef calloc
 #undef realloc

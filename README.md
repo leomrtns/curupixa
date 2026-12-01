@@ -22,6 +22,21 @@ The [molecular-clock guide](docs/molecular-clocks.md) describes strict and relax
 Generic [graphs, assignment and clustering](docs/graph-clustering.md) include shortest paths, spanning trees, OPTICS, HDBSCAN and k-medoids. [Sequence hashing](docs/sequence-hashing.md) covers byte, DNA and protein rolling hashes.
 The [MIT transition record](docs/mit-transition.md) describes retained third-party notices and retired mixer interfaces.
 The guides to [probability kernels](docs/probability-numerics.md) and [random generators and hashes](docs/random-hashing.md) describe the APIs, permissive numerical sources, changed sequences and measured performance.
+## Find the public interface and implementation
+
+Public headers are in [`include/curupixa/`](include/curupixa/). Implementation
+files and private headers are in [`src/`](src/); private headers are not
+installed. Start with the header for your operation, or a component umbrella.
+Each header names its implementing `.c` files, and each source names its public
+interface. The [header/source map](docs/source-map.md) provides both directions
+and lists direct users of private headers.
+
+The layout now follows Itauba's convention. Public include names, CMake targets
+and installed paths are unchanged. Hand-written builds that compiled `lib/*.c`
+must use `src/*.c` and add `include/curupixa` (and its `global` subdirectory for
+runtime code) to the header search path. Prefer exported CMake targets or
+pkg-config. Historical licence audits retain their original recorded paths.
+
 ## Build and test
 You need CMake 3.16 or later and a C17 compiler. GCC and Clang on POSIX systems are tested. From this checkout:
 ```sh

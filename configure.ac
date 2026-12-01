@@ -2,7 +2,7 @@ dnl Retained for downstream Autotools projects; CMake is the recommended standal
 AC_INIT([curupixa],[0.2.0],[leomrtns@gmail.com],[],[https://github.com/leomrtns/curupixa])
 AC_CONFIG_AUX_DIR([.])
 AC_CONFIG_MACRO_DIR([m4])
-AC_CONFIG_HEADERS([lib/global/config.h])
+AC_CONFIG_HEADERS([src/global/config.h])
 AM_INIT_AUTOMAKE([-Wall foreign subdir-objects])
 AC_USE_SYSTEM_EXTENSIONS
 AM_MAINTAINER_MODE
@@ -105,6 +105,6 @@ AS_IF([test "x$enable_gene_species" = xyes], [CURUPIXA_PC_TOP=curupixa-gene-spec
 AS_IF([test "x$enable_inference" = xyes], [CURUPIXA_PC_TOP=curupixa-inference])
 AC_SUBST([CURUPIXA_PC_TOP])
 AC_SUBST([AM_CFLAGS])
-AC_CONFIG_FILES([Makefile lib/Makefile lib/global/Makefile tests/Makefile curupixa.pc
+AC_CONFIG_FILES([Makefile src/Makefile src/global/Makefile tests/Makefile curupixa.pc
   curupixa-core.pc curupixa-runtime.pc curupixa-phylogenetics.pc curupixa-gene-species.pc curupixa-inference.pc])
 AC_OUTPUT

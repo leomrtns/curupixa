@@ -32,115 +32,115 @@ option(CURUPIXA_ENABLE_LZMA "Enable XZ file streams" OFF)
 option(CURUPIXA_INSTALL "Generate installation rules" ${CURUPIXA_TOP_LEVEL})
 
 set(curupixa_phylogenetics_sources
-  lib/index_arrangement.c
-  lib/quasi_random.c
-  lib/status.c
-  lib/tree.c
-  lib/rooting.c
-  lib/quartet_distance.c
-  lib/tanglegram.c
-  lib/dtl.c
-  lib/bipartition.c
-  lib/char_vector.c
-  lib/distance_matrix.c
-  lib/hashtable.c
-  lib/quickselect_quantile.c
-  lib/empirical_frequency.c
-  lib/file_compression.c
-  lib/alignment.c
-  lib/nexus_common.c
-  lib/gff3_format.c
-  lib/parsimony.c
-  lib/minimiser_simplex.c
-  lib/svd.c
-  lib/distance_generator.c
-  lib/clustering_goptics.c
-  lib/upgma.c
-  lib/newick_space.c
-  lib/assignment.c
-  lib/graph.c
-  lib/kmedoids.c
-  lib/hdbscan.c
-  lib/lowlevel_algorithms.c
-  lib/spr_distance.c
-  lib/ancestry_index.c
-  lib/splitset_distances.c
-  lib/character_data.c
-  lib/character_analysis.c
-  lib/substitution_model.c
-  lib/likelihood.c
-  lib/likelihood_kernel_internal.c
-  lib/continuous_traits.c
-  lib/reconstruction.c
-  lib/probability_sampling.c
-  lib/probability_extra.c
-  lib/probability_special_internal.c
-  lib/prob_distribution.c
-  lib/hll.c
-  lib/kmerhash.c
-  lib/rolling_hash.c
-  lib/sequence_hash.c
-  lib/suffix_tree.c
-  lib/topology_distance.c
-  lib/topology_randomise.c
-  lib/global/global_variable.c
-  lib/global/lowlevel.c
-  lib/global/maths_and_bits.c
-  lib/global/internal_random_constants.c
-  lib/global/hash_bytes.c
-  lib/global/hash_metro.c
-  lib/global/hash_functions_generators.c
-  lib/global/hash_functions.c
-  lib/global/random_number.c
-  lib/global/random_number_generators.c)
+  src/index_arrangement.c
+  src/quasi_random.c
+  src/status.c
+  src/tree.c
+  src/rooting.c
+  src/quartet_distance.c
+  src/tanglegram.c
+  src/dtl.c
+  src/bipartition.c
+  src/char_vector.c
+  src/distance_matrix.c
+  src/hashtable.c
+  src/quickselect_quantile.c
+  src/empirical_frequency.c
+  src/file_compression.c
+  src/alignment.c
+  src/nexus_common.c
+  src/gff3_format.c
+  src/parsimony.c
+  src/minimiser_simplex.c
+  src/svd.c
+  src/distance_generator.c
+  src/clustering_goptics.c
+  src/upgma.c
+  src/newick_space.c
+  src/assignment.c
+  src/graph.c
+  src/kmedoids.c
+  src/hdbscan.c
+  src/lowlevel_algorithms.c
+  src/spr_distance.c
+  src/ancestry_index.c
+  src/splitset_distances.c
+  src/character_data.c
+  src/character_analysis.c
+  src/substitution_model.c
+  src/likelihood.c
+  src/likelihood_kernel_internal.c
+  src/continuous_traits.c
+  src/reconstruction.c
+  src/probability_sampling.c
+  src/probability_extra.c
+  src/probability_special_internal.c
+  src/prob_distribution.c
+  src/hll.c
+  src/kmerhash.c
+  src/rolling_hash.c
+  src/sequence_hash.c
+  src/suffix_tree.c
+  src/topology_distance.c
+  src/topology_randomise.c
+  src/global/global_variable.c
+  src/global/lowlevel.c
+  src/global/maths_and_bits.c
+  src/global/internal_random_constants.c
+  src/global/hash_bytes.c
+  src/global/hash_metro.c
+  src/global/hash_functions_generators.c
+  src/global/hash_functions.c
+  src/global/random_number.c
+  src/global/random_number_generators.c)
 set(curupixa_gene_species_sources
-  lib/reconciliation.c lib/reconciliation_roots.c lib/taxon_map.c lib/gene_species_distances.c lib/paralog_quartets.c)
-set(curupixa_inference_sources lib/inference.c lib/amalgamation.c lib/tree_search.c)
+  src/reconciliation.c src/reconciliation_roots.c src/taxon_map.c src/gene_species_distances.c src/paralog_quartets.c)
+set(curupixa_inference_sources src/inference.c src/amalgamation.c src/tree_search.c)
 set(curupixa_headers
-  lib/curupixa.h lib/phylogenetics.h lib/gene_species.h lib/inference.h lib/amalgamation.h
-  lib/tree_search.h lib/paralog_quartets.h lib/gene_species_distances.h lib/quartet_distance.h lib/tanglegram.h lib/dtl.h lib/status.h lib/rooting.h lib/tree.h lib/bipartition.h lib/char_vector.h
-  lib/distance_matrix.h lib/hashtable.h lib/index_arrangement.h lib/quasi_random.h
-  lib/quickselect_quantile.h lib/empirical_frequency.h lib/prob_distribution.h lib/file_compression.h
-  lib/hll.h lib/kmerhash.h lib/rolling_hash.h lib/sequence_hash.h lib/suffix_tree.h
-  lib/topology_distance.h lib/topology_randomise.h lib/alignment.h lib/nexus_common.h
-  lib/gff3_format.h lib/parsimony.h lib/reconciliation.h lib/minimiser_simplex.h lib/svd.h
-  lib/assignment.h lib/graph.h lib/kmedoids.h lib/hdbscan.h
-  lib/distance_generator.h lib/clustering_goptics.h lib/upgma.h lib/newick_space.h lib/lowlevel_algorithms.h
-  lib/splitset_distances.h lib/spr_distance.h lib/ancestry_index.h lib/reconciliation_roots.h lib/taxon_map.h
-  lib/character_data.h lib/character_analysis.h
-  lib/substitution_model.h lib/likelihood.h lib/continuous_traits.h lib/reconstruction.h)
+  include/curupixa/curupixa.h include/curupixa/phylogenetics.h include/curupixa/gene_species.h include/curupixa/inference.h include/curupixa/amalgamation.h
+  include/curupixa/tree_search.h include/curupixa/paralog_quartets.h include/curupixa/gene_species_distances.h include/curupixa/quartet_distance.h include/curupixa/tanglegram.h include/curupixa/dtl.h include/curupixa/status.h include/curupixa/rooting.h include/curupixa/tree.h include/curupixa/bipartition.h include/curupixa/char_vector.h
+  include/curupixa/distance_matrix.h include/curupixa/hashtable.h include/curupixa/index_arrangement.h include/curupixa/quasi_random.h
+  include/curupixa/quickselect_quantile.h include/curupixa/empirical_frequency.h include/curupixa/prob_distribution.h include/curupixa/file_compression.h
+  include/curupixa/hll.h include/curupixa/kmerhash.h include/curupixa/rolling_hash.h include/curupixa/sequence_hash.h include/curupixa/suffix_tree.h
+  include/curupixa/topology_distance.h include/curupixa/topology_randomise.h include/curupixa/alignment.h include/curupixa/nexus_common.h
+  include/curupixa/gff3_format.h include/curupixa/parsimony.h include/curupixa/reconciliation.h include/curupixa/minimiser_simplex.h include/curupixa/svd.h
+  include/curupixa/assignment.h include/curupixa/graph.h include/curupixa/kmedoids.h include/curupixa/hdbscan.h
+  include/curupixa/distance_generator.h include/curupixa/clustering_goptics.h include/curupixa/upgma.h include/curupixa/newick_space.h include/curupixa/lowlevel_algorithms.h
+  include/curupixa/splitset_distances.h include/curupixa/spr_distance.h include/curupixa/ancestry_index.h include/curupixa/reconciliation_roots.h include/curupixa/taxon_map.h
+  include/curupixa/character_data.h include/curupixa/character_analysis.h
+  include/curupixa/substitution_model.h include/curupixa/likelihood.h include/curupixa/continuous_traits.h include/curupixa/reconstruction.h)
 set(curupixa_global_headers
-  lib/global/context_types.h lib/global/global_variable.h lib/global/lowlevel.h lib/global/maths_and_bits.h
-  lib/global/hash_functions_generators.h
-  lib/global/hash_functions.h lib/global/random_number.h lib/global/random_number_generators.h)
+  include/curupixa/global/context_types.h include/curupixa/global/global_variable.h include/curupixa/global/lowlevel.h include/curupixa/global/maths_and_bits.h
+  include/curupixa/global/hash_functions_generators.h
+  include/curupixa/global/hash_functions.h include/curupixa/global/random_number.h include/curupixa/global/random_number_generators.h)
 
 list(APPEND curupixa_phylogenetics_sources
-  lib/clock.c lib/particle_weights.c lib/tip_correspondence.c lib/stochastic_mapping.c lib/sampling.c lib/quasi_sequence.c
-  lib/tree_comparison.c lib/triplet_distance.c lib/gaussian.c lib/phylogenetic_regression.c lib/trait_association.c)
-list(APPEND curupixa_inference_sources lib/tree_prior.c lib/molecular_clock.c)
+  src/clock.c src/particle_weights.c src/tip_correspondence.c src/stochastic_mapping.c src/sampling.c src/quasi_sequence.c
+  src/tree_comparison.c src/triplet_distance.c src/gaussian.c src/phylogenetic_regression.c src/trait_association.c)
+list(APPEND curupixa_inference_sources src/tree_prior.c src/molecular_clock.c)
 list(APPEND curupixa_headers
-  lib/clock.h lib/molecular_clock.h lib/particle_weights.h lib/tip_correspondence.h lib/stochastic_mapping.h
-  lib/sampling.h lib/quasi_sequence.h lib/tree_comparison.h
-  lib/triplet_distance.h lib/gaussian.h lib/phylogenetic_regression.h lib/trait_association.h lib/tree_prior.h)
+  include/curupixa/clock.h include/curupixa/molecular_clock.h include/curupixa/particle_weights.h include/curupixa/tip_correspondence.h include/curupixa/stochastic_mapping.h
+  include/curupixa/sampling.h include/curupixa/quasi_sequence.h include/curupixa/tree_comparison.h
+  include/curupixa/triplet_distance.h include/curupixa/gaussian.h include/curupixa/phylogenetic_regression.h include/curupixa/trait_association.h include/curupixa/tree_prior.h)
 
 # The portable foundation has no tree or OS-context dependency. Runtime retains
 # the historical logging/context API separately; numerical clients need only core.
 set(curupixa_core_sources
-  lib/status.c lib/numerics_qr.c lib/numerics_svd.c lib/random_stream.c lib/svd.c
-  lib/prob_distribution.c lib/probability_sampling.c lib/probability_extra.c
-  lib/probability_special_internal.c lib/gaussian.c)
+  src/status.c src/numerics_qr.c src/numerics_svd.c src/random_stream.c src/svd.c
+  src/prob_distribution.c src/probability_sampling.c src/probability_extra.c
+  src/probability_special_internal.c src/gaussian.c)
 set(curupixa_runtime_sources
-  lib/global/global_variable.c lib/global/lowlevel.c lib/global/maths_and_bits.c
-  lib/global/internal_random_constants.c lib/global/hash_bytes.c lib/global/hash_metro.c
-  lib/global/hash_functions_generators.c lib/global/hash_functions.c
-  lib/global/random_number.c lib/global/random_number_generators.c)
+  src/global/global_variable.c src/global/lowlevel.c src/global/maths_and_bits.c
+  src/global/internal_random_constants.c src/global/hash_bytes.c src/global/hash_metro.c
+  src/global/hash_functions_generators.c src/global/hash_functions.c
+  src/global/random_number.c src/global/random_number_generators.c)
 list(REMOVE_ITEM curupixa_phylogenetics_sources ${curupixa_core_sources} ${curupixa_runtime_sources})
-list(APPEND curupixa_headers lib/core.h lib/numerics.h lib/random_stream.h)
+list(APPEND curupixa_headers include/curupixa/core.h include/curupixa/numerics.h include/curupixa/random_stream.h)
 if(NOT CURUPIXA_BUILD_PHYLOGENETICS)
   # Install only interfaces provided by this build. No tree declarations or
   # context/OS headers are required by a foundation-only installation.
-  set(curupixa_headers lib/core.h lib/status.h lib/numerics.h lib/random_stream.h
-    lib/svd.h lib/gaussian.h lib/prob_distribution.h)
+  set(curupixa_headers include/curupixa/core.h include/curupixa/status.h include/curupixa/numerics.h include/curupixa/random_stream.h
+    include/curupixa/svd.h include/curupixa/gaussian.h include/curupixa/prob_distribution.h)
   set(curupixa_global_headers)
 endif()
 set(curupixa_libraries curupixa_core)
@@ -181,8 +181,11 @@ foreach(library IN LISTS curupixa_libraries)
   set_target_properties(${library} PROPERTIES C_EXTENSIONS OFF POSITION_INDEPENDENT_CODE ON
     VERSION ${PROJECT_VERSION} SOVERSION 0)
   target_compile_definitions(${library} PRIVATE _DEFAULT_SOURCE)
+  target_include_directories(${library} PRIVATE "${PROJECT_SOURCE_DIR}/src" "${PROJECT_SOURCE_DIR}/src/global")
   target_include_directories(${library} PUBLIC
-    $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/lib>
+    $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
+    $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include/curupixa>
+    $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include/curupixa/global>
     $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/include/curupixa/global>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/curupixa>)
@@ -275,6 +278,7 @@ if(CURUPIXA_BUILD_TESTS)
       continue()
     endif()
     add_executable(test_${test_name} tests/test_${test_name}.c)
+    target_include_directories(test_${test_name} PRIVATE src src/global)
     set(test_library curupixa_phylogenetics)
     if(test_name MATCHES "^(algorithms|phylogenetics|spr|reconciliation_roots|paralog_quartets)$")
       set(test_library curupixa_gene_species)
