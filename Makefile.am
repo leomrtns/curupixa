@@ -12,7 +12,7 @@ if BUILD_INFERENCE
 pkgconfig_DATA += curupixa-inference.pc
 endif
 EXTRA_DIST = CMakeLists.txt cmake/config.h.in cmake/curupixaConfig.cmake.in cmake/InstallPkgConfig.cmake.in \
-  tools/module_map.py docs/source-map.md \
+  tools/module_map.py tools/test_module_map_paths.py docs/source-map.md \
   .clang-format tools/format_c.py docs/c-style.md \
   curupixa.pc.in curupixa-core.pc.in curupixa-runtime.pc.in curupixa-phylogenetics.pc.in curupixa-gene-species.pc.in curupixa-inference.pc.in \
   docs/261107.mit-licence-audit.md docs/261107.licence-provenance-findings.csv \

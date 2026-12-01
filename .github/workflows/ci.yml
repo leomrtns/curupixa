@@ -12,6 +12,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - run: python tools/test_module_map_paths.py
+      - run: python tools/module_map.py
       - run: cmake -S . -B build/core -DCURUPIXA_BUILD_PHYLOGENETICS=OFF -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build/core --config Release --parallel
       - name: Reject non-portable log-gamma dependencies
