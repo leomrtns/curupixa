@@ -177,42 +177,6 @@ crpx_random_range_checked (crpx_global_t context, uint64_t bound, uint64_t *resu
   return CRPX_OK;
 }
 
-void
-crpx_rng_stream_init (crpx_rng_stream *stream, uint64_t seed, uint64_t stream_id)
-{
-  if (!stream) return;
-  /* Hash the worker/rank identifier before combining it with the user seed. */
-  uint64_t identifier = stream_id;
-  uint64_t initial = seed ^ crpx_rng_splitmix_seed64 (&identifier);
-  for (size_t i = 0; i < 4; i++) stream->state[i] = crpx_rng_splitmix_seed64 (&initial);
-}
-
-uint64_t
-crpx_rng_stream_next (crpx_rng_stream *stream)
-{
-  return stream ? crpx_xoroshiro_pp_seed256 (stream->state) : 0;
-}
-
-crpx_status
-crpx_rng_stream_range (crpx_rng_stream *stream, uint64_t bound, uint64_t *result)
-{
-  if (!stream || !bound || !result) return CRPX_ERROR_INVALID_ARGUMENT;
-  while (!range_accept (crpx_rng_stream_next (stream), bound, result)) {}
-  return CRPX_OK;
-}
-
-double
-crpx_rng_stream_double (crpx_rng_stream *stream)
-{
-  return (double)(crpx_rng_stream_next(stream) >> 11) * 0x1.0p-53;
-}
-
-void
-crpx_rng_stream_jump (crpx_rng_stream *stream)
-{ // Copy a seeded stream before jumping it to assign successive non-overlapping blocks to workers.
-  if (stream) crpx_rng_xoshiro_jump_seed256 (stream->state);
-}
-
 static bool
 range_accept (uint64_t value, uint64_t bound, uint64_t *result)
 { // Lemire, ACM TOMACS 29:1 (2019): multiply-high reduction with rejection removes modulo bias.

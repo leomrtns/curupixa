@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(curupixa VERSION 0.1.0 LANGUAGES C)
+project(curupixa VERSION 0.2.0 LANGUAGES C)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
@@ -12,7 +12,11 @@ else()
 endif()
 
 option(BUILD_SHARED_LIBS "Build shared curupixa libraries" OFF)
-option(CURUPIXA_BUILD_GENE_SPECIES "Build gene/species-tree algorithms" ON)
+option(CURUPIXA_BUILD_PHYLOGENETICS "Build tree and biological algorithms" ON)
+option(CURUPIXA_BUILD_GENE_SPECIES "Build gene/species-tree algorithms" ${CURUPIXA_BUILD_PHYLOGENETICS})
+if(CURUPIXA_BUILD_GENE_SPECIES AND NOT CURUPIXA_BUILD_PHYLOGENETICS)
+  message(FATAL_ERROR "Gene/species methods require CURUPIXA_BUILD_PHYLOGENETICS")
+endif()
 option(CURUPIXA_BUILD_INFERENCE "Build inference algorithms" ${CURUPIXA_BUILD_GENE_SPECIES})
 if(CURUPIXA_BUILD_INFERENCE AND NOT CURUPIXA_BUILD_GENE_SPECIES)
   message(FATAL_ERROR "Inference requires CURUPIXA_BUILD_GENE_SPECIES")
@@ -119,11 +123,41 @@ list(APPEND curupixa_headers
   lib/sampling.h lib/quasi_sequence.h lib/tree_comparison.h
   lib/triplet_distance.h lib/gaussian.h lib/phylogenetic_regression.h lib/trait_association.h lib/tree_prior.h)
 
-# Compile each implementation once. Higher layers link the lower layer directly.
-set(curupixa_libraries curupixa_phylogenetics)
-add_library(curupixa_phylogenetics ${curupixa_phylogenetics_sources})
-add_library(curupixa::phylogenetics ALIAS curupixa_phylogenetics)
-set_target_properties(curupixa_phylogenetics PROPERTIES EXPORT_NAME phylogenetics)
+# The portable foundation has no tree or OS-context dependency. Runtime retains
+# the historical logging/context API separately; numerical clients need only core.
+set(curupixa_core_sources
+  lib/status.c lib/numerics_qr.c lib/numerics_svd.c lib/random_stream.c lib/svd.c
+  lib/prob_distribution.c lib/probability_sampling.c lib/probability_extra.c
+  lib/probability_special_internal.c lib/gaussian.c)
+set(curupixa_runtime_sources
+  lib/global/global_variable.c lib/global/lowlevel.c lib/global/maths_and_bits.c
+  lib/global/internal_random_constants.c lib/global/hash_bytes.c lib/global/hash_metro.c
+  lib/global/hash_functions_generators.c lib/global/hash_functions.c
+  lib/global/random_number.c lib/global/random_number_generators.c)
+list(REMOVE_ITEM curupixa_phylogenetics_sources ${curupixa_core_sources} ${curupixa_runtime_sources})
+list(APPEND curupixa_headers lib/core.h lib/numerics.h lib/random_stream.h)
+if(NOT CURUPIXA_BUILD_PHYLOGENETICS)
+  # Install only interfaces provided by this build. No tree declarations or
+  # context/OS headers are required by a foundation-only installation.
+  set(curupixa_headers lib/core.h lib/status.h lib/numerics.h lib/random_stream.h
+    lib/svd.h lib/gaussian.h lib/prob_distribution.h)
+  set(curupixa_global_headers)
+endif()
+set(curupixa_libraries curupixa_core)
+add_library(curupixa_core ${curupixa_core_sources})
+add_library(curupixa::core ALIAS curupixa_core)
+set_target_properties(curupixa_core PROPERTIES EXPORT_NAME core WINDOWS_EXPORT_ALL_SYMBOLS ON)
+if(CURUPIXA_BUILD_PHYLOGENETICS)
+  add_library(curupixa_runtime ${curupixa_runtime_sources})
+  add_library(curupixa::runtime ALIAS curupixa_runtime)
+  set_target_properties(curupixa_runtime PROPERTIES EXPORT_NAME runtime)
+  target_link_libraries(curupixa_runtime PUBLIC curupixa_core)
+  add_library(curupixa_phylogenetics ${curupixa_phylogenetics_sources})
+  add_library(curupixa::phylogenetics ALIAS curupixa_phylogenetics)
+  set_target_properties(curupixa_phylogenetics PROPERTIES EXPORT_NAME phylogenetics)
+  target_link_libraries(curupixa_phylogenetics PUBLIC curupixa_core curupixa_runtime)
+  list(APPEND curupixa_libraries curupixa_runtime curupixa_phylogenetics)
+endif()
 if(CURUPIXA_BUILD_GENE_SPECIES)
   add_library(curupixa_gene_species ${curupixa_gene_species_sources})
   add_library(curupixa::gene_species ALIAS curupixa_gene_species)
@@ -155,33 +189,33 @@ foreach(library IN LISTS curupixa_libraries)
 endforeach()
 
 if(UNIX)
-  target_link_libraries(curupixa_phylogenetics PUBLIC m)
+  target_link_libraries(curupixa_core PUBLIC m)
 endif()
 set(CURUPIXA_PC_LIBS_PRIVATE "")
 set(CURUPIXA_PC_CFLAGS "")
 if(UNIX)
   string(APPEND CURUPIXA_PC_LIBS_PRIVATE " -lm")
 endif()
-if(CURUPIXA_ENABLE_OPENMP)
+if(CURUPIXA_ENABLE_OPENMP AND CURUPIXA_BUILD_PHYLOGENETICS)
   find_package(OpenMP REQUIRED COMPONENTS C)
   # Current implementation carries/synchronises its own state and calls no
   # OpenMP runtime API. Keep this compiler feature private to this build; an
   # installed C++ consumer should not need to enable the C compiler or OpenMP.
   target_link_libraries(curupixa_phylogenetics PRIVATE $<BUILD_INTERFACE:OpenMP::OpenMP_C>)
 endif()
-if(CURUPIXA_ENABLE_ZLIB)
+if(CURUPIXA_ENABLE_ZLIB AND CURUPIXA_BUILD_PHYLOGENETICS)
   find_package(ZLIB REQUIRED)
   set(HAVE_ZLIB 1)
   target_link_libraries(curupixa_phylogenetics PRIVATE ZLIB::ZLIB)
   string(APPEND CURUPIXA_PC_LIBS_PRIVATE " -lz")
 endif()
-if(CURUPIXA_ENABLE_BZIP2)
+if(CURUPIXA_ENABLE_BZIP2 AND CURUPIXA_BUILD_PHYLOGENETICS)
   find_package(BZip2 REQUIRED)
   set(HAVE_BZIP2 1)
   target_link_libraries(curupixa_phylogenetics PRIVATE BZip2::BZip2)
   string(APPEND CURUPIXA_PC_LIBS_PRIVATE " -lbz2")
 endif()
-if(CURUPIXA_ENABLE_LZMA)
+if(CURUPIXA_ENABLE_LZMA AND CURUPIXA_BUILD_PHYLOGENETICS)
   find_package(LibLZMA REQUIRED)
   set(HAVE_LZMA 1)
   target_link_libraries(curupixa_phylogenetics PRIVATE LibLZMA::LibLZMA)
@@ -189,7 +223,7 @@ if(CURUPIXA_ENABLE_LZMA)
 endif()
 
 foreach(feature SSE42 AVX2 RDRAND)
-  if(CURUPIXA_ENABLE_${feature})
+  if(CURUPIXA_ENABLE_${feature} AND CURUPIXA_BUILD_PHYLOGENETICS)
     if(feature STREQUAL "SSE42")
       set(feature_flags -msse4.2)
       set(HAVE_SSE 1)
@@ -215,6 +249,20 @@ configure_file(cmake/config.h.in include/curupixa/global/config.h)
 
 if(CURUPIXA_BUILD_TESTS)
   enable_testing()
+  add_executable(test_numerics tests/test_numerics.c)
+  target_link_libraries(test_numerics PRIVATE curupixa::core)
+  if(MSVC)
+    target_compile_options(test_numerics PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(test_numerics PRIVATE -UNDEBUG)
+  endif()
+  add_test(NAME numerics COMMAND test_numerics)
+  foreach(foundation_test svd probability)
+    add_executable(test_foundation_${foundation_test} tests/test_${foundation_test}.c)
+    target_link_libraries(test_foundation_${foundation_test} PRIVATE curupixa::core)
+    add_test(NAME foundation_${foundation_test} COMMAND test_foundation_${foundation_test})
+  endforeach()
+  if(CURUPIXA_BUILD_PHYLOGENETICS)
   find_package(Threads REQUIRED)
   foreach(test_name rooting core tree runtime statistics probability hashing rng_hash graph assignment kmedoids density_clustering sequence_hash suffix_index topology alignment
       compression gff3 phylogenetics minimiser svd clustering algorithms
@@ -248,6 +296,7 @@ if(CURUPIXA_BUILD_TESTS)
     endif()
     add_test(NAME ${test_name} COMMAND test_${test_name})
   endforeach()
+  endif()
 endif()
 
 # Keep component dependencies discoverable after moving a shared installation.
@@ -281,9 +330,11 @@ if(CURUPIXA_INSTALL)
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
   install(FILES ${curupixa_headers} DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/curupixa)
-  install(FILES ${curupixa_global_headers}
-    "${PROJECT_BINARY_DIR}/include/curupixa/global/config.h"
-    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/curupixa/global)
+  if(CURUPIXA_BUILD_PHYLOGENETICS)
+    install(FILES ${curupixa_global_headers}
+      "${PROJECT_BINARY_DIR}/include/curupixa/global/config.h"
+      DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/curupixa/global)
+  endif()
   install(EXPORT curupixaTargets NAMESPACE curupixa::
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/curupixa)
   configure_package_config_file(cmake/curupixaConfig.cmake.in
@@ -310,9 +361,15 @@ if(CURUPIXA_INSTALL)
     set(includedir "\${prefix}/${CMAKE_INSTALL_INCLUDEDIR}")
   endif()
   set(PACKAGE_VERSION "${PROJECT_VERSION}")
-  set(CURUPIXA_PC_TOP curupixa-phylogenetics)
-  set(curupixa_pc_files curupixa-phylogenetics.pc)
-  configure_file(curupixa-phylogenetics.pc.in curupixa-phylogenetics.pc @ONLY)
+  set(CURUPIXA_PC_TOP curupixa-core)
+  set(curupixa_pc_files curupixa-core.pc)
+  configure_file(curupixa-core.pc.in curupixa-core.pc @ONLY)
+  if(CURUPIXA_BUILD_PHYLOGENETICS)
+    configure_file(curupixa-runtime.pc.in curupixa-runtime.pc @ONLY)
+    configure_file(curupixa-phylogenetics.pc.in curupixa-phylogenetics.pc @ONLY)
+    list(APPEND curupixa_pc_files curupixa-runtime.pc curupixa-phylogenetics.pc)
+    set(CURUPIXA_PC_TOP curupixa-phylogenetics)
+  endif()
   if(CURUPIXA_BUILD_GENE_SPECIES)
     configure_file(curupixa-gene-species.pc.in curupixa-gene-species.pc @ONLY)
     list(APPEND curupixa_pc_files curupixa-gene-species.pc)

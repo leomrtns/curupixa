@@ -8,7 +8,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include "status.h"
-#include "global/random_number.h"
+#include "random_stream.h"
 #ifdef __cplusplus
 extern "C" {
 #endif

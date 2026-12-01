@@ -3,6 +3,7 @@
 /* Describe recoverable C API errors so applications and language bindings can report failed calculations. */
 #include "status.h"
 
+/* Return a borrowed immutable description without global error storage. */
 const char *crpx_status_string(crpx_status status)
 {
   switch (status) {
@@ -17,6 +18,9 @@ const char *crpx_status_string(crpx_status status)
     case CRPX_ERROR_IO: return "input/output failure";
     case CRPX_ERROR_UNSUPPORTED: return "unsupported operation";
     case CRPX_ERROR_CONVERGENCE: return "numerical iteration did not converge";
+    case CRPX_ERROR_RANK: return "numerically rank-deficient matrix";
+    case CRPX_ERROR_NUMERIC: return "numerical arithmetic failed";
+    case CRPX_ERROR_INCREASE: return "optimisation objective increased";
   }
   return "unknown status";
 }

@@ -1,5 +1,5 @@
 dnl Retained for downstream Autotools projects; CMake is the recommended standalone build.
-AC_INIT([curupixa],[0.1.0],[leomrtns@gmail.com],[],[https://github.com/leomrtns/curupixa])
+AC_INIT([curupixa],[0.2.0],[leomrtns@gmail.com],[],[https://github.com/leomrtns/curupixa])
 AC_CONFIG_AUX_DIR([.])
 AC_CONFIG_MACRO_DIR([m4])
 AC_CONFIG_HEADERS([lib/global/config.h])
@@ -86,19 +86,25 @@ CURUPIXA_PC_LIBS_PRIVATE="$LIBS"
 CURUPIXA_PC_CFLAGS=""
 AC_SUBST([CURUPIXA_PC_LIBS_PRIVATE])
 AC_SUBST([CURUPIXA_PC_CFLAGS])
+AC_ARG_ENABLE([phylogenetics], AS_HELP_STRING([--disable-phylogenetics], [build portable numerical foundation only]), [],
+  [enable_phylogenetics=yes])
+AM_CONDITIONAL([BUILD_PHYLOGENETICS], [test "x$enable_phylogenetics" = xyes])
 AC_ARG_ENABLE([gene-species], AS_HELP_STRING([--disable-gene-species], [build general phylogenetics only]), [],
-  [enable_gene_species=yes])
+  [enable_gene_species=$enable_phylogenetics])
 AC_ARG_ENABLE([inference], AS_HELP_STRING([--disable-inference], [omit inference algorithms]), [],
   [enable_inference=$enable_gene_species])
 AS_IF([test "x$enable_inference" = xyes && test "x$enable_gene_species" != xyes],
   [AC_MSG_ERROR([inference requires gene-species])])
 AM_CONDITIONAL([BUILD_GENE_SPECIES], [test "x$enable_gene_species" = xyes])
 AM_CONDITIONAL([BUILD_INFERENCE], [test "x$enable_inference" = xyes])
-CURUPIXA_PC_TOP=curupixa-phylogenetics
+AS_IF([test "x$enable_gene_species" = xyes && test "x$enable_phylogenetics" != xyes],
+  [AC_MSG_ERROR([gene-species requires phylogenetics])])
+CURUPIXA_PC_TOP=curupixa-core
+AS_IF([test "x$enable_phylogenetics" = xyes], [CURUPIXA_PC_TOP=curupixa-phylogenetics])
 AS_IF([test "x$enable_gene_species" = xyes], [CURUPIXA_PC_TOP=curupixa-gene-species])
 AS_IF([test "x$enable_inference" = xyes], [CURUPIXA_PC_TOP=curupixa-inference])
 AC_SUBST([CURUPIXA_PC_TOP])
 AC_SUBST([AM_CFLAGS])
 AC_CONFIG_FILES([Makefile lib/Makefile lib/global/Makefile tests/Makefile curupixa.pc
-  curupixa-phylogenetics.pc curupixa-gene-species.pc curupixa-inference.pc])
+  curupixa-core.pc curupixa-runtime.pc curupixa-phylogenetics.pc curupixa-gene-species.pc curupixa-inference.pc])
 AC_OUTPUT

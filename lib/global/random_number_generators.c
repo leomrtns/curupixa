@@ -20,15 +20,7 @@ crpx_rng_wyhash_state64 (void *vstate)
   return m2;
 }
 
-uint64_t
-crpx_rng_splitmix_seed64 (void *vstate)
-{
-  uint64_t *state = (uint64_t *) vstate;
-  uint64_t z = (*state += UINT64_C(0x9E3779B97F4A7C15));
-  z = (z ^ (z >> 30)) * UINT64_C(0xBF58476D1CE4E5B9);
-  z = (z ^ (z >> 27)) * UINT64_C(0x94D049BB133111EB);
-  return z ^ (z >> 31);
-}
+
 
 uint64_t 
 crpx_rng_lehmer_seed128 (void *vstate)
@@ -95,15 +87,7 @@ crpx_xoroshiro_pp_seed128 (void *vstate) // 128++
   return result;
 }
 
-uint64_t
-crpx_xoroshiro_pp_seed256 (void *vstate) 
-{
-  uint64_t *v = (uint64_t *) vstate;
-  uint64_t t = v[1] << 17; 
-  uint64_t result = ROTL64(v[0] + v[3], 23) + v[0];
-  v[2] ^= v[0]; v[3] ^= v[1]; v[1] ^= v[2]; v[0] ^= v[3]; v[2] ^= t; v[3] = ROTL64(v[3], 45);
-  return result;
-}
+
 
 uint64_t
 crpx_xoroshiro_star_seed256 (void *vstate) 
@@ -297,20 +281,4 @@ crpx_rng_mt19937_set_seed2504 (void *state, uint64_t seed)
   r[312] = 313; // counter, forcing generation of 312 words at first call
 
   for (int i = 0; i < 312; i++) r[i] = crpx_rng_splitmix_seed64 (&seed);
-}
-
-void
-crpx_rng_xoshiro_jump_seed256 (void *vstate)
-{ // Advance by 2^128 draws, using Blackman and Vigna's published jump polynomial.
-  static const uint64_t polynomial[4] = {
-    UINT64_C(0x180ec6d33cfd0aba), UINT64_C(0xd5a61266f0c9392c),
-    UINT64_C(0xa9582618e03fc9aa), UINT64_C(0x39abdc4529b1661c)
-  };
-  uint64_t *state = vstate, jumped[4] = {0};
-  for (size_t word = 0; word < 4; word++) for (unsigned bit = 0; bit < 64; bit++) {
-    if (polynomial[word] & (UINT64_C(1) << bit))
-      for (size_t i = 0; i < 4; i++) jumped[i] ^= state[i];
-    crpx_xoroshiro_pp_seed256 (state);
-  }
-  memcpy (state, jumped, sizeof (jumped));
 }

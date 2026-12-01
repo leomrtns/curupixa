@@ -1,9 +1,16 @@
 <img src="recipe/curupixa.png" height="220" align="right" alt="Curupixá">
 
 # Curupixá
-Curupixa is a C17 library for developers writing phylogenetic software. It succeeds [biomcmc-lib](https://github.com/quadram-institute-bioscience/biomcmc-lib) and provides three libraries that can be used together or separately.
+Curupixa is a C17 library for developers writing phylogenetic software. It succeeds [biomcmc-lib](https://github.com/quadram-institute-bioscience/biomcmc-lib) and provides a portable numerical foundation, an optional context runtime and three domain libraries.
+
+Curupixa also provides a separately buildable [portable numerical foundation](docs/foundation.md),
+`curupixa::core`, with no tree dependency. Itauba uses this layer for shared
+linear algebra and explicit-state sampling. Existing logging and recoverable
+error behaviour are unchanged.
 | Library | What you can calculate |
 | --- | --- |
+| `curupixa_core` | Shared QR/SVD, matrix storage, covariance/regression, explicit random streams and probability distributions; no trees or OS contexts. |
+| `curupixa_runtime` | Existing context logging, terminal formatting, allocation and historical random/hash facilities. |
 | `curupixa_phylogenetics` | Likelihood, parsimony, ancestral states, comparative methods, tree distances, weighted and triplet/quartet comparisons, tanglegram crossings and DTL reconciliation. |
 | `curupixa_gene_species` | Gene/species mappings, reconciliation over alternative gene roots, mapped distances and paralogy-aware quartet scores. |
 | `curupixa_inference` | Molecular clocks, tree priors and conditional-clade sampling, conditional DTL-history probabilities, and tree search with a score supplied by your program. |

@@ -1,6 +1,11 @@
 /* Copyright (C) 2026 Leonardo de Oliveira Martins
    SPDX-License-Identifier: MIT */
+/*! \file gaussian.c
+    \brief Covariance preparation, Gaussian regression and conditional prediction.
+    Retained factors/workspaces avoid repeated preparation; each result owns its
+    arrays. PQL uses these general kernels without a phylogenetic assumption. */
 #include "gaussian.h"
+#include "numerics_internal.h"
 #include <math.h>
 #include <float.h>
 #include <stdlib.h>
@@ -10,6 +15,7 @@ struct crpx_regression_workspace {
   size_t cells, rows, square;
 };
 static crpx_status reserve (double **array, size_t *capacity, size_t required);
+/* Free the triangular factor and descriptor; accept NULL during cleanup. */
 void
 crpx_covariance_free (crpx_covariance *covariance)
 {
@@ -18,6 +24,8 @@ crpx_covariance_free (crpx_covariance *covariance)
     free (covariance);
   }
 }
+/* Check symmetry and positivity while forming a lower Cholesky factor; input
+   storage is never changed or retained. */
 crpx_status
 crpx_covariance_new (const double *matrix, size_t size, crpx_covariance **out)
 {
@@ -57,6 +65,7 @@ crpx_covariance_new (const double *matrix, size_t size, crpx_covariance **out)
   *out = factor;
   return CRPX_OK;
 }
+/* Construct an initially empty scratch owner; buffers grow on the first fit. */
 crpx_status
 crpx_regression_workspace_new (crpx_regression_workspace **out)
 {
@@ -64,6 +73,7 @@ crpx_regression_workspace_new (crpx_regression_workspace **out)
   *out = calloc (1, sizeof (**out));
   return *out ? CRPX_OK : CRPX_ERROR_ALLOCATION;
 }
+/* Release all reusable scratch buffers and their descriptor. */
 void
 crpx_regression_workspace_free (crpx_regression_workspace *workspace)
 {
@@ -74,6 +84,7 @@ crpx_regression_workspace_free (crpx_regression_workspace *workspace)
     free (workspace);
   }
 }
+/* Release coefficients and their covariance together with the fit metadata. */
 void
 crpx_regression_result_free (crpx_regression_result *result)
 {
@@ -83,6 +94,8 @@ crpx_regression_result_free (crpx_regression_result *result)
     free (result);
   }
 }
+/* Whiten observations by the supplied covariance, retain QR for coefficient
+   covariance and REML, then return an independently owned fitted result. */
 crpx_status
 crpx_gaussian_regression (const crpx_covariance *factor, const double *design, size_t predictors,
                           const double *response, bool reml, crpx_regression_workspace *workspace,
@@ -126,28 +139,11 @@ crpx_gaussian_regression (const crpx_covariance *factor, const double *design, s
       norm = hypot (norm, matrix[i * columns + column]);
     if (!isfinite (norm) || norm <= 64 * DBL_EPSILON * design_scale * sqrt ((double) rows))
       return CRPX_ERROR_INVALID_ARGUMENT;
-    double old = matrix[column * columns + column], diagonal = -copysign (norm, old);
-    double first = old - diagonal, tau = (diagonal - old) / diagonal;
-    if (!isfinite (first)) return CRPX_ERROR_OVERFLOW;
-    matrix[column * columns + column] = diagonal;
-    for (size_t i = column + 1; i < rows; i++)
-      matrix[i * columns + column] /= first;
-    for (size_t j = column + 1; j < columns; j++) {
-      long double product = matrix[column * columns + j];
-      for (size_t i = column + 1; i < rows; i++)
-        product += (long double) matrix[i * columns + column] * matrix[i * columns + j];
-      double change = (double) (tau * product);
-      matrix[column * columns + j] -= change;
-      for (size_t i = column + 1; i < rows; i++)
-        matrix[i * columns + j] -= matrix[i * columns + column] * change;
-    }
-    long double product = values[column];
-    for (size_t i = column + 1; i < rows; i++)
-      product += (long double) matrix[i * columns + column] * values[i];
-    double change = (double) (tau * product);
-    values[column] -= change;
-    for (size_t i = column + 1; i < rows; i++)
-      values[i] -= matrix[i * columns + column] * change;
+    /* Preserve whitened R for covariance and REML while sharing the numerical
+       Householder step with ordinary pivoted least squares. */
+    status = crpx_qr_reflector (matrix, values, rows, columns, column, norm);
+    if (status != CRPX_OK) return CRPX_ERROR_OVERFLOW;
+    double diagonal = matrix[column * columns + column];
     log_design += 2 * log (fabs (diagonal));
   }
   crpx_regression_result *result = calloc (1, sizeof (*result));
@@ -206,6 +202,8 @@ crpx_gaussian_regression (const crpx_covariance *factor, const double *design, s
   return CRPX_OK;
 }
 
+/* Apply forward and backward triangular substitutions without extra storage;
+   the same buffer can safely serve as input and output. */
 crpx_status
 crpx_covariance_solve (const crpx_covariance *factor, const double *input, double *output, size_t count)
 {
@@ -227,6 +225,7 @@ crpx_covariance_solve (const crpx_covariance *factor, const double *input, doubl
   }
   return CRPX_OK;
 }
+/* Release fixed effects, observation-level latent effects and probabilities. */
 void
 crpx_logistic_result_free (crpx_logistic_result *result)
 {
@@ -237,6 +236,8 @@ crpx_logistic_result_free (crpx_logistic_result *result)
     free (result);
   }
 }
+/* Iterate PQL working Gaussian fits and latent predictions with a supplied
+   covariance; numerical failure or exhaustion destroys the partial result. */
 crpx_status
 crpx_logistic_mixed_fit (const crpx_covariance *random_covariance, const double *design, size_t predictors,
                          const uint8_t *response, double tolerance, size_t max_iterations,
@@ -353,6 +354,7 @@ done:
   return status;
 }
 
+/* Release retained conditional gains and marginal variances. */
 void
 crpx_gaussian_prediction_free (crpx_gaussian_prediction *prediction)
 {
@@ -362,6 +364,8 @@ crpx_gaussian_prediction_free (crpx_gaussian_prediction *prediction)
     free (prediction);
   }
 }
+/* Solve each cross-covariance row once and form conditional variances; only
+   tolerance-sized negative round-off variances are set to zero. */
 crpx_status
 crpx_gaussian_prediction_new (const crpx_covariance *observed, const double *cross_covariance,
                               const double *target_variances, size_t targets, crpx_gaussian_prediction **out)
@@ -404,6 +408,7 @@ crpx_gaussian_prediction_new (const crpx_covariance *observed, const double *cro
   *out = prediction;
   return CRPX_OK;
 }
+/* Apply retained gains to a new centred response and add target means. */
 crpx_status
 crpx_gaussian_predict (const crpx_gaussian_prediction *prediction, const double *response, const double *observed_means,
                        const double *target_means, double *means, double *variances)
@@ -426,6 +431,7 @@ crpx_gaussian_predict (const crpx_gaussian_prediction *prediction, const double 
   return CRPX_OK;
 }
 
+/* Grow a scratch buffer without discarding its current allocation on failure. */
 static crpx_status
 reserve (double **array, size_t *capacity, size_t required)
 {

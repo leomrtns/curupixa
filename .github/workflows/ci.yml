@@ -1,0 +1,34 @@
+name: C library
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  portable-core:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build/core -DCURUPIXA_BUILD_PHYLOGENETICS=OFF -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build/core --config Release --parallel
+      - run: ctest --test-dir build/core -C Release --output-on-failure
+      - run: cmake --install build/core --config Release --prefix installed
+
+  full-library:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build/full -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build/full --parallel
+      - run: ctest --test-dir build/full --output-on-failure
+      - run: sudo apt-get update && sudo apt-get install -y autoconf automake libtool
+      - name: Check the retained Autotools build
+        run: |
+          autoreconf -fi
+          mkdir -p build/autotools
+          cd build/autotools
+          ../../configure --disable-phylogenetics
+          make -j2 check
