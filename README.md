@@ -68,6 +68,13 @@ The libraries export C functions and can be called through Python's `ctypes`, CF
 python3 examples/python_api.py build/shared
 ```
 A wrapper must declare the C argument and return types, check returned status codes, and release objects with the corresponding Curupixa destructor. The [language binding guide](docs/language-bindings.md) explains this with a small example.
+## Errors and logging
+Calculation APIs return recoverable status codes; no library API terminates the process.
+Install a per-thread diagnostic handler with `crpx_status_set_handler()` to receive failures
+from every component. Use `crpx_logger_status_callback` with a live runtime context to route
+them to the existing logger. See [errors and logging](docs/runtime-and-hashing.md#recoverable-errors-and-logging)
+for registration, ownership and legacy sentinel contracts.
+
 ## Repeated calculations and threads
 For repeated calculations, create a workspace once and pass it to each evaluation. A workspace stores temporary arrays so that later calls can reuse their memory. Free it when finished. Prepared species indices, quartet indices and likelihood bindings can also save repeated setup; their headers explain when they must be rebuilt after changing a tree.
 The libraries do not start worker threads. Your program can run independent calculations concurrently using a separate mutable workspace for each calculation. Read-only prepared objects can be shared where their headers permit it. [API guides](docs/README.md) describe the individual calculations and object lifetimes; [validation](docs/validation.md) records tested configurations and current limits.

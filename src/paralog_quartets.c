@@ -37,12 +37,13 @@ crpx_paralog_quartets_new (const crpx_tree *gene, const size_t *species_of_node,
   crpx_node_id *tips = NULL;
   crpx_status status;
   size_t nodes = crpx_tree_node_count (gene), tip_count = crpx_tree_leaf_count (gene), capacity = 0;
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!gene || !species_of_node || !duplication_nodes || !species_taxa) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (tip_count > SIZE_MAX / sizeof (*tips)) return CRPX_ERROR_OVERFLOW;
+  if (!gene || !species_of_node || !duplication_nodes || !species_taxa)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (tip_count > SIZE_MAX / sizeof (*tips)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   status = crpx_ancestry_index_new (gene, &ancestry);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   if (!crpx_ancestry_index_is_binary (ancestry)) { status = CRPX_ERROR_UNSUPPORTED; goto done; }
   tips = malloc (tip_count * sizeof (*tips));
   quartets = calloc (1, sizeof (*quartets));
@@ -141,7 +142,7 @@ done:
   crpx_quartet_index_free (paths);
   crpx_ancestry_index_free (ancestry);
   crpx_paralog_quartets_free (quartets);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
@@ -149,14 +150,15 @@ crpx_paralog_quartets_score (const crpx_paralog_quartets *quartets, const crpx_q
                              crpx_paralog_quartet_score *score)
 { /* Score a candidate species topology against the classes prepared for this gene family. */
   crpx_paralog_quartet_score result = {0};
-  if (!quartets || !species || !score || quartets->species_taxa != species->taxa) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!quartets || !species || !score || quartets->species_taxa != species->taxa)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   for (size_t i = 0; i < quartets->count; i++) {
     const crpx_paralog_quartet_class *record = quartets->classes + i;
     unsigned topology;
     crpx_status status = crpx_quartet_topology (species, record->species[0], record->species[1], record->species[2],
                                                 record->species[3], &topology);
-    if (status != CRPX_OK) return status;
-    if (result.total == UINT64_MAX) return CRPX_ERROR_OVERFLOW;
+    if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
+    if (result.total == UINT64_MAX) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
     result.total++;
     if (!topology) result.unresolved_species++;
     else if (topology == record->topology) result.agreement++;

@@ -19,12 +19,13 @@ static bool is_prime (unsigned number);
 crpx_status
 crpx_quasi_sequence_new (crpx_quasi_kind kind, size_t dimensions, crpx_quasi_sequence **out)
 {
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!dimensions || kind < CRPX_QUASI_HALTON || kind > CRPX_QUASI_SOBOL) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (dimensions > (kind == CRPX_QUASI_SOBOL ? 8u : 2048u)) return CRPX_ERROR_UNSUPPORTED;
+  if (!dimensions || kind < CRPX_QUASI_HALTON || kind > CRPX_QUASI_SOBOL)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (dimensions > (kind == CRPX_QUASI_SOBOL ? 8u : 2048u)) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
   crpx_quasi_sequence *sequence = calloc (1, sizeof (*sequence));
-  if (!sequence) return CRPX_ERROR_ALLOCATION;
+  if (!sequence) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   sequence->kind = kind;
   sequence->dimensions = dimensions;
   sequence->index = 1;
@@ -34,7 +35,10 @@ crpx_quasi_sequence_new (crpx_quasi_kind kind, size_t dimensions, crpx_quasi_seq
     static const unsigned initial[8][5] = {{0},       {1},          {1, 3},        {1, 3, 1},
                                            {1, 1, 1}, {1, 1, 3, 3}, {1, 3, 5, 13}, {1, 1, 5, 5, 17}};
     sequence->directions = calloc (dimensions * 64, sizeof (uint64_t));
-    if (!sequence->directions) { crpx_quasi_sequence_free (sequence); return CRPX_ERROR_ALLOCATION; }
+    if (!sequence->directions) {
+      crpx_quasi_sequence_free (sequence);
+      return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+    }
     for (size_t dimension = 0; dimension < dimensions; dimension++) {
       uint64_t *directions = sequence->directions + dimension * 64;
       if (!dimension)
@@ -51,7 +55,7 @@ crpx_quasi_sequence_new (crpx_quasi_kind kind, size_t dimensions, crpx_quasi_seq
     }
   } else {
     sequence->bases = malloc (dimensions * sizeof (*sequence->bases));
-    if (!sequence->bases) { crpx_quasi_sequence_free (sequence); return CRPX_ERROR_ALLOCATION; }
+    if (!sequence->bases) { crpx_quasi_sequence_free (sequence); return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION); }
     unsigned prime = 2;
     for (size_t i = 0; i < dimensions; i++) {
       while (!is_prime (prime)) prime++;
@@ -69,15 +73,15 @@ crpx_quasi_sequence_free (crpx_quasi_sequence *sequence)
 crpx_status
 crpx_quasi_sequence_seek (crpx_quasi_sequence *sequence, uint64_t next_index)
 {
-  if (!sequence || next_index >= UINT64_C (9007199254740992)) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!sequence || next_index >= UINT64_C (9007199254740992)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   sequence->index = next_index;
   return CRPX_OK;
 }
 crpx_status
 crpx_quasi_sequence_next (crpx_quasi_sequence *sequence, double *point, size_t capacity)
 { /* Seek evaluates a point directly, so independent workers can request disjoint index ranges. */
-  if (!sequence || !point || capacity < sequence->dimensions) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (sequence->index >= UINT64_C (9007199254740992)) return CRPX_ERROR_OVERFLOW;
+  if (!sequence || !point || capacity < sequence->dimensions) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (sequence->index >= UINT64_C (9007199254740992)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   for (size_t dimension = 0; dimension < sequence->dimensions; dimension++) {
     uint64_t index = sequence->index;
     if (sequence->kind == CRPX_QUASI_SOBOL) {

@@ -16,10 +16,19 @@
 
 static bool range_accept (uint64_t value, uint64_t bound, uint64_t *result);
 
+static crpx_status
+legacy_draw (crpx_global_t context, uint64_t *result)
+{
+  crpx_status status = crpx_random_64bits_checked (context, result);
+  if (status != CRPX_OK) crpx_logger_error (context, "Random draw failed: %s", crpx_status_string (status));
+  return status;
+}
+
 crpx_status
 crpx_set_random_generator_checked (crpx_global_t cglob, uint8_t rng_id, uint64_t seed)
 {
-  if (!cglob || (rng_id > 20 || rng_id == 2 || rng_id == 13 || rng_id == 19)) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!cglob || !cglob->runtime_state || rng_id > 20 || rng_id == 2 || rng_id == 13 || rng_id == 19)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_global_struct configuration = {0};
   switch (rng_id) {
   case 0:
@@ -115,9 +124,11 @@ crpx_set_random_generator_checked (crpx_global_t cglob, uint8_t rng_id, uint64_t
   }
   size_t bytes = configuration.rng_size * sizeof (uint64_t);
   uint64_t *state = malloc (bytes);
-  if (!state) return CRPX_ERROR_ALLOCATION;
-  if (!seed && crpx_generate_bytesized_random_seeds_from_cpu (cglob, &seed, sizeof (seed)) != sizeof (seed))
-    seed = UINT64_C (0x1576359c7fcbd9df);
+  if (!state) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+  if (!seed && crpx_generate_bytesized_random_seeds_from_cpu (cglob, &seed, sizeof (seed)) != sizeof (seed)) {
+    free (state);
+    return CRPX_REPORT_STATUS (CRPX_ERROR_IO);
+  }
   if (rng_id == 20) crpx_rng_mt19937_set_seed2504 (state, seed);
   else if (rng_id == 18) crpx_rng_pcg_set_seed256 (state, seed);
   else {
@@ -142,14 +153,26 @@ crpx_set_random_generator (crpx_global_t context, uint8_t generator, uint64_t se
   if (status != CRPX_OK) crpx_logger_error (context, "Could not set random generator (%d)", (int)status);
 }
 
+crpx_status
+crpx_random_64bits_checked (crpx_global_t cglob, uint64_t *result)
+{
+  if (!cglob || !cglob->runtime_state || !result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  crpx_runtime_lock (&cglob->runtime_state->rng_lock);
+  if (!cglob->rng_get || !cglob->rng_seed_vector) {
+    crpx_runtime_unlock (&cglob->runtime_state->rng_lock);
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  }
+  *result = cglob->rng_get (cglob->rng_seed_vector);
+  crpx_runtime_unlock (&cglob->runtime_state->rng_lock);
+  return CRPX_OK;
+}
+
 uint64_t
 crpx_random_64bits (crpx_global_t cglob)
 {
-  if (!cglob) return 0;
-  crpx_runtime_lock (&cglob->runtime_state->rng_lock);
-  uint64_t value = cglob->rng_get && cglob->rng_seed_vector ? cglob->rng_get (cglob->rng_seed_vector) : 0;
-  crpx_runtime_unlock (&cglob->runtime_state->rng_lock);
-  return value;
+  uint64_t result = 0;
+  (void)legacy_draw (cglob, &result);
+  return result;
 }
 
 uint32_t
@@ -181,22 +204,27 @@ crpx_random_range (crpx_global_t cglob, uint64_t n)
 double
 crpx_random_double (crpx_global_t cglob) // [0,1)
 {
-  return (double)(crpx_random_64bits (cglob) >> 11) / 9007199254740992.0; // 2^53
+  uint64_t value;
+  if (legacy_draw (cglob, &value) != CRPX_OK) return NAN;
+  return (double)(value >> 11) / 9007199254740992.0; // 2^53
 }
 
 double
 crpx_random_double_include_one (crpx_global_t cglob) // [0,1]
 {
-  return (double)(crpx_random_64bits (cglob) >> 11) / 9007199254740991.0; // 2^53-1
+  uint64_t value;
+  if (legacy_draw (cglob, &value) != CRPX_OK) return NAN;
+  return (double)(value >> 11) / 9007199254740991.0; // 2^53-1
 }
 
 double
 crpx_random_double_positive (crpx_global_t cglob) // (0,1)
 {
-  if (!cglob) return NAN;
   double x;
+  uint64_t value;
   do {
-    x = (crpx_random_64bits (cglob) >> 11) / 9007199254740992.0;
+    if (legacy_draw (cglob, &value) != CRPX_OK) return NAN;
+    x = (value >> 11) / 9007199254740992.0;
   } while (x < 2 * DBL_MIN);
   // return ((double)(genrand64_int64(context) >> 12) + 0.5) / 4503599627370496.0; // alternative
   return x;
@@ -205,10 +233,11 @@ crpx_random_double_positive (crpx_global_t cglob) // (0,1)
 double
 crpx_random_double_positive_include_one (crpx_global_t cglob) // (0,1]
 {
-  if (!cglob) return NAN;
   double x;
+  uint64_t value;
   do {
-    x = (crpx_random_64bits (cglob) >> 11) / 9007199254740991.0;
+    if (legacy_draw (cglob, &value) != CRPX_OK) return NAN;
+    x = (value >> 11) / 9007199254740991.0;
   } while (x < 2 * DBL_MIN);
   return x;
 }
@@ -217,12 +246,13 @@ double
 crpx_random_normal (crpx_global_t cglob,
                     double *extra_result) // generates _2_ random numbers, one is stored in extra_result
 {                                         // from biomcmc
-  if (!cglob) return NAN;
-  double s, u, v; /* u and v are U(-1,1) = -1 + 2 * U(0,1) */
-  do {            /* Marsaglia's Polar method; runs, on average, 1.2732 times */
+  double s, u, v;                         /* u and v are U(-1,1) = -1 + 2 * U(0,1) */
+  do {                                    /* Marsaglia's Polar method; runs, on average, 1.2732 times */
     /*    u and v are between -1 and +1 => -1 + 2 * U       */
-    u = -1. + 2. * ((double)(crpx_random_64bits (cglob) >> 11) / 9007199254740991.0); /* (2^53) - 1 => 1 included */
-    v = -1. + 2. * ((double)(crpx_random_64bits (cglob) >> 11) / 9007199254740991.0); /* (2^53) - 1 => 1 included */
+    uint64_t first, second;
+    if (legacy_draw (cglob, &first) != CRPX_OK || legacy_draw (cglob, &second) != CRPX_OK) return NAN;
+    u = -1. + 2. * ((double)(first >> 11) / 9007199254740991.0);  /* (2^53) - 1 => 1 included */
+    v = -1. + 2. * ((double)(second >> 11) / 9007199254740991.0); /* (2^53) - 1 => 1 included */
     s = (u * u) + (v * v);
   } while ((s <= 0.) || (s >= 1.));
   s = sqrt (-2. * log (s) / s);
@@ -234,13 +264,15 @@ double
 crpx_random_normal_fast (crpx_global_t cglob,
                          double *extra_result) // generates _2_ random numbers, one is stored in extra_result
 {                                              // from biomcmc (using 32 bits instead of 53)
-  if (!cglob) return NAN;
-  double s, u, v; /* u and v are U(-1,1) = -1 + 2 * U(0,1) */
+  double s, u, v;                              /* u and v are U(-1,1) = -1 + 2 * U(0,1) */
   uint32_t res2;
   do { /* Marsaglia's Polar method; runs, on average, 1.2732 times */
     /*    u and v are between -1 and +1 => -1 + 2 * U       */
-    u = -1. + 2. * ((double)(crpx_random_32bits_extra (cglob, &res2)) / 4294967295.0); /* (2^32) - 1 => 1 included */
-    v = -1. + 2. * ((double)(res2) / 4294967295.0);                                    /* (2^32) - 1 => 1 included */
+    uint64_t value;
+    if (legacy_draw (cglob, &value) != CRPX_OK) return NAN;
+    res2 = value >> 32;
+    u = -1. + 2. * ((double)(uint32_t)value / 4294967295.0); /* (2^32) - 1 => 1 included */
+    v = -1. + 2. * ((double)(res2) / 4294967295.0);          /* (2^32) - 1 => 1 included */
     s = (u * u) + (v * v);
   } while ((s <= 0.) || (s >= 1.));
   s = sqrt (-2. * log (s) / s);
@@ -251,8 +283,12 @@ crpx_random_normal_fast (crpx_global_t cglob,
 crpx_status
 crpx_random_range_checked (crpx_global_t context, uint64_t bound, uint64_t *result)
 {
-  if (!context || !bound || !result) return CRPX_ERROR_INVALID_ARGUMENT;
-  while (!range_accept (crpx_random_64bits (context), bound, result)) {}
+  if (!context || !bound || !result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  uint64_t value;
+  do {
+    crpx_status status = crpx_random_64bits_checked (context, &value);
+    if (status != CRPX_OK) return status;
+  } while (!range_accept (value, bound, result));
   return CRPX_OK;
 }
 

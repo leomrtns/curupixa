@@ -33,20 +33,20 @@ crpx_status
 crpx_phylogenetic_covariance (const crpx_tree *tree, const crpx_node_id *tips, size_t count,
                               const crpx_trait_covariance_options *options, crpx_covariance **out)
 { /* Separate tree/model preparation from the general regression calculation. */
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   trait_context context = {0};
   crpx_status status = prepare_context (tree, tips, count, options, &context);
   if (status == CRPX_OK) status = observed_covariance (&context, tips, count, out);
   clear_context (&context);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
 crpx_phylogenetic_prediction (const crpx_tree *tree, const crpx_node_id *tips, size_t count,
                               const crpx_trait_covariance_options *options, crpx_gaussian_prediction **out)
 { /* The same covariance entries condition latent node values on noisy observations. */
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   trait_context context = {0};
   crpx_covariance *observed = NULL;
@@ -70,7 +70,7 @@ done:
   clear_context (&context);
   free (cross);
   free (variances);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 static void
@@ -90,20 +90,21 @@ prepare_context (const crpx_tree *tree, const crpx_node_id *tips, size_t count,
   if (!tree || !tips || !count || !isfinite (options->lambda) || options->lambda < 0 || options->lambda > 1 ||
       options->kind < CRPX_TRAIT_BROWNIAN || options->kind > CRPX_TRAIT_OU_STATIONARY ||
       (options->kind == CRPX_TRAIT_OU_STATIONARY && (!isfinite (options->alpha) || options->alpha <= 0)))
-    return CRPX_ERROR_INVALID_ARGUMENT;
-  if (count > SIZE_MAX / count / sizeof (double)) return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (count > SIZE_MAX / count / sizeof (double)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   context->tree = tree;
   context->nodes = crpx_tree_node_count (tree);
   crpx_status status = crpx_ancestry_index_new (tree, &context->ancestry);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   context->heights = calloc (context->nodes, sizeof (double));
-  if (!context->heights) return CRPX_ERROR_ALLOCATION;
+  if (!context->heights) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   for (size_t i = 0; i < count; i++) {
-    if (!crpx_ancestry_index_is_leaf (context->ancestry, tips[i])) return CRPX_ERROR_INVALID_ARGUMENT;
-    for (size_t j = 0; j < i; j++) if (tips[i] == tips[j]) return CRPX_ERROR_INVALID_ARGUMENT;
+    if (!crpx_ancestry_index_is_leaf (context->ancestry, tips[i]))
+      return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+    for (size_t j = 0; j < i; j++) if (tips[i] == tips[j]) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
     if (options->tip_error_variances &&
         (!isfinite (options->tip_error_variances[i]) || options->tip_error_variances[i] < 0))
-      return CRPX_ERROR_INVALID_ARGUMENT;
+      return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   }
   crpx_tree_workspace *traversal = NULL;
   status = crpx_tree_workspace_new (CRPX_TREE_WORKSPACE_TRAVERSAL, &traversal);
@@ -122,7 +123,7 @@ prepare_context (const crpx_tree *tree, const crpx_node_id *tips, size_t count,
     }
   }
   crpx_tree_workspace_free (traversal);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 static double
@@ -144,7 +145,7 @@ static crpx_status
 observed_covariance (const trait_context *context, const crpx_node_id *tips, size_t count, crpx_covariance **out)
 {
   double *matrix = malloc (count * count * sizeof (double));
-  if (!matrix) return CRPX_ERROR_ALLOCATION;
+  if (!matrix) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   for (size_t i = 0; i < count; i++)
     for (size_t j = 0; j <= i; j++) {
       double value = covariance_entry (context, tips[i], tips[j]);
@@ -153,5 +154,5 @@ observed_covariance (const trait_context *context, const crpx_node_id *tips, siz
     }
   crpx_status status = crpx_covariance_new (matrix, count, out);
   free (matrix);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }

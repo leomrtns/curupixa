@@ -77,16 +77,16 @@ crpx_dtl_species_free (crpx_dtl_species *species)
 crpx_status
 crpx_dtl_species_new (const crpx_tree *tree, const double *ages, double origin_age, crpx_dtl_species **result)
 { /* Prepare species branches or dated segments for repeated reconciliations. */
-  if (!result) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *result = NULL;
-  if (!tree || !crpx_tree_node_count (tree)) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!tree || !crpx_tree_node_count (tree)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_status status = crpx_tree_validate_policy (tree, CRPX_TREE_REQUIRE_BINARY);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   size_t nodes = crpx_tree_node_count (tree);
-  if (nodes > (SIZE_MAX / sizeof (size_t)) - 1) return CRPX_ERROR_OVERFLOW;
+  if (nodes > (SIZE_MAX / sizeof (size_t)) - 1) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   crpx_node_id root = crpx_tree_root (tree);
   if (ages && (!isfinite (origin_age) || !isfinite (ages[root]) || origin_age <= ages[root]))
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_tree_workspace *traversal = NULL;
   crpx_dtl_species *species = calloc (1, sizeof (*species));
   double *boundaries = ages ? malloc ((nodes + 1) * sizeof (*boundaries)) : NULL;
@@ -188,7 +188,7 @@ done:
   free (oldest);
   crpx_tree_workspace_free (traversal);
   crpx_dtl_species_free (species);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 size_t
@@ -209,9 +209,9 @@ crpx_dtl_species_storage_size (const crpx_dtl_species *species)
 crpx_status
 crpx_dtl_workspace_new (crpx_dtl_workspace **result)
 {
-  if (!result) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *result = calloc (1, sizeof (**result));
-  return *result ? CRPX_OK : CRPX_ERROR_ALLOCATION;
+  return CRPX_REPORT_STATUS (*result ? CRPX_OK : CRPX_ERROR_ALLOCATION);
 }
 
 void
@@ -247,15 +247,15 @@ crpx_dtl_workspace_storage_size (const crpx_dtl_workspace *workspace)
 static crpx_status
 reserve_dtl (crpx_dtl_workspace *workspace, size_t gene_nodes, size_t species_states)
 {
-  if (gene_nodes > SIZE_MAX / species_states) return CRPX_ERROR_OVERFLOW;
+  if (gene_nodes > SIZE_MAX / species_states) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   size_t cells = gene_nodes * species_states;
   if (cells > SIZE_MAX / sizeof (history_step) || cells > SIZE_MAX / sizeof (double) ||
       gene_nodes > SIZE_MAX / sizeof (history_frame))
-    return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   if (cells > workspace->cell_capacity) {
     double *values = malloc (cells * sizeof (*values));
     history_step *steps = malloc (cells * sizeof (*steps));
-    if (!values || !steps) { free (values); free (steps); return CRPX_ERROR_ALLOCATION; }
+    if (!values || !steps) { free (values); free (steps); return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION); }
     free (workspace->values);
     free (workspace->steps);
     workspace->values = values;
@@ -266,7 +266,12 @@ reserve_dtl (crpx_dtl_workspace *workspace, size_t gene_nodes, size_t species_st
     crpx_node_id *first = malloc (gene_nodes * sizeof (*first));
     crpx_node_id *second = malloc (gene_nodes * sizeof (*second));
     history_frame *stack = malloc (gene_nodes * sizeof (*stack));
-    if (!first || !second || !stack) { free (first); free (second); free (stack); return CRPX_ERROR_ALLOCATION; }
+    if (!first || !second || !stack) {
+      free (first);
+      free (second);
+      free (stack);
+      return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+    }
     free (workspace->first_child);
     free (workspace->second_child);
     free (workspace->stack);
@@ -317,16 +322,16 @@ crpx_dtl_evaluate (const crpx_tree *gene, const crpx_dtl_species *species, const
       (mode != CRPX_DTL_MINIMUM_COST && mode != CRPX_DTL_LOG_PARTITION) || !isfinite (costs->duplication) ||
       costs->duplication < 0 || !isfinite (costs->transfer) || costs->transfer < 0 || !isfinite (costs->loss) ||
       costs->loss < 0)
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_status status = crpx_tree_validate_policy (gene, CRPX_TREE_REQUIRE_BINARY);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   size_t gene_nodes = crpx_tree_node_count (gene), states = species->state_count;
-  if (!gene_nodes) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!gene_nodes) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   status = reserve_dtl (workspace, gene_nodes, states);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   if (!workspace->traversal) status = crpx_tree_workspace_new (CRPX_TREE_WORKSPACE_TRAVERSAL, &workspace->traversal);
   if (status == CRPX_OK) status = crpx_tree_workspace_refresh (workspace->traversal, gene);
-  if (status != CRPX_OK) { crpx_tree_workspace_reset (workspace->traversal); return status; }
+  if (status != CRPX_OK) { crpx_tree_workspace_reset (workspace->traversal); return CRPX_REPORT_STATUS (status); }
   const crpx_node_id *postorder = crpx_tree_workspace_postorder (workspace->traversal);
   double duplication_weight = mode == CRPX_DTL_MINIMUM_COST ? costs->duplication : -costs->duplication;
   double transfer_weight = mode == CRPX_DTL_MINIMUM_COST ? costs->transfer : -costs->transfer;
@@ -393,15 +398,15 @@ crpx_dtl_evaluate (const crpx_tree *gene, const crpx_dtl_species *species, const
   }
 done:
   crpx_tree_workspace_reset (workspace->traversal);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
 crpx_dtl_traceback (crpx_dtl_workspace *workspace, crpx_dtl_mapping *mapping, size_t capacity, crpx_dtl_counts *counts)
 { /* Recover one minimum-cost event history from the most recent evaluation. */
   if (!workspace || !workspace->valid || workspace->mode != CRPX_DTL_MINIMUM_COST || !mapping || !counts)
-    return CRPX_ERROR_INVALID_ARGUMENT;
-  if (capacity < workspace->gene_nodes) return CRPX_ERROR_OUT_OF_RANGE;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (capacity < workspace->gene_nodes) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   const crpx_dtl_species *species = workspace->species;
   crpx_dtl_counts total = {0, 0, 0};
   size_t used = 1;

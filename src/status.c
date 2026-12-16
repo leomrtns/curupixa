@@ -6,6 +6,54 @@
    Navigation and dependencies: docs/source-map.md.
    End module map. */
 #include "status.h"
+#include <errno.h>
+
+#if defined(_MSC_VER) && !defined(__clang__)
+#define CRPX_THREAD_LOCAL __declspec (thread)
+#else
+#define CRPX_THREAD_LOCAL _Thread_local
+#endif
+
+static CRPX_THREAD_LOCAL crpx_status_handler error_handler;
+static CRPX_THREAD_LOCAL crpx_status last_error;
+static CRPX_THREAD_LOCAL int reporting;
+
+crpx_status_handler
+crpx_status_set_handler (crpx_status_callback callback, void *user_data)
+{
+  crpx_status_handler previous = error_handler;
+  error_handler.callback = callback;
+  error_handler.user_data = user_data;
+  return previous;
+}
+
+crpx_status
+crpx_status_last_error (void)
+{
+  return last_error;
+}
+
+void
+crpx_status_clear_error (void)
+{
+  if (!reporting) last_error = CRPX_OK;
+}
+
+crpx_status
+crpx_status_report (crpx_status status, const char *file, int line, const char *function)
+{
+  if (status == CRPX_OK || reporting) return status;
+  last_error = status;
+  crpx_status_handler handler = error_handler;
+  if (handler.callback) {
+    int saved_errno = errno;
+    reporting = 1;
+    handler.callback (handler.user_data, status, file, line, function);
+    reporting = 0;
+    errno = saved_errno;
+  }
+  return status;
+}
 
 /* Return a borrowed immutable description without global error storage. */
 const char *

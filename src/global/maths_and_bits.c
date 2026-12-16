@@ -13,6 +13,7 @@
    End module map. */
 #include "lowlevel.h"
 #include "maths_and_bits.h"
+#include "status.h"
 
 uint32_t
 crpx_prev_power_of_two (uint32_t x)
@@ -109,12 +110,12 @@ crpx_deinterleave_64bits (uint64_t interleaved) /* [y4y3y2y1 x4x3x2x1] <-- [y4x4
 int
 crpx_choose_n_k (int n, int k)
 {
-  if (n < 0 || k < 0 || k > n) return 0;
+  if (n < 0 || k < 0 || k > n) return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), 0);
   if (k > n - k) k = n - k;
   uint64_t result = 1;
   for (int i = 1; i <= k; i++) {
     result = result * (uint64_t)(n - k + i) / (uint64_t)i;
-    if (result > INT_MAX) return 0;
+    if (result > INT_MAX) return (CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW), 0);
   }
   return (int)result;
 }
@@ -124,7 +125,8 @@ void
 crpx_ordered_combination_n_k (int *result, int n, int k, int order)
 { /* Independently unrank lexicographic combinations by counting each possible suffix. */
   int count = crpx_choose_n_k (n, k);
-  if (!result || !count || k <= 0 || order < 0 || order >= count) return;
+  if (!count) return; /* crpx_choose_n_k already reported the failure. */
+  if (!result || k <= 0 || order < 0 || order >= count) { CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT); return; }
   /* Preserve the legacy one-based elements; index_arrangement uses zero-based elements. */
   int next = 1;
   for (int i = 0; i < k; i++) {

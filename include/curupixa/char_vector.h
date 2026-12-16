@@ -25,6 +25,7 @@ crpx_status crpx_char_vector_new (size_t size, crpx_char_vector_t *out);
 void crpx_char_vector_free (crpx_char_vector_t vector);
 crpx_status crpx_char_vector_clone (const struct crpx_char_vector_struct *source, crpx_char_vector_t *out);
 size_t crpx_char_vector_size (const struct crpx_char_vector_struct *vector);
+/* Invalid vector/index returns NULL from get() or zero from length() and reports a diagnostic. Empty valid slots do not report errors. */
 const char *crpx_char_vector_get (const struct crpx_char_vector_struct *vector, size_t position);
 size_t crpx_char_vector_length (const struct crpx_char_vector_struct *vector, size_t position);
 crpx_status crpx_char_vector_resize (crpx_char_vector_t vector, size_t size);

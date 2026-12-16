@@ -26,21 +26,21 @@ initialise_distances (const struct crpx_distance_matrix_struct *distances, const
   size_t i, j, n;
   double *values, value;
   crpx_status status;
-  if (!distances) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!distances) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   n = crpx_distance_matrix_size (distances);
-  if (!n) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!n) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (n - 1 > (UINT32_MAX - 1) / 2 || n > SIZE_MAX / n || n * n > SIZE_MAX / sizeof (*values))
-    return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   if (labels)
-    for (i = 0; i < n; ++i) if (!labels[i]) return CRPX_ERROR_INVALID_ARGUMENT;
+    for (i = 0; i < n; ++i) if (!labels[i]) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   values = (double *)calloc (n * n, sizeof (*values));
-  if (!values) return CRPX_ERROR_ALLOCATION;
+  if (!values) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   for (i = 0; i < n; ++i)
     for (j = 0; j < i; ++j) {
       status = crpx_distance_matrix_get (distances, i, j, &value);
       if (status != CRPX_OK || !isfinite (value) || value < 0) {
         free (values);
-        return status == CRPX_OK ? CRPX_ERROR_INVALID_ARGUMENT : status;
+        return CRPX_REPORT_STATUS (status == CRPX_OK ? CRPX_ERROR_INVALID_ARGUMENT : status);
       }
       values[i * n + j] = values[j * n + i] = value;
     }
@@ -59,9 +59,9 @@ build_cluster_tree (size_t leaves, const char *const *labels, const clustering_c
   crpx_node_id node;
   crpx_status status;
   char label[32];
-  if (count > SIZE_MAX / sizeof (*stack)) return CRPX_ERROR_OVERFLOW;
+  if (count > SIZE_MAX / sizeof (*stack)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   stack = (clustering_frame *)malloc (count * sizeof (*stack));
-  if (!stack) return CRPX_ERROR_ALLOCATION;
+  if (!stack) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   status = crpx_tree_new (&tree);
   if (status != CRPX_OK) goto finished;
   status = crpx_tree_reserve (tree, count);
@@ -92,7 +92,7 @@ finished:
   free (stack);
   if (status != CRPX_OK) crpx_tree_free (tree);
   else *result = tree;
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 static crpx_status
@@ -107,10 +107,10 @@ chain_clustering (const struct crpx_distance_matrix_struct *distances, const cha
   size_t n, count, active, next, depth = 0, i, first, second, neighbour, previous;
   double best, value, new_height, coefficient;
   crpx_status status;
-  if (!result) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *result = NULL;
   status = initialise_distances (distances, labels, &n, &matrix);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   count = n * 2 - 1;
   if (count > SIZE_MAX / sizeof (*children) || count > SIZE_MAX / sizeof (*lengths) || n > SIZE_MAX / sizeof (*chain)) {
     status = CRPX_ERROR_OVERFLOW;
@@ -172,20 +172,20 @@ finished:
   free (ids);
   free (children);
   free (alive);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
 crpx_tree_upgma (const struct crpx_distance_matrix_struct *distances, const char *const *labels, crpx_tree **result)
 {
-  return chain_clustering (distances, labels, false, result);
+  return CRPX_REPORT_STATUS (chain_clustering (distances, labels, false, result));
 }
 
 crpx_status
 crpx_tree_single_linkage (const struct crpx_distance_matrix_struct *distances, const char *const *labels,
                           crpx_tree **result)
 {
-  return chain_clustering (distances, labels, true, result);
+  return CRPX_REPORT_STATUS (chain_clustering (distances, labels, true, result));
 }
 
 static void
@@ -216,10 +216,10 @@ neighbour_joining (const struct crpx_distance_matrix_struct *distances, const ch
   crpx_node_id *ids = NULL;
   clustering_children *children = NULL;
   crpx_status status;
-  if (!result) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *result = NULL;
   status = initialise_distances (distances, labels, &n, &matrix);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   count = n * 2 - 1;
   if (count > SIZE_MAX / sizeof (*children) || count > SIZE_MAX / sizeof (*lengths) || n > SIZE_MAX / sizeof (*sums) ||
       n > SIZE_MAX / sizeof (*indices)) {
@@ -313,19 +313,19 @@ finished:
   free (indices);
   free (ids);
   free (children);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
 crpx_tree_neighbour_joining (const struct crpx_distance_matrix_struct *distances, const char *const *labels,
                              bool preserve_negative, crpx_tree **result)
 {
-  return neighbour_joining (distances, labels, false, preserve_negative, result);
+  return CRPX_REPORT_STATUS (neighbour_joining (distances, labels, false, preserve_negative, result));
 }
 
 crpx_status
 crpx_tree_bionj (const struct crpx_distance_matrix_struct *distances, const char *const *labels, bool preserve_negative,
                  crpx_tree **result)
 {
-  return neighbour_joining (distances, labels, true, preserve_negative, result);
+  return CRPX_REPORT_STATUS (neighbour_joining (distances, labels, true, preserve_negative, result));
 }

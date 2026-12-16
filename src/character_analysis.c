@@ -22,13 +22,13 @@ struct crpx_character_analysis {
 crpx_status
 crpx_character_analysis_new (crpx_character_analysis **out)
 {
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   crpx_character_analysis *analysis = calloc (1, sizeof (*analysis));
-  if (!analysis) return CRPX_ERROR_ALLOCATION;
+  if (!analysis) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   crpx_status status = crpx_likelihood_workspace_new (&analysis->likelihood);
   if (status == CRPX_OK) status = crpx_tree_workspace_new (CRPX_TREE_WORKSPACE_TRAVERSAL, &analysis->traversal);
-  if (status != CRPX_OK) { crpx_character_analysis_free (analysis); return status; }
+  if (status != CRPX_OK) { crpx_character_analysis_free (analysis); return CRPX_REPORT_STATUS (status); }
   *out = analysis;
   return CRPX_OK;
 }
@@ -48,8 +48,8 @@ crpx_character_analysis_likelihood (const crpx_tree *tree, const crpx_character_
                                     const crpx_substitution_model *model, const crpx_likelihood_options *options,
                                     crpx_character_analysis *analysis, double *score)
 {
-  if (!analysis) return CRPX_ERROR_INVALID_ARGUMENT;
-  return crpx_likelihood_evaluate (tree, data, model, options, analysis->likelihood, score);
+  if (!analysis) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  return CRPX_REPORT_STATUS (crpx_likelihood_evaluate (tree, data, model, options, analysis->likelihood, score));
 }
 
 static crpx_status
@@ -57,23 +57,23 @@ reserve_work (crpx_character_analysis *analysis, size_t nodes, size_t states, si
 {
   if (nodes >= SIZE_MAX / states || (nodes + 1) * states > SIZE_MAX / sizeof (double) ||
       patterns > SIZE_MAX / sizeof (double) || taxa > SIZE_MAX / sizeof (crpx_node_id))
-    return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   size_t costs = nodes * states + states;
   if (costs > analysis->cost_capacity) {
     double *memory = realloc (analysis->node_costs, costs * sizeof (double));
-    if (!memory) return CRPX_ERROR_ALLOCATION;
+    if (!memory) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
     analysis->node_costs = memory;
     analysis->cost_capacity = costs;
   }
   if (patterns > analysis->score_capacity) {
     double *memory = realloc (analysis->scores, patterns * sizeof (double));
-    if (!memory) return CRPX_ERROR_ALLOCATION;
+    if (!memory) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
     analysis->scores = memory;
     analysis->score_capacity = patterns;
   }
   if (taxa > analysis->tip_capacity) {
     crpx_node_id *memory = realloc (analysis->tips, taxa * sizeof (crpx_node_id));
-    if (!memory) return CRPX_ERROR_ALLOCATION;
+    if (!memory) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
     analysis->tips = memory;
     analysis->tip_capacity = taxa;
   }
@@ -85,21 +85,21 @@ crpx_character_analysis_parsimony (const crpx_tree *tree, const crpx_character_d
                                    size_t cost_count, crpx_character_analysis *analysis, double *score)
 {
   if (analysis) analysis->valid_patterns = 0;
-  if (!tree || !data || !analysis || !score) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!tree || !data || !analysis || !score) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   size_t nodes = crpx_tree_node_count (tree), states = crpx_character_data_states (data);
   size_t taxa = crpx_character_data_taxa (data), patterns = crpx_character_data_patterns (data);
-  if (!nodes || !states || !taxa || (!costs && cost_count)) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!nodes || !states || !taxa || (!costs && cost_count)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (costs) {
-    if (states > SIZE_MAX / states) return CRPX_ERROR_OVERFLOW;
-    if (cost_count != states * states) return CRPX_ERROR_INVALID_ARGUMENT;
+    if (states > SIZE_MAX / states) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+    if (cost_count != states * states) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
     for (size_t i = 0; i < cost_count; ++i)
       if (!isfinite (costs[i]) || costs[i] < 0 || (i / states == i % states && costs[i] != 0))
-        return CRPX_ERROR_INVALID_ARGUMENT;
+        return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   }
   crpx_status status = reserve_work (analysis, nodes, states, patterns, taxa);
   if (status == CRPX_OK) status = crpx_character_data_map_tips (data, tree, analysis->tips, taxa);
   if (status == CRPX_OK) status = crpx_tree_workspace_refresh (analysis->traversal, tree);
-  if (status != CRPX_OK) { crpx_tree_workspace_reset (analysis->traversal); return status; }
+  if (status != CRPX_OK) { crpx_tree_workspace_reset (analysis->traversal); return CRPX_REPORT_STATUS (status); }
   const crpx_node_id *order = crpx_tree_workspace_postorder (analysis->traversal);
   const double *values = crpx_character_data_pattern_data (data);
   const size_t *weights = crpx_character_data_pattern_weights (data);
@@ -148,7 +148,7 @@ crpx_character_analysis_parsimony (const crpx_tree *tree, const crpx_character_d
   analysis->valid_patterns = patterns;
 done:
   crpx_tree_workspace_reset (analysis->traversal);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 const double *

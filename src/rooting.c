@@ -25,9 +25,9 @@ static long double clamp (long double x, long double length);
 crpx_status
 crpx_rooting_workspace_new (crpx_rooting_workspace **out)
 {
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = calloc (1, sizeof (**out));
-  return *out ? CRPX_OK : CRPX_ERROR_ALLOCATION;
+  return CRPX_REPORT_STATUS (*out ? CRPX_OK : CRPX_ERROR_ALLOCATION);
 }
 
 void
@@ -54,34 +54,34 @@ crpx_rooting_workspace_free (crpx_rooting_workspace *w)
 crpx_status
 crpx_tree_root_midpoint (const crpx_tree *tree, crpx_rooting_workspace *workspace, crpx_root_location *out)
 { /* Diameter centre, equivalently the minimum maximum tip distance; Mai et al. (2017). */
-  return locate (tree, workspace, out, 0);
+  return CRPX_REPORT_STATUS (locate (tree, workspace, out, 0));
 }
 
 crpx_status
 crpx_tree_root_minvar (const crpx_tree *tree, crpx_rooting_workspace *workspace, crpx_root_location *out)
 { /* Reroot distance moments and minimise their quadratic on each edge; Mai et al. (2017). */
-  return locate (tree, workspace, out, 1);
+  return CRPX_REPORT_STATUS (locate (tree, workspace, out, 1));
 }
 
 crpx_status
 crpx_tree_root_mad (const crpx_tree *tree, crpx_rooting_workspace *workspace, crpx_root_location *out)
 { /* Accumulate edge quadratics for the A1-B1 objective of Tria et al. (2017). */
-  return locate (tree, workspace, out, 2);
+  return CRPX_REPORT_STATUS (locate (tree, workspace, out, 2));
 }
 
 static crpx_status
 locate (const crpx_tree *tree, crpx_rooting_workspace *workspace, crpx_root_location *out, unsigned method)
 {
-  if (!tree || !out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!tree || !out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_status status =
       crpx_tree_validate_policy (tree, CRPX_TREE_REQUIRE_COMPLETE_LENGTHS | CRPX_TREE_REQUIRE_NONNEGATIVE_LENGTHS);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   size_t n = crpx_tree_node_count (tree), ntips = crpx_tree_leaf_count (tree);
   crpx_node_id root = crpx_tree_root (tree), child = crpx_tree_first_child (tree, root);
-  if (ntips < 2 || child == CRPX_NODE_NONE) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (crpx_tree_next_sibling (tree, child) == CRPX_NODE_NONE) return CRPX_ERROR_UNSUPPORTED;
+  if (ntips < 2 || child == CRPX_NODE_NONE) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (crpx_tree_next_sibling (tree, child) == CRPX_NODE_NONE) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
   crpx_rooting_workspace *w = workspace;
-  if (!w && (status = crpx_rooting_workspace_new (&w)) != CRPX_OK) return status;
+  if (!w && (status = crpx_rooting_workspace_new (&w)) != CRPX_OK) return CRPX_REPORT_STATUS (status);
   status = reserve (w, n);
   if (status != CRPX_OK) goto done;
   w->count = n;
@@ -207,7 +207,7 @@ locate (const crpx_tree *tree, crpx_rooting_workspace *workspace, crpx_root_loca
   *out = (crpx_root_location){selected, (double)fraction, (double)best};
 done:
   if (!workspace) crpx_rooting_workspace_free (w);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 static long double
@@ -243,12 +243,12 @@ static crpx_status
 reserve (crpx_rooting_workspace *w, size_t n)
 {
   if (n <= w->capacity) return CRPX_OK;
-  if (n > SIZE_MAX / sizeof (long double)) return CRPX_ERROR_OVERFLOW;
+  if (n > SIZE_MAX / sizeof (long double)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   /* Independent reallocations leave every successful allocation reusable after a later failure. */
 #define GROW(field)                                                                                                    \
   do {                                                                                                                 \
     void *memory = realloc (w->field, n * sizeof (*w->field));                                                         \
-    if (!memory) { return CRPX_ERROR_ALLOCATION; }                                                                     \
+    if (!memory) { return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION); }                                                \
     w->field = memory;                                                                                                 \
   } while (0)
   GROW (order);

@@ -13,7 +13,7 @@ signal analysis and trees link Itauba and the required Curupixa tree component.
 | `random_stream.h` | Reproducible caller-owned xoshiro256++ or one-word SplitMix64 sampling. |
 | `prob_distribution.h` | Distribution density/CDF/quantile functions, explicit-stream draws and alias tables. |
 | `gaussian.h` | Covariance factors, Gaussian regression and conditional prediction. |
-| `status.h` | Recoverable status codes and borrowed descriptive strings. |
+| `status.h` | Recoverable status codes, descriptive strings and per-thread diagnostic callbacks. |
 | `core.h` | Convenience umbrella for the above headers. |
 
 The historical context interface remains in `global/global_variable.h` and
@@ -23,6 +23,9 @@ pkg-config), which links the portable core. It is built with phylogenetics and
 retains its existing platform requirements. Itauba's numerical routines do not
 require a runtime context. This split changes build organisation, not error or
 logging policy: calling applications still decide how to handle every failure.
+The optional per-thread status callback in `status.h` can report errors without
+linking the runtime. To connect it to a runtime logger, see
+[recoverable errors and logging](runtime-and-hashing.md#recoverable-errors-and-logging).
 
 ## Building only the foundation
 

@@ -19,7 +19,8 @@ extern "C" {
 #include "quasi_sequence.h"
 
 /* Legacy context-based interface. Use quasi_sequence.h for deterministic reset, seek, checked dimensions and Sobol points. Legacy additive
-   slopes are initialised randomly. Dimensions are checked at 1..2048; exhaustion fills the result with NAN. */
+   slopes are initialised randomly. Dimensions are checked at 1..2048; Halton exhaustion fills the result with NAN. Checked operations
+   return a status; legacy void wrappers also log errors through the object's context. Each concurrent worker must own its sequence. */
 
 typedef struct {
   size_t size, leap, rem, iteration; /*!< leap and remainder are used by halton */
@@ -30,6 +31,10 @@ typedef struct {
 
 crpx_quasi_random_t new_crpx_quasi_random (crpx_global_t cglob, size_t size);
 void del_crpx_quasi_random (crpx_quasi_random_t q);
+crpx_status crpx_quasi_random_reset_checked (crpx_quasi_random_t q);
+crpx_status crpx_quasi_random_next_korobov_checked (crpx_quasi_random_t q);
+crpx_status crpx_quasi_random_next_halton_checked (crpx_quasi_random_t q);
+crpx_status crpx_quasi_random_next_halton_original_checked (crpx_quasi_random_t q);
 void crpx_quasi_random_reset (crpx_quasi_random_t q);
 void crpx_quasi_random_next_korobov (crpx_quasi_random_t q);
 void crpx_quasi_random_next_halton (crpx_quasi_random_t q);

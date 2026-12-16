@@ -21,12 +21,12 @@ struct crpx_parsimony_workspace {
 crpx_status
 crpx_parsimony_workspace_new (crpx_parsimony_workspace **out)
 {
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   crpx_parsimony_workspace *w = calloc (1, sizeof (*w));
-  if (!w) return CRPX_ERROR_ALLOCATION;
+  if (!w) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   crpx_status status = crpx_tree_workspace_new (CRPX_TREE_WORKSPACE_TRAVERSAL, &w->traversal);
-  if (status != CRPX_OK) { free (w); return status; }
+  if (status != CRPX_OK) { free (w); return CRPX_REPORT_STATUS (status); }
   *out = w;
   return CRPX_OK;
 }
@@ -48,16 +48,16 @@ crpx_parsimony_score (const crpx_tree *tree, const crpx_node_id *tips, size_t ti
   size_t *tip_index = NULL;
   uint64_t *scores = NULL;
   if (!tree || !nodes || !tips || !tip_count || !states || states > 64 || !w || !total || (!masks && patterns))
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (nodes > SIZE_MAX / states || nodes * states > SIZE_MAX / sizeof (uint64_t) || patterns > SIZE_MAX / tip_count ||
       patterns > SIZE_MAX / sizeof (uint64_t) || nodes > SIZE_MAX / sizeof (size_t))
-    return CRPX_ERROR_OVERFLOW;
-  if (tip_count != crpx_tree_leaf_count (tree)) return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  if (tip_count != crpx_tree_leaf_count (tree)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   uint64_t allowed = states == 64 ? UINT64_MAX : (UINT64_C (1) << states) - 1;
   for (size_t i = 0; i < patterns * tip_count; ++i)
-    if (!masks[i] || (masks[i] & ~allowed)) return CRPX_ERROR_INVALID_ARGUMENT;
+    if (!masks[i] || (masks[i] & ~allowed)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   status = crpx_tree_workspace_refresh (w->traversal, tree);
-  if (status != CRPX_OK) { crpx_tree_workspace_reset (w->traversal); return status; }
+  if (status != CRPX_OK) { crpx_tree_workspace_reset (w->traversal); return CRPX_REPORT_STATUS (status); }
   tip_index = malloc (nodes * sizeof (size_t));
   scores = patterns ? malloc (patterns * sizeof (uint64_t)) : NULL;
   if (!tip_index || (patterns && !scores)) { status = CRPX_ERROR_ALLOCATION; goto done; }
@@ -110,23 +110,29 @@ done:
   crpx_tree_workspace_reset (w->traversal);
   free (tip_index);
   free (scores);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
 crpx_parsimony_score_alignment (const crpx_tree *tree, const crpx_alignment *a, crpx_parsimony_workspace *w,
                                 uint64_t *score)
 {
-  if (!tree || !a || !w || !score || !crpx_alignment_is_aligned (a)) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!tree || !a || !w || !score || !crpx_alignment_is_aligned (a))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   size_t taxa = crpx_alignment_taxa (a), patterns = crpx_alignment_patterns (a);
-  if (taxa != crpx_tree_leaf_count (tree)) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (taxa != crpx_tree_leaf_count (tree)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (taxa > SIZE_MAX / sizeof (crpx_node_id) || patterns > SIZE_MAX / taxa ||
       patterns * taxa > SIZE_MAX / sizeof (uint64_t))
-    return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   crpx_node_id *tips = malloc (taxa * sizeof (*tips));
   uint64_t *masks = patterns ? malloc (patterns * taxa * sizeof (*masks)) : NULL;
   bool *seen = calloc (taxa, sizeof (*seen));
-  if (!tips || (patterns && !masks) || !seen) { free (tips); free (masks); free (seen); return CRPX_ERROR_ALLOCATION; }
+  if (!tips || (patterns && !masks) || !seen) {
+    free (tips);
+    free (masks);
+    free (seen);
+    return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+  }
   crpx_status status = CRPX_OK;
   for (size_t node = 0; node < crpx_tree_node_count (tree); ++node) {
     if (crpx_tree_first_child (tree, (crpx_node_id)node) != CRPX_NODE_NONE) continue;
@@ -147,5 +153,5 @@ done:
   free (tips);
   free (masks);
   free (seen);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }

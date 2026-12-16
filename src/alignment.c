@@ -32,15 +32,19 @@ make_patterns (crpx_alignment *a, bool compact)
   crpx_status status;
   unsigned char *column;
   if (!a->aligned || !a->sites) return CRPX_OK;
-  if (a->taxa > SIZE_MAX / a->sites || a->sites > SIZE_MAX / sizeof (size_t)) return CRPX_ERROR_OVERFLOW;
+  if (a->taxa > SIZE_MAX / a->sites || a->sites > SIZE_MAX / sizeof (size_t))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   a->pattern_data = malloc (a->taxa * a->sites);
   a->weights = calloc (a->sites, sizeof (size_t));
   a->site_patterns = malloc (a->sites * sizeof (size_t));
   column = malloc (a->taxa);
-  if (!a->pattern_data || !a->weights || !a->site_patterns || !column) { free (column); return CRPX_ERROR_ALLOCATION; }
+  if (!a->pattern_data || !a->weights || !a->site_patterns || !column) {
+    free (column);
+    return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+  }
   if (compact) {
     status = crpx_hashtable_new (a->sites, 0, &map);
-    if (status != CRPX_OK) { free (column); return status; }
+    if (status != CRPX_OK) { free (column); return CRPX_REPORT_STATUS (status); }
   }
   for (size_t site = 0; site < a->sites; ++site) {
     uint64_t pattern = a->patterns;
@@ -51,7 +55,7 @@ make_patterns (crpx_alignment *a, bool compact)
       memcpy (a->pattern_data + (size_t)pattern * a->taxa, column, a->taxa);
       if (compact) {
         status = crpx_hashtable_put (map, column, a->taxa, pattern, NULL);
-        if (status != CRPX_OK) { free (column); crpx_hashtable_free (map); return status; }
+        if (status != CRPX_OK) { free (column); crpx_hashtable_free (map); return CRPX_REPORT_STATUS (status); }
       }
     }
     a->site_patterns[site] = (size_t)pattern;
@@ -73,11 +77,11 @@ crpx_alignment_new (const char *const *names, const char *const *sequences, size
 {
   crpx_alignment *a;
   crpx_status status;
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!names || !sequences || !taxa) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!names || !sequences || !taxa) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   a = calloc (1, sizeof (*a));
-  if (!a) return CRPX_ERROR_ALLOCATION;
+  if (!a) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   a->taxa = taxa;
   a->aligned = true;
   status = crpx_char_vector_new (taxa, &a->names);
@@ -108,7 +112,7 @@ crpx_alignment_new (const char *const *names, const char *const *sequences, size
   if (status == CRPX_OK && compact && !a->aligned) status = CRPX_ERROR_INVALID_ARGUMENT;
   if (!a->aligned) a->sites = 0;
   if (status == CRPX_OK) status = make_patterns (a, compact);
-  if (status != CRPX_OK) { crpx_alignment_free (a); return status; }
+  if (status != CRPX_OK) { crpx_alignment_free (a); return CRPX_REPORT_STATUS (status); }
   *out = a;
   return CRPX_OK;
 }
@@ -175,10 +179,10 @@ crpx_status
 crpx_alignment_find_taxon (const crpx_alignment *a, const char *name, size_t *taxon)
 {
   uint64_t value;
-  if (!a || !taxon) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!a || !taxon) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_status status = crpx_hashtable_get_string (a->name_index, name, &value);
   if (status == CRPX_OK) *taxon = (size_t)value;
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 uint8_t
@@ -231,12 +235,12 @@ crpx_alignment_pairwise_distance (const crpx_alignment *a, size_t x, size_t y, c
 {
   size_t valid = 0, transitions = 0, transversions = 0;
   if (!a || !distance || !used || !a->aligned || model < CRPX_DISTANCE_P || model > CRPX_DISTANCE_K2P)
-    return CRPX_ERROR_INVALID_ARGUMENT;
-  if (x >= a->taxa || y >= a->taxa) return CRPX_ERROR_OUT_OF_RANGE;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (x >= a->taxa || y >= a->taxa) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   for (size_t p = 0; p < a->patterns; ++p) {
     uint8_t left = crpx_dna_state_mask (a->pattern_data[p * a->taxa + x]);
     uint8_t right = crpx_dna_state_mask (a->pattern_data[p * a->taxa + y]);
-    if (!left || !right) return CRPX_ERROR_INVALID_ARGUMENT;
+    if (!left || !right) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
     if ((left & (left - 1)) || (right & (right - 1))) continue;
     size_t weight = a->weights[p];
     valid += weight;
@@ -245,7 +249,7 @@ crpx_alignment_pairwise_distance (const crpx_alignment *a, size_t x, size_t y, c
       else transversions += weight;
     }
   }
-  if (!valid) return CRPX_ERROR_NOT_FOUND;
+  if (!valid) return CRPX_REPORT_STATUS (CRPX_ERROR_NOT_FOUND);
   double p = (double)transitions / (double)valid, q = (double)transversions / (double)valid;
   double result = p + q;
   if (model == CRPX_DISTANCE_JC69) result = result >= 0.75 ? INFINITY : -0.75 * log1p (-4.0 * result / 3.0);
@@ -261,11 +265,12 @@ crpx_alignment_distance_matrix (const crpx_alignment *a, crpx_sequence_distance 
 {
   crpx_distance_matrix_t matrix;
   crpx_status status;
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!a || !a->aligned || model < CRPX_DISTANCE_P || model > CRPX_DISTANCE_K2P) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!a || !a->aligned || model < CRPX_DISTANCE_P || model > CRPX_DISTANCE_K2P)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   status = crpx_distance_matrix_new (a->taxa, &matrix);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   for (size_t i = 1; i < a->taxa && status == CRPX_OK; ++i)
     for (size_t j = 0; j < i; ++j) {
       double distance;
@@ -278,7 +283,7 @@ crpx_alignment_distance_matrix (const crpx_alignment *a, crpx_sequence_distance 
       status = crpx_distance_matrix_set (matrix, i, j, isfinite (distance) ? distance : NAN);
       if (status != CRPX_OK) break;
     }
-  if (status != CRPX_OK) { crpx_distance_matrix_free (matrix); return status; }
+  if (status != CRPX_OK) { crpx_distance_matrix_free (matrix); return CRPX_REPORT_STATUS (status); }
   *out = matrix;
   return CRPX_OK;
 }
@@ -286,12 +291,13 @@ crpx_alignment_distance_matrix (const crpx_alignment *a, crpx_sequence_distance 
 crpx_status
 crpx_alignment_tip_states (const crpx_alignment *a, size_t taxon, double *states, size_t capacity)
 {
-  if (!a || !a->aligned || (!states && a->patterns)) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (taxon >= a->taxa) return CRPX_ERROR_OUT_OF_RANGE;
-  if (a->patterns > SIZE_MAX / 4) return CRPX_ERROR_OVERFLOW;
-  if (capacity < a->patterns * 4) return CRPX_ERROR_OUT_OF_RANGE;
+  if (!a || !a->aligned || (!states && a->patterns)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (taxon >= a->taxa) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
+  if (a->patterns > SIZE_MAX / 4) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  if (capacity < a->patterns * 4) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   for (size_t p = 0; p < a->patterns; ++p)
-    if (!crpx_dna_state_mask (a->pattern_data[p * a->taxa + taxon])) return CRPX_ERROR_INVALID_ARGUMENT;
+    if (!crpx_dna_state_mask (a->pattern_data[p * a->taxa + taxon]))
+      return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   for (size_t p = 0; p < a->patterns; ++p) {
     uint8_t mask = crpx_dna_state_mask (a->pattern_data[p * a->taxa + taxon]);
     for (size_t state = 0; state < 4; ++state) states[p * 4 + state] = (mask & (1u << state)) ? 1 : 0;
@@ -303,15 +309,15 @@ static crpx_status
 vectors_to_alignment (crpx_char_vector_t names, crpx_char_vector_t seq, bool compact, crpx_alignment **out)
 {
   size_t count = crpx_char_vector_size (names);
-  if (!count) return CRPX_ERROR_PARSE;
-  if (count > SIZE_MAX / sizeof (char *)) return CRPX_ERROR_OVERFLOW;
+  if (!count) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
+  if (count > SIZE_MAX / sizeof (char *)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   const char **n = malloc (count * sizeof (*n)), **s = malloc (count * sizeof (*s));
-  if (!n || !s) { free (n); free (s); return CRPX_ERROR_ALLOCATION; }
+  if (!n || !s) { free (n); free (s); return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION); }
   for (size_t i = 0; i < count; ++i) { n[i] = crpx_char_vector_get (names, i); s[i] = crpx_char_vector_get (seq, i); }
   crpx_status status = crpx_alignment_new (n, s, count, compact, out);
   free (n);
   free (s);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 static crpx_status
@@ -345,7 +351,7 @@ parse_fasta (char *text, bool compact, crpx_alignment **out)
   if (status == CRPX_OK) status = vectors_to_alignment (names, sequences, compact, out);
   crpx_char_vector_free (names);
   crpx_char_vector_free (sequences);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 /* Bounded tokeniser for NEXUS headers and matrix names; edits only its private input. Newline handling for sequential/interleaved rows
@@ -408,19 +414,19 @@ header_token (const char **cursor, char word[64])
         if (p[1] == '\'') p++;
         else { p++; closed = true; break; }
       }
-      if (length == 63) return CRPX_ERROR_UNSUPPORTED;
+      if (length == 63) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
       word[length++] = *p++;
     }
-    if (!closed || (*p && !isspace ((unsigned char)*p))) return CRPX_ERROR_PARSE;
+    if (!closed || (*p && !isspace ((unsigned char)*p))) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
   } else {
     while (*p && !isspace ((unsigned char)*p) && *p != '=') {
-      if (length == 63) return CRPX_ERROR_UNSUPPORTED;
+      if (length == 63) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
       word[length++] = *p++;
     }
   }
   word[length] = 0;
   *cursor = p;
-  return length ? CRPX_OK : CRPX_ERROR_NOT_FOUND;
+  return CRPX_REPORT_STATUS (length ? CRPX_OK : CRPX_ERROR_NOT_FOUND);
 }
 
 static crpx_status
@@ -430,22 +436,22 @@ parse_dimensions (const char *cursor, size_t *taxa, size_t *sites)
   crpx_status status;
   while ((status = header_token (&cursor, key)) == CRPX_OK) {
     if (equal_word (key, "NEWTAXA")) continue;
-    if (!equal_word (key, "NTAX") && !equal_word (key, "NCHAR")) return CRPX_ERROR_UNSUPPORTED;
+    if (!equal_word (key, "NTAX") && !equal_word (key, "NCHAR")) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
     if (header_token (&cursor, equals) != CRPX_OK || strcmp (equals, "=") || header_token (&cursor, number) != CRPX_OK)
-      return CRPX_ERROR_PARSE;
+      return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
     size_t value = 0;
     for (size_t i = 0; number[i]; i++) {
-      if (number[i] < '0' || number[i] > '9') return CRPX_ERROR_PARSE;
+      if (number[i] < '0' || number[i] > '9') return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
       unsigned digit = (unsigned)(number[i] - '0');
-      if (value > (SIZE_MAX - digit) / 10) return CRPX_ERROR_OVERFLOW;
+      if (value > (SIZE_MAX - digit) / 10) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
       value = value * 10 + digit;
     }
-    if (!value) return CRPX_ERROR_PARSE;
+    if (!value) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
     size_t *target = equal_word (key, "NTAX") ? taxa : sites;
-    if (*target && *target != value) return CRPX_ERROR_PARSE;
+    if (*target && *target != value) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
     *target = value;
   }
-  return status == CRPX_ERROR_NOT_FOUND ? CRPX_OK : status;
+  return CRPX_REPORT_STATUS (status == CRPX_ERROR_NOT_FOUND ? CRPX_OK : status);
 }
 
 static crpx_status
@@ -457,29 +463,30 @@ parse_format (const char *cursor, bool *interleaved)
     bool layout_flag = equal_word (key, "INTERLEAVE") || equal_word (key, "LABELS");
     if (!layout_flag && !equal_word (key, "DATATYPE") && !equal_word (key, "GAP") && !equal_word (key, "MISSING") &&
         !equal_word (key, "MATCHCHAR"))
-      return CRPX_ERROR_UNSUPPORTED;
+      return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
     const char *before = cursor;
     status = header_token (&cursor, equals);
-    if (status != CRPX_OK && status != CRPX_ERROR_NOT_FOUND) return status;
+    if (status != CRPX_OK && status != CRPX_ERROR_NOT_FOUND) return CRPX_REPORT_STATUS (status);
     if (layout_flag && (status == CRPX_ERROR_NOT_FOUND || strcmp (equals, "="))) {
       cursor = before;
       if (equal_word (key, "INTERLEAVE")) *interleaved = true;
       continue;
     }
-    if (status != CRPX_OK || strcmp (equals, "=") || header_token (&cursor, value) != CRPX_OK) return CRPX_ERROR_PARSE;
+    if (status != CRPX_OK || strcmp (equals, "=") || header_token (&cursor, value) != CRPX_OK)
+      return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
     if (layout_flag) {
-      if (!equal_word (value, "YES") && !equal_word (value, "NO")) return CRPX_ERROR_PARSE;
-      if (equal_word (key, "LABELS") && equal_word (value, "NO")) return CRPX_ERROR_UNSUPPORTED;
+      if (!equal_word (value, "YES") && !equal_word (value, "NO")) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
+      if (equal_word (key, "LABELS") && equal_word (value, "NO")) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
       if (equal_word (key, "INTERLEAVE")) *interleaved = equal_word (value, "YES");
     } else if (equal_word (key, "DATATYPE")) {
       if (!equal_word (value, "DNA") && !equal_word (value, "RNA") && !equal_word (value, "NUCLEOTIDE"))
-        return CRPX_ERROR_UNSUPPORTED;
+        return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
     } else {
       char expected = equal_word (key, "GAP") ? '-' : equal_word (key, "MISSING") ? '?' : '.';
-      if (value[0] != expected || value[1]) return CRPX_ERROR_UNSUPPORTED;
+      if (value[0] != expected || value[1]) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
     }
   }
-  return status == CRPX_ERROR_NOT_FOUND ? CRPX_OK : status;
+  return CRPX_REPORT_STATUS (status == CRPX_ERROR_NOT_FOUND ? CRPX_OK : status);
 }
 
 static crpx_status
@@ -491,7 +498,7 @@ parse_nexus (const char *text, bool compact, crpx_alignment **out)
   size_t expected_taxa = 0, expected_sites = 0;
   bool interleaved = false, alignment_closed = false;
   int block = 0; /* DATA/CHARACTERS=1, TAXA=2, other=3, outside=0 */
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   char *cursor = copy + 6; /* from_text already checked the #NEXUS header */
   while (*cursor) {
     while (isspace ((unsigned char)*cursor)) cursor++;
@@ -608,41 +615,41 @@ done:
   free (copy);
   crpx_char_vector_free (names);
   crpx_char_vector_free (sequences);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
 crpx_alignment_from_text (const char *text, bool compact, crpx_alignment **out)
 {
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!text) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!text) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   while (isspace ((unsigned char)*text)) ++text;
   if (*text == '#') {
     char tag[7] = {0};
     size_t i = 0;
     while (i < 6 && text[i]) { tag[i] = (char)toupper ((unsigned char)text[i]); ++i; }
     if (!strcmp (tag, "#NEXUS") && (!text[6] || isspace ((unsigned char)text[6])))
-      return parse_nexus (text, compact, out);
+      return CRPX_REPORT_STATUS (parse_nexus (text, compact, out));
   }
   /* FASTA permits leading comment lines as well as comments between records. */
   while (*text == ';' || *text == '#') {
     const char *next = strchr (text, '\n');
-    if (!next) return CRPX_ERROR_PARSE;
+    if (!next) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
     text = next + 1;
     while (isspace ((unsigned char)*text)) ++text;
   }
   if (*text == '>') {
     size_t length = strlen (text);
-    if (length == SIZE_MAX) return CRPX_ERROR_OVERFLOW;
+    if (length == SIZE_MAX) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
     char *copy = malloc (length + 1);
-    if (!copy) return CRPX_ERROR_ALLOCATION;
+    if (!copy) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
     memcpy (copy, text, length + 1);
     crpx_status status = parse_fasta (copy, compact, out);
     free (copy);
-    return status;
+    return CRPX_REPORT_STATUS (status);
   }
-  return CRPX_ERROR_PARSE;
+  return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
 }
 
 crpx_status
@@ -652,10 +659,10 @@ crpx_alignment_read (const char *path, bool compact, crpx_alignment **out)
   crpx_char_vector_t text;
   char *line = NULL;
   size_t capacity = 0, length;
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   crpx_status status = crpx_file_open (path, "r", CRPX_FILE_AUTO, &file);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   status = crpx_char_vector_new (1, &text);
   while (status == CRPX_OK) {
     status = crpx_file_getline (file, &line, &capacity, &length);
@@ -669,16 +676,16 @@ crpx_alignment_read (const char *path, bool compact, crpx_alignment **out)
   if (status == CRPX_OK) status = crpx_alignment_from_text (crpx_char_vector_get (text, 0), compact, out);
   free (line);
   crpx_char_vector_free (text);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
 crpx_alignment_write_fasta (const crpx_alignment *a, const char *path, size_t width)
 {
   crpx_file *file;
-  if (!a || !width) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!a || !width) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_status status = crpx_file_open (path, "w", CRPX_FILE_AUTO, &file);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   for (size_t i = 0; i < a->taxa && status == CRPX_OK; ++i) {
     const char *name = crpx_alignment_name (a, i), *sequence = crpx_alignment_sequence (a, i);
     status = crpx_file_write (file, ">", 1);
@@ -693,5 +700,5 @@ crpx_alignment_write_fasta (const crpx_alignment *a, const char *path, size_t wi
     }
   }
   crpx_status closed = crpx_file_close (file);
-  return status == CRPX_OK ? closed : status;
+  return CRPX_REPORT_STATUS (status == CRPX_OK ? closed : status);
 }

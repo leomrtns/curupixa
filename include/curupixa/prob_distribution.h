@@ -17,9 +17,10 @@
 extern "C" {
 #endif
 
-/* Pure numerical functions return NAN for invalid parameters or failure. They do not log, terminate, or share mutable caches. CDFs use the
-   lower tail. log_p means log output for density/CDF functions and log input for quantile functions. Gamma uses shape alpha and RATE beta,
-   so E[X] = alpha/beta. */
+/* Distribution and sampling functions return NAN for invalid parameters or failure and report through the calling thread's status handler.
+   They never terminate or share mutable caches. Support boundaries (including legitimate infinities) are not errors. CDFs use the lower
+   tail. log_p means log output for density/CDF functions and log input for quantile functions. Gamma uses shape alpha and RATE beta, so
+   E[X] = alpha/beta. */
 double crpx_dgamma (double x, double alpha, double beta, bool log_p);
 double crpx_pgamma (double x, double alpha, double beta, bool log_p);
 double crpx_qgamma (double p, double alpha, double beta, bool log_p);

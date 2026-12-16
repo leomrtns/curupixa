@@ -46,12 +46,12 @@ crpx_suffix_index_length (const crpx_suffix_index *index)
 crpx_status
 crpx_suffix_index_new (const void *data, size_t length, crpx_suffix_index **result)
 {
-  if (!result) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *result = NULL;
-  if (!data && length) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (length > SIZE_MAX / sizeof (struct suffix_record)) return CRPX_ERROR_OVERFLOW;
+  if (!data && length) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (length > SIZE_MAX / sizeof (struct suffix_record)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   crpx_suffix_index *index = calloc (1, sizeof (*index));
-  if (!index) return CRPX_ERROR_ALLOCATION;
+  if (!index) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   index->length = length;
   if (!length) { *result = index; return CRPX_OK; }
   index->data = malloc (length);
@@ -65,7 +65,7 @@ crpx_suffix_index_new (const void *data, size_t length, crpx_suffix_index **resu
     free (next_ranks);
     free (records);
     crpx_suffix_index_free (index);
-    return CRPX_ERROR_ALLOCATION;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   }
   memcpy (index->data, data, length);
   for (size_t i = 0; i < length; i++) { ranks[i] = (size_t)index->data[i] + 1; index->suffixes[i] = i; }
@@ -123,7 +123,7 @@ crpx_status
 crpx_suffix_index_find (const crpx_suffix_index *index, const void *pattern, size_t length, size_t *first,
                         size_t *count)
 {
-  if (!index || !pattern || !length || !first || !count) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!index || !pattern || !length || !first || !count) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   size_t lower = 0, upper = index->length;
   while (lower < upper) {
     size_t middle = lower + (upper - lower) / 2;
@@ -137,7 +137,7 @@ crpx_suffix_index_find (const crpx_suffix_index *index, const void *pattern, siz
     if (compare_pattern (index, middle, pattern, length) <= 0) lower = middle + 1;
     else upper = middle;
   }
-  if (lower == start) return CRPX_ERROR_NOT_FOUND;
+  if (lower == start) return CRPX_REPORT_STATUS (CRPX_ERROR_NOT_FOUND);
   *first = start;
   *count = lower - start;
   return CRPX_OK;
@@ -146,8 +146,8 @@ crpx_suffix_index_find (const crpx_suffix_index *index, const void *pattern, siz
 crpx_status
 crpx_suffix_index_position (const crpx_suffix_index *index, size_t suffix_rank, size_t *position)
 {
-  if (!index || !position) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (suffix_rank >= index->length) return CRPX_ERROR_OUT_OF_RANGE;
+  if (!index || !position) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (suffix_rank >= index->length) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   *position = index->suffixes[suffix_rank];
   return CRPX_OK;
 }
@@ -155,8 +155,8 @@ crpx_suffix_index_position (const crpx_suffix_index *index, size_t suffix_rank, 
 crpx_status
 crpx_suffix_index_lcp (const crpx_suffix_index *index, size_t first, size_t second, size_t *length)
 {
-  if (!index || !length) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (first > index->length || second > index->length) return CRPX_ERROR_OUT_OF_RANGE;
+  if (!index || !length) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (first > index->length || second > index->length) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   size_t common = 0;
   while (common < index->length - first && common < index->length - second &&
          index->data[first + common] == index->data[second + common])
@@ -168,7 +168,7 @@ crpx_suffix_index_lcp (const crpx_suffix_index *index, size_t first, size_t seco
 crpx_status
 crpx_suffix_index_longest_repeat (const crpx_suffix_index *index, size_t *position, size_t *length)
 {
-  if (!index || !position || !length) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!index || !position || !length) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   size_t longest = 0, coordinate = 0;
   for (size_t i = 1; i < index->length; i++) {
     if (index->lcp[i] > longest) { longest = index->lcp[i]; coordinate = index->suffixes[i]; }

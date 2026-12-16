@@ -12,11 +12,11 @@ static crpx_status
 evaluate (const crpx_tree *tree, crpx_tree_objective objective, void *state, double *score, size_t *evaluations)
 {
   crpx_status status;
-  if (*evaluations == SIZE_MAX) return CRPX_ERROR_OVERFLOW;
+  if (*evaluations == SIZE_MAX) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   status = objective (tree, state, score);
   (*evaluations)++;
-  if (status == CRPX_OK && !isfinite (*score)) return CRPX_ERROR_INVALID_ARGUMENT;
-  return status;
+  if (status == CRPX_OK && !isfinite (*score)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  return CRPX_REPORT_STATUS (status);
 }
 
 static crpx_status
@@ -25,11 +25,11 @@ search_nni (const crpx_tree *start, crpx_tree_objective objective, void *state, 
 { /* Evaluate neighbouring topologies with the supplied objective and accept only strict improvements. */
   crpx_tree_search_result search = {0};
   crpx_status status;
-  if (!start || !objective || !result) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!start || !objective || !result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   status = crpx_tree_validate_policy (start, CRPX_TREE_REQUIRE_BINARY);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   status = crpx_tree_clone (start, &search.tree);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   status = evaluate (search.tree, objective, state, &search.score, &search.evaluations);
   if (status != CRPX_OK) goto failed;
   while (!max_moves || search.moves < max_moves) {
@@ -89,19 +89,19 @@ search_nni (const crpx_tree *start, crpx_tree_objective objective, void *state, 
   return CRPX_OK;
 failed:
   crpx_tree_free (search.tree);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
 crpx_tree_search_nni (const crpx_tree *start, crpx_tree_objective objective, void *state, size_t max_moves,
                       crpx_tree_search_result *result)
 {
-  return search_nni (start, objective, state, max_moves, false, result);
+  return CRPX_REPORT_STATUS (search_nni (start, objective, state, max_moves, false, result));
 }
 
 crpx_status
 crpx_tree_search_unrooted_nni (const crpx_tree *start, crpx_tree_objective objective, void *state, size_t max_moves,
                                crpx_tree_search_result *result)
 {
-  return search_nni (start, objective, state, max_moves, true, result);
+  return CRPX_REPORT_STATUS (search_nni (start, objective, state, max_moves, true, result));
 }

@@ -72,9 +72,9 @@ crpx_spr_workspace_clear (crpx_spr_workspace *w)
 crpx_status
 crpx_spr_workspace_new (crpx_spr_workspace **out)
 {
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = calloc (1, sizeof (**out));
-  return *out ? CRPX_OK : CRPX_ERROR_ALLOCATION;
+  return CRPX_REPORT_STATUS (*out ? CRPX_OK : CRPX_ERROR_ALLOCATION);
 }
 void
 crpx_spr_workspace_free (crpx_spr_workspace *w)
@@ -97,10 +97,10 @@ set_reserve (spr_set *s, size_t rows, size_t words)
   if (rows <= s->capacity && words <= s->stride) { s->count = 0; return CRPX_OK; }
   size_t capacity = rows > s->capacity ? rows : s->capacity, stride = words > s->stride ? words : s->stride;
   if (capacity > SIZE_MAX / sizeof (spr_row) || (stride && capacity > SIZE_MAX / stride / sizeof (uint64_t)))
-    return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   spr_row *r = capacity ? calloc (capacity, sizeof (*r)) : NULL;
   uint64_t *storage = capacity && stride ? calloc (capacity * stride, sizeof (*storage)) : NULL;
-  if (capacity && (!r || !storage)) { free (r); free (storage); return CRPX_ERROR_ALLOCATION; }
+  if (capacity && (!r || !storage)) { free (r); free (storage); return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION); }
   set_free (s);
   s->rows = r;
   s->storage = storage;
@@ -233,11 +233,11 @@ assign (crpx_spr_workspace *w, uint64_t *score)
   w->disagree.count = 0;
   if (!n) return CRPX_OK;
   if (n > SIZE_MAX / n || n * n > SIZE_MAX / sizeof (double) || (long double)n * (w->bits / 2) > 9007199254740992.0L)
-    return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   if (n > w->assignment_capacity) {
     double *costs = malloc (n * n * sizeof (double));
     size_t *a = malloc (n * sizeof (size_t));
-    if (!costs || !a) { free (costs); free (a); return CRPX_ERROR_ALLOCATION; }
+    if (!costs || !a) { free (costs); free (a); return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION); }
     free (w->costs);
     free (w->assignment);
     w->costs = costs;
@@ -254,7 +254,7 @@ assign (crpx_spr_workspace *w, uint64_t *score)
     }
   double total;
   crpx_status status = crpx_assignment_solve (w->costs, n, n, w->assignment, &total);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   *score = (uint64_t)total;
   for (size_t i = 0; i < w->a.count; ++i) if (w->assignment[i] < w->b.count) {
     spr_row *r = w->disagree.rows + w->disagree.count++;
@@ -287,7 +287,7 @@ load_set (spr_set *to, const crpx_splitset *from, size_t bits)
 {
   for (size_t i = 0; i < crpx_splitset_count (from); ++i) {
     const struct crpx_bipartition_struct *b = crpx_splitset_get (from, i);
-    if (crpx_bipartition_size (b) != bits) return CRPX_ERROR_INVALID_ARGUMENT;
+    if (crpx_bipartition_size (b) != bits) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
     size_t words;
     const uint64_t *source = crpx_bipartition_words (b, &words);
     spr_row *r = to->rows + to->count++;
@@ -300,27 +300,27 @@ load_set (spr_set *to, const crpx_splitset *from, size_t bits)
 crpx_status
 crpx_splitset_spr_distance (const crpx_splitset *a, const crpx_splitset *b, crpx_spr_workspace *w, crpx_spr_result *out)
 {
-  if (!a || !b || !w || !out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!a || !b || !w || !out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   size_t bits = crpx_splitset_taxa (a), ac = crpx_splitset_count (a), bc = crpx_splitset_count (b);
-  if (bits != crpx_splitset_taxa (b)) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (bits != crpx_splitset_taxa (b)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   size_t words = words_for (bits), smaller = ac < bc ? ac : bc;
   crpx_status status = set_reserve (&w->a, ac, words);
   if (status == CRPX_OK) status = set_reserve (&w->b, bc, words);
   if (status == CRPX_OK) status = set_reserve (&w->agree, smaller, words);
   if (status == CRPX_OK) status = set_reserve (&w->disagree, smaller, words);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   if (bits > w->index_capacity) {
-    if (bits > SIZE_MAX / sizeof (size_t)) return CRPX_ERROR_OVERFLOW;
+    if (bits > SIZE_MAX / sizeof (size_t)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
     size_t *indices = malloc (bits * sizeof (size_t));
-    if (!indices) return CRPX_ERROR_ALLOCATION;
+    if (!indices) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
     free (w->indices);
     w->indices = indices;
     w->index_capacity = bits;
   }
   if (words > w->scratch_words) {
-    if (words > SIZE_MAX / sizeof (uint64_t)) return CRPX_ERROR_OVERFLOW;
+    if (words > SIZE_MAX / sizeof (uint64_t)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
     uint64_t *scratch = malloc (words * sizeof (uint64_t));
-    if (!scratch) return CRPX_ERROR_ALLOCATION;
+    if (!scratch) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
     free (w->scratch);
     w->scratch = scratch;
     w->scratch_words = words;
@@ -328,18 +328,18 @@ crpx_splitset_spr_distance (const crpx_splitset *a, const crpx_splitset *b, crpx
   w->bits = bits;
   status = load_set (&w->a, a, bits);
   if (status == CRPX_OK) status = load_set (&w->b, b, bits);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   agreement (w);
   crpx_spr_result result = {0};
-  if (w->a.count > SIZE_MAX - w->b.count) return CRPX_ERROR_OVERFLOW;
+  if (w->a.count > SIZE_MAX - w->b.count) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   result.rf = w->a.count + w->b.count;
   status = assign (w, &result.hdist);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   /* Rebuild: agreement compression must retain the full trees' common edges. */
   w->a.count = w->b.count = w->agree.count = 0;
   status = load_set (&w->a, a, bits);
   if (status == CRPX_OK) status = load_set (&w->b, b, bits);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   bool first_assignment = true;
   for (;;) {
     agreement (w);
@@ -347,9 +347,9 @@ crpx_splitset_spr_distance (const crpx_splitset *a, const crpx_splitset *b, crpx
     if (!w->a.count || !w->b.count) break;
     uint64_t cost;
     status = assign (w, &cost);
-    if (status != CRPX_OK) return status;
+    if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
     if (first_assignment) { result.reduced_hdist = cost; first_assignment = false; }
-    if (!w->disagree.count) return CRPX_ERROR_TOPOLOGY;
+    if (!w->disagree.count) return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
     spr_row prune = {w->scratch, 0, words_for (w->bits)};
     row_copy (&prune, w->disagree.rows);
     if (prune.ones > 1) {
@@ -366,7 +366,7 @@ crpx_splitset_spr_distance (const crpx_splitset *a, const crpx_splitset *b, crpx
           break;
         }
     }
-    if (!prune.ones || prune.ones >= w->bits) return CRPX_ERROR_TOPOLOGY;
+    if (!prune.ones || prune.ones >= w->bits) return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
     size_t n = w->bits - prune.ones, used = 0;
     for (size_t bit = 0; bit < w->bits; ++bit) if (bit_get (&prune, bit)) w->indices[used++] = bit;
     /* Reference tail-swap restriction preserves its deterministic tie behaviour. */
@@ -388,7 +388,7 @@ crpx_splitset_spr_distance (const crpx_splitset *a, const crpx_splitset *b, crpx
 crpx_status
 crpx_tree_spr_distance (const crpx_tree *a, const crpx_tree *b, crpx_spr_workspace *w, crpx_spr_result *result)
 {
-  if (!a || !b || !w || !result) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!a || !b || !w || !result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_tip_correspondence *correspondence = NULL;
   crpx_splitset *first = NULL, *second = NULL;
   crpx_status status = crpx_tip_correspondence_new (a, b, &correspondence);
@@ -398,5 +398,5 @@ crpx_tree_spr_distance (const crpx_tree *a, const crpx_tree *b, crpx_spr_workspa
   crpx_tip_correspondence_free (correspondence);
   crpx_splitset_free (first);
   crpx_splitset_free (second);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }

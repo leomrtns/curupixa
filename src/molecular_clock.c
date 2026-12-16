@@ -15,9 +15,9 @@ crpx_clock_sample (const crpx_clock_model *model, const crpx_tree *tree, const d
                    crpx_uniform_function uniform, void *state, crpx_tree_workspace *workspace, double *rates,
                    size_t count)
 { /* Traverse ancestors first so autocorrelated draws use the sampled parent rate. */
-  if (!rates || rates == ages) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!rates || rates == ages) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_status status = prepare (model, tree, ages, workspace, count);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   const crpx_node_id *order = crpx_tree_workspace_preorder (workspace);
   for (size_t i = 0; i < count; i++) {
     crpx_node_id node = order[i], parent = crpx_tree_parent (tree, node);
@@ -38,15 +38,15 @@ crpx_clock_sample (const crpx_clock_model *model, const crpx_tree *tree, const d
     }
   }
   crpx_tree_workspace_reset (workspace);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 crpx_status
 crpx_clock_log_density (const crpx_clock_model *model, const crpx_tree *tree, const double *ages, const double *rates,
                         crpx_tree_workspace *workspace, size_t count, double *value)
 { /* The same conditional factors define sampling and scoring. */
-  if (!rates || !value) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!rates || !value) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_status status = prepare (model, tree, ages, workspace, count);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   double total = 0;
   for (size_t i = 0; i < count; i++) {
     crpx_node_id node = (crpx_node_id)i, parent = crpx_tree_parent (tree, node);
@@ -61,8 +61,8 @@ crpx_clock_log_density (const crpx_clock_model *model, const crpx_tree *tree, co
     else total += crpx_dlnorm (rates[node], log (mean) - v / 2, sqrt (v), true);
   }
   crpx_tree_workspace_reset (workspace);
-  if (status != CRPX_OK) return status;
-  if (isnan (total) || total == INFINITY) return CRPX_ERROR_OVERFLOW;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
+  if (isnan (total) || total == INFINITY) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   *value = total;
   return CRPX_OK;
 }
@@ -75,23 +75,23 @@ prepare (const crpx_clock_model *model, const crpx_tree *tree, const double *age
       model->mean_rate <= 0 ||
       ((model->kind == CRPX_CLOCK_LOGNORMAL || model->kind == CRPX_CLOCK_AUTOCORRELATED) &&
        (!isfinite (model->dispersion) || model->dispersion <= 0)))
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_status status = crpx_tree_workspace_refresh (workspace, tree);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   if (!crpx_tree_workspace_preorder (workspace)) {
     crpx_tree_workspace_reset (workspace);
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   }
   for (size_t node = 0; node < count; node++) {
     crpx_node_id parent = crpx_tree_parent (tree, (crpx_node_id)node);
     if (!isfinite (ages[node]) ||
         (parent != CRPX_NODE_NONE && (!isfinite (ages[parent] - ages[node]) || ages[parent] < ages[node]))) {
       crpx_tree_workspace_reset (workspace);
-      return CRPX_ERROR_INVALID_ARGUMENT;
+      return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
     }
     if (parent != CRPX_NODE_NONE && !isfinite (variance (model, tree, ages, (crpx_node_id)node))) {
       crpx_tree_workspace_reset (workspace);
-      return CRPX_ERROR_OVERFLOW;
+      return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
     }
   }
   return CRPX_OK;

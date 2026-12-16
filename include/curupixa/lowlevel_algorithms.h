@@ -26,6 +26,8 @@ crpx_status crpx_assignment_solve (const double *costs, size_t rows, size_t colu
    checked. */
 crpx_status crpx_levenshtein_distance (const void *a, size_t n, const void *b, size_t m, uint64_t substitution_cost,
                                        uint64_t indel_cost, bool free_ends, uint64_t *distance);
+/* Strings must be non-NULL. Invalid inputs report INVALID_ARGUMENT and return NULL/zero. An absent substring or empty common prefix is a
+   normal result without an error diagnostic. */
 const char *crpx_string_last_substring (const char *text, const char *needle);
 size_t crpx_string_common_prefix (const char *a, const char *b);
 

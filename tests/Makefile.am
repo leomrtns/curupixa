@@ -6,7 +6,7 @@ LDADD = ../src/libcurupixa_phylogenetics.la ../src/libcurupixa_runtime.la ../src
 check_PROGRAMS = test_numerics
 test_numerics_LDADD = ../src/libcurupixa_core.la
 if BUILD_PHYLOGENETICS
-check_PROGRAMS += test_rooting test_core test_tree test_runtime test_statistics test_probability test_hashing test_rng_hash test_graph test_assignment test_kmedoids test_density_clustering test_sequence_hash \
+check_PROGRAMS += test_rooting test_core test_tree test_runtime test_concurrency test_statistics test_probability test_hashing test_rng_hash test_graph test_assignment test_kmedoids test_density_clustering test_sequence_hash \
   test_suffix_index test_topology test_alignment test_compression test_gff3 \
   test_minimiser test_svd test_clustering test_character_analysis \
   test_substitution_model test_likelihood test_likelihood_prepared test_continuous_traits test_reconstruction test_tree_extensions test_tree_allocation

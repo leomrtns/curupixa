@@ -267,7 +267,7 @@ if(CURUPIXA_BUILD_TESTS)
   endforeach()
   if(CURUPIXA_BUILD_PHYLOGENETICS)
   find_package(Threads REQUIRED)
-  foreach(test_name rooting core tree runtime statistics probability hashing rng_hash graph assignment kmedoids density_clustering sequence_hash suffix_index topology alignment
+  foreach(test_name rooting core tree runtime concurrency statistics probability hashing rng_hash graph assignment kmedoids density_clustering sequence_hash suffix_index topology alignment
       compression gff3 phylogenetics minimiser svd clustering algorithms
       character_analysis substitution_model likelihood likelihood_prepared continuous_traits reconstruction tree_extensions tree_allocation
       spr reconciliation_roots quartet tanglegram dtl amalgamation inference tree_search paralog_quartets comparative tree_priors asr_sampling clocks)

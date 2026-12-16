@@ -13,12 +13,12 @@ crpx_status
 crpx_lstsq (const double *a, size_t m, size_t n, const double *y, double *x)
 {
   if (!x || m < n || !crpx_numerics_valid (a, m, n) || !crpx_numerics_valid (y, m, 1))
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   double scale = 0;
   /* Scale both sides equally before pivoting, preserving coefficients while avoiding needless overflow in column norms. q will store R and
      reflectors. */
   for (size_t j = 0; j < m * n; ++j) scale = fmax (scale, fabs (a[j]));
-  if (!scale) return CRPX_ERROR_RANK;
+  if (!scale) return CRPX_REPORT_STATUS (CRPX_ERROR_RANK);
   double *q = malloc (m * n * sizeof (double)), *b = malloc (m * sizeof (double));
   double *z = calloc (n, sizeof (double));
   size_t *permutation = malloc (n * sizeof (size_t));
@@ -72,5 +72,5 @@ done:
   free (b);
   free (z);
   free (permutation);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }

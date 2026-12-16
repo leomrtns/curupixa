@@ -15,9 +15,9 @@ static crpx_status bounded (size_t bound, crpx_uniform_function uniform, void *s
 crpx_status
 crpx_sample_uniform (crpx_uniform_function uniform, void *state, double *value)
 {
-  if (!uniform || !value) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!uniform || !value) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   double draw = uniform (state);
-  if (!isfinite (draw) || draw < 0 || draw >= 1) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!isfinite (draw) || draw < 0 || draw >= 1) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *value = draw;
   return CRPX_OK;
 }
@@ -26,16 +26,16 @@ crpx_status
 crpx_sample_log_weights (const double *weights, size_t count, crpx_uniform_function uniform, void *state,
                          size_t *selected)
 { /* Rescale before exponentiation so very small conditional probabilities remain usable. */
-  if (!weights || !count || !selected) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!weights || !count || !selected) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   double maximum = -INFINITY, draw;
   long double total = 0, cumulative = 0;
   for (size_t i = 0; i < count; i++) {
-    if (isnan (weights[i]) || weights[i] == INFINITY) return CRPX_ERROR_INVALID_ARGUMENT;
+    if (isnan (weights[i]) || weights[i] == INFINITY) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
     if (weights[i] > maximum) maximum = weights[i];
   }
-  if (!isfinite (maximum)) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!isfinite (maximum)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_status status = crpx_sample_uniform (uniform, state, &draw);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   for (size_t i = 0; i < count; i++) total += expl ((long double)weights[i] - maximum);
   size_t last = 0;
   for (size_t i = 0; i < count; i++) if (isfinite (weights[i])) {
@@ -50,12 +50,12 @@ crpx_sample_log_weights (const double *weights, size_t count, crpx_uniform_funct
 crpx_status
 crpx_sample_permutation (size_t *indices, size_t count, crpx_uniform_function uniform, void *state)
 {
-  if ((count && !indices) || !uniform) return CRPX_ERROR_INVALID_ARGUMENT;
+  if ((count && !indices) || !uniform) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   for (size_t i = 0; i < count; i++) indices[i] = i;
   for (size_t i = count; i > 1; i--) {
     size_t index;
     crpx_status status = bounded (i, uniform, state, &index);
-    if (status != CRPX_OK) return status;
+    if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
     size_t temporary = indices[index];
     indices[index] = indices[i - 1];
     indices[i - 1] = temporary;
@@ -75,12 +75,13 @@ crpx_tree_from_binary_history (size_t leaves, const size_t *children, size_t roo
   history_frame *stack = NULL;
   unsigned char *seen = NULL;
   crpx_status status;
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!leaves || (leaves > 1 && !children)) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (leaves > UINT32_MAX / 2 || leaves > SIZE_MAX / 2 / sizeof (*stack)) return CRPX_ERROR_OVERFLOW;
+  if (!leaves || (leaves > 1 && !children)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (leaves > UINT32_MAX / 2 || leaves > SIZE_MAX / 2 / sizeof (*stack))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   size_t nodes = 2 * leaves - 1;
-  if (root >= nodes) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (root >= nodes) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   stack = malloc (nodes * sizeof (*stack));
   seen = calloc (nodes, 1);
   if (!stack || !seen) { status = CRPX_ERROR_ALLOCATION; goto done; }
@@ -133,22 +134,22 @@ done:
   free (seen);
   if (status == CRPX_OK) *out = tree;
   else crpx_tree_free (tree);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
 crpx_tree_resolve_random (const crpx_tree *source, crpx_uniform_function uniform, void *state, crpx_tree **out)
 { /* Resolve with local edge insertions in arrays, then construct the tree once. */
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!source || !uniform) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!source || !uniform) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_status status = crpx_tree_validate (source);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   size_t original = crpx_tree_node_count (source);
-  if (!original) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!original) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (original > UINT32_MAX / 2 || original > SIZE_MAX / 2 / sizeof (double) ||
       original > SIZE_MAX / 2 / sizeof (const char *))
-    return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   size_t capacity = 2 * original, used_nodes = original;
   crpx_node_id *parents = malloc (capacity * sizeof (*parents));
   crpx_node_id *children = malloc (capacity * sizeof (*children));
@@ -203,19 +204,19 @@ done:
   free (local);
   free (labels);
   free (lengths);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
 crpx_tree_from_parents (const crpx_node_id *parents, size_t nodes, const char *const *labels, const double *lengths,
                         crpx_tree **out)
 { /* Counting offsets avoid repeated scans when constructing wide polytomies. */
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!nodes) return crpx_tree_new (out);
-  if (!parents) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!nodes) return CRPX_REPORT_STATUS (crpx_tree_new (out));
+  if (!parents) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (nodes > UINT32_MAX || nodes > SIZE_MAX / sizeof (history_frame) || nodes >= SIZE_MAX / sizeof (size_t))
-    return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   size_t *offsets = calloc (nodes + 1, sizeof (*offsets)), *positions = malloc (nodes * sizeof (*positions));
   crpx_node_id *children = malloc (nodes * sizeof (*children));
   history_frame *stack = malloc (nodes * sizeof (*stack));
@@ -267,7 +268,7 @@ done:
   free (positions);
   free (children);
   free (stack);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 static crpx_status
@@ -276,24 +277,24 @@ bounded (size_t bound, crpx_uniform_function uniform, void *state, size_t *value
   double draw;
   crpx_status status = crpx_sample_uniform (uniform, state, &draw);
   if (status == CRPX_OK) *value = (size_t)((long double)draw * bound);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
 crpx_tree_insert_tip (const crpx_tree *source, crpx_node_id child, double fraction, double pendant_length,
                       double stem_length, const char *label, crpx_tree **out)
 { /* Build the augmented parent array once, including the above-root alternative. */
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   size_t nodes = crpx_tree_node_count (source);
   if (!source || child >= nodes || !label || !*label || !isfinite (fraction) || fraction <= 0 || fraction >= 1 ||
       !isfinite (pendant_length) || pendant_length < 0 || !isfinite (stem_length) || stem_length < 0)
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (nodes > UINT32_MAX - 2 || nodes > SIZE_MAX / sizeof (const char *) - 2 || nodes > SIZE_MAX / sizeof (double) - 2)
-    return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   crpx_status status =
       crpx_tree_validate_policy (source, CRPX_TREE_REQUIRE_COMPLETE_LENGTHS | CRPX_TREE_REQUIRE_NONNEGATIVE_LENGTHS);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   crpx_node_id *parents = malloc ((nodes + 2) * sizeof (*parents));
   const char **labels = calloc (nodes + 2, sizeof (*labels));
   double *lengths = calloc (nodes + 2, sizeof (*lengths));
@@ -315,5 +316,5 @@ done:
   free (parents);
   free (labels);
   free (lengths);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }

@@ -46,20 +46,22 @@ crpx_reconcile_lca (const crpx_tree *gene, const crpx_tree *species, const crpx_
   crpx_reconciliation *r = NULL;
   crpx_status status;
   size_t gn = crpx_tree_node_count (gene), sn = crpx_tree_node_count (species);
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!gene || !species || !gn || !sn || !leaf_map) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (gn > SIZE_MAX / sizeof (uint64_t) || sn > SIZE_MAX / sizeof (uint64_t)) return CRPX_ERROR_OVERFLOW;
+  if (!gene || !species || !gn || !sn || !leaf_map) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (gn > SIZE_MAX / sizeof (uint64_t) || sn > SIZE_MAX / sizeof (uint64_t))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   status = crpx_tree_validate (gene);
   if (status == CRPX_OK) status = crpx_tree_validate (species);
-  if (status != CRPX_OK) return status;
-  if (!is_binary (gene) || !is_binary (species)) return CRPX_ERROR_UNSUPPORTED;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
+  if (!is_binary (gene) || !is_binary (species)) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
   for (size_t node = 0; node < gn; ++node) if (crpx_tree_first_child (gene, (crpx_node_id)node) == CRPX_NODE_NONE) {
     crpx_node_id mapped = leaf_map[node];
-    if (mapped >= sn || crpx_tree_first_child (species, mapped) != CRPX_NODE_NONE) return CRPX_ERROR_INVALID_ARGUMENT;
+    if (mapped >= sn || crpx_tree_first_child (species, mapped) != CRPX_NODE_NONE)
+      return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   }
   r = calloc (1, sizeof (*r));
-  if (!r) return CRPX_ERROR_ALLOCATION;
+  if (!r) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   r->gene_nodes = gn;
   r->species_nodes = sn;
   r->mapping = malloc (gn * sizeof (*r->mapping));
@@ -109,7 +111,7 @@ done:
   crpx_tree_workspace_free (sw);
   if (status != CRPX_OK) crpx_reconciliation_free (r);
   else *out = r;
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 void

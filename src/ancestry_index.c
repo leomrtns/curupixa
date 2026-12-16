@@ -17,22 +17,22 @@ struct crpx_ancestry_index {
 crpx_status
 crpx_ancestry_index_new (const crpx_tree *tree, crpx_ancestry_index **out)
 {
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   size_t n = crpx_tree_node_count (tree);
-  if (!tree || !n) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!tree || !n) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_tree_workspace *w = NULL;
   crpx_status status = crpx_tree_workspace_new (CRPX_TREE_WORKSPACE_TRAVERSAL | CRPX_TREE_WORKSPACE_DEPTH, &w);
   if (status == CRPX_OK) status = crpx_tree_workspace_refresh (w, tree);
-  if (status != CRPX_OK) { crpx_tree_workspace_free (w); return status; }
+  if (status != CRPX_OK) { crpx_tree_workspace_free (w); return CRPX_REPORT_STATUS (status); }
   size_t levels = 1;
   for (size_t x = n; x > 1; x >>= 1) ++levels;
   if (n > SIZE_MAX / levels / sizeof (crpx_node_id) || n > SIZE_MAX / sizeof (uint32_t)) {
     crpx_tree_workspace_free (w);
-    return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   }
   crpx_ancestry_index *index = calloc (1, sizeof (*index));
-  if (!index) { crpx_tree_workspace_free (w); return CRPX_ERROR_ALLOCATION; }
+  if (!index) { crpx_tree_workspace_free (w); return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION); }
   index->nodes = n;
   index->levels = levels;
   index->binary = true;
@@ -42,7 +42,7 @@ crpx_ancestry_index_new (const crpx_tree *tree, crpx_ancestry_index **out)
   if (!index->ancestors || !index->depth || !index->leaves) {
     crpx_tree_workspace_free (w);
     crpx_ancestry_index_free (index);
-    return CRPX_ERROR_ALLOCATION;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   }
   const uint32_t *depth = crpx_tree_workspace_depth (w);
   for (size_t i = 0; i < n; ++i) {
@@ -103,8 +103,8 @@ crpx_ancestry_index_is_binary (const crpx_ancestry_index *i)
 crpx_status
 crpx_ancestry_index_lca (const crpx_ancestry_index *i, crpx_node_id a, crpx_node_id b, crpx_node_id *out)
 {
-  if (!i || !out) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (a >= i->nodes || b >= i->nodes) return CRPX_ERROR_OUT_OF_RANGE;
+  if (!i || !out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (a >= i->nodes || b >= i->nodes) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   if (i->depth[a] < i->depth[b]) { crpx_node_id swap = a; a = b; b = swap; }
   uint32_t difference = i->depth[a] - i->depth[b];
   for (size_t level = 0; difference; ++level, difference >>= 1)

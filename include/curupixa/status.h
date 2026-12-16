@@ -14,8 +14,7 @@
 extern "C" {
 #endif
 
-/* New APIs return a status and leave ownership with the caller. No process-global last-error variable, callbacks, logging, MPI calls or
-   process termination. */
+/* APIs return a status and leave ownership with the caller. Diagnostics are local to the calling thread; no API terminates the process. */
 typedef enum crpx_status {
   CRPX_OK = 0,
   CRPX_ERROR_INVALID_ARGUMENT,
@@ -35,6 +34,30 @@ typedef enum crpx_status {
 
 /*! Return a borrowed immutable description; unknown enum values give "unknown status". The caller must not free or modify the string. */
 const char *crpx_status_string (crpx_status status);
+
+/*! Optional diagnostics for failed calls. The callback runs synchronously on the calling thread and must not throw or longjmp. file and
+   function are borrowed strings. Each failing return may report, including propagation through callers. A diagnostic may also describe a
+   failed internal attempt; always use the API's return value to decide whether that call succeeded. */
+typedef void (*crpx_status_callback) (void *user_data, crpx_status status, const char *file, int line,
+                                      const char *function);
+typedef struct crpx_status_handler {
+  crpx_status_callback callback;
+  void *user_data;
+} crpx_status_handler;
+
+/*! Install a handler for this thread, returning the previous binding for scoped restoration. NULL disables callbacks (the default). The
+   caller owns user_data and must keep it alive until the binding is replaced. Each worker installs its own binding. Callbacks may call
+   library functions: recursive diagnostics are suppressed and do not replace the original failure. */
+crpx_status_handler crpx_status_set_handler (crpx_status_callback callback, void *user_data);
+
+/*! Most recent reported failure on this thread, initially CRPX_OK. Successful calls do not clear it. This is supplemental diagnostic state
+   for legacy sentinel APIs, not a substitute for checking returned statuses. Clear it before a legacy call when needed. */
+crpx_status crpx_status_last_error (void);
+void crpx_status_clear_error (void);
+
+/*! Record and report a failure, returning status unchanged. CRPX_OK has no diagnostic side effects. */
+crpx_status crpx_status_report (crpx_status status, const char *file, int line, const char *function);
+#define CRPX_REPORT_STATUS(status) crpx_status_report ((status), __FILE__, __LINE__, __func__)
 
 #ifdef __cplusplus
 }

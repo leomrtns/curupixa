@@ -3,6 +3,66 @@
 New data containers return `crpx_status`, hold their own storage and expose opaque types. Their constructors initialise the output pointer to `NULL` and publish an object only after successful allocation. A mutable object belongs to one worker at a time; callers may share immutable objects and give each worker a separate iterator or analysis workspace. Curupixa does not initialise MPI or select a process/thread scheduling policy.
 The legacy `crpx_global_t` remains available for the existing random, logging and combinatorial interfaces. Its RNG and logger use C11 atomics internally, including callers from POSIX threads and nested OpenMP regions. Context construction returns `NULL` on failure. Each context holds one serialised RNG state rather than allocating a vector sized from OpenMP's current thread count. Holding a shared context reference keeps it alive; use `crpx_global_retain()` before publishing that reference and `crpx_global_finalise()` once for each owner. Direct context field access requires caller synchronisation. Logger calls record an error even when its message is filtered out.
 The context layout and corrected RNG algorithms differ from the old experimental version. Recompile downstream code against this version. Corrected seeding and algorithm defects also change historical random sequences.
+## Recoverable errors and logging
+
+No library API calls `exit()` or `abort()`. Calculation APIs return `crpx_status`;
+check it before using their outputs. Scalar compatibility APIs keep their documented
+sentinels (`NULL`, `NAN`, or false). Predicate results, iterator exhaustion, absent
+optional values, and ordinary distribution support boundaries are not failures.
+Raw state-transform primitives retain their documented valid-buffer preconditions.
+
+Failures in status-returning APIs and numerical/legacy error paths pass through
+`CRPX_REPORT_STATUS`. This records a thread-local diagnostic and invokes an optional
+callback with the status, source file, line and function. Success never invokes the
+callback. With no callback installed, reporting is quiet; it does not require the
+runtime library or introduce a shared global logger. Connect all components to the
+existing runtime logger once in each worker:
+
+```c
+#include <curupixa/global/global_variable.h>
+#include <curupixa/tree.h>
+
+crpx_global_t context = crpx_global_init (123, "error");
+if (!context) return CRPX_ERROR_ALLOCATION;
+crpx_status_handler previous =
+  crpx_status_set_handler (crpx_logger_status_callback, context);
+crpx_tree *tree = NULL;
+crpx_status status = crpx_tree_from_newick ("(A,B);", &tree, NULL);
+/* Inspect status before using tree. Failures are logged automatically. */
+crpx_tree_free (tree);
+crpx_status_set_handler (previous.callback, previous.user_data);
+crpx_global_finalise (context);
+return status;
+```
+
+Each thread installs its own handler; bindings do not propagate to newly created
+threads. A handler borrows its user data. Retain a live context reference for each
+worker and restore or disable its handler before releasing that reference. A
+callback may call other library routines on independent objects; recursive
+reporting is suppressed and cannot replace the original failure. It must not
+throw, `longjmp`, or mutate objects involved in the interrupted calculation.
+Reporting preserves `errno` across the callback. These are synchronous diagnostics,
+not async-signal-safe handlers.
+
+Propagation may produce several diagnostics for one failed operation. Algorithms
+may also report failed internal attempts that they subsequently recover from.
+Use the returned status as the authoritative outcome. For a legacy sentinel call,
+`crpx_status_clear_error()` followed by `crpx_status_last_error()` distinguishes a
+reported failure on the current thread; success does not clear earlier failures.
+This diagnostic state is separate from the logger's context-wide sticky flag.
+Use `crpx_logger_get_error()` / `crpx_logger_clear_error()` to access that flag
+safely while workers share a context. ERROR and FATAL record it even when output
+is filtered, and FATAL never terminates the host application.
+
+`crpx_logger_set_file_checked()` returns an I/O status and keeps the old destination
+when opening a replacement fails. The historical void setter remains a wrapper. Checked timestamp helpers return
+I/O statuses instead of reading a failed clock result. A zero-seed RNG request
+now fails recoverably if OS entropy is unavailable; it no longer silently uses
+a fixed seed. Use an explicit nonzero seed for reproducible work.
+Compatibility allocation and context operations can also log directly to their
+explicit context; registering the same context as a status handler may therefore
+produce an additional diagnostic.
+
 ## Reproducible worker and MPI streams
 `crpx_rng_stream` stores a xoshiro256++ state in four 64-bit words. Give each worker its own stream and initialise it with a user seed and a stable worker/rank identifier. Seed zero is deterministic in this API. The legacy `crpx_global_init(0, ...)` instead requests OS entropy. Distinct stream identifiers yield distinct starting states for a fixed seed, while the same seed/identifier reproduces the same sequence. These initialisations do not guarantee non-overlapping substreams. The [random-generator guide](random-hashing.md) describes how to assign disjoint blocks with `crpx_rng_stream_jump()` and records the changed sequences and retired generators.
 ```c

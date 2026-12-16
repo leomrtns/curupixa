@@ -2,8 +2,10 @@
  * SPDX-License-Identifier: MIT */
 #include "prob_distribution.h"
 #include <float.h>
+#include <errno.h>
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 #define CHECK(condition)                                                                                               \
   do {                                                                                                                 \
@@ -14,9 +16,70 @@
   } while (0)
 #define CLOSE(a, b, tolerance) CHECK (fabs ((a) - (b)) <= (tolerance))
 
+struct diagnostic {
+  size_t count;
+  crpx_status status;
+  const char *file, *function;
+  int line;
+};
+
+static void
+capture_diagnostic (void *user_data, crpx_status status, const char *file, int line, const char *function)
+{
+  struct diagnostic *diagnostic = user_data;
+  diagnostic->count++;
+  diagnostic->status = status;
+  diagnostic->file = file;
+  diagnostic->line = line;
+  diagnostic->function = function;
+  errno = EDOM; /* A user callback must not overwrite the failing operation's errno. */
+}
+
+static int
+check_diagnostics (void)
+{
+  struct diagnostic diagnostic = {0};
+  crpx_status_handler previous = crpx_status_set_handler (capture_diagnostic, &diagnostic);
+  crpx_status_clear_error ();
+  errno = ERANGE;
+  CHECK (isnan (crpx_qnorm (2, 0, 1, false)));
+  CHECK (diagnostic.count == 1 && diagnostic.status == CRPX_ERROR_INVALID_ARGUMENT);
+  CHECK (errno == ERANGE);
+  CHECK (crpx_status_last_error () == CRPX_ERROR_INVALID_ARGUMENT);
+  CHECK (diagnostic.line > 0 && strstr (diagnostic.file, "probability_special_internal.c"));
+  CHECK (!strcmp (diagnostic.function, "crpx_qnorm"));
+  CHECK (isnan (crpx_qweibull (.5, -1, 1, false)));
+  CHECK (diagnostic.count == 2 && diagnostic.status == CRPX_ERROR_INVALID_ARGUMENT);
+  CHECK (isnan (crpx_dchisq (1, 0, false)));
+  CHECK (diagnostic.count == 3);
+  CHECK (isnan (crpx_logspace_sub (1, 2)));
+  CHECK (diagnostic.count == 4);
+  CHECK (isnan (crpx_rng_norm (NULL, 0, 1)));
+  CHECK (diagnostic.count == 5);
+  CHECK (isnan (crpx_splitmix_uniform (NULL)));
+  CHECK (diagnostic.count == 6);
+  CHECK (isnan (crpx_log1p (-2)));
+  CHECK (!(math_errhandling & MATH_ERRNO) || errno == EDOM);
+  CHECK (diagnostic.count == 7 && diagnostic.status == CRPX_ERROR_INVALID_ARGUMENT);
+  CHECK (isinf (crpx_expm1 (DBL_MAX)));
+  CHECK (diagnostic.count == 8 && diagnostic.status == CRPX_ERROR_OVERFLOW);
+  crpx_status_clear_error ();
+  /* Support limits, zero densities and log-gamma poles are legitimate numerical results. */
+  CHECK (crpx_qgamma (1, 2, 1, false) == INFINITY);
+  CHECK (crpx_qnorm (0, 0, 1, false) == -INFINITY);
+  CHECK (crpx_dgamma (0, .5, 1, false) == INFINITY);
+  CHECK (crpx_dpois (-1, 2, true) == -INFINITY);
+  CHECK (crpx_lgammafn (-2, NULL) == INFINITY);
+  CHECK (crpx_logspace_sub (2, 2) == -INFINITY);
+  CHECK (diagnostic.count == 8 && crpx_status_last_error () == CRPX_OK);
+  crpx_status_set_handler (previous.callback, previous.user_data);
+  return 0;
+}
+
 int
 main (void)
 {
+  CHECK (check_diagnostics () == 0);
   CLOSE (crpx_dnorm (0, 0, 1, false), 0.39894228040143267794, 1e-16);
   CLOSE (crpx_pnorm (0, 0, 1, false), 0.5, 1e-16);
   CLOSE (crpx_qnorm (0.975, 0, 1, false), 1.959963984540054, 1e-14);

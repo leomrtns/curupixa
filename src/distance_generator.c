@@ -42,18 +42,18 @@ crpx_status
 crpx_distance_generator_new (size_t samples, size_t components, crpx_distance_callback callback, void *data, bool cache,
                              crpx_distance_generator_t *out)
 {
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!samples || !components || !callback) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (components > SIZE_MAX / sizeof (double)) return CRPX_ERROR_OVERFLOW;
+  if (!samples || !components || !callback) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (components > SIZE_MAX / sizeof (double)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   size_t first = samples, second = samples - 1;
   if (first % 2) second /= 2;
   else first /= 2;
-  if (first && second > SIZE_MAX / first) return CRPX_ERROR_OVERFLOW;
+  if (first && second > SIZE_MAX / first) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   size_t pairs = first * second;
-  if (cache && pairs > SIZE_MAX / sizeof (double *)) return CRPX_ERROR_OVERFLOW;
+  if (cache && pairs > SIZE_MAX / sizeof (double *)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   crpx_distance_generator_t generator = calloc (1, sizeof (*generator));
-  if (!generator) return CRPX_ERROR_ALLOCATION;
+  if (!generator) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   generator->samples = samples;
   generator->components = components;
   generator->pairs = pairs;
@@ -62,11 +62,11 @@ crpx_distance_generator_new (size_t samples, size_t components, crpx_distance_ca
   atomic_flag_clear (&generator->lock);
   if (cache && pairs) {
     generator->cache = calloc (pairs, sizeof (double *));
-    if (!generator->cache) { free (generator); return CRPX_ERROR_ALLOCATION; }
+    if (!generator->cache) { free (generator); return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION); }
   }
   if (!cache) {
     generator->scratch = malloc (components * sizeof (*generator->scratch));
-    if (!generator->scratch) { free (generator); return CRPX_ERROR_ALLOCATION; }
+    if (!generator->scratch) { free (generator); return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION); }
   }
   *out = generator;
   return CRPX_OK;
@@ -98,7 +98,7 @@ calculate_locked (crpx_distance_generator_t generator, size_t first, size_t seco
   size_t index = a * b + first;
   if (generator->cache && generator->cache[index]) { *values = generator->cache[index]; return CRPX_OK; }
   double *result = generator->cache ? malloc (generator->components * sizeof (double)) : generator->scratch;
-  if (!result) return CRPX_ERROR_ALLOCATION;
+  if (!result) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   for (size_t i = 0; i < generator->components; ++i) result[i] = NAN;
   crpx_status status = generator->callback (generator->data, first, second, result, generator->components);
   if (status == CRPX_OK)
@@ -106,7 +106,7 @@ calculate_locked (crpx_distance_generator_t generator, size_t first, size_t seco
       if (!isfinite (result[i])) { status = CRPX_ERROR_INVALID_ARGUMENT; break; }
   if (status != CRPX_OK) {
     if (generator->cache) free (result);
-    return status;
+    return CRPX_REPORT_STATUS (status);
   }
   if (generator->cache) generator->cache[index] = result;
   *values = result;
@@ -117,25 +117,25 @@ crpx_status
 crpx_distance_generator_get (crpx_distance_generator_t generator, size_t first, size_t second, size_t component,
                              double *out)
 {
-  if (!generator || !out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!generator || !out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (first >= generator->samples || second >= generator->samples || component >= generator->components)
-    return CRPX_ERROR_OUT_OF_RANGE;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   if (first == second) { *out = 0; return CRPX_OK; }
   lock_generator (generator);
   double *values;
   crpx_status status = calculate_locked (generator, first, second, &values);
   if (status == CRPX_OK) { *out = values[component]; }
   unlock_generator (generator);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
 crpx_distance_generator_get_all (crpx_distance_generator_t generator, size_t first, size_t second, double *out,
                                  size_t capacity)
 {
-  if (!generator || !out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!generator || !out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (first >= generator->samples || second >= generator->samples || capacity < generator->components)
-    return CRPX_ERROR_OUT_OF_RANGE;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   if (first == second) {
     for (size_t i = 0; i < generator->components; ++i) out[i] = 0;
     return CRPX_OK;
@@ -145,13 +145,13 @@ crpx_distance_generator_get_all (crpx_distance_generator_t generator, size_t fir
   crpx_status status = calculate_locked (generator, first, second, &values);
   if (status == CRPX_OK) { memcpy (out, values, generator->components * sizeof (double)); }
   unlock_generator (generator);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
 crpx_distance_generator_reset (crpx_distance_generator_t generator)
 {
-  if (!generator) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!generator) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   lock_generator (generator);
   reset_generator (generator);
   unlock_generator (generator);
@@ -161,7 +161,7 @@ crpx_distance_generator_reset (crpx_distance_generator_t generator)
 crpx_status
 crpx_distance_generator_set_callback (crpx_distance_generator_t generator, crpx_distance_callback callback, void *data)
 {
-  if (!generator || !callback) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!generator || !callback) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   lock_generator (generator);
   reset_generator (generator);
   generator->callback = callback;

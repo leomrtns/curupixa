@@ -26,12 +26,15 @@ crpx_bipartition_new (size_t size, crpx_bipartition_t *out)
 {
   crpx_bipartition_t b;
   size_t count = size / 64 + (size % 64 != 0);
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (count > SIZE_MAX / sizeof (uint64_t)) return CRPX_ERROR_OVERFLOW;
+  if (count > SIZE_MAX / sizeof (uint64_t)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   b = calloc (1, sizeof (*b));
-  if (!b) return CRPX_ERROR_ALLOCATION;
-  if (count && !(b->words = calloc (count, sizeof (*b->words)))) { free (b); return CRPX_ERROR_ALLOCATION; }
+  if (!b) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+  if (count && !(b->words = calloc (count, sizeof (*b->words)))) {
+    free (b);
+    return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+  }
   b->size = size;
   b->nwords = count;
   *out = b;
@@ -42,12 +45,12 @@ crpx_status
 crpx_bipartition_clone (const struct crpx_bipartition_struct *source, crpx_bipartition_t *out)
 {
   crpx_status status;
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!source) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!source) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   status = crpx_bipartition_new (source->size, out);
   if (status == CRPX_OK && source->nwords) memcpy ((*out)->words, source->words, source->nwords * sizeof (uint64_t));
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 void
@@ -83,11 +86,11 @@ crpx_bipartition_resize (crpx_bipartition_t bits, size_t size)
 {
   size_t count = size / 64 + (size % 64 != 0);
   uint64_t *words;
-  if (!bits) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (count > SIZE_MAX / sizeof (uint64_t)) return CRPX_ERROR_OVERFLOW;
+  if (!bits) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (count > SIZE_MAX / sizeof (uint64_t)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   if (count != bits->nwords) {
     words = count ? calloc (count, sizeof (*words)) : NULL;
-    if (count && !words) return CRPX_ERROR_ALLOCATION;
+    if (count && !words) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
     size_t common = count < bits->nwords ? count : bits->nwords;
     if (common) memcpy (words, bits->words, common * sizeof (*words));
     free (bits->words);
@@ -102,8 +105,8 @@ crpx_bipartition_resize (crpx_bipartition_t bits, size_t size)
 crpx_status
 crpx_bipartition_set (crpx_bipartition_t bits, size_t position, bool value)
 {
-  if (!bits) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (position >= bits->size) return CRPX_ERROR_OUT_OF_RANGE;
+  if (!bits) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (position >= bits->size) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   uint64_t mask = UINT64_C (1) << (position % 64);
   if (value) bits->words[position / 64] |= mask;
   else bits->words[position / 64] &= ~mask;
@@ -113,8 +116,8 @@ crpx_bipartition_set (crpx_bipartition_t bits, size_t position, bool value)
 crpx_status
 crpx_bipartition_get (const struct crpx_bipartition_struct *bits, size_t position, bool *value)
 {
-  if (!bits || !value) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (position >= bits->size) return CRPX_ERROR_OUT_OF_RANGE;
+  if (!bits || !value) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (position >= bits->size) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   *value = (bits->words[position / 64] & (UINT64_C (1) << (position % 64))) != 0;
   return CRPX_OK;
 }
@@ -128,16 +131,16 @@ crpx_bipartition_clear (crpx_bipartition_t bits)
 crpx_status
 crpx_bipartition_singleton (crpx_bipartition_t bits, size_t position)
 {
-  if (!bits) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (position >= bits->size) return CRPX_ERROR_OUT_OF_RANGE;
+  if (!bits) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (position >= bits->size) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   crpx_bipartition_clear (bits);
-  return crpx_bipartition_set (bits, position, true);
+  return CRPX_REPORT_STATUS (crpx_bipartition_set (bits, position, true));
 }
 
 crpx_status
 crpx_bipartition_copy (crpx_bipartition_t to, const struct crpx_bipartition_struct *from)
 {
-  if (!to || !from || to->size != from->size) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!to || !from || to->size != from->size) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (to != from && to->nwords) memcpy (to->words, from->words, to->nwords * sizeof (uint64_t));
   return CRPX_OK;
 }
@@ -147,7 +150,7 @@ crpx_bipartition_combine (crpx_bipartition_t out, const struct crpx_bipartition_
                           const struct crpx_bipartition_struct *b, crpx_bit_operation op)
 {
   if (!out || !a || !b || out->size != a->size || a->size != b->size || op < CRPX_BITS_OR || op > CRPX_BITS_XORNOT)
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   for (size_t i = 0; i < out->nwords; ++i) {
     uint64_t x = a->words[i], y = b->words[i];
     switch (op) {
@@ -175,7 +178,7 @@ crpx_bipartition_combine (crpx_bipartition_t out, const struct crpx_bipartition_
 crpx_status
 crpx_bipartition_complement (crpx_bipartition_t out, const struct crpx_bipartition_struct *source)
 {
-  if (!out || !source || out->size != source->size) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out || !source || out->size != source->size) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   for (size_t i = 0; i < out->nwords; ++i) out->words[i] = ~source->words[i];
   if (out->nwords) out->words[out->nwords - 1] &= last_mask (out->size);
   return CRPX_OK;
@@ -237,9 +240,9 @@ crpx_bipartition_indices (const struct crpx_bipartition_struct *bits, size_t *in
                           size_t *required)
 {
   size_t count;
-  if (!bits || !required || (!indices && capacity)) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!bits || !required || (!indices && capacity)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *required = count = crpx_bipartition_count (bits);
-  if (capacity < count) return CRPX_ERROR_OUT_OF_RANGE;
+  if (capacity < count) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   for (size_t i = 0, j = 0; i < bits->size; ++i) if (bits->words[i / 64] & (UINT64_C (1) << (i % 64))) indices[j++] = i;
   return CRPX_OK;
 }

@@ -41,9 +41,9 @@ select_value (double *values, size_t size, size_t rank)
 crpx_status
 crpx_select_double (double *values, size_t size, size_t rank, double *out)
 {
-  if (!values || !size || !out) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (rank >= size) return CRPX_ERROR_OUT_OF_RANGE;
-  for (size_t i = 0; i < size; ++i) if (isnan (values[i])) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!values || !size || !out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (rank >= size) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
+  for (size_t i = 0; i < size; ++i) if (isnan (values[i])) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = select_value (values, size, rank);
   return CRPX_OK;
 }
@@ -51,15 +51,15 @@ crpx_select_double (double *values, size_t size, size_t rank, double *out)
 crpx_status
 crpx_quantile_vector_double (const double *values, size_t size, const double *probabilities, size_t count, double *out)
 {
-  if (!values || !size || (count && (!probabilities || !out))) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (size > SIZE_MAX / sizeof (double)) return CRPX_ERROR_OVERFLOW;
-  for (size_t i = 0; i < size; ++i) if (isnan (values[i])) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!values || !size || (count && (!probabilities || !out))) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (size > SIZE_MAX / sizeof (double)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  for (size_t i = 0; i < size; ++i) if (isnan (values[i])) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   for (size_t i = 0; i < count; ++i)
     if (!isfinite (probabilities[i]) || probabilities[i] < 0 || probabilities[i] > 1)
-      return CRPX_ERROR_INVALID_ARGUMENT;
+      return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (!count) return CRPX_OK;
   double *copy = malloc (size * sizeof (double));
-  if (!copy) return CRPX_ERROR_ALLOCATION;
+  if (!copy) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   memcpy (copy, values, size * sizeof (double));
   for (size_t i = 0; i < count; ++i) {
     long double position = (long double)size * probabilities[i];
@@ -73,5 +73,5 @@ crpx_quantile_vector_double (const double *values, size_t size, const double *pr
 crpx_status
 crpx_quantile_double (const double *values, size_t size, double probability, double *out)
 {
-  return crpx_quantile_vector_double (values, size, &probability, 1, out);
+  return CRPX_REPORT_STATUS (crpx_quantile_vector_double (values, size, &probability, 1, out));
 }

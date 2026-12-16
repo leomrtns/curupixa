@@ -48,11 +48,11 @@ mix (uint64_t value)
 crpx_status
 crpx_kmer_iterator_new (size_t k, uint64_t seed, crpx_kmer_iterator **result)
 {
-  if (!result) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *result = NULL;
-  if (k < 1 || k > 32) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (k < 1 || k > 32) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_kmer_iterator *iterator = calloc (1, sizeof (*iterator));
-  if (!iterator) return CRPX_ERROR_ALLOCATION;
+  if (!iterator) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   iterator->k = k;
   iterator->seed = seed;
   iterator->mask = k == 32 ? UINT64_MAX : (UINT64_C (1) << (2 * k)) - 1;
@@ -69,7 +69,7 @@ crpx_kmer_iterator_free (crpx_kmer_iterator *iterator)
 crpx_status
 crpx_kmer_iterator_reset (crpx_kmer_iterator *iterator, const char *sequence, size_t length)
 {
-  if (!iterator || (!sequence && length)) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!iterator || (!sequence && length)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   iterator->sequence = (const unsigned char *)sequence;
   iterator->length = length;
   iterator->position = iterator->valid = 0;
@@ -80,7 +80,7 @@ crpx_kmer_iterator_reset (crpx_kmer_iterator *iterator, const char *sequence, si
 crpx_status
 crpx_kmer_iterator_next (crpx_kmer_iterator *iterator, crpx_kmer *result)
 {
-  if (!iterator || !result) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!iterator || !result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   while (iterator->position < iterator->length) {
     unsigned code = base_code (iterator->sequence[iterator->position++]);
     if (code == 4) { iterator->valid = 0; iterator->forward = iterator->reverse = 0; continue; }
@@ -98,5 +98,5 @@ crpx_kmer_iterator_next (crpx_kmer_iterator *iterator, crpx_kmer *result)
     *result = value;
     return CRPX_OK;
   }
-  return CRPX_ERROR_NOT_FOUND;
+  return CRPX_REPORT_STATUS (CRPX_ERROR_NOT_FOUND);
 }

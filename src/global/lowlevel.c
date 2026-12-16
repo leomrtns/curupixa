@@ -19,7 +19,10 @@ crpx_malloc_with_errmsg (const char *file, int line, crpx_global_t context, size
 {
   if (!size) return NULL;
   void *value = malloc (size);
-  if (!value) crpx_logger_message (CRPX_LOGLEVEL_ERROR, file, line, context, "Failed to allocate %zu bytes", size);
+  if (!value) {
+    CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+    crpx_logger_message (CRPX_LOGLEVEL_ERROR, file, line, context, "Failed to allocate %zu bytes", size);
+  }
   return value;
 }
 
@@ -27,11 +30,18 @@ void *
 crpx_calloc_with_errmsg (const char *file, int line, crpx_global_t context, size_t count, size_t size)
 {
   if (!count || !size) return NULL;
-  if (count > SIZE_MAX / size) { errno = ENOMEM; return NULL; }
+  if (count > SIZE_MAX / size) {
+    errno = ENOMEM;
+    CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+    crpx_logger_message (CRPX_LOGLEVEL_ERROR, file, line, context, "Allocation size overflow");
+    return NULL;
+  }
   void *value = calloc (count, size);
-  if (!value)
+  if (!value) {
+    CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
     crpx_logger_message (CRPX_LOGLEVEL_ERROR, file, line, context, "Failed to allocate %zu members of %zu bytes", count,
                          size);
+  }
   return value;
 }
 
@@ -40,7 +50,10 @@ crpx_realloc_with_errmsg (const char *file, int line, crpx_global_t context, voi
 {
   if (!size) { free (pointer); return NULL; }
   void *value = realloc (pointer, size);
-  if (!value) crpx_logger_message (CRPX_LOGLEVEL_ERROR, file, line, context, "Failed to reallocate %zu bytes", size);
+  if (!value) {
+    CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+    crpx_logger_message (CRPX_LOGLEVEL_ERROR, file, line, context, "Failed to reallocate %zu bytes", size);
+  }
   return value;
 }
 
@@ -50,6 +63,7 @@ crpx_reallocarray_with_errmsg (const char *file, int line, crpx_global_t context
 {
   if (size && count > SIZE_MAX / size) {
     errno = ENOMEM;
+    CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
     crpx_logger_message (CRPX_LOGLEVEL_ERROR, file, line, context, "Allocation size overflow");
     return NULL;
   }
@@ -117,14 +131,51 @@ crpx_logger_set_level (crpx_global_t context, uint8_t level)
 void
 crpx_logger_set_file (crpx_global_t context, const char *filename, const char *level_string)
 {
-  if (!context || !filename) return;
+  (void)crpx_logger_set_file_checked (context, filename, level_string);
+}
+
+crpx_status
+crpx_logger_set_file_checked (crpx_global_t context, const char *filename, const char *level_string)
+{
+  if (!context || !filename) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   FILE *replacement = fopen (filename, "a");
-  if (!replacement) { crpx_logger_error (context, "Could not open log file %s", filename); return; }
+  if (!replacement) {
+    crpx_logger_error (context, "Could not open log file %s", filename);
+    return CRPX_REPORT_STATUS (CRPX_ERROR_IO);
+  }
   crpx_runtime_lock (&context->runtime_state->logger_lock);
   FILE *previous = context->logfile;
   context->logfile = replacement;
   context->loglevel_file = crpx_get_logger_level_number (level_string, NULL);
   if (previous) fclose (previous);
+  crpx_runtime_unlock (&context->runtime_state->logger_lock);
+  return CRPX_OK;
+}
+
+void
+crpx_logger_status_callback (void *context, crpx_status status, const char *file, int line, const char *function)
+{
+  if (status == CRPX_OK) return;
+  crpx_logger_message (CRPX_LOGLEVEL_ERROR, file, line, context, "%s: %s", function ? function : "?",
+                       crpx_status_string (status));
+}
+
+uint8_t
+crpx_logger_get_error (crpx_global_t context)
+{
+  if (!context) return 0;
+  crpx_runtime_lock (&context->runtime_state->logger_lock);
+  uint8_t error = context->error;
+  crpx_runtime_unlock (&context->runtime_state->logger_lock);
+  return error;
+}
+
+void
+crpx_logger_clear_error (crpx_global_t context)
+{
+  if (!context) return;
+  crpx_runtime_lock (&context->runtime_state->logger_lock);
+  context->error = 0;
   crpx_runtime_unlock (&context->runtime_state->logger_lock);
 }
 

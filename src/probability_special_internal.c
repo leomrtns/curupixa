@@ -132,13 +132,14 @@ crpx_private_gamma_tail (double a, double x, int upper)
       }
     }
   }
-  return NAN;
+  return (CRPX_REPORT_STATUS (CRPX_ERROR_CONVERGENCE), NAN);
 }
 
 double
 crpx_qnorm (double p, double mu, double sigma, bool log_p)
 {
-  if (isnan (p) || (log_p ? p > 0 : p < 0 || p > 1) || isnan (mu) || isnan (sigma) || sigma < 0) return NAN;
+  if (isnan (p) || (log_p ? p > 0 : p < 0 || p > 1) || isnan (mu) || isnan (sigma) || sigma < 0)
+    return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
   if (sigma == 0) return mu;
   return mu + sigma * (log_p ? crpx_private_normal_quantile (p) : crpx_private_normal_probability_quantile (p));
 }
@@ -147,7 +148,8 @@ double
 crpx_qgamma (double p, double alpha, double beta, bool log_p)
 { /* Solve in log length: the derivative stays finite even for subnormal quantiles. */
   double target = (isnan (p) || (log_p ? p > 0 : p < 0 || p > 1) ? NAN : log_p ? p : log (p));
-  if (isnan (target) || !isfinite (alpha) || !isfinite (beta) || alpha < 0 || beta <= 0) return NAN;
+  if (isnan (target) || !isfinite (alpha) || !isfinite (beta) || alpha < 0 || beta <= 0)
+    return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
   if (alpha == 0 || target == -INFINITY) return 0;
   if (alpha == 1) return -(log_p ? log (-expm1 (p)) : log1p (-p)) / beta;
   if (target == 0) return INFINITY;
@@ -191,7 +193,7 @@ crpx_qgamma (double p, double alpha, double beta, bool log_p)
     if (next == x) return x / beta;
     x = next;
   }
-  return NAN;
+  return (CRPX_REPORT_STATUS (CRPX_ERROR_CONVERGENCE), NAN);
 }
 
 static double

@@ -20,13 +20,13 @@ crpx_assignment_solve (const double *costs, size_t rows, size_t columns, size_t 
   bool *used = NULL;
   crpx_status status = CRPX_OK;
   if (!total || rows > columns || (!costs && rows && columns) || (!assignment && rows))
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (!rows) { *total = 0; return CRPX_OK; }
   if (columns == SIZE_MAX || rows == SIZE_MAX || columns > SIZE_MAX / rows ||
       columns + 1 > SIZE_MAX / sizeof (long double) || columns + 1 > SIZE_MAX / sizeof (size_t))
-    return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   for (size_t i = 0; i < rows * columns; ++i)
-    if (!isfinite (costs[i]) || costs[i] < 0) return CRPX_ERROR_INVALID_ARGUMENT;
+    if (!isfinite (costs[i]) || costs[i] < 0) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   u = calloc (rows + 1, sizeof (*u));
   v = calloc (columns + 1, sizeof (*v));
   minimum = malloc ((columns + 1) * sizeof (*minimum));
@@ -74,7 +74,7 @@ done:
   free (used);
   free (matched);
   free (previous);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 struct edit_cost {
@@ -97,7 +97,7 @@ crpx_status
 crpx_levenshtein_distance (const void *left, size_t n, const void *right, size_t m, uint64_t substitution,
                            uint64_t indel, bool free_ends, uint64_t *distance)
 {
-  if ((!left && n) || (!right && m) || !distance) return CRPX_ERROR_INVALID_ARGUMENT;
+  if ((!left && n) || (!right && m) || !distance) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   const unsigned char *a = left, *b = right;
   if (m > n) {
     const unsigned char *p = a;
@@ -107,9 +107,9 @@ crpx_levenshtein_distance (const void *left, size_t n, const void *right, size_t
     n = m;
     m = size;
   }
-  if (m == SIZE_MAX || m + 1 > SIZE_MAX / sizeof (struct edit_cost)) return CRPX_ERROR_OVERFLOW;
+  if (m == SIZE_MAX || m + 1 > SIZE_MAX / sizeof (struct edit_cost)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   struct edit_cost *row = malloc ((m + 1) * sizeof (*row));
-  if (!row) return CRPX_ERROR_ALLOCATION;
+  if (!row) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   row[0] = (struct edit_cost){0, false};
   for (size_t j = 1; j <= m; ++j) row[j] = edit_add (row[j - 1], indel);
   struct edit_cost edge_minimum = row[m];
@@ -131,7 +131,7 @@ crpx_levenshtein_distance (const void *left, size_t n, const void *right, size_t
     for (size_t j = 0; j <= m; ++j) result = edit_min (result, row[j]);
   }
   free (row);
-  if (result.overflow) return CRPX_ERROR_OVERFLOW;
+  if (result.overflow) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   *distance = result.value;
   return CRPX_OK;
 }
@@ -139,7 +139,7 @@ crpx_levenshtein_distance (const void *left, size_t n, const void *right, size_t
 const char *
 crpx_string_last_substring (const char *text, const char *needle)
 {
-  if (!text || !needle) return NULL;
+  if (!text || !needle) { (void)CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT); return NULL; }
   if (!*needle) return text + strlen (text);
   const char *last = NULL, *found = text;
   while ((found = strstr (found, needle))) { last = found; ++found; }
@@ -149,7 +149,7 @@ size_t
 crpx_string_common_prefix (const char *a, const char *b)
 {
   size_t count = 0;
-  if (a && b)
-    while (a[count] && a[count] == b[count]) ++count;
+  if (!a || !b) { (void)CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT); return 0; }
+  while (a[count] && a[count] == b[count]) ++count;
   return count;
 }

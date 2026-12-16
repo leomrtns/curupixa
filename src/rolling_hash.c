@@ -34,11 +34,11 @@ power (uint64_t base, size_t exponent)
 crpx_status
 crpx_rolling_hash_new (size_t window, uint64_t seed, crpx_rolling_hash **result)
 {
-  if (!result) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *result = NULL;
-  if (!window) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!window) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_rolling_hash *iterator = calloc (1, sizeof (*iterator));
-  if (!iterator) return CRPX_ERROR_ALLOCATION;
+  if (!iterator) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   iterator->window = window;
   iterator->power = power (CRPX_ROLLING_BASE, window - 1);
   for (size_t i = 0; i < 256; i++) iterator->table[i] = crpx_hashint_splitmix64 (seed += UINT64_C (0x9e3779b97f4a7c15));
@@ -55,7 +55,7 @@ crpx_rolling_hash_free (crpx_rolling_hash *iterator)
 crpx_status
 crpx_rolling_hash_reset (crpx_rolling_hash *iterator, const void *data, size_t length)
 {
-  if (!iterator || (!data && length)) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!iterator || (!data && length)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   iterator->data = data;
   iterator->length = length;
   iterator->next = 0;
@@ -67,9 +67,9 @@ crpx_rolling_hash_reset (crpx_rolling_hash *iterator, const void *data, size_t l
 crpx_status
 crpx_rolling_hash_next (crpx_rolling_hash *iterator, uint64_t *hash, size_t *position)
 {
-  if (!iterator || !hash || !position) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!iterator || !hash || !position) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (iterator->window > iterator->length || iterator->next > iterator->length - iterator->window)
-    return CRPX_ERROR_NOT_FOUND;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_NOT_FOUND);
   if (!iterator->initialised) {
     for (size_t i = 0; i < iterator->window; i++)
       iterator->hash = iterator->hash * CRPX_ROLLING_BASE + iterator->table[iterator->data[i]];

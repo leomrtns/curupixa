@@ -27,6 +27,7 @@ crpx_status crpx_simplex_iterate (crpx_simplex *simplex);
    budget expired; the best point/value remain available. */
 crpx_status crpx_simplex_run (crpx_simplex *simplex, size_t maximum_iterations, double point_tolerance,
                               double value_tolerance, size_t *iterations);
+/* Best-point/value and size require successful initialisation; invalid state reports an error and returns NULL/NAN. */
 const double *crpx_simplex_best_point (const crpx_simplex *simplex);
 double crpx_simplex_best_value (const crpx_simplex *simplex);
 double crpx_simplex_size (const crpx_simplex *simplex);

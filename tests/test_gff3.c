@@ -48,6 +48,16 @@ check_document (const crpx_gff3 *document)
   size_t length;
   CHECK (crpx_gff3_sequence (document, "ctg 1", &sequence, &length) == CRPX_OK && length == 100);
   CHECK (!strncmp (sequence, "ACGT", 4));
+  crpx_status_clear_error ();
+  CHECK (!crpx_gff3_feature_at (document, 4) && crpx_status_last_error () == CRPX_ERROR_OUT_OF_RANGE);
+  CHECK (!crpx_gff3_region_at (document, 1) && crpx_status_last_error () == CRPX_ERROR_OUT_OF_RANGE);
+  CHECK (!crpx_gff3_attribute_count (document, 4) && crpx_status_last_error () == CRPX_ERROR_OUT_OF_RANGE);
+  CHECK (!crpx_gff3_attribute_key (document, 0, SIZE_MAX));
+  CHECK (!crpx_gff3_attribute_value_count (document, 0, SIZE_MAX));
+  CHECK (!crpx_gff3_attribute_value (document, 0, attribute, SIZE_MAX));
+  CHECK (crpx_status_last_error () == CRPX_ERROR_OUT_OF_RANGE);
+  CHECK (!crpx_gff3_feature_at (NULL, 0) && crpx_status_last_error () == CRPX_ERROR_INVALID_ARGUMENT);
+  crpx_status_clear_error ();
   return 0;
 }
 

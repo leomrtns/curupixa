@@ -14,7 +14,7 @@ crpx_cluster_distance (crpx_distance_generator_t generator, size_t first, size_t
                        double *value)
 {
   crpx_status status = crpx_distance_generator_get (generator, first, second, component, value);
-  if (status == CRPX_OK && *value < 0) return CRPX_ERROR_INVALID_ARGUMENT;
-  return status;
+  if (status == CRPX_OK && *value < 0) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  return CRPX_REPORT_STATUS (status);
 }
 #endif

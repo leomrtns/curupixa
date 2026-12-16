@@ -27,9 +27,9 @@ struct crpx_tree_space {
 crpx_status
 crpx_tree_space_new (crpx_tree_space **result)
 {
-  if (!result) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *result = (crpx_tree_space *)calloc (1, sizeof (**result));
-  return *result ? CRPX_OK : CRPX_ERROR_ALLOCATION;
+  return CRPX_REPORT_STATUS (*result ? CRPX_OK : CRPX_ERROR_ALLOCATION);
 }
 
 void
@@ -61,8 +61,8 @@ crpx_tree_space_get (const crpx_tree_space *space, size_t index)
 crpx_status
 crpx_tree_space_weight (const crpx_tree_space *space, size_t index, uint64_t *weight)
 {
-  if (!space || !weight) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (index >= space->size) return CRPX_ERROR_OUT_OF_RANGE;
+  if (!space || !weight) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (index >= space->size) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   *weight = space->entries[index].weight;
   return CRPX_OK;
 }
@@ -78,9 +78,9 @@ space_reserve (crpx_tree_space *space, size_t size)
     if (capacity > SIZE_MAX / 2) { capacity = size; break; }
     capacity *= 2;
   }
-  if (capacity > SIZE_MAX / sizeof (*replacement)) return CRPX_ERROR_OVERFLOW;
+  if (capacity > SIZE_MAX / sizeof (*replacement)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   replacement = (space_entry *)realloc (space->entries, capacity * sizeof (*replacement));
-  if (!replacement) return CRPX_ERROR_ALLOCATION;
+  if (!replacement) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   space->entries = replacement;
   space->capacity = capacity;
   return CRPX_OK;
@@ -90,10 +90,11 @@ static crpx_status
 space_take (crpx_tree_space *space, crpx_tree *tree, uint64_t weight)
 {
   crpx_status status;
-  if (!weight) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (space->size == SIZE_MAX || UINT64_MAX - space->total_weight < weight) return CRPX_ERROR_OVERFLOW;
+  if (!weight) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (space->size == SIZE_MAX || UINT64_MAX - space->total_weight < weight)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   status = space_reserve (space, space->size + 1);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   space->entries[space->size].tree = tree;
   space->entries[space->size++].weight = weight;
   space->total_weight += weight;
@@ -105,14 +106,14 @@ crpx_tree_space_add (crpx_tree_space *space, const crpx_tree *tree, uint64_t wei
 {
   crpx_tree *copy;
   crpx_status status;
-  if (!space || !tree || !weight) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (!crpx_tree_node_count (tree)) return CRPX_ERROR_TOPOLOGY;
-  if (UINT64_MAX - space->total_weight < weight) return CRPX_ERROR_OVERFLOW;
+  if (!space || !tree || !weight) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!crpx_tree_node_count (tree)) return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
+  if (UINT64_MAX - space->total_weight < weight) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   status = crpx_tree_clone (tree, &copy);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   status = space_take (space, copy, weight);
   if (status != CRPX_OK) crpx_tree_free (copy);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
@@ -121,14 +122,14 @@ crpx_tree_space_clone (const crpx_tree_space *space, crpx_tree_space **result)
   crpx_tree_space *copy;
   crpx_status status;
   size_t i;
-  if (!result) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *result = NULL;
-  if (!space) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!space) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   status = crpx_tree_space_new (&copy);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   for (i = 0; i < space->size; ++i) {
     status = crpx_tree_space_add (copy, space->entries[i].tree, space->entries[i].weight);
-    if (status != CRPX_OK) { crpx_tree_space_free (copy); return status; }
+    if (status != CRPX_OK) { crpx_tree_space_free (copy); return CRPX_REPORT_STATUS (status); }
   }
   *result = copy;
   return CRPX_OK;
@@ -177,7 +178,7 @@ nexus_skip (const char *text, size_t *position)
     depth = 1;
     ++*position;
     while (depth) {
-      if (!text[*position]) return CRPX_ERROR_PARSE;
+      if (!text[*position]) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
       if (text[*position] == '[') ++depth;
       else if (text[*position] == ']') --depth;
       ++*position;
@@ -199,12 +200,12 @@ nexus_token (const char *text, size_t *position, char **result)
   crpx_status status;
   *result = NULL;
   status = nexus_skip (text, position);
-  if (status != CRPX_OK || !text[*position]) return status;
+  if (status != CRPX_OK || !text[*position]) return CRPX_REPORT_STATUS (status);
   if (text[*position] == '\'') {
     start = ++*position;
     end = start;
     for (;;) {
-      if (!text[end]) { *position = end; return CRPX_ERROR_PARSE; }
+      if (!text[end]) { *position = end; return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE); }
       if (text[end] == '\'') {
         ++end;
         if (text[end] != '\'') break;
@@ -213,7 +214,7 @@ nexus_token (const char *text, size_t *position, char **result)
       ++end;
     }
     token = (char *)malloc (length + 1);
-    if (!token) return CRPX_ERROR_ALLOCATION;
+    if (!token) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
     i = 0;
     while (start + 1 < end) {
       token[i++] = text[start++];
@@ -230,7 +231,7 @@ nexus_token (const char *text, size_t *position, char **result)
         ++*position;
     length = *position - start;
     token = (char *)malloc (length + 1);
-    if (!token) return CRPX_ERROR_ALLOCATION;
+    if (!token) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
     memcpy (token, text + start, length);
     token[length] = '\0';
   }
@@ -257,9 +258,9 @@ parse_translation (newick_stream *stream, size_t *position)
   size_t capacity;
   bool replaced;
   crpx_status status;
-  if (stream->translation) return CRPX_ERROR_PARSE;
+  if (stream->translation) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
   status = crpx_hashtable_new (16, 0, &stream->translation);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   for (;;) {
     status = nexus_token (stream->text, position, &key);
     if (status != CRPX_OK) break;
@@ -301,7 +302,7 @@ parse_translation (newick_stream *stream, size_t *position)
   free (key);
   free (value);
   free (separator);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 static crpx_status
@@ -376,7 +377,7 @@ finished:
   free (token);
   crpx_tree_free (tree);
   if (status != CRPX_OK) stream->error_offset = stream->start + position;
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 static crpx_status
@@ -388,16 +389,16 @@ stream_feed (newick_stream *stream, const char *text, size_t length)
   crpx_status status;
   for (i = 0; i < length; ++i) {
     c = text[i];
-    if (!c) { stream->error_offset = stream->offset; return CRPX_ERROR_PARSE; }
-    if (stream->size > SIZE_MAX - 2 || stream->offset == SIZE_MAX) return CRPX_ERROR_OVERFLOW;
+    if (!c) { stream->error_offset = stream->offset; return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE); }
+    if (stream->size > SIZE_MAX - 2 || stream->offset == SIZE_MAX) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
     if (stream->size + 2 > stream->capacity) {
       capacity = stream->capacity ? stream->capacity : 256;
       if (capacity <= stream->size + 1) {
-        if (capacity > SIZE_MAX / 2) return CRPX_ERROR_OVERFLOW;
+        if (capacity > SIZE_MAX / 2) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
         capacity *= 2;
       }
       replacement = (char *)realloc (stream->text, capacity);
-      if (!replacement) return CRPX_ERROR_ALLOCATION;
+      if (!replacement) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
       stream->text = replacement;
       stream->capacity = capacity;
     }
@@ -422,18 +423,21 @@ stream_feed (newick_stream *stream, const char *text, size_t length)
     if (stream->format == 3) {
       local_offset = 0;
       status = nexus_token (stream->text, &local_offset, &first_token);
-      if (status != CRPX_OK) return status;
+      if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
       stream->format = nexus_equal (first_token, "#nexus") ? 2 : 1;
       free (first_token);
     }
     if (stream->format == 2) {
       status = parse_nexus_statement (stream);
-      if (status != CRPX_OK) return status;
+      if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
     } else {
       status = crpx_tree_from_newick (stream->text, &tree, &local_offset);
-      if (status != CRPX_OK) { stream->error_offset = stream->start + local_offset; return status; }
+      if (status != CRPX_OK) {
+        stream->error_offset = stream->start + local_offset;
+        return CRPX_REPORT_STATUS (status);
+      }
       status = space_take (stream->space, tree, 1);
-      if (status != CRPX_OK) { crpx_tree_free (tree); return status; }
+      if (status != CRPX_OK) { crpx_tree_free (tree); return CRPX_REPORT_STATUS (status); }
     }
     stream->size = 0;
     stream->start = stream->offset;
@@ -446,10 +450,11 @@ stream_feed (newick_stream *stream, const char *text, size_t length)
 static crpx_status
 stream_finish (const newick_stream *stream)
 {
-  return stream->quoted || stream->comments || stream->meaningful ||
-                 (stream->format == 2 && (!stream->nexus_header || !stream->saw_trees || stream->in_block))
-             ? CRPX_ERROR_PARSE
-             : CRPX_OK;
+  return CRPX_REPORT_STATUS (
+      stream->quoted || stream->comments || stream->meaningful ||
+              (stream->format == 2 && (!stream->nexus_header || !stream->saw_trees || stream->in_block))
+          ? CRPX_ERROR_PARSE
+          : CRPX_OK);
 }
 
 crpx_status
@@ -459,9 +464,9 @@ crpx_tree_space_add_trees (crpx_tree_space *space, const char *text, size_t *err
   newick_stream stream = {0};
   crpx_status status;
   if (error_offset) *error_offset = 0;
-  if (!space || !text) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!space || !text) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   status = crpx_tree_space_new (&incoming);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   stream.space = incoming;
   status = stream_feed (&stream, text, strlen (text));
   if (status == CRPX_OK) status = stream_finish (&stream);
@@ -480,13 +485,13 @@ crpx_tree_space_add_trees (crpx_tree_space *space, const char *text, size_t *err
     }
   }
   crpx_tree_space_free (incoming);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
 crpx_tree_space_add_newick (crpx_tree_space *space, const char *text, size_t *error_offset)
 {
-  return crpx_tree_space_add_trees (space, text, error_offset);
+  return CRPX_REPORT_STATUS (crpx_tree_space_add_trees (space, text, error_offset));
 }
 
 crpx_status
@@ -498,12 +503,12 @@ crpx_tree_space_read_file (const char *path, crpx_tree_space **result, size_t *e
   newick_stream stream = {0};
   char buffer[4096];
   size_t count;
-  if (!result) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *result = NULL;
   if (error_offset) *error_offset = 0;
-  if (!path) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!path) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   status = crpx_tree_space_new (&space);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   stream.space = space;
   status = crpx_file_open (path, "r", CRPX_FILE_AUTO, &file);
   if (status == CRPX_OK)
@@ -523,7 +528,7 @@ crpx_tree_space_read_file (const char *path, crpx_tree_space **result, size_t *e
   clear_translation (&stream);
   if (status != CRPX_OK) crpx_tree_space_free (space);
   else *result = space;
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
@@ -533,9 +538,9 @@ crpx_tree_space_write_file (const crpx_tree_space *space, const char *path)
   char *text;
   size_t i;
   crpx_status status, close_status;
-  if (!space || !path) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!space || !path) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   status = crpx_file_open (path, "w", CRPX_FILE_AUTO, &file);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   for (i = 0; i < space->size; ++i) {
     status = crpx_tree_to_newick (space->entries[i].tree, &text);
     if (status != CRPX_OK) break;
@@ -545,7 +550,7 @@ crpx_tree_space_write_file (const crpx_tree_space *space, const char *path)
     if (status != CRPX_OK) break;
   }
   close_status = crpx_file_close (file);
-  return status == CRPX_OK ? close_status : status;
+  return CRPX_REPORT_STATUS (status == CRPX_OK ? close_status : status);
 }
 
 crpx_status
@@ -557,9 +562,9 @@ crpx_tree_space_compact (crpx_tree_space *space, bool rooted)
   space_entry *old_entries;
   size_t old_size, old_capacity;
   uint64_t old_weight;
-  if (!space) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!space) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   status = crpx_tree_space_new (&compacted);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   for (i = 0; i < space->size; ++i) {
     for (j = 0; j < compacted->size; ++j) {
       status = crpx_tree_rf_distance (space->entries[i].tree, compacted->entries[j].tree, rooted, &distance);
@@ -590,7 +595,7 @@ crpx_tree_space_compact (crpx_tree_space *space, bool rooted)
   compacted->total_weight = old_weight;
 finished:
   crpx_tree_space_free (compacted);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
@@ -599,14 +604,14 @@ crpx_tree_space_select (const crpx_tree_space *space, size_t burnin, size_t thin
   crpx_tree_space *selected;
   size_t i;
   crpx_status status;
-  if (!result) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *result = NULL;
-  if (!space || !thin) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!space || !thin) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   status = crpx_tree_space_new (&selected);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   for (i = burnin; i < space->size;) {
     status = crpx_tree_space_add (selected, space->entries[i].tree, space->entries[i].weight);
-    if (status != CRPX_OK) { crpx_tree_space_free (selected); return status; }
+    if (status != CRPX_OK) { crpx_tree_space_free (selected); return CRPX_REPORT_STATUS (status); }
     if (SIZE_MAX - i < thin) break;
     i += thin;
   }
@@ -620,11 +625,11 @@ crpx_tree_space_merge (crpx_tree_space *space, const crpx_tree_space *from, uint
   crpx_tree_space *incoming;
   crpx_status status;
   size_t i;
-  if (!space || !from || !multiplier) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!space || !from || !multiplier) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (from->total_weight > (UINT64_MAX - space->total_weight) / multiplier || SIZE_MAX - space->size < from->size)
-    return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   status = crpx_tree_space_clone (from, &incoming);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   status = space_reserve (space, space->size + incoming->size);
   if (status == CRPX_OK && incoming->size) {
     for (i = 0; i < incoming->size; ++i) incoming->entries[i].weight *= multiplier;
@@ -634,14 +639,14 @@ crpx_tree_space_merge (crpx_tree_space *space, const crpx_tree_space *from, uint
     incoming->size = 0;
   }
   crpx_tree_space_free (incoming);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
 crpx_tree_space_frequency (const crpx_tree_space *space, size_t index, double *frequency)
 {
-  if (!space || !frequency) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (index >= space->size) return CRPX_ERROR_OUT_OF_RANGE;
+  if (!space || !frequency) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (index >= space->size) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   *frequency = (double)space->entries[index].weight / (double)space->total_weight;
   return CRPX_OK;
 }

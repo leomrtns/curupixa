@@ -38,11 +38,11 @@ crpx_character_data_free (crpx_character_data *data)
 crpx_status
 crpx_character_data_retain (const crpx_character_data *data)
 {
-  if (!data) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!data) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_character_data *mutable_data = (crpx_character_data *)data;
   size_t count = atomic_load_explicit (&mutable_data->references, memory_order_relaxed);
   do {
-    if (count == SIZE_MAX) return CRPX_ERROR_OVERFLOW;
+    if (count == SIZE_MAX) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   } while (!atomic_compare_exchange_weak_explicit (&mutable_data->references, &count, count + 1, memory_order_relaxed,
                                                    memory_order_relaxed));
   return CRPX_OK;
@@ -56,16 +56,16 @@ create_data (const char *const *names, size_t taxa, size_t sites, size_t states,
   crpx_hashtable_t patterns = NULL;
   double *column = NULL;
   crpx_status status = CRPX_OK;
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   if (!names || !taxa || !states || (sites && !observations) || (type == INPUT_MASKS && states > 64))
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (taxa > SIZE_MAX / states || taxa * states > SIZE_MAX / sizeof (double) ||
       (sites && taxa * states > SIZE_MAX / sites / sizeof (double)) || sites > SIZE_MAX / sizeof (size_t))
-    return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   size_t width = taxa * states;
   data = calloc (1, sizeof (*data));
-  if (!data) return CRPX_ERROR_ALLOCATION;
+  if (!data) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   atomic_init (&data->references, 1);
   data->taxa = taxa;
   data->sites = sites;
@@ -143,47 +143,47 @@ done:
   crpx_hashtable_free (patterns);
   if (status != CRPX_OK) crpx_character_data_free (data);
   else *out = data;
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
 crpx_character_data_from_states (const char *const *names, size_t taxa, size_t sites, size_t states,
                                  const size_t *values, const size_t *weights, bool compact, crpx_character_data **out)
 {
-  return create_data (names, taxa, sites, states, values, weights, compact, INPUT_STATES, out);
+  return CRPX_REPORT_STATUS (create_data (names, taxa, sites, states, values, weights, compact, INPUT_STATES, out));
 }
 crpx_status
 crpx_character_data_from_masks (const char *const *names, size_t taxa, size_t sites, size_t states,
                                 const uint64_t *values, const size_t *weights, bool compact, crpx_character_data **out)
 {
-  return create_data (names, taxa, sites, states, values, weights, compact, INPUT_MASKS, out);
+  return CRPX_REPORT_STATUS (create_data (names, taxa, sites, states, values, weights, compact, INPUT_MASKS, out));
 }
 crpx_status
 crpx_character_data_from_binary (const char *const *names, size_t taxa, size_t sites, const uint8_t *values,
                                  const size_t *weights, bool compact, crpx_character_data **out)
 {
-  return create_data (names, taxa, sites, 2, values, weights, compact, INPUT_BINARY, out);
+  return CRPX_REPORT_STATUS (create_data (names, taxa, sites, 2, values, weights, compact, INPUT_BINARY, out));
 }
 crpx_status
 crpx_character_data_from_tip_likelihoods (const char *const *names, size_t taxa, size_t sites, size_t states,
                                           const double *values, const size_t *weights, bool compact,
                                           crpx_character_data **out)
 {
-  return create_data (names, taxa, sites, states, values, weights, compact, INPUT_VALUES, out);
+  return CRPX_REPORT_STATUS (create_data (names, taxa, sites, states, values, weights, compact, INPUT_VALUES, out));
 }
 
 crpx_status
 crpx_character_data_from_alignment_dna (const crpx_alignment *alignment, bool compact, crpx_character_data **out)
 {
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!alignment || !crpx_alignment_is_aligned (alignment)) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!alignment || !crpx_alignment_is_aligned (alignment)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   size_t taxa = crpx_alignment_taxa (alignment), sites = crpx_alignment_sites (alignment);
   if (!taxa || taxa > SIZE_MAX / sizeof (char *) || (sites && taxa > SIZE_MAX / sites / sizeof (uint64_t)))
-    return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   const char **names = malloc (taxa * sizeof (*names));
   uint64_t *masks = sites ? malloc (taxa * sites * sizeof (*masks)) : NULL;
-  if (!names || (sites && !masks)) { free (names); free (masks); return CRPX_ERROR_ALLOCATION; }
+  if (!names || (sites && !masks)) { free (names); free (masks); return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION); }
   crpx_status status = CRPX_OK;
   for (size_t taxon = 0; taxon < taxa; ++taxon) {
     names[taxon] = crpx_alignment_name (alignment, taxon);
@@ -196,7 +196,7 @@ crpx_character_data_from_alignment_dna (const crpx_alignment *alignment, bool co
   if (status == CRPX_OK) status = crpx_character_data_from_masks (names, taxa, sites, 4, masks, NULL, compact, out);
   free (names);
   free (masks);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 size_t
@@ -247,25 +247,25 @@ crpx_character_data_site_patterns (const crpx_character_data *data)
 crpx_status
 crpx_character_data_find_taxon (const crpx_character_data *data, const char *name, size_t *taxon)
 {
-  if (!data || !name || !taxon) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!data || !name || !taxon) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   uint64_t value;
   crpx_status status = crpx_hashtable_get_string (data->name_index, name, &value);
   if (status == CRPX_OK) *taxon = (size_t)value;
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
 crpx_character_data_map_tips (const crpx_character_data *data, const crpx_tree *tree, crpx_node_id *taxa_to_nodes,
                               size_t capacity)
 {
-  if (!data || !tree || !taxa_to_nodes) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (capacity < data->taxa) return CRPX_ERROR_OUT_OF_RANGE;
-  if (crpx_tree_leaf_count (tree) != data->taxa) return CRPX_ERROR_TOPOLOGY;
+  if (!data || !tree || !taxa_to_nodes) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (capacity < data->taxa) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
+  if (crpx_tree_leaf_count (tree) != data->taxa) return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
   crpx_status status = crpx_tree_validate (tree);
-  if (status != CRPX_OK) return status;
-  if (data->taxa > SIZE_MAX / sizeof (crpx_node_id)) return CRPX_ERROR_OVERFLOW;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
+  if (data->taxa > SIZE_MAX / sizeof (crpx_node_id)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   crpx_node_id *mapping = malloc (data->taxa * sizeof (*mapping));
-  if (!mapping) return CRPX_ERROR_ALLOCATION;
+  if (!mapping) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   for (size_t i = 0; i < data->taxa; ++i) mapping[i] = CRPX_NODE_NONE;
   for (size_t node = 0; node < crpx_tree_node_count (tree); ++node) {
     if (crpx_tree_first_child (tree, (crpx_node_id)node) != CRPX_NODE_NONE) continue;
@@ -276,5 +276,5 @@ crpx_character_data_map_tips (const crpx_character_data *data, const crpx_tree *
   }
   if (status == CRPX_OK) memcpy (taxa_to_nodes, mapping, data->taxa * sizeof (*mapping));
   free (mapping);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }

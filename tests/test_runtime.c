@@ -121,6 +121,140 @@ test_threads (void)
 }
 
 static int
+test_error_reporting (void)
+{
+  crpx_global_t context = crpx_global_init (123, "fatal");
+  CHECK (context);
+  char filename[] = "/tmp/curupixa-runtime-XXXXXX";
+  int descriptor = mkstemp (filename);
+  CHECK (descriptor >= 0);
+  CHECK (close (descriptor) == 0);
+  CHECK (crpx_logger_set_file_checked (context, filename, "debug") == CRPX_OK);
+  crpx_status_handler previous = crpx_status_set_handler (crpx_logger_status_callback, context);
+  crpx_status_clear_error ();
+  uint64_t output = UINT64_MAX;
+  crpx_rng_stream stream;
+  crpx_rng_stream_init (&stream, 0, 0);
+  CHECK (crpx_rng_stream_range (&stream, 0, &output) == CRPX_ERROR_INVALID_ARGUMENT);
+  CHECK (output == UINT64_MAX);
+  CHECK (crpx_status_last_error () == CRPX_ERROR_INVALID_ARGUMENT);
+  CHECK (crpx_logger_get_error (context) == 1);
+  /* Successful calls must not erase the diagnostic before the caller inspects it. */
+  CHECK (crpx_rng_stream_range (&stream, 1, &output) == CRPX_OK && output == 0);
+  CHECK (crpx_status_last_error () == CRPX_ERROR_INVALID_ARGUMENT);
+  char missing[sizeof (filename) + 16];
+  snprintf (missing, sizeof (missing), "%s/missing", filename);
+  CHECK (crpx_logger_set_file_checked (context, missing, "debug") == CRPX_ERROR_IO);
+  CHECK (crpx_status_last_error () == CRPX_ERROR_IO);
+  crpx_logger_error (context, "previous destination remains active");
+  crpx_logger_fatal (context, "fatal severity returns control to the caller");
+  CHECK (crpx_logger_get_error (context) == 2);
+  crpx_logger_clear_error (context);
+  CHECK (crpx_logger_get_error (context) == 0);
+  FILE *log = fopen (filename, "r");
+  CHECK (log);
+  char messages[4096];
+  size_t length = fread (messages, 1, sizeof (messages) - 1, log);
+  CHECK (!ferror (log));
+  messages[length] = '\0';
+  CHECK (fclose (log) == 0);
+  CHECK (strstr (messages, "crpx_rng_stream_range: invalid argument"));
+  CHECK (strstr (messages, "previous destination remains active"));
+  crpx_status_set_handler (previous.callback, previous.user_data);
+  crpx_global_finalise (context);
+  CHECK (remove (filename) == 0);
+  return 0;
+}
+
+static int
+test_legacy_failures (void)
+{
+  crpx_global_t context = crpx_global_init (123, "fatal");
+  CHECK (context);
+  crpx_status_clear_error ();
+  CHECK (!crpx_index_combination_new (context, 1, 2));
+  CHECK (crpx_status_last_error () == CRPX_ERROR_INVALID_ARGUMENT);
+  CHECK (crpx_logger_get_error (context) == 1);
+  crpx_logger_clear_error (context);
+  crpx_status_clear_error ();
+  crpx_index_permutation_t p = crpx_index_permutation_new (context, 2);
+  CHECK (p);
+  CHECK (crpx_index_permutation_next (p));
+  CHECK (!crpx_index_permutation_next (p));
+  CHECK (crpx_status_last_error () == CRPX_OK && !crpx_logger_get_error (context));
+  CHECK (!crpx_index_permutation_swap (p, 0, 2));
+  CHECK (crpx_status_last_error () == CRPX_ERROR_OUT_OF_RANGE && crpx_logger_get_error (context) == 1);
+  del_crpx_index_permutation (p);
+  crpx_logger_clear_error (context);
+  crpx_status_clear_error ();
+  crpx_quasi_random_t q = new_crpx_quasi_random (context, 2);
+  CHECK (q);
+  q->iteration = SIZE_MAX;
+  CHECK (crpx_quasi_random_next_halton_checked (q) == CRPX_ERROR_OVERFLOW);
+  CHECK (q->iteration == SIZE_MAX && isnan (q->r[0]) && isnan (q->r[1]));
+  crpx_quasi_random_next_halton_original (q);
+  CHECK (crpx_logger_get_error (context) == 1);
+  CHECK (crpx_quasi_random_reset_checked (q) == CRPX_OK);
+  CHECK (crpx_quasi_random_next_halton_checked (q) == CRPX_OK);
+  CHECK (q->r[0] >= 0 && q->r[0] < 1);
+  del_crpx_quasi_random (q);
+  uint64_t value = 99;
+  CHECK (crpx_random_64bits_checked (NULL, &value) == CRPX_ERROR_INVALID_ARGUMENT && value == 99);
+  CHECK (isnan (crpx_random_double (NULL)));
+  CHECK (isnan (crpx_random_double_include_one (NULL)));
+  CHECK (isnan (crpx_random_double_positive (NULL)));
+  CHECK (isnan (crpx_random_double_positive_include_one (NULL)));
+  CHECK (isnan (crpx_random_normal (NULL, NULL)));
+  CHECK (isnan (crpx_random_normal_fast (NULL, NULL)));
+  /* A failed/unconfigured generator must fail rather than enter an infinite rejection loop. */
+  uint64_t (*generator) (void *) = context->rng_get;
+  context->rng_get = NULL;
+  CHECK (crpx_random_range_checked (context, 7, &value) == CRPX_ERROR_INVALID_ARGUMENT && value == 99);
+  CHECK (isnan (crpx_random_double_positive (context)));
+  CHECK (isnan (crpx_random_normal (context, NULL)));
+  CHECK (isnan (crpx_random_normal_fast (context, NULL)));
+  context->rng_get = generator;
+  CHECK (crpx_random_64bits_checked (context, &value) == CRPX_OK);
+  crpx_global_finalise (context);
+  crpx_status_clear_error ();
+  return 0;
+}
+
+static int
+test_time_and_entropy (void)
+{
+  uint64_t timestamp[2];
+  CHECK (crpx_get_time_128bits_checked (timestamp) == CRPX_OK);
+  double elapsed = -1;
+  CHECK (crpx_update_elapsed_time_128bits_checked (timestamp, &elapsed) == CRPX_OK);
+  CHECK (isfinite (elapsed));
+  uint64_t saved[2] = {timestamp[0], timestamp[1]};
+  CHECK (crpx_update_elapsed_time_128bits_checked (timestamp, NULL) == CRPX_ERROR_INVALID_ARGUMENT);
+  CHECK (timestamp[0] == saved[0] && timestamp[1] == saved[1]);
+  elapsed = -1;
+  CHECK (crpx_update_elapsed_time_128bits_checked (NULL, &elapsed) == CRPX_ERROR_INVALID_ARGUMENT);
+  CHECK (elapsed == -1);
+  CHECK (crpx_get_time_128bits_checked (NULL) == CRPX_ERROR_INVALID_ARGUMENT);
+  CHECK (isnan (crpx_update_elapsed_time_128bits (NULL)));
+  crpx_get_time_128bits (NULL);
+  CHECK (crpx_status_last_error () == CRPX_ERROR_INVALID_ARGUMENT);
+  crpx_status_clear_error ();
+  CHECK (crpx_generate_bytesized_random_seeds_from_cpu (NULL, NULL, 0) == 0);
+  crpx_generate_bytesized_random_seeds_from_seed (NULL, NULL, 0, 123);
+  CHECK (crpx_status_last_error () == CRPX_OK);
+  CHECK (crpx_generate_bytesized_random_seeds_from_cpu (NULL, NULL, 1) == 0);
+  CHECK (crpx_status_last_error () == CRPX_ERROR_INVALID_ARGUMENT);
+  crpx_status_clear_error ();
+  crpx_generate_bytesized_random_seeds_from_seed (NULL, NULL, 1, 123);
+  CHECK (crpx_status_last_error () == CRPX_ERROR_INVALID_ARGUMENT);
+  unsigned char entropy[16];
+  crpx_status_clear_error ();
+  CHECK (crpx_generate_bytesized_random_seeds_from_cpu (NULL, entropy, sizeof (entropy)) == sizeof (entropy));
+  CHECK (crpx_status_last_error () == CRPX_OK);
+  return 0;
+}
+
+static int
 test_arrangements (void)
 {
   crpx_global_t context = crpx_global_init (123, "fatal");
@@ -199,6 +333,9 @@ main (void)
 {
   CHECK (test_random () == 0);
   CHECK (test_threads () == 0);
+  CHECK (test_error_reporting () == 0);
+  CHECK (test_legacy_failures () == 0);
+  CHECK (test_time_and_entropy () == 0);
   CHECK (test_arrangements () == 0);
   CHECK (test_quasi_and_bits () == 0);
   return 0;

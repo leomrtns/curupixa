@@ -21,17 +21,29 @@ int windows_getentropy (void *buf, size_t n);
 size_t
 crpx_generate_bytesized_random_seeds_from_cpu (crpx_global_t cglob, void *seed, size_t seed_size)
 {
-  (void)cglob;
-  if (!seed || !seed_size) return 0;
+  if (!seed_size) return 0;
+  if (!seed) {
+    crpx_logger_error (cglob, "Entropy output must be non-NULL for a nonempty request");
+    (void)CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+    return 0;
+  }
 #ifdef CRPX_OS_WINDOWS
-  return windows_getentropy (seed, seed_size) == 0 ? seed_size : 0;
+  size_t count = windows_getentropy (seed, seed_size) == 0 ? seed_size : 0;
 #else
   FILE *source = fopen ("/dev/urandom", "rb");
-  if (!source) return 0;
+  if (!source) {
+    crpx_logger_error (cglob, "Could not open OS entropy source");
+    (void)CRPX_REPORT_STATUS (CRPX_ERROR_IO);
+    return 0;
+  }
   size_t count = fread (seed, 1, seed_size, source);
-  fclose (source);
-  return count;
+  if (fclose (source)) count = 0;
 #endif
+  if (count != seed_size) {
+    crpx_logger_error (cglob, "Could not read complete OS entropy request");
+    (void)CRPX_REPORT_STATUS (CRPX_ERROR_IO);
+  }
+  return count;
 }
 
 #ifdef CRPX_OS_WINDOWS
@@ -62,8 +74,12 @@ void
 crpx_generate_bytesized_random_seeds_from_seed (crpx_global_t cglob, void *seed, size_t seed_size,
                                                 uint64_t initial_seed)
 {
-  (void)cglob;
-  if (!seed) return;
+  if (!seed_size) return;
+  if (!seed) {
+    crpx_logger_error (cglob, "Seed output must be non-NULL for a nonempty request");
+    (void)CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+    return;
+  }
   unsigned char *bytes = seed;
   while (seed_size) {
     initial_seed += UINT64_C (0x9e3779b97f4a7c15);
@@ -76,38 +92,55 @@ crpx_generate_bytesized_random_seeds_from_seed (crpx_global_t cglob, void *seed,
   }
 }
 
-/* time functions */
+/* Use the same backend selection for timestamps and elapsed-time conversion. */
+#if defined(_POSIX_TIMERS) && _POSIX_TIMERS > 0 && defined(CLOCK_MONOTONIC)
+#define CRPX_CLOCK_TICKS_PER_SECOND 1.e9
+#else
+#define CRPX_CLOCK_TICKS_PER_SECOND 1.e6
+#endif
+
+crpx_status
+crpx_get_time_128bits_checked (uint64_t time[2])
+{
+  if (!time) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+#if defined(_POSIX_TIMERS) && _POSIX_TIMERS > 0 && defined(CLOCK_MONOTONIC)
+  struct timespec now;
+  if (clock_gettime (CLOCK_MONOTONIC, &now)) return CRPX_REPORT_STATUS (CRPX_ERROR_IO);
+  time[1] = now.tv_nsec;
+#else
+  struct timeval now;
+  if (gettimeofday (&now, NULL)) return CRPX_REPORT_STATUS (CRPX_ERROR_IO);
+  time[1] = now.tv_usec;
+#endif
+  time[0] = now.tv_sec;
+  return CRPX_OK;
+}
+
 void
 crpx_get_time_128bits (uint64_t time[2])
 {
-#if _POSIX_TIMERS
-  struct timespec now;
-  clock_gettime (CLOCK_MONOTONIC, &now);
-  time[1] = now.tv_nsec; // always less than 1billion thus 32bits is enough
-#else
-  struct timeval now;
-  gettimeofday (&now, NULL);
-  time[1] = now.tv_usec; // always less than 1million thus 32bits is enough
-#endif
-  time[0] = now.tv_sec;
-  return;
+  (void)crpx_get_time_128bits_checked (time);
 }
 
-// for Windows I would need GetSystemTimeAsFileTime() (https://github.com/tezc/sc/blob/master/time/sc_time.c) but I'm assuming mingw64
-#ifdef _POSIX_TIMERS
-#define TIMEWARP 1.e9
-#else
-#define TIMEWARP 1.e6
-#endif
+crpx_status
+crpx_update_elapsed_time_128bits_checked (uint64_t past[2], double *elapsed)
+{
+  if (!past || !elapsed) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  uint64_t now[2];
+  crpx_status status = crpx_get_time_128bits_checked (now);
+  if (status != CRPX_OK) return status;
+  double seconds =
+      ((double)now[0] - (double)past[0]) + ((double)now[1] - (double)past[1]) / CRPX_CLOCK_TICKS_PER_SECOND;
+  past[0] = now[0];
+  past[1] = now[1];
+  *elapsed = seconds;
+  return CRPX_OK;
+}
 
 double
 crpx_update_elapsed_time_128bits (uint64_t past[2])
 {
-  uint64_t now[2];
-  double seconds;
-  crpx_get_time_128bits (now);
-  seconds = ((double)now[0] - (double)past[0]) + ((double)now[1] - (double)past[1]) / TIMEWARP;
-  past[0] = now[0];
-  past[1] = now[1];
-  return seconds;
+  double elapsed = NAN;
+  (void)crpx_update_elapsed_time_128bits_checked (past, &elapsed);
+  return elapsed;
 }

@@ -22,24 +22,30 @@ static int edge_compare (const void *first, const void *second);
 crpx_status
 crpx_graph_new (size_t vertices, const crpx_graph_edge *edges, size_t count, bool directed, crpx_graph **out)
 { // Build compressed adjacency arrays once, so repeated searches need no edge-list conversion.
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if ((!edges && count) || (!vertices && count)) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (vertices == SIZE_MAX || vertices + 1 > SIZE_MAX / sizeof (size_t)) return CRPX_ERROR_OVERFLOW;
-  if (count > SIZE_MAX / sizeof (crpx_graph_edge)) return CRPX_ERROR_OVERFLOW;
+  if ((!edges && count) || (!vertices && count)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (vertices == SIZE_MAX || vertices + 1 > SIZE_MAX / sizeof (size_t))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  if (count > SIZE_MAX / sizeof (crpx_graph_edge)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   size_t arcs = count;
   for (size_t i = 0; i < count; i++) {
     if (edges[i].first >= vertices || edges[i].second >= vertices || !isfinite (edges[i].weight))
-      return CRPX_ERROR_INVALID_ARGUMENT;
+      return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
     if (!directed && edges[i].first != edges[i].second) {
-      if (arcs == SIZE_MAX) return CRPX_ERROR_OVERFLOW;
+      if (arcs == SIZE_MAX) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
       arcs++;
     }
   }
-  if (arcs > SIZE_MAX / sizeof (double) || arcs > SIZE_MAX / sizeof (size_t)) return CRPX_ERROR_OVERFLOW;
+  if (arcs > SIZE_MAX / sizeof (double) || arcs > SIZE_MAX / sizeof (size_t))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   crpx_graph *graph = calloc (1, sizeof (*graph));
   size_t *cursor = vertices ? malloc (vertices * sizeof (*cursor)) : NULL;
-  if (!graph || (vertices && !cursor)) { free (graph); free (cursor); return CRPX_ERROR_ALLOCATION; }
+  if (!graph || (vertices && !cursor)) {
+    free (graph);
+    free (cursor);
+    return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+  }
   graph->vertices = vertices;
   graph->arcs = arcs;
   graph->directed = directed;
@@ -49,7 +55,7 @@ crpx_graph_new (size_t vertices, const crpx_graph_edge *edges, size_t count, boo
   if (!graph->offsets || (arcs && (!graph->targets || !graph->weights))) {
     crpx_graph_free (graph);
     free (cursor);
-    return CRPX_ERROR_ALLOCATION;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   }
   for (size_t i = 0; i < count; i++) {
     graph->offsets[edges[i].first + 1]++;
@@ -88,13 +94,13 @@ crpx_status
 crpx_dijkstra (const crpx_graph *graph, size_t source, double *distances, size_t *predecessors, size_t capacity)
 { // Finalise the nearest unsettled vertex, then relax its outgoing arcs.
   crpx_status status = graph_check (graph, true);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   size_t size = graph->vertices;
-  if (source >= size || !distances || !predecessors) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (capacity < size) return CRPX_ERROR_OUT_OF_RANGE;
+  if (source >= size || !distances || !predecessors) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (capacity < size) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   crpx_priority_queue queue;
   status = crpx_queue_init (&queue, size);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   long double *lengths = malloc (size * sizeof (*lengths));
   size_t *previous = malloc (size * sizeof (*previous));
   bool *settled = calloc (size, sizeof (*settled));
@@ -124,24 +130,24 @@ done:
   free (previous);
   free (settled);
   crpx_queue_free (&queue);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
 crpx_prim (const crpx_graph *graph, crpx_spanning_forest **out)
 { // Grow one minimum spanning tree per connected component, retaining the best crossing edge in a heap.
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   crpx_status status = graph_check (graph, false);
-  if (status != CRPX_OK) return status;
-  if (graph->directed) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
+  if (graph->directed) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   size_t size = graph->vertices;
   crpx_spanning_forest *forest = NULL;
   status = forest_new (size, &forest);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   crpx_priority_queue queue;
   status = crpx_queue_init (&queue, size);
-  if (status != CRPX_OK) { crpx_spanning_forest_free (forest); return status; }
+  if (status != CRPX_OK) { crpx_spanning_forest_free (forest); return CRPX_REPORT_STATUS (status); }
   bool *settled = size ? calloc (size, sizeof (*settled)) : NULL;
   size_t *previous = size ? malloc (size * sizeof (*previous)) : NULL;
   if (size && (!settled || !previous)) { status = CRPX_ERROR_ALLOCATION; goto done; }
@@ -173,19 +179,19 @@ done:
   crpx_queue_free (&queue);
   if (status != CRPX_OK) crpx_spanning_forest_free (forest);
   else *out = forest;
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
 crpx_kruskal (const crpx_graph *graph, crpx_spanning_forest **out)
 { // Add the cheapest edge joining distinct components; loops and redundant parallel edges are skipped.
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   crpx_status status = graph_check (graph, false);
-  if (status != CRPX_OK) return status;
-  if (graph->directed) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
+  if (graph->directed) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   size_t size = graph->vertices;
-  if (graph->arcs > SIZE_MAX / sizeof (crpx_graph_edge)) return CRPX_ERROR_OVERFLOW;
+  if (graph->arcs > SIZE_MAX / sizeof (crpx_graph_edge)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   crpx_graph_edge *edges = graph->arcs ? malloc (graph->arcs * sizeof (*edges)) : NULL;
   size_t *parent = size ? malloc (size * sizeof (*parent)) : NULL,
          *sizes = size ? malloc (size * sizeof (*sizes)) : NULL;
@@ -216,18 +222,18 @@ done:
   free (sizes);
   if (status != CRPX_OK) crpx_spanning_forest_free (forest);
   else *out = forest;
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
 crpx_prim_dense (size_t vertices, crpx_graph_weight_callback weight, void *data, crpx_spanning_forest **out)
 { // Dense Prim avoids both a matrix and a heap: each newly visited vertex contributes one row of candidate weights.
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (vertices && !weight) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (vertices && !weight) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_spanning_forest *forest = NULL;
   crpx_status status = forest_new (vertices, &forest);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   double *best = vertices ? malloc (vertices * sizeof (*best)) : NULL;
   size_t *previous = vertices ? malloc (vertices * sizeof (*previous)) : NULL;
   bool *settled = vertices ? calloc (vertices, sizeof (*settled)) : NULL;
@@ -255,24 +261,25 @@ done:
   free (settled);
   if (status != CRPX_OK) crpx_spanning_forest_free (forest);
   else *out = forest;
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 static crpx_status
 graph_check (const crpx_graph *graph, bool nonnegative)
 {
   if (!graph || !graph->offsets || (graph->arcs && (!graph->targets || !graph->weights)))
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (graph->vertices == SIZE_MAX || graph->vertices > SIZE_MAX / sizeof (long double) ||
       graph->vertices > SIZE_MAX / sizeof (size_t))
-    return CRPX_ERROR_OVERFLOW;
-  if (graph->offsets[0] || graph->offsets[graph->vertices] != graph->arcs) return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  if (graph->offsets[0] || graph->offsets[graph->vertices] != graph->arcs)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   for (size_t i = 0; i < graph->vertices; i++)
     if (graph->offsets[i] > graph->offsets[i + 1] || graph->offsets[i + 1] > graph->arcs)
-      return CRPX_ERROR_INVALID_ARGUMENT;
+      return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   for (size_t i = 0; i < graph->arcs; i++)
     if (graph->targets[i] >= graph->vertices || !isfinite (graph->weights[i]) || (nonnegative && graph->weights[i] < 0))
-      return CRPX_ERROR_INVALID_ARGUMENT;
+      return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   return CRPX_OK;
 }
 
@@ -282,12 +289,12 @@ forest_new (size_t vertices, crpx_spanning_forest **out)
   *out = NULL;
   if (vertices > SIZE_MAX / sizeof (size_t) || vertices > SIZE_MAX / sizeof (double) ||
       (vertices && vertices - 1 > SIZE_MAX / sizeof (crpx_graph_edge)))
-    return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   crpx_spanning_forest *forest = calloc (1, sizeof (*forest));
-  if (!forest) return CRPX_ERROR_ALLOCATION;
+  if (!forest) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   forest->vertices = vertices;
   forest->edges = vertices > 1 ? malloc ((vertices - 1) * sizeof (*forest->edges)) : NULL;
-  if (vertices > 1 && !forest->edges) { free (forest); return CRPX_ERROR_ALLOCATION; }
+  if (vertices > 1 && !forest->edges) { free (forest); return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION); }
   *out = forest;
   return CRPX_OK;
 }
@@ -297,7 +304,7 @@ forest_total (crpx_spanning_forest *forest)
 {
   long double total = 0;
   for (size_t i = 0; i < forest->edge_count; i++) total += forest->edges[i].weight;
-  if (!isfinite (total) || fabsl (total) > DBL_MAX) return CRPX_ERROR_OVERFLOW;
+  if (!isfinite (total) || fabsl (total) > DBL_MAX) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   forest->total = (double)total;
   return CRPX_OK;
 }

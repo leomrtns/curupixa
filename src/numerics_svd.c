@@ -17,11 +17,16 @@ crpx_svd_array (const double *a, size_t m, size_t n, double *u, double *s, doubl
   if (report) *report = (crpx_report){CRPX_STOP_NONE, 0, INFINITY};
   if (!u || !s || !vt || !crpx_numerics_valid (a, m, n) ||
       (!c->max_iter || !isfinite (c->abs_tol) || c->abs_tol < 0 || !isfinite (c->rel_tol) || c->rel_tol < 0))
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (m < n) {
     double *transposed = calloc (m * n, sizeof (double));
     double *left = malloc (m * n * sizeof (double)), *right = malloc (m * m * sizeof (double));
-    if (!transposed || !left || !right) { free (transposed); free (left); free (right); return CRPX_ERROR_ALLOCATION; }
+    if (!transposed || !left || !right) {
+      free (transposed);
+      free (left);
+      free (right);
+      return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+    }
     for (size_t i = 0; i < m; ++i)
       for (size_t j = 0; j < n; ++j) transposed[j * m + i] = a[i * n + j];
     crpx_status status = crpx_svd_array (transposed, n, m, left, s, right, c, report);
@@ -34,10 +39,10 @@ crpx_svd_array (const double *a, size_t m, size_t n, double *u, double *s, doubl
     free (transposed);
     free (left);
     free (right);
-    return status;
+    return CRPX_REPORT_STATUS (status);
   }
   double *b = malloc (m * n * sizeof (double)), *v = calloc (n * n, sizeof (double));
-  if (!b || !v) { free (b); free (v); return CRPX_ERROR_ALLOCATION; }
+  if (!b || !v) { free (b); free (v); return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION); }
   double scale = 0;
   for (size_t i = 0; i < m * n; ++i) scale = fmax (scale, fabs (a[i]));
   for (size_t i = 0; i < m * n; ++i) b[i] = scale ? a[i] / scale : 0;
@@ -127,5 +132,5 @@ crpx_svd_array (const double *a, size_t m, size_t n, double *u, double *s, doubl
                             iteration, error};
   free (b);
   free (v);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }

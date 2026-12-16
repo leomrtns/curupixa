@@ -46,13 +46,13 @@ struct buffer {
 static crpx_status
 append (struct buffer *buffer, const char *text, size_t length)
 {
-  if (length > SIZE_MAX - buffer->length - 1) return CRPX_ERROR_OVERFLOW;
+  if (length > SIZE_MAX - buffer->length - 1) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   size_t required = buffer->length + length + 1;
   if (required > buffer->capacity) {
     size_t capacity = buffer->capacity ? buffer->capacity : 256;
     while (capacity < required) capacity = capacity > SIZE_MAX / 2 ? required : capacity * 2;
     char *replacement = realloc (buffer->data, capacity);
-    if (!replacement) return CRPX_ERROR_ALLOCATION;
+    if (!replacement) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
     buffer->data = replacement;
     buffer->capacity = capacity;
   }
@@ -66,11 +66,11 @@ static crpx_status
 grow (void **array, size_t count, size_t item)
 {
   if (count && (count & (count - 1))) return CRPX_OK;
-  if (count > SIZE_MAX / 2) return CRPX_ERROR_OVERFLOW;
+  if (count > SIZE_MAX / 2) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   size_t capacity = count ? count * 2 : 1;
-  if (capacity > SIZE_MAX / item) return CRPX_ERROR_OVERFLOW;
+  if (capacity > SIZE_MAX / item) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   void *replacement = realloc (*array, capacity * item);
-  if (!replacement) return CRPX_ERROR_ALLOCATION;
+  if (!replacement) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   *array = replacement;
   return CRPX_OK;
 }
@@ -106,24 +106,24 @@ valid_raw_seqid (const char *text)
 static crpx_status
 decode (const char *text, size_t length, char **result)
 {
-  if (length == SIZE_MAX) return CRPX_ERROR_OVERFLOW;
+  if (length == SIZE_MAX) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   char *value = malloc (length + 1);
-  if (!value) return CRPX_ERROR_ALLOCATION;
+  if (!value) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   size_t written = 0;
   for (size_t i = 0; i < length; i++) {
     unsigned char character = (unsigned char)text[i];
     if (character == '%') {
       if (length - i < 3 || hex_value ((unsigned char)text[i + 1]) < 0 || hex_value ((unsigned char)text[i + 2]) < 0) {
         free (value);
-        return CRPX_ERROR_PARSE;
+        return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
       }
       character =
           (unsigned char)((hex_value ((unsigned char)text[i + 1]) << 4) | hex_value ((unsigned char)text[i + 2]));
       i += 2;
-      if (!character) { free (value); return CRPX_ERROR_UNSUPPORTED; }
+      if (!character) { free (value); return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED); }
     } else if (character < 32 || character == 127) {
       free (value);
-      return CRPX_ERROR_PARSE;
+      return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
     }
     value[written++] = (char)character;
   }
@@ -166,15 +166,15 @@ crpx_gff3_free (crpx_gff3 *document)
 static crpx_status
 integer (const char *text, uint64_t *result)
 {
-  if (!*text) return CRPX_ERROR_PARSE;
+  if (!*text) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
   uint64_t value = 0;
   for (; *text; text++) {
-    if (*text < '0' || *text > '9') return CRPX_ERROR_PARSE;
+    if (*text < '0' || *text > '9') return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
     unsigned digit = (unsigned)(*text - '0');
-    if (value > (UINT64_MAX - digit) / 10) return CRPX_ERROR_OVERFLOW;
+    if (value > (UINT64_MAX - digit) / 10) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
     value = value * 10 + digit;
   }
-  if (!value) return CRPX_ERROR_PARSE;
+  if (!value) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
   *result = value;
   return CRPX_OK;
 }
@@ -183,36 +183,38 @@ static crpx_status
 attributes (struct feature *feature, char *text)
 {
   if (!strcmp (text, ".")) return CRPX_OK;
-  if (!*text) return CRPX_ERROR_PARSE;
+  if (!*text) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
   for (char *cursor = text; *cursor;) {
     char *end = strchr (cursor, ';');
     if (!end) end = cursor + strlen (cursor);
     char *equals = memchr (cursor, '=', (size_t)(end - cursor));
-    if (!equals || equals == cursor) return CRPX_ERROR_PARSE;
+    if (!equals || equals == cursor) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
     crpx_status status = grow ((void **)&feature->attributes, feature->count, sizeof (*feature->attributes));
-    if (status != CRPX_OK) return status;
+    if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
     struct attribute *attribute = &feature->attributes[feature->count++];
     memset (attribute, 0, sizeof (*attribute));
     status = decode (cursor, (size_t)(equals - cursor), &attribute->key);
-    if (status != CRPX_OK) return status;
+    if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
     for (size_t i = 0; i + 1 < feature->count; i++)
-      if (!strcmp (feature->attributes[i].key, attribute->key)) return CRPX_ERROR_PARSE;
+      if (!strcmp (feature->attributes[i].key, attribute->key)) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
     char *value = equals + 1;
     for (;;) {
       char *comma = memchr (value, ',', (size_t)(end - value));
       char *stop = comma ? comma : end;
       status = grow ((void **)&attribute->values, attribute->count, sizeof (*attribute->values));
-      if (status != CRPX_OK) return status;
-      for (char *raw = value; raw < stop; raw++) if (*raw == '=' || *raw == '&') return CRPX_ERROR_PARSE;
+      if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
+      for (char *raw = value; raw < stop; raw++)
+        if (*raw == '=' || *raw == '&') return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
       char *decoded = NULL;
       status = decode (value, (size_t)(stop - value), &decoded);
-      if (status != CRPX_OK) return status;
+      if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
       attribute->values[attribute->count++] = decoded;
       if (!comma) break;
       value = comma + 1;
     }
     if ((!strcmp (attribute->key, "ID") || !strcmp (attribute->key, "Parent")))
-      for (size_t i = 0; i < attribute->count; i++) if (!*attribute->values[i]) return CRPX_ERROR_PARSE;
+      for (size_t i = 0; i < attribute->count; i++)
+        if (!*attribute->values[i]) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
     cursor = *end ? end + 1 : end;
   }
   return CRPX_OK;
@@ -252,17 +254,17 @@ parse_score (const char *text, double *result)
       text++;
     } else break;
   }
-  if (!any_digit) return CRPX_ERROR_PARSE;
+  if (!any_digit) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
   if (*text == 'e' || *text == 'E') {
     text++;
     if (*text == '+' || *text == '-') exponent_negative = *text++ == '-';
-    if (!decimal_digit (*text)) return CRPX_ERROR_PARSE;
+    if (!decimal_digit (*text)) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
     while (decimal_digit (*text)) {
       if (exponent < 1000000) exponent = exponent * 10 + (*text - '0');
       text++;
     }
   }
-  if (*text) return CRPX_ERROR_PARSE;
+  if (*text) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
   if (exponent_negative) exponent = -exponent;
   exponent += skipped - fractional;
   long double value = mantissa;
@@ -273,7 +275,7 @@ parse_score (const char *text, double *result)
   if (value != 0 && isfinite (value)) value *= powl (10.0L, (long double)exponent);
   if (negative) value = -value;
   double converted = (double)value;
-  if (!isfinite (converted) || (mantissa != 0 && converted == 0)) return CRPX_ERROR_PARSE;
+  if (!isfinite (converted) || (mantissa != 0 && converted == 0)) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
   *result = converted;
   return CRPX_OK;
 }
@@ -283,7 +285,8 @@ format_score (double value, char result[64])
 {
   char number[64];
   int count = snprintf (number, sizeof (number), "%.17g", value);
-  if (!isfinite (value) || count < 0 || (size_t)count >= sizeof (number)) return CRPX_ERROR_OVERFLOW;
+  if (!isfinite (value) || count < 0 || (size_t)count >= sizeof (number))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   size_t source = 0, target = 0;
   while (number[source]) {
     if (decimal_digit (number[source]) || number[source] == '+' || number[source] == '-' || number[source] == 'e' ||
@@ -307,36 +310,36 @@ parse_feature (char *line, struct feature *feature)
   fields[0] = line;
   size_t count = 1;
   for (char *cursor = line; *cursor; cursor++) if (*cursor == '\t') {
-    if (count == 9) return CRPX_ERROR_PARSE;
+    if (count == 9) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
     *cursor = 0;
     fields[count++] = cursor + 1;
   }
-  if (count != 9) return CRPX_ERROR_PARSE;
-  for (size_t i = 0; i < 9; i++) if (!*fields[i]) return CRPX_ERROR_PARSE;
-  if (!valid_raw_seqid (fields[0])) return CRPX_ERROR_PARSE;
+  if (count != 9) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
+  for (size_t i = 0; i < 9; i++) if (!*fields[i]) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
+  if (!valid_raw_seqid (fields[0])) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
   crpx_status status = decode (fields[0], strlen (fields[0]), (char **)&feature->view.seqid);
   if (status == CRPX_OK) status = decode (fields[1], strlen (fields[1]), (char **)&feature->view.source);
   if (status == CRPX_OK) status = decode (fields[2], strlen (fields[2]), (char **)&feature->view.type);
   if (status == CRPX_OK) status = integer (fields[3], &feature->view.start);
   if (status == CRPX_OK) status = integer (fields[4], &feature->view.end);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   if (feature->view.start > feature->view.end || !strcmp (fields[0], ".") || !strcmp (fields[2], "."))
-    return CRPX_ERROR_PARSE;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
   feature->view.start--;
   if (strcmp (fields[5], ".")) {
     status = parse_score (fields[5], &feature->view.score);
-    if (status != CRPX_OK) return status;
+    if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
     feature->view.has_score = true;
   }
-  if (fields[6][1] || !strchr ("+-.?", fields[6][0])) return CRPX_ERROR_PARSE;
+  if (fields[6][1] || !strchr ("+-.?", fields[6][0])) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
   feature->view.strand = fields[6][0];
   feature->view.phase = -1;
   if (strcmp (fields[7], ".")) {
-    if (fields[7][1] || fields[7][0] < '0' || fields[7][0] > '2') return CRPX_ERROR_PARSE;
+    if (fields[7][1] || fields[7][0] < '0' || fields[7][0] > '2') return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
     feature->view.phase = fields[7][0] - '0';
   }
-  if (!strcmp (feature->view.type, "CDS") && feature->view.phase == -1) return CRPX_ERROR_PARSE;
-  return attributes (feature, fields[8]);
+  if (!strcmp (feature->view.type, "CDS") && feature->view.phase == -1) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
+  return CRPX_REPORT_STATUS (attributes (feature, fields[8]));
 }
 
 static char *
@@ -355,7 +358,7 @@ static crpx_status
 parse_region (crpx_gff3 *document, const char *line)
 {
   char *copy = malloc (strlen (line) + 1);
-  if (!copy) return CRPX_ERROR_ALLOCATION;
+  if (!copy) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   strcpy (copy, line);
   char *cursor = copy + 17;
   char *name = token (&cursor), *start = token (&cursor), *end = token (&cursor);
@@ -375,15 +378,15 @@ parse_region (crpx_gff3 *document, const char *line)
   if (status == CRPX_OK) document->regions[document->region_count++] = region;
   else free ((char *)region.seqid);
   free (copy);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
 crpx_gff3_set_sequences (crpx_gff3 *document, const crpx_alignment *sequences)
 {
-  if (!document || !sequences) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!document || !sequences) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   size_t count = crpx_alignment_taxa (sequences);
-  if (count > SIZE_MAX / sizeof (char *)) return CRPX_ERROR_OVERFLOW;
+  if (count > SIZE_MAX / sizeof (char *)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   const char **names = calloc (count ? count : 1, sizeof (*names));
   const char **strings = calloc (count ? count : 1, sizeof (*strings));
   char **identifiers = calloc (count ? count : 1, sizeof (*identifiers));
@@ -391,7 +394,7 @@ crpx_gff3_set_sequences (crpx_gff3 *document, const crpx_alignment *sequences)
     free (names);
     free (strings);
     free (identifiers);
-    return CRPX_ERROR_ALLOCATION;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   }
   crpx_status status = CRPX_OK;
   for (size_t i = 0; i < count && status == CRPX_OK; i++) {
@@ -411,7 +414,7 @@ crpx_gff3_set_sequences (crpx_gff3 *document, const crpx_alignment *sequences)
   if (status != CRPX_OK) {
     for (size_t i = 0; i < count; i++) free (identifiers[i]);
     free (identifiers);
-    return status;
+    return CRPX_REPORT_STATUS (status);
   }
   if (document->fasta_ids)
     for (size_t i = 0; i < crpx_alignment_taxa (document->sequences); i++) free (document->fasta_ids[i]);
@@ -425,11 +428,11 @@ crpx_gff3_set_sequences (crpx_gff3 *document, const crpx_alignment *sequences)
 crpx_status
 crpx_gff3_from_text (const char *text, crpx_gff3 **result)
 {
-  if (!result) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *result = NULL;
-  if (!text) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!text) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_gff3 *document = calloc (1, sizeof (*document));
-  if (!document) return CRPX_ERROR_ALLOCATION;
+  if (!document) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   crpx_status status = CRPX_OK;
   bool version = false;
   while (*text && status == CRPX_OK) {
@@ -478,7 +481,7 @@ crpx_gff3_from_text (const char *text, crpx_gff3 **result)
     else free (record.raw);
   }
   if (status == CRPX_OK && !version) status = CRPX_ERROR_PARSE;
-  if (status != CRPX_OK) { crpx_gff3_free (document); return status; }
+  if (status != CRPX_OK) { crpx_gff3_free (document); return CRPX_REPORT_STATUS (status); }
   *result = document;
   return CRPX_OK;
 }
@@ -496,22 +499,37 @@ crpx_gff3_region_count (const crpx_gff3 *document)
 const crpx_gff3_feature *
 crpx_gff3_feature_at (const crpx_gff3 *document, size_t feature)
 {
-  return document && feature < document->feature_count ? &document->features[feature].view : NULL;
+  if (!document || feature >= document->feature_count) {
+    (void)CRPX_REPORT_STATUS (document ? CRPX_ERROR_OUT_OF_RANGE : CRPX_ERROR_INVALID_ARGUMENT);
+    return NULL;
+  }
+  return &document->features[feature].view;
 }
 const crpx_gff3_region *
 crpx_gff3_region_at (const crpx_gff3 *document, size_t region)
 {
-  return document && region < document->region_count ? &document->regions[region] : NULL;
+  if (!document || region >= document->region_count) {
+    (void)CRPX_REPORT_STATUS (document ? CRPX_ERROR_OUT_OF_RANGE : CRPX_ERROR_INVALID_ARGUMENT);
+    return NULL;
+  }
+  return &document->regions[region];
 }
 size_t
 crpx_gff3_attribute_count (const crpx_gff3 *document, size_t feature)
 {
-  return document && feature < document->feature_count ? document->features[feature].count : 0;
+  if (!document || feature >= document->feature_count) {
+    (void)CRPX_REPORT_STATUS (document ? CRPX_ERROR_OUT_OF_RANGE : CRPX_ERROR_INVALID_ARGUMENT);
+    return 0;
+  }
+  return document->features[feature].count;
 }
 static const struct attribute *
 attribute_at (const crpx_gff3 *document, size_t feature, size_t attribute)
 {
-  if (!document || feature >= document->feature_count || attribute >= document->features[feature].count) return NULL;
+  if (!document || feature >= document->feature_count || attribute >= document->features[feature].count) {
+    (void)CRPX_REPORT_STATUS (document ? CRPX_ERROR_OUT_OF_RANGE : CRPX_ERROR_INVALID_ARGUMENT);
+    return NULL;
+  }
   return &document->features[feature].attributes[attribute];
 }
 const char *
@@ -530,15 +548,18 @@ const char *
 crpx_gff3_attribute_value (const crpx_gff3 *document, size_t feature, size_t attribute, size_t value)
 {
   const struct attribute *item = attribute_at (document, feature, attribute);
-  return item && value < item->count ? item->values[value] : NULL;
+  if (!item) return NULL;
+  if (value >= item->count) { (void)CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE); return NULL; }
+  return item->values[value];
 }
 crpx_status
 crpx_gff3_find_attribute (const crpx_gff3 *document, size_t feature, const char *key, size_t *attribute)
 {
-  if (!document || feature >= document->feature_count || !key || !attribute) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!document || feature >= document->feature_count || !key || !attribute)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   for (size_t i = 0; i < document->features[feature].count; i++)
     if (!strcmp (document->features[feature].attributes[i].key, key)) { *attribute = i; return CRPX_OK; }
-  return CRPX_ERROR_NOT_FOUND;
+  return CRPX_REPORT_STATUS (CRPX_ERROR_NOT_FOUND);
 }
 const crpx_alignment *
 crpx_gff3_sequences (const crpx_gff3 *document)
@@ -548,19 +569,20 @@ crpx_gff3_sequences (const crpx_gff3 *document)
 crpx_status
 crpx_gff3_sequence (const crpx_gff3 *document, const char *seqid, const char **sequence, size_t *length)
 {
-  if (!document || !seqid || !sequence || !length) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!document || !seqid || !sequence || !length) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   for (size_t i = 0; i < crpx_alignment_taxa (document->sequences); i++) if (!strcmp (document->fasta_ids[i], seqid)) {
     *sequence = crpx_alignment_sequence (document->sequences, i);
     *length = strlen (*sequence);
     return CRPX_OK;
   }
-  return CRPX_ERROR_NOT_FOUND;
+  return CRPX_REPORT_STATUS (CRPX_ERROR_NOT_FOUND);
 }
 crpx_status
 crpx_gff3_query (const crpx_gff3 *document, const char *seqid, uint64_t start, uint64_t end, const char *type,
                  size_t *indices, size_t capacity, size_t *count)
 {
-  if (!document || !count || start >= end || (!indices && capacity)) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!document || !count || start >= end || (!indices && capacity))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   size_t matches = 0;
   for (size_t i = 0; i < document->feature_count; i++) {
     const crpx_gff3_feature *feature = &document->features[i].view;
@@ -569,7 +591,7 @@ crpx_gff3_query (const crpx_gff3 *document, const char *seqid, uint64_t start, u
       matches++;
   }
   *count = matches;
-  if (capacity < matches) return CRPX_ERROR_OUT_OF_RANGE;
+  if (capacity < matches) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   matches = 0;
   for (size_t i = 0; i < document->feature_count; i++) {
     const crpx_gff3_feature *feature = &document->features[i].view;
@@ -590,7 +612,7 @@ escape (struct buffer *buffer, const char *text, bool seqid, bool attribute)
                     (seqid && !seqid_character (value));
     char encoded[3] = {'%', hex[value >> 4], hex[value & 15]};
     crpx_status status = append (buffer, reserved ? encoded : (const char *)cursor, reserved ? 3 : 1);
-    if (status != CRPX_OK) return status;
+    if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   }
   return CRPX_OK;
 }
@@ -598,9 +620,9 @@ escape (struct buffer *buffer, const char *text, bool seqid, bool attribute)
 crpx_status
 crpx_gff3_to_text (const crpx_gff3 *document, char **result)
 {
-  if (!result) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *result = NULL;
-  if (!document) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!document) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   struct buffer output = {0};
   crpx_status status = CRPX_OK;
   for (size_t i = 0; i < document->record_count && status == CRPX_OK; i++) {
@@ -646,7 +668,7 @@ crpx_gff3_to_text (const crpx_gff3 *document, char **result)
     if (status == CRPX_OK) status = append (&output, sequence, strlen (sequence));
     if (status == CRPX_OK) status = append (&output, "\n", 1);
   }
-  if (status != CRPX_OK) { free (output.data); return status; }
+  if (status != CRPX_OK) { free (output.data); return CRPX_REPORT_STATUS (status); }
   *result = output.data;
   return CRPX_OK;
 }
@@ -654,12 +676,12 @@ crpx_gff3_to_text (const crpx_gff3 *document, char **result)
 crpx_status
 crpx_gff3_read (const char *path, crpx_gff3 **result)
 {
-  if (!result) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *result = NULL;
-  if (!path) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!path) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_file *file;
   crpx_status status = crpx_file_open (path, "r", CRPX_FILE_AUTO, &file);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   struct buffer input = {0};
   char block[8192];
   while (status == CRPX_OK) {
@@ -673,16 +695,16 @@ crpx_gff3_read (const char *path, crpx_gff3 **result)
   if (status == CRPX_OK) status = closed;
   if (status == CRPX_OK) status = crpx_gff3_from_text (input.data ? input.data : "", result);
   free (input.data);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
 crpx_gff3_write (const crpx_gff3 *document, const char *path)
 {
-  if (!document || !path) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!document || !path) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   char *text;
   crpx_status status = crpx_gff3_to_text (document, &text);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   crpx_file *file;
   status = crpx_file_open (path, "w", CRPX_FILE_AUTO, &file);
   if (status == CRPX_OK) {
@@ -691,5 +713,5 @@ crpx_gff3_write (const crpx_gff3 *document, const char *path)
     if (status == CRPX_OK) status = closed;
   }
   free (text);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }

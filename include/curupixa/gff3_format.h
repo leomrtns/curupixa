@@ -42,6 +42,7 @@ void crpx_gff3_free (crpx_gff3 *document);
 crpx_status crpx_gff3_to_text (const crpx_gff3 *document, char **result);
 crpx_status crpx_gff3_write (const crpx_gff3 *document, const char *path);
 size_t crpx_gff3_feature_count (const crpx_gff3 *document);
+/* Indexed getters return NULL/zero and report INVALID_ARGUMENT for NULL documents or OUT_OF_RANGE for invalid indices. */
 const crpx_gff3_feature *crpx_gff3_feature_at (const crpx_gff3 *document, size_t index);
 size_t crpx_gff3_region_count (const crpx_gff3 *document);
 const crpx_gff3_region *crpx_gff3_region_at (const crpx_gff3 *document, size_t index);

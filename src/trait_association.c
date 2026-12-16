@@ -26,9 +26,9 @@ static void keep (pairing *best, pairing candidate);
 crpx_status
 crpx_association_workspace_new (crpx_association_workspace **out)
 {
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = calloc (1, sizeof (**out));
-  return *out ? CRPX_OK : CRPX_ERROR_ALLOCATION;
+  return CRPX_REPORT_STATUS (*out ? CRPX_OK : CRPX_ERROR_ALLOCATION);
 }
 void
 crpx_association_workspace_free (crpx_association_workspace *workspace)
@@ -46,9 +46,9 @@ crpx_status
 crpx_trait_contrasting_pairs (const crpx_tree *tree, const crpx_node_id *tips, size_t count, const uint8_t *first,
                               const uint8_t *second, crpx_association_workspace *workspace, crpx_pairing_result *result)
 { /* Five states retain one exposed endpoint category or no exposed endpoint. */
-  if (!first || !second || !result) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!first || !second || !result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_status status = prepare (tree, tips, count, workspace);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   size_t nodes = crpx_tree_node_count (tree), observed = 0;
   memset (workspace->pairings, 0, 5 * nodes * sizeof (pairing));
   for (size_t i = 0; i < count; i++) {
@@ -90,16 +90,16 @@ crpx_trait_contrasting_pairs (const crpx_tree *tree, const crpx_node_id *tips, s
   *result = (crpx_pairing_result){best.pairs, best.minimum, best.maximum, observed};
 done:
   crpx_tree_workspace_reset (workspace->traversal);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 crpx_status
 crpx_trait_binary_dispersion (const crpx_tree *tree, const crpx_node_id *tips, size_t count, const uint8_t *values,
                               crpx_association_workspace *workspace, double *score)
 {
   /* Propagate Gaussian nodal means, accumulating the binary-trait dispersion at each merger. */
-  if (!values || !score) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!values || !score) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_status status = prepare (tree, tips, count, workspace);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   size_t nodes = crpx_tree_node_count (tree);
   memset (workspace->variances, 0, nodes * sizeof (double));
   for (size_t i = 0; i < count; i++) {
@@ -132,16 +132,16 @@ crpx_trait_binary_dispersion (const crpx_tree *tree, const crpx_node_id *tips, s
   else *score = (double)total;
 done:
   crpx_tree_workspace_reset (workspace->traversal);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 crpx_status
 crpx_trait_d_statistic (double observed, double brownian_mean, double random_mean, double *value)
 {
   if (!value || !isfinite (observed) || !isfinite (brownian_mean) || !isfinite (random_mean) ||
       random_mean == brownian_mean)
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   double result = (observed - brownian_mean) / (random_mean - brownian_mean);
-  if (!isfinite (result)) return CRPX_ERROR_OVERFLOW;
+  if (!isfinite (result)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   *value = result;
   return CRPX_OK;
 }
@@ -158,12 +158,13 @@ keep (pairing *best, pairing candidate)
 static crpx_status
 prepare (const crpx_tree *tree, const crpx_node_id *tips, size_t count, crpx_association_workspace *workspace)
 {
-  if (!tree || !tips || !workspace || count != crpx_tree_leaf_count (tree)) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!tree || !tips || !workspace || count != crpx_tree_leaf_count (tree))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_status status = crpx_tree_validate_policy (tree, CRPX_TREE_REQUIRE_BINARY);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   size_t nodes = crpx_tree_node_count (tree);
-  if (!nodes) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (nodes > SIZE_MAX / 5 / sizeof (pairing)) return CRPX_ERROR_OVERFLOW;
+  if (!nodes) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (nodes > SIZE_MAX / 5 / sizeof (pairing)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   if (nodes > workspace->capacity) {
     pairing *pairs = malloc (5 * nodes * sizeof (*pairs));
     double *means = malloc (nodes * sizeof (*means)), *variances = malloc (nodes * sizeof (*variances));
@@ -173,7 +174,7 @@ prepare (const crpx_tree *tree, const crpx_node_id *tips, size_t count, crpx_ass
       free (means);
       free (variances);
       free (seen);
-      return CRPX_ERROR_ALLOCATION;
+      return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
     }
     free (workspace->pairings);
     free (workspace->means);
@@ -188,10 +189,10 @@ prepare (const crpx_tree *tree, const crpx_node_id *tips, size_t count, crpx_ass
   memset (workspace->seen, 0, nodes);
   for (size_t i = 0; i < count; i++) {
     if (tips[i] >= nodes || crpx_tree_first_child (tree, tips[i]) != CRPX_NODE_NONE || workspace->seen[tips[i]])
-      return CRPX_ERROR_INVALID_ARGUMENT;
+      return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
     workspace->seen[tips[i]] = 1;
   }
   if (!workspace->traversal) status = crpx_tree_workspace_new (CRPX_TREE_WORKSPACE_TRAVERSAL, &workspace->traversal);
   if (status == CRPX_OK) status = crpx_tree_workspace_refresh (workspace->traversal, tree);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }

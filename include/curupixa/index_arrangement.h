@@ -34,8 +34,9 @@ void del_crpx_index_permutation (crpx_index_permutation_t p);
 void crpx_index_permutation_reset (crpx_index_permutation_t p);
 bool crpx_index_permutation_swap (crpx_index_permutation_t p, const size_t i, const size_t j);
 void crpx_index_permutation_swap_no_checks (crpx_index_permutation_t p, const size_t i, const size_t j);
-bool crpx_index_permutation_is_valid (
-    const crpx_index_permutation_t p); // just a check, therefore doesn't raise an error but logs a debug
+/* Validity predicates and normal iterator exhaustion are not errors. Constructors and operations report failures through the context logger
+   and the thread-local status diagnostics. Each worker must own the arrangement it mutates. */
+bool crpx_index_permutation_is_valid (const crpx_index_permutation_t p);
 void crpx_index_permutation_reverse (crpx_index_permutation_t p); // reverse all elements backwards
 bool crpx_index_permutation_inverse (crpx_index_permutation_t q, const crpx_index_permutation_t p);
 bool crpx_index_permutation_next (crpx_index_permutation_t p);

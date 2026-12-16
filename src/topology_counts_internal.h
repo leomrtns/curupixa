@@ -11,7 +11,7 @@
 static inline crpx_status
 crpx_private_topology_counts_add (crpx_quartet_counts *counts, unsigned first, unsigned second)
 {
-  if (counts->total == UINT64_MAX) return CRPX_ERROR_OVERFLOW;
+  if (counts->total == UINT64_MAX) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   counts->total++;
   if (!first && !second) counts->both_unresolved++;
   else if (!first) counts->second_resolved_only++;

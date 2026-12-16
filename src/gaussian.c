@@ -29,27 +29,30 @@ crpx_covariance_free (crpx_covariance *covariance)
 crpx_status
 crpx_covariance_new (const double *matrix, size_t size, crpx_covariance **out)
 {
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!matrix || !size) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (size > SIZE_MAX / size / sizeof (double)) return CRPX_ERROR_OVERFLOW;
+  if (!matrix || !size) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (size > SIZE_MAX / size / sizeof (double)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   crpx_covariance *factor = calloc (1, sizeof (*factor));
-  if (!factor) return CRPX_ERROR_ALLOCATION;
+  if (!factor) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   factor->size = size;
   factor->lower = calloc (size * size, sizeof (double));
-  if (!factor->lower) { crpx_covariance_free (factor); return CRPX_ERROR_ALLOCATION; }
+  if (!factor->lower) { crpx_covariance_free (factor); return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION); }
   for (size_t i = 0; i < size; i++)
     for (size_t j = 0; j <= i; j++) {
       if (!isfinite (matrix[i * size + j]) || !isfinite (matrix[j * size + i]) ||
           fabs (matrix[i * size + j] - matrix[j * size + i]) >
               1e-12 * fmax (1, fmax (fabs (matrix[i * size + j]), fabs (matrix[j * size + i])))) {
         crpx_covariance_free (factor);
-        return CRPX_ERROR_INVALID_ARGUMENT;
+        return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
       }
       long double sum = matrix[i * size + j];
       for (size_t k = 0; k < j; k++) sum -= (long double)factor->lower[i * size + k] * factor->lower[j * size + k];
       if (i == j) {
-        if (sum <= 0 || !isfinite (sum)) { crpx_covariance_free (factor); return CRPX_ERROR_INVALID_ARGUMENT; }
+        if (sum <= 0 || !isfinite (sum)) {
+          crpx_covariance_free (factor);
+          return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+        }
         factor->lower[i * size + j] = (double)sqrtl (sum);
         factor->log_determinant += log ((double)sum);
       } else factor->lower[i * size + j] = (double)(sum / factor->lower[j * size + j]);
@@ -61,9 +64,9 @@ crpx_covariance_new (const double *matrix, size_t size, crpx_covariance **out)
 crpx_status
 crpx_regression_workspace_new (crpx_regression_workspace **out)
 {
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = calloc (1, sizeof (**out));
-  return *out ? CRPX_OK : CRPX_ERROR_ALLOCATION;
+  return CRPX_REPORT_STATUS (*out ? CRPX_OK : CRPX_ERROR_ALLOCATION);
 }
 /* Release all reusable scratch buffers and their descriptor. */
 void
@@ -84,25 +87,25 @@ crpx_gaussian_regression (const crpx_covariance *factor, const double *design, s
                           const double *response, bool reml, crpx_regression_workspace *workspace,
                           crpx_regression_result **out)
 { /* Whiten by the covariance factor, then solve and estimate uncertainty by QR. */
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   if (!factor || !design || !response || !workspace || !predictors || predictors >= factor->size)
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   size_t rows = factor->size, columns = predictors;
-  if (rows > SIZE_MAX / columns / sizeof (double)) return CRPX_ERROR_OVERFLOW;
+  if (rows > SIZE_MAX / columns / sizeof (double)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   crpx_status status = reserve (&workspace->matrix, &workspace->cells, rows * columns);
   if (status == CRPX_OK) status = reserve (&workspace->response, &workspace->rows, rows);
   if (status == CRPX_OK) status = reserve (&workspace->inverse, &workspace->square, columns * columns);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   double *matrix = workspace->matrix, *values = workspace->response, *inverse = workspace->inverse;
   for (size_t i = 0; i < rows; i++) {
-    if (!isfinite (response[i])) return CRPX_ERROR_INVALID_ARGUMENT;
+    if (!isfinite (response[i])) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
     long double value = response[i];
     for (size_t k = 0; k < i; k++) value -= (long double)factor->lower[i * rows + k] * values[k];
     values[i] = (double)(value / factor->lower[i * rows + i]);
-    if (!isfinite (values[i])) return CRPX_ERROR_OVERFLOW;
+    if (!isfinite (values[i])) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
     for (size_t j = 0; j < columns; j++) {
-      if (!isfinite (design[i * columns + j])) return CRPX_ERROR_INVALID_ARGUMENT;
+      if (!isfinite (design[i * columns + j])) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
       long double value = design[i * columns + j];
       for (size_t k = 0; k < i; k++) value -= (long double)factor->lower[i * rows + k] * matrix[k * columns + j];
       matrix[i * columns + j] = (double)(value / factor->lower[i * rows + i]);
@@ -110,7 +113,7 @@ crpx_gaussian_regression (const crpx_covariance *factor, const double *design, s
   }
   double design_scale = 0;
   for (size_t i = 0; i < rows * columns; i++) {
-    if (!isfinite (matrix[i])) return CRPX_ERROR_OVERFLOW;
+    if (!isfinite (matrix[i])) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
     if (fabs (matrix[i]) > design_scale) design_scale = fabs (matrix[i]);
   }
   double log_design = 0;
@@ -118,22 +121,22 @@ crpx_gaussian_regression (const crpx_covariance *factor, const double *design, s
     double norm = 0;
     for (size_t i = column; i < rows; i++) norm = hypot (norm, matrix[i * columns + column]);
     if (!isfinite (norm) || norm <= 64 * DBL_EPSILON * design_scale * sqrt ((double)rows))
-      return CRPX_ERROR_INVALID_ARGUMENT;
+      return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
     /* Preserve whitened R for covariance and REML while sharing the numerical Householder step with ordinary pivoted least squares. */
     status = crpx_qr_reflector (matrix, values, rows, columns, column, norm);
-    if (status != CRPX_OK) return CRPX_ERROR_OVERFLOW;
+    if (status != CRPX_OK) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
     double diagonal = matrix[column * columns + column];
     log_design += 2 * log (fabs (diagonal));
   }
   crpx_regression_result *result = calloc (1, sizeof (*result));
-  if (!result) return CRPX_ERROR_ALLOCATION;
+  if (!result) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   result->observations = rows;
   result->predictors = columns;
   result->coefficients = malloc (columns * sizeof (double));
   result->coefficient_covariance = calloc (columns * columns, sizeof (double));
   if (!result->coefficients || !result->coefficient_covariance) {
     crpx_regression_result_free (result);
-    return CRPX_ERROR_ALLOCATION;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   }
   for (size_t position = columns; position > 0;) {
     size_t i = --position;
@@ -167,10 +170,12 @@ crpx_gaussian_regression (const crpx_covariance *factor, const double *design, s
   if (!isfinite (result->residual_sum_squares) || !isfinite (result->variance) ||
       (residual > 0 && !isfinite (result->log_likelihood))) {
     crpx_regression_result_free (result);
-    return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   }
-  for (size_t i = 0; i < columns; i++)
-    if (!isfinite (result->coefficients[i])) { crpx_regression_result_free (result); return CRPX_ERROR_OVERFLOW; }
+  for (size_t i = 0; i < columns; i++) if (!isfinite (result->coefficients[i])) {
+    crpx_regression_result_free (result);
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  }
   *out = result;
   return CRPX_OK;
 }
@@ -179,10 +184,10 @@ crpx_gaussian_regression (const crpx_covariance *factor, const double *design, s
 crpx_status
 crpx_covariance_solve (const crpx_covariance *factor, const double *input, double *output, size_t count)
 {
-  if (!factor || !input || !output || count != factor->size) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!factor || !input || !output || count != factor->size) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   for (size_t i = 0; i < count; i++) {
     long double value = input[i];
-    if (!isfinite (value)) return CRPX_ERROR_INVALID_ARGUMENT;
+    if (!isfinite (value)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
     for (size_t j = 0; j < i; j++) value -= (long double)factor->lower[i * count + j] * output[j];
     output[i] = (double)(value / factor->lower[i * count + i]);
   }
@@ -191,7 +196,7 @@ crpx_covariance_solve (const crpx_covariance *factor, const double *input, doubl
     long double value = output[i];
     for (size_t j = i + 1; j < count; j++) value -= (long double)factor->lower[j * count + i] * output[j];
     output[i] = (double)(value / factor->lower[i * count + i]);
-    if (!isfinite (output[i])) return CRPX_ERROR_OVERFLOW;
+    if (!isfinite (output[i])) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   }
   return CRPX_OK;
 }
@@ -208,13 +213,14 @@ crpx_logistic_mixed_fit (const crpx_covariance *random_covariance, const double 
                          const uint8_t *response, double tolerance, size_t max_iterations,
                          crpx_regression_workspace *workspace, crpx_logistic_result **out)
 { /* PQL alternates working Gaussian fits with latent Gaussian predictions. The covariance is supplied, not fitted. */
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   if (!random_covariance || !design || !response || !workspace || !predictors ||
       predictors >= random_covariance->size || !isfinite (tolerance) || tolerance <= 0 || !max_iterations)
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   size_t rows = random_covariance->size;
-  if (rows > SIZE_MAX / rows / sizeof (double) || rows > SIZE_MAX / 6 / sizeof (double)) return CRPX_ERROR_OVERFLOW;
+  if (rows > SIZE_MAX / rows / sizeof (double) || rows > SIZE_MAX / 6 / sizeof (double))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   double *matrix = malloc (rows * rows * sizeof (double));
   double *buffer = calloc (6 * rows, sizeof (double));
   crpx_logistic_result *result = calloc (1, sizeof (*result));
@@ -291,7 +297,7 @@ done:
   free (matrix);
   free (buffer);
   crpx_logistic_result_free (result);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 /* Release retained conditional gains and marginal variances. */
@@ -305,35 +311,36 @@ crpx_status
 crpx_gaussian_prediction_new (const crpx_covariance *observed, const double *cross_covariance,
                               const double *target_variances, size_t targets, crpx_gaussian_prediction **out)
 { /* Condition a Gaussian vector once; later response vectors reuse the same gains and variances. */
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!observed || !cross_covariance || !target_variances || !targets) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!observed || !cross_covariance || !target_variances || !targets)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   size_t count = observed->size;
-  if (targets > SIZE_MAX / count / sizeof (double)) return CRPX_ERROR_OVERFLOW;
+  if (targets > SIZE_MAX / count / sizeof (double)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   crpx_gaussian_prediction *prediction = calloc (1, sizeof (*prediction));
-  if (!prediction) return CRPX_ERROR_ALLOCATION;
+  if (!prediction) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   prediction->observations = count;
   prediction->targets = targets;
   prediction->gain = malloc (targets * count * sizeof (double));
   prediction->variances = malloc (targets * sizeof (double));
   if (!prediction->gain || !prediction->variances) {
     crpx_gaussian_prediction_free (prediction);
-    return CRPX_ERROR_ALLOCATION;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   }
   for (size_t target = 0; target < targets; target++) {
     if (!isfinite (target_variances[target]) || target_variances[target] < 0) {
       crpx_gaussian_prediction_free (prediction);
-      return CRPX_ERROR_INVALID_ARGUMENT;
+      return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
     }
     crpx_status status =
         crpx_covariance_solve (observed, cross_covariance + target * count, prediction->gain + target * count, count);
-    if (status != CRPX_OK) { crpx_gaussian_prediction_free (prediction); return status; }
+    if (status != CRPX_OK) { crpx_gaussian_prediction_free (prediction); return CRPX_REPORT_STATUS (status); }
     long double variance = target_variances[target];
     for (size_t i = 0; i < count; i++)
       variance -= (long double)prediction->gain[target * count + i] * cross_covariance[target * count + i];
     if (!isfinite (variance) || variance < -1e-10 * fmax (1, target_variances[target])) {
       crpx_gaussian_prediction_free (prediction);
-      return CRPX_ERROR_INVALID_ARGUMENT;
+      return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
     }
     prediction->variances[target] = (double)fmaxl (0, variance);
   }
@@ -346,16 +353,17 @@ crpx_gaussian_predict (const crpx_gaussian_prediction *prediction, const double 
                        const double *target_means, double *means, double *variances)
 {
   if (!prediction || !response || !observed_means || !target_means || !means || !variances)
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   for (size_t i = 0; i < prediction->observations; i++)
-    if (!isfinite (response[i]) || !isfinite (observed_means[i])) return CRPX_ERROR_INVALID_ARGUMENT;
+    if (!isfinite (response[i]) || !isfinite (observed_means[i]))
+      return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   for (size_t target = 0; target < prediction->targets; target++)
-    if (!isfinite (target_means[target])) return CRPX_ERROR_INVALID_ARGUMENT;
+    if (!isfinite (target_means[target])) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   for (size_t target = 0; target < prediction->targets; target++) {
     long double value = target_means[target];
     for (size_t i = 0; i < prediction->observations; i++)
       value += (long double)prediction->gain[target * prediction->observations + i] * (response[i] - observed_means[i]);
-    if (!isfinite ((double)value)) return CRPX_ERROR_OVERFLOW;
+    if (!isfinite ((double)value)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
     means[target] = (double)value;
     variances[target] = prediction->variances[target];
   }
@@ -367,9 +375,9 @@ static crpx_status
 reserve (double **array, size_t *capacity, size_t required)
 {
   if (required <= *capacity) return CRPX_OK;
-  if (required > SIZE_MAX / sizeof (double)) return CRPX_ERROR_OVERFLOW;
+  if (required > SIZE_MAX / sizeof (double)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   double *replacement = realloc (*array, required * sizeof (double));
-  if (!replacement) return CRPX_ERROR_ALLOCATION;
+  if (!replacement) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   *array = replacement;
   *capacity = required;
   return CRPX_OK;

@@ -31,6 +31,11 @@ main (void)
   const double point[] = {-1.2, 1}, steps[] = {0.5, 0.5};
   size_t iterations;
   assert (crpx_simplex_new (2, rosenbrock, NULL, &s) == CRPX_OK);
+  crpx_status_clear_error ();
+  assert (isnan (crpx_simplex_size (s)) && crpx_status_last_error () == CRPX_ERROR_INVALID_ARGUMENT);
+  assert (isnan (crpx_simplex_best_value (s)));
+  assert (!crpx_simplex_best_point (s));
+  crpx_status_clear_error ();
   assert (crpx_simplex_initialise (s, point, steps) == CRPX_OK);
   assert (crpx_simplex_run (s, 1, 1e-10, 1e-12, &iterations) == CRPX_ERROR_CONVERGENCE && iterations == 1);
   assert (crpx_simplex_run (s, 2000, 1e-10, 1e-12, &iterations) == CRPX_OK);

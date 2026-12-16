@@ -54,13 +54,13 @@ snapshot_order (const crpx_tree *source, ordered_tree *tree)
 {
   crpx_status status = crpx_tree_validate (source);
   size_t used = 0;
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   tree->nodes = crpx_tree_node_count (source);
   tree->leaves = crpx_tree_leaf_count (source);
   tree->root = crpx_tree_root (source);
-  if (!tree->nodes) return CRPX_ERROR_TOPOLOGY;
+  if (!tree->nodes) return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
   if (tree->nodes > SIZE_MAX / sizeof (size_t) - 1 || tree->nodes > SIZE_MAX / sizeof (crpx_node_id))
-    return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   tree->offset = malloc ((tree->nodes + 1) * sizeof (*tree->offset));
   tree->children = malloc (tree->nodes * sizeof (*tree->children));
   tree->initial = malloc (tree->nodes * sizeof (*tree->initial));
@@ -70,7 +70,7 @@ snapshot_order (const crpx_tree *source, ordered_tree *tree)
   tree->rank = malloc (tree->nodes * sizeof (*tree->rank));
   if (!tree->offset || !tree->children || !tree->initial || !tree->stack || !tree->order || !tree->best_order ||
       !tree->rank)
-    return CRPX_ERROR_ALLOCATION;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   for (size_t node = 0; node < tree->nodes; node++) {
     tree->offset[node] = used;
     for (crpx_node_id child = crpx_tree_first_child (source, (crpx_node_id)node); child != CRPX_NODE_NONE;
@@ -88,14 +88,14 @@ crpx_tanglegram_workspace_new (const crpx_tree *first, const crpx_tree *second, 
 { /* Snapshot both topologies and group links by endpoint for repeated crossing counts. */
   crpx_tanglegram_workspace *workspace;
   crpx_status status;
-  if (!result) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *result = NULL;
-  if (!first || !second || (count && !links)) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (count > SIZE_MAX / sizeof (*links)) return CRPX_ERROR_OVERFLOW;
+  if (!first || !second || (count && !links)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (count > SIZE_MAX / sizeof (*links)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   /* This conservative bound also prevents the crossing counter overflowing. */
-  if (count > UINT32_MAX) return CRPX_ERROR_OVERFLOW;
+  if (count > UINT32_MAX) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   workspace = calloc (1, sizeof (*workspace));
-  if (!workspace) return CRPX_ERROR_ALLOCATION;
+  if (!workspace) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   status = snapshot_order (first, &workspace->first);
   if (status == CRPX_OK) status = snapshot_order (second, &workspace->second);
   if (status != CRPX_OK) goto failed;
@@ -127,7 +127,7 @@ crpx_tanglegram_workspace_new (const crpx_tree *first, const crpx_tree *second, 
   return CRPX_OK;
 failed:
   crpx_tanglegram_workspace_free (workspace);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 static void
@@ -252,7 +252,7 @@ crpx_tanglegram_optimise (crpx_tanglegram_workspace *workspace, size_t max_evalu
 { /* Improve both orders, then enumerate permutations until completion or the evaluation limit. */
   ordered_tree *trees[2];
   bool complete = false;
-  if (!workspace || !result) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!workspace || !result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   trees[0] = &workspace->first;
   trees[1] = &workspace->second;
   workspace->evaluations = 0;

@@ -62,15 +62,15 @@ crpx_status
 crpx_hdbscan_run (crpx_distance_generator_t generator, size_t component, size_t min_points, size_t min_cluster_size,
                   crpx_hdbscan_selection selection, bool allow_single_cluster, crpx_hdbscan **out)
 { // Core distances feed the generic dense Prim kernel; no quadratic distance matrix is constructed here.
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   size_t size = crpx_distance_generator_samples (generator);
   if (!generator || !min_points || min_points > size || min_cluster_size < 2 || min_cluster_size > size ||
       component >= crpx_distance_generator_components (generator) || selection > CRPX_HDBSCAN_LEAF || selection < 0)
-    return CRPX_ERROR_INVALID_ARGUMENT;
-  if (size > SIZE_MAX / sizeof (double)) return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (size > SIZE_MAX / sizeof (double)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   double *core = malloc (size * sizeof (*core)), *row = malloc (size * sizeof (*row));
-  if (!core || !row) { free (core); free (row); return CRPX_ERROR_ALLOCATION; }
+  if (!core || !row) { free (core); free (row); return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION); }
   crpx_status status = CRPX_OK;
   for (size_t i = 0; i < size; i++) {
     if (min_points == 1) { core[i] = 0; continue; }
@@ -89,26 +89,26 @@ crpx_hdbscan_run (crpx_distance_generator_t generator, size_t component, size_t 
 done:
   free (core);
   free (row);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
 crpx_hdbscan_from_mst (const crpx_spanning_forest *mst, size_t min_cluster_size, crpx_hdbscan_selection selection,
                        bool allow_single_cluster, crpx_hdbscan **out)
 { // Condense a density hierarchy independently of how its MST was obtained.
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   if (!mst || mst->vertices < 2 || min_cluster_size < 2 || min_cluster_size > mst->vertices ||
       selection > CRPX_HDBSCAN_LEAF || selection < 0)
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   size_t size = mst->vertices;
   if (size > (SIZE_MAX - 1) / 2 || 2 * size > SIZE_MAX / sizeof (crpx_hdbscan_edge) ||
       2 * size > SIZE_MAX / sizeof (struct density_node) || size > SIZE_MAX / sizeof (struct density_task) ||
       size > SIZE_MAX / sizeof (long double))
-    return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   struct density_node *nodes = NULL;
   crpx_status status = density_tree (mst, &nodes);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   crpx_hdbscan *result = calloc (1, sizeof (*result));
   struct density_work work = {0};
   work.size = size;
@@ -163,7 +163,7 @@ done:
   free (work.has_children);
   if (status != CRPX_OK) crpx_hdbscan_free (result);
   else *out = result;
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 static crpx_status
@@ -172,7 +172,7 @@ mutual_reachability (void *data, size_t first, size_t second, double *weight)
   struct density_distances *source = data;
   crpx_status status = crpx_cluster_distance (source->generator, first, second, source->component, weight);
   if (status == CRPX_OK) *weight = fmax (*weight, fmax (source->core[first], source->core[second]));
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 static crpx_status
@@ -180,7 +180,8 @@ density_tree (const crpx_spanning_forest *mst, struct density_node **out)
 { // Kruskal's merge order supplies the binary hierarchy; condensation flattens merges at equal weights.
   *out = NULL;
   size_t size = mst->vertices;
-  if (mst->components != 1 || mst->edge_count != size - 1 || !mst->edges) return CRPX_ERROR_TOPOLOGY;
+  if (mst->components != 1 || mst->edge_count != size - 1 || !mst->edges)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
   crpx_graph_edge *edges = malloc ((size - 1) * sizeof (*edges));
   size_t *parent = malloc (size * sizeof (*parent)), *sizes = malloc (size * sizeof (*sizes));
   size_t *component_node = malloc (size * sizeof (*component_node));
@@ -218,7 +219,7 @@ done:
   free (sizes);
   free (component_node);
   free (nodes);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 static void

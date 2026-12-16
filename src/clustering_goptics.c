@@ -72,25 +72,26 @@ crpx_status
 crpx_optics_run (crpx_distance_generator_t generator, size_t component, size_t min_points, double epsilon,
                  crpx_optics_t *out)
 { // Ankerst et al., SIGMOD (1999): use the same ordering kernel for a full scan or an indexed neighbourhood search.
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!generator || component >= crpx_distance_generator_components (generator)) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!generator || component >= crpx_distance_generator_components (generator))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   struct optics_distances data = {generator, component};
-  return crpx_optics_run_neighbours (crpx_distance_generator_samples (generator), optics_neighbours, &data, min_points,
-                                     epsilon, out);
+  return CRPX_REPORT_STATUS (crpx_optics_run_neighbours (crpx_distance_generator_samples (generator), optics_neighbours,
+                                                         &data, min_points, epsilon, out));
 }
 
 crpx_status
 crpx_optics_run_neighbours (size_t size, crpx_neighbour_callback neighbours, void *data, size_t min_points,
                             double epsilon, crpx_optics_t *out)
 { // Decrease-key updates replace the previous scan of all remaining points at each ordering step.
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   if (!neighbours || !size || !min_points || min_points > size || !isfinite (epsilon) || epsilon < 0)
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_priority_queue queue;
   crpx_status status = crpx_queue_init (&queue, size);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   crpx_optics_t ordering = calloc (1, sizeof (*ordering));
   bool *processed = calloc (size, sizeof (*processed));
   size_t *ids = malloc (size * sizeof (*ids)), *seen = calloc (size, sizeof (*seen));
@@ -169,7 +170,7 @@ done:
   crpx_queue_free (&queue);
   if (status != CRPX_OK) crpx_optics_free (ordering);
   else *out = ordering;
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
@@ -177,8 +178,8 @@ crpx_optics_extract_clusters (const struct crpx_optics_struct *ordering, double 
                               size_t capacity, size_t *cluster_count)
 {
   if (!ordering || !labels || !cluster_count || !isfinite (epsilon) || epsilon < 0 || epsilon > ordering->epsilon)
-    return CRPX_ERROR_INVALID_ARGUMENT;
-  if (capacity < ordering->size) return CRPX_ERROR_OUT_OF_RANGE;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (capacity < ordering->size) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   size_t count = 0, cluster = SIZE_MAX;
   for (size_t position = 0; position < ordering->size; ++position) {
     size_t sample = ordering->order[position];
@@ -210,9 +211,9 @@ optics_neighbours (void *data, size_t query, double epsilon, size_t *ids, double
   for (size_t i = 0; i < size; i++) if (i != query) {
     double distance;
     crpx_status status = crpx_cluster_distance (source->generator, query, i, source->component, &distance);
-    if (status != CRPX_OK) return status;
+    if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
     if (distance <= epsilon) {
-      if (*count == capacity) return CRPX_ERROR_OUT_OF_RANGE;
+      if (*count == capacity) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
       ids[*count] = i;
       distances[(*count)++] = distance;
     }

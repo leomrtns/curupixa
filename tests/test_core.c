@@ -69,7 +69,14 @@ test_strings (void)
   crpx_char_vector_t v, copy;
   size_t removed, old[5];
   OK (crpx_char_vector_new (1, &v));
+  crpx_status_clear_error ();
   assert (!strcmp (crpx_char_vector_get (v, 0), ""));
+  assert (crpx_char_vector_length (v, 0) == 0 && crpx_status_last_error () == CRPX_OK);
+  assert (!crpx_char_vector_get (v, 1) && crpx_status_last_error () == CRPX_ERROR_OUT_OF_RANGE);
+  crpx_status_clear_error ();
+  assert (!crpx_char_vector_length (v, 1) && crpx_status_last_error () == CRPX_ERROR_OUT_OF_RANGE);
+  assert (!crpx_char_vector_get (NULL, 0) && crpx_status_last_error () == CRPX_ERROR_INVALID_ARGUMENT);
+  crpx_status_clear_error ();
   OK (crpx_char_vector_set (v, 0, "taxon"));
   OK (crpx_char_vector_append (v, 0, crpx_char_vector_get (v, 0) + 2));
   assert (!strcmp (crpx_char_vector_get (v, 0), "taxonxon"));

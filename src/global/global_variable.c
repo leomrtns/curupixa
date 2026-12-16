@@ -18,9 +18,9 @@ crpx_global_t
 crpx_global_init (uint64_t seed, const char *level_string)
 {
   crpx_global_t cglob = calloc (1, sizeof (*cglob));
-  if (!cglob) return NULL;
+  if (!cglob) { (void)CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION); return NULL; }
   cglob->runtime_state = malloc (sizeof (*cglob->runtime_state));
-  if (!cglob->runtime_state) { free (cglob); return NULL; }
+  if (!cglob->runtime_state) { free (cglob); (void)CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION); return NULL; }
   atomic_flag_clear (&cglob->runtime_state->rng_lock);
   atomic_flag_clear (&cglob->runtime_state->logger_lock);
   atomic_init (&cglob->runtime_state->references, 1);
@@ -33,9 +33,13 @@ crpx_global_init (uint64_t seed, const char *level_string)
 #if defined(__AVX2__) && (defined(__GNUC__) || defined(__clang__))
   cglob->avx = (__builtin_cpu_supports ("avx2") > 0);
 #endif
-  crpx_get_time_128bits (cglob->elapsed_time);
-  crpx_set_random_generator (cglob, 17, seed);
-  if (!cglob->rng_seed_vector || !cglob->rng_get) { crpx_global_finalise (cglob); return NULL; }
+  crpx_status status = crpx_get_time_128bits_checked (cglob->elapsed_time);
+  if (status == CRPX_OK) status = crpx_set_random_generator_checked (cglob, 17, seed);
+  if (status != CRPX_OK) {
+    crpx_logger_error (cglob, "Could not initialise context: %s", crpx_status_string (status));
+    crpx_global_finalise (cglob);
+    return NULL;
+  }
   return cglob;
 }
 

@@ -35,9 +35,9 @@ struct crpx_parsimony_reconstruction {
 crpx_status
 crpx_reconstruction_workspace_new (crpx_reconstruction_workspace **out)
 {
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = calloc (1, sizeof (**out));
-  return *out ? CRPX_OK : CRPX_ERROR_ALLOCATION;
+  return CRPX_REPORT_STATUS (*out ? CRPX_OK : CRPX_ERROR_ALLOCATION);
 }
 void
 crpx_reconstruction_workspace_clear (crpx_reconstruction_workspace *w)
@@ -69,8 +69,9 @@ static crpx_status
 prepare (const crpx_tree *tree, const crpx_character_data *data, crpx_reconstruction_workspace *w, bool kernels)
 {
   size_t n = crpx_tree_node_count (tree), k = crpx_character_data_states (data), t = crpx_character_data_taxa (data);
-  if (!n || !k || !t) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (k > SIZE_MAX / 5 || n > SIZE_MAX / k || n * k > (SIZE_MAX - 5 * k) / 3) return CRPX_ERROR_OVERFLOW;
+  if (!n || !k || !t) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (k > SIZE_MAX / 5 || n > SIZE_MAX / k || n * k > (SIZE_MAX - 5 * k) / 3)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   crpx_status status = CRPX_OK;
   w->buffers = grow (w->buffers, &w->buffer_capacity, 3 * n * k + 5 * k, sizeof (double), &status);
   w->zeros = grow (w->zeros, &w->zero_capacity, k, sizeof (size_t), &status);
@@ -81,7 +82,7 @@ prepare (const crpx_tree *tree, const crpx_character_data *data, crpx_reconstruc
      reconstruction. */
   if (status == CRPX_OK && !kernels) status = crpx_character_data_map_tips (data, tree, w->tips, t);
   if (status == CRPX_OK) status = crpx_tree_workspace_refresh (w->traversal, tree);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 static void
 normalise (double *v, size_t k)
@@ -135,13 +136,14 @@ crpx_likelihood_reconstruct (const crpx_tree *tree, const crpx_character_data *d
                              const crpx_likelihood_options *options, crpx_reconstruction_workspace *w,
                              crpx_likelihood_reconstruction **out)
 {
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!tree || !data || !m || !w) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!tree || !data || !m || !w) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   size_t n = crpx_tree_node_count (tree), k = crpx_substitution_model_states (m),
          p = crpx_character_data_patterns (data);
-  if (!n || !k || k != crpx_character_data_states (data)) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (n > SIZE_MAX / k || (p && n * k > SIZE_MAX / p / sizeof (double))) return CRPX_ERROR_OVERFLOW;
+  if (!n || !k || k != crpx_character_data_states (data)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (n > SIZE_MAX / k || (p && n * k > SIZE_MAX / p / sizeof (double)))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   crpx_status status = prepare (tree, data, w, true);
   crpx_likelihood_reconstruction *r = NULL;
   if (status != CRPX_OK) goto done;
@@ -216,7 +218,7 @@ crpx_likelihood_reconstruct (const crpx_tree *tree, const crpx_character_data *d
 done:
   crpx_likelihood_reconstruction_free (r);
   crpx_tree_workspace_reset (w->traversal);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 void
 crpx_parsimony_reconstruction_free (crpx_parsimony_reconstruction *r)
@@ -270,24 +272,25 @@ crpx_parsimony_reconstruct (const crpx_tree *tree, const crpx_character_data *da
                             const double *costs, size_t cost_count, double tolerance, crpx_reconstruction_workspace *w,
                             crpx_parsimony_reconstruction **out)
 {
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   if (!tree || !data || !w || !isfinite (tolerance) || tolerance < 0 ||
       (mode != CRPX_PARSIMONY_UNORDERED && mode != CRPX_PARSIMONY_ORDERED && mode != CRPX_PARSIMONY_CUSTOM))
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   size_t n = crpx_tree_node_count (tree), k = crpx_character_data_states (data),
          p = crpx_character_data_patterns (data);
   size_t taxa = crpx_character_data_taxa (data);
-  if (!n || !k) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!n || !k) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (n > SIZE_MAX / k || (p && (n > SIZE_MAX / p / sizeof (size_t) || n * k > SIZE_MAX / p)) ||
       p > SIZE_MAX / sizeof (double))
-    return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   if (mode == CRPX_PARSIMONY_CUSTOM) {
-    if (k > SIZE_MAX / k) return CRPX_ERROR_OVERFLOW;
-    if (!costs || cost_count != k * k) return CRPX_ERROR_INVALID_ARGUMENT;
+    if (k > SIZE_MAX / k) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+    if (!costs || cost_count != k * k) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
     for (size_t i = 0; i < cost_count; ++i)
-      if (!isfinite (costs[i]) || costs[i] < 0 || (i / k == i % k && costs[i] != 0)) return CRPX_ERROR_INVALID_ARGUMENT;
-  } else if (costs || cost_count) return CRPX_ERROR_INVALID_ARGUMENT;
+      if (!isfinite (costs[i]) || costs[i] < 0 || (i / k == i % k && costs[i] != 0))
+        return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  } else if (costs || cost_count) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_status status = prepare (tree, data, w, false);
   crpx_parsimony_reconstruction *r = NULL;
   if (status != CRPX_OK) goto done;
@@ -379,7 +382,7 @@ crpx_parsimony_reconstruct (const crpx_tree *tree, const crpx_character_data *da
 done:
   crpx_parsimony_reconstruction_free (r);
   crpx_tree_workspace_reset (w->traversal);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 void
@@ -393,12 +396,14 @@ crpx_likelihood_joint_states (const crpx_tree *tree, const crpx_character_data *
                               crpx_uniform_function uniform, void *state, crpx_reconstruction_workspace *workspace,
                               crpx_joint_reconstruction **out)
 {
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!tree || !data || !model || !workspace || (sample && !uniform)) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!tree || !data || !model || !workspace || (sample && !uniform))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   size_t nodes = crpx_tree_node_count (tree), patterns = crpx_character_data_patterns (data);
   size_t states = crpx_substitution_model_states (model);
-  if (!nodes || (patterns && nodes > SIZE_MAX / patterns / sizeof (size_t))) return CRPX_ERROR_OVERFLOW;
+  if (!nodes || (patterns && nodes > SIZE_MAX / patterns / sizeof (size_t)))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   crpx_status status = prepare (tree, data, workspace, true);
   crpx_joint_reconstruction *result = NULL;
   if (status != CRPX_OK) goto done;
@@ -461,5 +466,5 @@ crpx_likelihood_joint_states (const crpx_tree *tree, const crpx_character_data *
 done:
   crpx_joint_reconstruction_free (result);
   crpx_tree_workspace_reset (workspace->traversal);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }

@@ -32,12 +32,16 @@ static inline crpx_status
 crpx_queue_init (crpx_priority_queue *queue, size_t capacity)
 {
   *queue = (crpx_priority_queue){0};
-  if (capacity > SIZE_MAX / sizeof (long double) || capacity > SIZE_MAX / sizeof (size_t)) return CRPX_ERROR_OVERFLOW;
+  if (capacity > SIZE_MAX / sizeof (long double) || capacity > SIZE_MAX / sizeof (size_t))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   if (!capacity) return CRPX_OK;
   queue->items = malloc (capacity * sizeof (*queue->items));
   queue->positions = malloc (capacity * sizeof (*queue->positions));
   queue->keys = malloc (capacity * sizeof (*queue->keys));
-  if (!queue->items || !queue->positions || !queue->keys) { crpx_queue_free (queue); return CRPX_ERROR_ALLOCATION; }
+  if (!queue->items || !queue->positions || !queue->keys) {
+    crpx_queue_free (queue);
+    return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+  }
   queue->capacity = capacity;
   for (size_t i = 0; i < capacity; i++) queue->positions[i] = SIZE_MAX;
   return CRPX_OK;

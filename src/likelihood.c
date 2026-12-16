@@ -32,9 +32,9 @@ crpx_likelihood_options_init (crpx_likelihood_options *o)
 crpx_status
 crpx_likelihood_workspace_new (crpx_likelihood_workspace **out)
 {
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = calloc (1, sizeof (**out));
-  return *out ? CRPX_OK : CRPX_ERROR_ALLOCATION;
+  return CRPX_REPORT_STATUS (*out ? CRPX_OK : CRPX_ERROR_ALLOCATION);
 }
 void
 crpx_likelihood_workspace_clear (crpx_likelihood_workspace *w)
@@ -83,14 +83,15 @@ crpx_likelihood_binding_free (crpx_likelihood_binding *b)
 crpx_status
 crpx_likelihood_binding_new (const crpx_tree *tree, const crpx_character_data *data, crpx_likelihood_binding **out)
 {
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!tree || !data || !crpx_tree_node_count (tree)) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!tree || !data || !crpx_tree_node_count (tree)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   size_t nodes = crpx_tree_node_count (tree), taxa = crpx_character_data_taxa (data);
-  if (nodes > SIZE_MAX / sizeof (size_t) || taxa > SIZE_MAX / sizeof (crpx_node_id)) return CRPX_ERROR_OVERFLOW;
+  if (nodes > SIZE_MAX / sizeof (size_t) || taxa > SIZE_MAX / sizeof (crpx_node_id))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   crpx_likelihood_binding *b = calloc (1, sizeof (*b));
   crpx_node_id *tips = malloc (taxa * sizeof (*tips));
-  if (!b || !tips) { free (b); free (tips); return CRPX_ERROR_ALLOCATION; }
+  if (!b || !tips) { free (b); free (tips); return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION); }
   crpx_status status = crpx_character_data_retain (data);
   if (status == CRPX_OK) { b->data = data; status = crpx_tree_clone (tree, &b->tree); }
   if (status == CRPX_OK) {
@@ -107,15 +108,15 @@ crpx_likelihood_binding_new (const crpx_tree *tree, const crpx_character_data *d
   free (tips);
   if (status != CRPX_OK) crpx_likelihood_binding_free (b);
   else *out = b;
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 static crpx_status
 reserve (double **array, size_t *capacity, size_t count)
 {
   if (count <= *capacity) return CRPX_OK;
-  if (count > SIZE_MAX / sizeof (double)) return CRPX_ERROR_OVERFLOW;
+  if (count > SIZE_MAX / sizeof (double)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   double *grown = realloc (*array, count * sizeof (double));
-  if (!grown) return CRPX_ERROR_ALLOCATION;
+  if (!grown) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   *array = grown;
   *capacity = count;
   return CRPX_OK;
@@ -126,7 +127,7 @@ evaluate_core (const crpx_tree *tree, const crpx_character_data *data, const crp
                const crpx_likelihood_binding *binding, bool joint)
 { /* Reuse numerical arrays while pruning each pattern; prepared bindings skip tip remapping and traversal setup. */
   if (w) w->valid = false;
-  if (!tree || !data || !m || !w || !result) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!tree || !data || !m || !w || !result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_likelihood_options defaults;
   crpx_likelihood_options_init (&defaults);
   const crpx_likelihood_options *o = options ? options : &defaults;
@@ -135,12 +136,12 @@ evaluate_core (const crpx_tree *tree, const crpx_character_data *data, const crp
   if (!nodes || crpx_character_data_states (data) != states ||
       (o->branch_mode != CRPX_BRANCH_FIXED && o->branch_mode != CRPX_BRANCH_SITEWISE_EXPONENTIAL) ||
       (o->edge_values ? o->edge_count != nodes : o->edge_count != 0))
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   size_t blocks = o->retain_partials ? patterns : (patterns ? 1 : 0);
   if (nodes > SIZE_MAX / sizeof (crpx_log_kernel) || nodes > SIZE_MAX / sizeof (size_t) ||
       taxa > SIZE_MAX / sizeof (crpx_node_id) || states > SIZE_MAX / nodes ||
       (blocks && nodes * states > SIZE_MAX / blocks) || (blocks && nodes > SIZE_MAX / blocks))
-    return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   crpx_status status = CRPX_OK;
   crpx_tree_workspace *traversal = binding ? binding->traversal : NULL;
   crpx_node_id *tips = binding ? NULL : malloc (taxa * sizeof (*tips));
@@ -276,13 +277,13 @@ evaluate_core (const crpx_tree *tree, const crpx_character_data *data, const crp
   *result = (double)total;
 done:
   if (!binding) { free (tips); free (tip_index); crpx_tree_workspace_free (traversal); }
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 crpx_status
 crpx_likelihood_evaluate (const crpx_tree *tree, const crpx_character_data *data, const crpx_substitution_model *model,
                           const crpx_likelihood_options *options, crpx_likelihood_workspace *workspace, double *score)
 {
-  return evaluate_core (tree, data, model, options, workspace, score, NULL, false);
+  return CRPX_REPORT_STATUS (evaluate_core (tree, data, model, options, workspace, score, NULL, false));
 }
 crpx_status
 crpx_likelihood_evaluate_prepared (const crpx_likelihood_binding *binding, const crpx_substitution_model *model,
@@ -291,9 +292,10 @@ crpx_likelihood_evaluate_prepared (const crpx_likelihood_binding *binding, const
 {
   if (!binding) {
     if (workspace) workspace->valid = false;
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   }
-  return evaluate_core (binding->tree, binding->data, model, options, workspace, score, binding, false);
+  return CRPX_REPORT_STATUS (
+      evaluate_core (binding->tree, binding->data, model, options, workspace, score, binding, false));
 }
 const double *
 crpx_likelihood_workspace_pattern_log_likelihoods (const crpx_likelihood_workspace *w, size_t *count)
@@ -305,9 +307,9 @@ crpx_status
 crpx_likelihood_workspace_log_partial (const crpx_likelihood_workspace *w, crpx_node_id node, size_t pattern,
                                        const double **values, double *scale)
 {
-  if (!w || !values || !scale) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (!w->valid || !w->retained) return CRPX_ERROR_NOT_FOUND;
-  if (node >= w->nodes || pattern >= w->patterns) return CRPX_ERROR_OUT_OF_RANGE;
+  if (!w || !values || !scale) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!w->valid || !w->retained) return CRPX_REPORT_STATUS (CRPX_ERROR_NOT_FOUND);
+  if (node >= w->nodes || pattern >= w->patterns) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   *values = w->partials + (pattern * w->nodes + node) * w->states;
   *scale = w->scales[pattern * w->nodes + node];
   return CRPX_OK;
@@ -316,11 +318,11 @@ crpx_status
 crpx_likelihood_workspace_partial (crpx_likelihood_workspace *w, crpx_node_id node, size_t pattern,
                                    const double **values, double *scale)
 {
-  if (!values || !scale) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!values || !scale) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   const double *logs;
   double offset;
   crpx_status status = crpx_likelihood_workspace_log_partial (w, node, pattern, &logs, &offset);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   for (size_t s = 0; s < w->states; ++s) w->scratch[s] = exp (logs[s]);
   *values = w->scratch;
   *scale = offset;
@@ -338,5 +340,5 @@ crpx_private_likelihood_evaluate_joint (const crpx_tree *tree, const crpx_charac
                                         const crpx_substitution_model *model, const crpx_likelihood_options *options,
                                         crpx_likelihood_workspace *workspace, double *score)
 {
-  return evaluate_core (tree, data, model, options, workspace, score, NULL, true);
+  return CRPX_REPORT_STATUS (evaluate_core (tree, data, model, options, workspace, score, NULL, true));
 }

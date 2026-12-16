@@ -51,12 +51,13 @@ crpx_splitset_from_tree (const crpx_tree *tree, const crpx_node_id *tips, size_t
   crpx_bipartition_t *descendants = NULL;
   crpx_status status;
   size_t nodes = crpx_tree_node_count (tree);
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!tree || !nodes || !tips || !taxa) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (nodes > SIZE_MAX / sizeof (*descendants)) return CRPX_ERROR_OVERFLOW;
+  if (!tree || !nodes || !tips || !taxa) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (nodes > SIZE_MAX / sizeof (*descendants)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   for (size_t i = 0; i < taxa; ++i)
-    if (tips[i] >= nodes || crpx_tree_first_child (tree, tips[i]) != CRPX_NODE_NONE) return CRPX_ERROR_INVALID_ARGUMENT;
+    if (tips[i] >= nodes || crpx_tree_first_child (tree, tips[i]) != CRPX_NODE_NONE)
+      return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   status = crpx_tree_workspace_new (CRPX_TREE_WORKSPACE_TRAVERSAL, &w);
   if (status == CRPX_OK) status = crpx_tree_workspace_refresh (w, tree);
   if (status == CRPX_OK) status = crpx_hashtable_new (nodes, 0, &unique);
@@ -102,21 +103,23 @@ done:
   crpx_tree_workspace_free (w);
   if (status != CRPX_OK) crpx_splitset_free (s);
   else *out = s;
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
 crpx_splitset_compare (const crpx_splitset *a, const crpx_splitset *b, size_t *rf, uint64_t *assignment_cost)
 { /* Match common splits first; build the assignment problem only when its cost is requested. */
-  if (!a || !b || a->taxa != b->taxa || (!rf && !assignment_cost)) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!a || !b || a->taxa != b->taxa || (!rf && !assignment_cost))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   size_t *left = NULL, *right = NULL, *assignment = NULL;
   double *costs = NULL;
   crpx_bipartition_t difference = NULL;
   crpx_hashtable_t common = NULL;
   bool *matched = NULL;
   crpx_status status = CRPX_OK;
-  if (a->count > SIZE_MAX - b->count) return CRPX_ERROR_OVERFLOW;
-  if (a->count > SIZE_MAX / sizeof (size_t) || b->count > SIZE_MAX / sizeof (size_t)) return CRPX_ERROR_OVERFLOW;
+  if (a->count > SIZE_MAX - b->count) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  if (a->count > SIZE_MAX / sizeof (size_t) || b->count > SIZE_MAX / sizeof (size_t))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   if (assignment_cost) {
     left = a->count ? malloc (a->count * sizeof (size_t)) : NULL;
     right = b->count ? malloc (b->count * sizeof (size_t)) : NULL;
@@ -188,5 +191,5 @@ done:
   free (matched);
   crpx_hashtable_free (common);
   crpx_bipartition_free (difference);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }

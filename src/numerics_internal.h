@@ -30,7 +30,7 @@ crpx_qr_reflector (double *matrix, double *response, size_t rows, size_t columns
 {
   double old = matrix[column * columns + column], diagonal = -copysign (norm, old);
   double first = old - diagonal, tau = (diagonal - old) / diagonal;
-  if (!isfinite (first)) return CRPX_ERROR_NUMERIC;
+  if (!isfinite (first)) return CRPX_REPORT_STATUS (CRPX_ERROR_NUMERIC);
   matrix[column * columns + column] = diagonal;
   for (size_t i = column + 1; i < rows; ++i) matrix[i * columns + column] /= first;
   for (size_t j = column + 1; j < columns; ++j) {

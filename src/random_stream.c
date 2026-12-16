@@ -61,7 +61,7 @@ crpx_rng_xoshiro_jump_seed256 (void *vstate)
 void
 crpx_rng_stream_init (crpx_rng_stream *stream, uint64_t seed, uint64_t stream_id)
 {
-  if (!stream) return;
+  if (!stream) { CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT); return; }
   /* Hash the worker/rank identifier before combining it with the user seed. */
   uint64_t identifier = stream_id;
   uint64_t initial = seed ^ crpx_rng_splitmix_seed64 (&identifier);
@@ -72,14 +72,15 @@ crpx_rng_stream_init (crpx_rng_stream *stream, uint64_t seed, uint64_t stream_id
 uint64_t
 crpx_rng_stream_next (crpx_rng_stream *stream)
 {
-  return stream ? crpx_xoroshiro_pp_seed256 (stream->state) : 0;
+  if (!stream) return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), 0);
+  return crpx_xoroshiro_pp_seed256 (stream->state);
 }
 
 /* Reduce without modulo bias or compiler-specific wide integer requirements. */
 crpx_status
 crpx_rng_stream_range (crpx_rng_stream *stream, uint64_t bound, uint64_t *result)
 {
-  if (!stream || !bound || !result) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!stream || !bound || !result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   /* Lemire multiply-high rejection, expressed with 32-bit limbs so the core also builds on compilers without uint128. Keep historical
      integer draws. */
   uint64_t low, high, threshold = (uint64_t)(-bound) % bound;
@@ -102,7 +103,7 @@ crpx_rng_stream_range (crpx_rng_stream *stream, uint64_t bound, uint64_t *result
 double
 crpx_rng_stream_double (crpx_rng_stream *stream)
 {
-  if (!stream) return NAN;
+  if (!stream) return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
   return (double)(crpx_rng_stream_next (stream) >> 11) * 0x1.0p-53;
 }
 
@@ -110,14 +111,15 @@ crpx_rng_stream_double (crpx_rng_stream *stream)
 void
 crpx_rng_stream_jump (crpx_rng_stream *stream)
 { // Copy a seeded stream before jumping it to assign successive non-overlapping blocks to workers.
-  if (stream) crpx_rng_xoshiro_jump_seed256 (stream->state);
+  if (!stream) { CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT); return; }
+  crpx_rng_xoshiro_jump_seed256 (stream->state);
 }
 
 /* Draw an open-interval uniform variate and advance local state. */
 double
 crpx_splitmix_uniform (uint64_t *state)
 {
-  if (!state) return NAN;
+  if (!state) return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
   uint64_t value = crpx_rng_splitmix_seed64 (state);
   return ((double)(value >> 12) + 0.5) * 0x1p-52;
 }
@@ -132,7 +134,7 @@ crpx_splitmix_normal (uint64_t *state)
 double
 crpx_splitmix_gamma (uint64_t *state, double shape)
 {
-  if (!state || !isfinite (shape) || shape <= 0) return NAN;
+  if (!state || !isfinite (shape) || shape <= 0) return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
   if (shape < 1) return crpx_splitmix_gamma (state, shape + 1) * pow (crpx_splitmix_uniform (state), 1 / shape);
   double d = shape - 1.0 / 3, c = 1 / sqrt (9 * d);
   for (size_t i = 0; i < 1000000; ++i) {
@@ -142,16 +144,17 @@ crpx_splitmix_gamma (uint64_t *state, double shape)
     double u = crpx_splitmix_uniform (state);
     if (u < 1 - 0.0331 * z * z * z * z || log (u) < 0.5 * z * z + d * (1 - v + log (v))) return d * v;
   }
-  return NAN;
+  return (CRPX_REPORT_STATUS (CRPX_ERROR_CONVERGENCE), NAN);
 }
 
 /* Sample a normal restricted to nonnegative values; switch to exponential proposals in the far tail. */
 double
 crpx_splitmix_trunc_normal (uint64_t *state, double mean, double sd)
 {
-  if (!state || !isfinite (mean) || !isfinite (sd) || sd <= 0) return NAN;
+  if (!state || !isfinite (mean) || !isfinite (sd) || sd <= 0)
+    return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
   double a = -mean / sd;
-  if (!isfinite (a)) return NAN;
+  if (!isfinite (a)) return (CRPX_REPORT_STATUS (CRPX_ERROR_NUMERIC), NAN);
   if (a <= 0) {
     for (size_t i = 0; i < 1000000; ++i) {
       double z = crpx_splitmix_normal (state);
@@ -164,5 +167,5 @@ crpx_splitmix_trunc_normal (uint64_t *state, double mean, double sd)
       if (-log (crpx_splitmix_uniform (state)) >= delta * delta / 2) return sd * excess;
     }
   }
-  return NAN;
+  return (CRPX_REPORT_STATUS (CRPX_ERROR_CONVERGENCE), NAN);
 }

@@ -51,15 +51,15 @@ crpx_tree_comparison_new (const crpx_tree *tree, const crpx_node_id *tips, size_
   split_record *records = NULL;
   double *heights = NULL, *lengths = NULL;
   crpx_status status;
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!tree || !tips || !taxa) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!tree || !tips || !taxa) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   size_t nodes = crpx_tree_node_count (tree), words = taxa / 64 + (taxa % 64 != 0);
   if (!nodes || nodes > SIZE_MAX / sizeof (split_record) || nodes > SIZE_MAX / words / sizeof (uint64_t) ||
       taxa > SIZE_MAX / taxa / sizeof (double))
-    return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   status = crpx_ancestry_index_new (tree, &ancestry);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   for (size_t i = 0; i < taxa; i++) {
     if (!crpx_ancestry_index_is_leaf (ancestry, tips[i])) { status = CRPX_ERROR_INVALID_ARGUMENT; goto done; }
     for (size_t j = 0; j < i; j++) if (tips[i] == tips[j]) { status = CRPX_ERROR_INVALID_ARGUMENT; goto done; }
@@ -162,14 +162,14 @@ done:
   free (records);
   free (heights);
   free (lengths);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 crpx_status
 crpx_tree_comparison_distance (const crpx_tree_comparison *first, const crpx_tree_comparison *second,
                                crpx_tree_distance_result *result)
 {
   if (!first || !second || !result || first->taxa != second->taxa || first->rooted != second->rooted)
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_tree_distance_result distance = {0};
   distance.taxa = first->taxa;
   distance.first_tree_tips = first->tree_tips;
@@ -206,7 +206,7 @@ crpx_tree_comparison_distance (const crpx_tree_comparison *first, const crpx_tre
   if (first->lengths && second->lengths &&
       (!isfinite (distance.branch_score) || !isfinite (distance.branch_scale) || !isfinite (distance.weighted_rf) ||
        !isfinite (distance.length_scale)))
-    return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   if (!first->lengths || !second->lengths)
     distance.weighted_rf = distance.branch_score = distance.length_scale = distance.branch_scale = NAN;
   *result = distance;
@@ -218,7 +218,7 @@ crpx_tree_comparison_kendall_colijn (const crpx_tree_comparison *first, const cr
 {
   if (!first || !second || !distance || !first->rooted || !second->rooted || first->taxa != second->taxa ||
       !isfinite (lambda) || lambda < 0 || lambda > 1 || (lambda && (!first->lengths || !second->lengths)))
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   long double squared = 0;
   for (size_t i = 0; i < first->taxa; i++) {
     double terminal = lambda * (first->pendants[i] - second->pendants[i]);
@@ -231,7 +231,7 @@ crpx_tree_comparison_kendall_colijn (const crpx_tree_comparison *first, const cr
     }
   }
   double value = (double)sqrtl (squared);
-  if (!isfinite (value)) return CRPX_ERROR_OVERFLOW;
+  if (!isfinite (value)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   *distance = value;
   return CRPX_OK;
 }
@@ -241,7 +241,7 @@ crpx_tree_comparison_path_difference (const crpx_tree_comparison *first, const c
 {
   if (!first || !second || !distance || first->taxa != second->taxa || first->rooted != second->rooted ||
       (weighted && (!first->lengths || !second->lengths)))
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   long double squared = 0;
   const double *left = weighted ? first->path_length : first->path_depth;
   const double *right = weighted ? second->path_length : second->path_depth;
@@ -251,7 +251,7 @@ crpx_tree_comparison_path_difference (const crpx_tree_comparison *first, const c
       squared += difference * difference;
     }
   double value = (double)sqrtl (squared);
-  if (!isfinite (value)) return CRPX_ERROR_OVERFLOW;
+  if (!isfinite (value)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   *distance = value;
   return CRPX_OK;
 }
@@ -265,7 +265,7 @@ crpx_tree_weighted_distances (const crpx_tree *first, const crpx_tree *second, b
   if (status == CRPX_OK) status = crpx_tree_comparison_distance (left, right, result);
   crpx_tree_comparison_free (left);
   crpx_tree_comparison_free (right);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 crpx_status
 crpx_tree_kendall_colijn_distance (const crpx_tree *first, const crpx_tree *second, double lambda, double *distance)
@@ -275,7 +275,7 @@ crpx_tree_kendall_colijn_distance (const crpx_tree *first, const crpx_tree *seco
   if (status == CRPX_OK) status = crpx_tree_comparison_kendall_colijn (left, right, lambda, distance);
   crpx_tree_comparison_free (left);
   crpx_tree_comparison_free (right);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 crpx_status
 crpx_tree_path_difference (const crpx_tree *first, const crpx_tree *second, bool weighted, double *distance)
@@ -285,7 +285,7 @@ crpx_tree_path_difference (const crpx_tree *first, const crpx_tree *second, bool
   if (status == CRPX_OK) status = crpx_tree_comparison_path_difference (left, right, weighted, distance);
   crpx_tree_comparison_free (left);
   crpx_tree_comparison_free (right);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 static crpx_status
 prepare_pair (const crpx_tree *first, const crpx_tree *second, bool rooted, bool lengths, crpx_tree_comparison **left,
@@ -298,7 +298,7 @@ prepare_pair (const crpx_tree *first, const crpx_tree *second, bool rooted, bool
   if (status == CRPX_OK)
     status = crpx_tree_comparison_new (second, correspondence->second, correspondence->taxa, rooted, lengths, right);
   crpx_tip_correspondence_free (correspondence);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 static int

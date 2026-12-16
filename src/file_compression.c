@@ -83,14 +83,14 @@ initialise_codec (crpx_file *file)
   case CRPX_FILE_GZIP: {
     int code = file->writing ? deflateInit2 (&file->gzip, Z_DEFAULT_COMPRESSION, Z_DEFLATED, 31, 8, Z_DEFAULT_STRATEGY)
                              : inflateInit2 (&file->gzip, 31);
-    if (code != Z_OK) return code == Z_MEM_ERROR ? CRPX_ERROR_ALLOCATION : CRPX_ERROR_IO;
+    if (code != Z_OK) return CRPX_REPORT_STATUS (code == Z_MEM_ERROR ? CRPX_ERROR_ALLOCATION : CRPX_ERROR_IO);
     break;
   }
 #endif
 #ifdef HAVE_BZIP2
   case CRPX_FILE_BZIP2: {
     int code = file->writing ? BZ2_bzCompressInit (&file->bzip2, 9, 0, 30) : BZ2_bzDecompressInit (&file->bzip2, 0, 0);
-    if (code != BZ_OK) return code == BZ_MEM_ERROR ? CRPX_ERROR_ALLOCATION : CRPX_ERROR_IO;
+    if (code != BZ_OK) return CRPX_REPORT_STATUS (code == BZ_MEM_ERROR ? CRPX_ERROR_ALLOCATION : CRPX_ERROR_IO);
     break;
   }
 #endif
@@ -98,12 +98,12 @@ initialise_codec (crpx_file *file)
   case CRPX_FILE_XZ: {
     lzma_ret code = file->writing ? lzma_easy_encoder (&file->xz, 6, LZMA_CHECK_CRC64)
                                   : lzma_stream_decoder (&file->xz, UINT64_MAX, LZMA_CONCATENATED);
-    if (code != LZMA_OK) return code == LZMA_MEM_ERROR ? CRPX_ERROR_ALLOCATION : CRPX_ERROR_IO;
+    if (code != LZMA_OK) return CRPX_REPORT_STATUS (code == LZMA_MEM_ERROR ? CRPX_ERROR_ALLOCATION : CRPX_ERROR_IO);
     break;
   }
 #endif
   default:
-    return CRPX_ERROR_UNSUPPORTED;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
   }
   file->codec_initialised = true;
   return CRPX_OK;
@@ -140,25 +140,26 @@ destroy_codec (crpx_file *file)
 crpx_status
 crpx_file_open (const char *path, const char *mode, crpx_file_format format, crpx_file **out)
 {
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   if (!path || !mode || (strcmp (mode, "r") && strcmp (mode, "w")) || format < CRPX_FILE_AUTO || format > CRPX_FILE_XZ)
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   bool writing = mode[0] == 'w';
   if (format == CRPX_FILE_AUTO && writing)
     format = has_suffix (path, ".gz")    ? CRPX_FILE_GZIP
              : has_suffix (path, ".bz2") ? CRPX_FILE_BZIP2
              : has_suffix (path, ".xz")  ? CRPX_FILE_XZ
                                          : CRPX_FILE_RAW;
-  if (format != CRPX_FILE_AUTO && !crpx_file_format_available (format)) return CRPX_ERROR_UNSUPPORTED;
+  if (format != CRPX_FILE_AUTO && !crpx_file_format_available (format))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
   crpx_file *file = calloc (1, sizeof (*file));
-  if (!file) return CRPX_ERROR_ALLOCATION;
+  if (!file) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   file->writing = writing;
   file->raw = fopen (path, writing ? "wb" : "rb");
-  if (!file->raw) { free (file); return CRPX_ERROR_IO; }
+  if (!file->raw) { free (file); return CRPX_REPORT_STATUS (CRPX_ERROR_IO); }
   if (format == CRPX_FILE_AUTO) {
     file->input_size = fread (file->input, 1, 6, file->raw);
-    if (ferror (file->raw)) { fclose (file->raw); free (file); return CRPX_ERROR_IO; }
+    if (ferror (file->raw)) { fclose (file->raw); free (file); return CRPX_REPORT_STATUS (CRPX_ERROR_IO); }
     const unsigned char *magic = file->input;
     size_t count = file->input_size;
     format = count >= 2 && magic[0] == 0x1f && magic[1] == 0x8b ? CRPX_FILE_GZIP
@@ -171,9 +172,13 @@ crpx_file_open (const char *path, const char *mode, crpx_file_format format, crp
                  : CRPX_FILE_RAW;
   }
   file->format = format;
-  if (!crpx_file_format_available (format)) { fclose (file->raw); free (file); return CRPX_ERROR_UNSUPPORTED; }
+  if (!crpx_file_format_available (format)) {
+    fclose (file->raw);
+    free (file);
+    return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
+  }
   crpx_status status = initialise_codec (file);
-  if (status != CRPX_OK) { fclose (file->raw); free (file); return status; }
+  if (status != CRPX_OK) { fclose (file->raw); free (file); return CRPX_REPORT_STATUS (status); }
   *out = file;
   return CRPX_OK;
 }
@@ -202,8 +207,8 @@ codec_step (crpx_file *file, const unsigned char *input, size_t input_size, unsi
     *consumed = input_size - file->gzip.avail_in;
     *produced = output_size - file->gzip.avail_out;
     *ended = code == Z_STREAM_END;
-    if (code == Z_MEM_ERROR) return CRPX_ERROR_ALLOCATION;
-    return code == Z_OK || code == Z_BUF_ERROR || *ended ? CRPX_OK : CRPX_ERROR_IO;
+    if (code == Z_MEM_ERROR) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+    return CRPX_REPORT_STATUS (code == Z_OK || code == Z_BUF_ERROR || *ended ? CRPX_OK : CRPX_ERROR_IO);
   }
 #endif
 #ifdef HAVE_BZIP2
@@ -217,8 +222,9 @@ codec_step (crpx_file *file, const unsigned char *input, size_t input_size, unsi
     *consumed = input_size - file->bzip2.avail_in;
     *produced = output_size - file->bzip2.avail_out;
     *ended = code == BZ_STREAM_END;
-    if (code == BZ_MEM_ERROR) return CRPX_ERROR_ALLOCATION;
-    return code == BZ_OK || code == BZ_RUN_OK || code == BZ_FINISH_OK || *ended ? CRPX_OK : CRPX_ERROR_IO;
+    if (code == BZ_MEM_ERROR) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+    return CRPX_REPORT_STATUS (code == BZ_OK || code == BZ_RUN_OK || code == BZ_FINISH_OK || *ended ? CRPX_OK
+                                                                                                    : CRPX_ERROR_IO);
   }
 #endif
 #ifdef HAVE_LZMA
@@ -231,12 +237,12 @@ codec_step (crpx_file *file, const unsigned char *input, size_t input_size, unsi
     *consumed = input_size - file->xz.avail_in;
     *produced = output_size - file->xz.avail_out;
     *ended = code == LZMA_STREAM_END;
-    if (code == LZMA_MEM_ERROR) return CRPX_ERROR_ALLOCATION;
-    return code == LZMA_OK || *ended ? CRPX_OK : CRPX_ERROR_IO;
+    if (code == LZMA_MEM_ERROR) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+    return CRPX_REPORT_STATUS (code == LZMA_OK || *ended ? CRPX_OK : CRPX_ERROR_IO);
   }
 #endif
   default:
-    return CRPX_ERROR_UNSUPPORTED;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
   }
 }
 
@@ -246,7 +252,7 @@ fill_input (crpx_file *file)
   if (file->input_position < file->input_size || file->input_eof) return CRPX_OK;
   file->input_position = 0;
   file->input_size = fread (file->input, 1, sizeof (file->input), file->raw);
-  if (ferror (file->raw)) return CRPX_ERROR_IO;
+  if (ferror (file->raw)) return CRPX_REPORT_STATUS (CRPX_ERROR_IO);
   if (!file->input_size) file->input_eof = true;
   return CRPX_OK;
 }
@@ -255,7 +261,7 @@ static crpx_status
 read_backend (crpx_file *file, void *buffer, size_t capacity, size_t *count)
 {
   *count = 0;
-  if (file->failure != CRPX_OK) return file->failure;
+  if (file->failure != CRPX_OK) return CRPX_REPORT_STATUS (file->failure);
   if (!capacity || file->read_finished) return CRPX_OK;
   unsigned char *output = buffer;
   if (file->format == CRPX_FILE_RAW) {
@@ -265,12 +271,12 @@ read_backend (crpx_file *file, void *buffer, size_t capacity, size_t *count)
     file->input_position += pending;
     *count = pending;
     if (pending < capacity) *count += fread (output + pending, 1, capacity - pending, file->raw);
-    if (ferror (file->raw)) return file->failure = CRPX_ERROR_IO;
+    if (ferror (file->raw)) return CRPX_REPORT_STATUS (file->failure = CRPX_ERROR_IO);
     return CRPX_OK;
   }
   while (*count < capacity && !file->read_finished) {
     crpx_status status = fill_input (file);
-    if (status != CRPX_OK) return file->failure = status;
+    if (status != CRPX_OK) return CRPX_REPORT_STATUS (file->failure = status);
     if (file->member_end) {
       if (file->input_position == file->input_size && file->input_eof) { file->read_finished = true; break; }
       destroy_codec (file);
@@ -281,7 +287,7 @@ read_backend (crpx_file *file, void *buffer, size_t capacity, size_t *count)
       if (file->format == CRPX_FILE_BZIP2) memset (&file->bzip2, 0, sizeof (file->bzip2));
 #endif
       status = initialise_codec (file);
-      if (status != CRPX_OK) return file->failure = status;
+      if (status != CRPX_OK) return CRPX_REPORT_STATUS (file->failure = status);
       file->member_end = false;
     }
     size_t consumed, produced;
@@ -290,11 +296,11 @@ read_backend (crpx_file *file, void *buffer, size_t capacity, size_t *count)
                          output + *count, capacity - *count, file->input_eof, &consumed, &produced, &ended);
     file->input_position += consumed;
     *count += produced;
-    if (status != CRPX_OK) return file->failure = status;
+    if (status != CRPX_OK) return CRPX_REPORT_STATUS (file->failure = status);
     if (ended) {
       if (file->format == CRPX_FILE_XZ) file->read_finished = true;
       else file->member_end = true;
-    } else if (!consumed && !produced) return file->failure = CRPX_ERROR_IO;
+    } else if (!consumed && !produced) return CRPX_REPORT_STATUS (file->failure = CRPX_ERROR_IO);
   }
   return CRPX_OK;
 }
@@ -302,9 +308,10 @@ read_backend (crpx_file *file, void *buffer, size_t capacity, size_t *count)
 crpx_status
 crpx_file_read (crpx_file *file, void *buffer, size_t capacity, size_t *read_size)
 {
-  if (!file || (!buffer && capacity) || !read_size || file->writing) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!file || (!buffer && capacity) || !read_size || file->writing)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *read_size = 0;
-  if (file->failure != CRPX_OK) return file->failure;
+  if (file->failure != CRPX_OK) return CRPX_REPORT_STATUS (file->failure);
   size_t buffered = file->line_size - file->line_position;
   if (buffered) {
     if (buffered > capacity) buffered = capacity;
@@ -313,7 +320,7 @@ crpx_file_read (crpx_file *file, void *buffer, size_t capacity, size_t *read_siz
     *read_size = buffered;
     return CRPX_OK;
   }
-  return read_backend (file, buffer, capacity, read_size);
+  return CRPX_REPORT_STATUS (read_backend (file, buffer, capacity, read_size));
 }
 
 static crpx_status
@@ -325,10 +332,12 @@ encode (crpx_file *file, const unsigned char *input, size_t length, bool finish)
     size_t consumed, produced;
     crpx_status status =
         codec_step (file, input, length, output, sizeof (output), finish, &consumed, &produced, &ended);
-    if (status != CRPX_OK) return file->failure = status;
-    if (produced && fwrite (output, 1, produced, file->raw) != produced) return file->failure = CRPX_ERROR_IO;
+    if (status != CRPX_OK) return CRPX_REPORT_STATUS (file->failure = status);
+    if (produced && fwrite (output, 1, produced, file->raw) != produced)
+      return CRPX_REPORT_STATUS (file->failure = CRPX_ERROR_IO);
     if (consumed) { input += consumed; length -= consumed; }
-    if (!consumed && !produced && !ended && (length || finish)) return file->failure = CRPX_ERROR_IO;
+    if (!consumed && !produced && !ended && (length || finish))
+      return CRPX_REPORT_STATUS (file->failure = CRPX_ERROR_IO);
   } while (length || (finish && !ended));
   return CRPX_OK;
 }
@@ -336,47 +345,47 @@ encode (crpx_file *file, const unsigned char *input, size_t length, bool finish)
 crpx_status
 crpx_file_write (crpx_file *file, const void *buffer, size_t length)
 {
-  if (!file || (!buffer && length) || !file->writing) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (file->failure != CRPX_OK) return file->failure;
+  if (!file || (!buffer && length) || !file->writing) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (file->failure != CRPX_OK) return CRPX_REPORT_STATUS (file->failure);
   if (!length) return CRPX_OK;
   if (file->format == CRPX_FILE_RAW) {
-    if (fwrite (buffer, 1, length, file->raw) != length) return file->failure = CRPX_ERROR_IO;
+    if (fwrite (buffer, 1, length, file->raw) != length) return CRPX_REPORT_STATUS (file->failure = CRPX_ERROR_IO);
     return CRPX_OK;
   }
-  return encode (file, buffer, length, false);
+  return CRPX_REPORT_STATUS (encode (file, buffer, length, false));
 }
 
 crpx_status
 crpx_file_close (crpx_file *file)
 {
-  if (!file) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!file) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_status status = file->failure;
   if (file->writing && file->format != CRPX_FILE_RAW && status == CRPX_OK) status = encode (file, NULL, 0, true);
   destroy_codec (file);
   if (fclose (file->raw) && status == CRPX_OK) status = CRPX_ERROR_IO;
   free (file);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
 crpx_file_getline (crpx_file *file, char **line, size_t *capacity, size_t *length)
 {
   if (!file || !line || !capacity || !length || file->writing || (!*line && *capacity))
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *length = 0;
   for (;;) {
     if (file->line_position == file->line_size) {
       crpx_status status = read_backend (file, file->lines, sizeof (file->lines), &file->line_size);
       file->line_position = 0;
-      if (status != CRPX_OK) return status;
-      if (!file->line_size) return *length ? CRPX_OK : CRPX_ERROR_NOT_FOUND;
+      if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
+      if (!file->line_size) return CRPX_REPORT_STATUS (*length ? CRPX_OK : CRPX_ERROR_NOT_FOUND);
     }
-    if (*length >= SIZE_MAX - 1) return CRPX_ERROR_OVERFLOW;
+    if (*length >= SIZE_MAX - 1) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
     if (*capacity < *length + 2) {
       size_t grown = *capacity && *capacity <= SIZE_MAX / 2 ? *capacity * 2 : *length + 2;
       if (grown < 256) grown = 256;
       char *replacement = realloc (*line, grown);
-      if (!replacement) return CRPX_ERROR_ALLOCATION;
+      if (!replacement) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
       *line = replacement;
       *capacity = grown;
     }

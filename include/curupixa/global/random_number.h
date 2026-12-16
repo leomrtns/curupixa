@@ -25,6 +25,9 @@ extern "C" {
    xoshiro256++. Context draws are serialised across arbitrary host threads. Their assignment to workers depends on scheduling; use
    worker-owned streams for reproducible parallel work. Seed zero requests entropy. */
 crpx_status crpx_set_random_generator_checked (crpx_global_t context, uint8_t generator, uint64_t seed);
+/* Checked draws leave *result unchanged on failure. Legacy integer draws use zero as their failure sentinel; floating draws use NAN. Prefer
+   checked draws when zero is a valid result. Failures are observable through status diagnostics and legacy wrappers log them. */
+crpx_status crpx_random_64bits_checked (crpx_global_t context, uint64_t *result);
 crpx_status crpx_random_range_checked (crpx_global_t context, uint64_t bound, uint64_t *result);
 void crpx_set_random_generator (crpx_global_t cglob, uint8_t rng_id, uint64_t seed);
 extern uint64_t crpx_random_64bits (crpx_global_t cglob);

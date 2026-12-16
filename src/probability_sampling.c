@@ -22,7 +22,8 @@ uniform_positive (crpx_rng_stream *stream)
 double
 crpx_rng_norm (crpx_rng_stream *stream, double mu, double sigma)
 {
-  if (!stream || !isfinite (mu) || !isfinite (sigma) || sigma < 0) return NAN;
+  if (!stream || !isfinite (mu) || !isfinite (sigma) || sigma < 0)
+    return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
   if (sigma == 0) return mu;
   double x, y, square;
   do {
@@ -44,7 +45,8 @@ crpx_rng_lnorm (crpx_rng_stream *stream, double meanlog, double sdlog)
 double
 crpx_rng_gamma (crpx_rng_stream *stream, double alpha, double beta)
 {
-  if (!stream || !isfinite (alpha) || !isfinite (beta) || alpha < 0 || beta <= 0) return NAN;
+  if (!stream || !isfinite (alpha) || !isfinite (beta) || alpha < 0 || beta <= 0)
+    return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
   if (alpha == 0) return 0;
   double shape = alpha < 1 ? alpha + 1 : alpha;
   double d = shape - 1.0 / 3.0, c = 1 / sqrt (9 * d);
@@ -65,7 +67,8 @@ double
 crpx_rng_pois (crpx_rng_stream *stream, double lambda)
 {
   /* Doubles represent every integer only up to 2^53. */
-  if (!stream || !isfinite (lambda) || lambda < 0 || lambda > 0x1p52) return NAN;
+  if (!stream || !isfinite (lambda) || lambda < 0 || lambda > 0x1p52)
+    return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
   if (lambda == 0) return 0;
   if (lambda < 10) {
     double threshold = exp (-lambda), product = 1;
@@ -105,20 +108,21 @@ crpx_discrete_sampler_free (crpx_discrete_sampler_t sampler)
 crpx_status
 crpx_discrete_sampler_new (const double *weights, size_t size, crpx_discrete_sampler_t *out)
 {
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!weights || !size) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (size > SIZE_MAX / sizeof (double) || size > SIZE_MAX / sizeof (size_t)) return CRPX_ERROR_OVERFLOW;
+  if (!weights || !size) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (size > SIZE_MAX / sizeof (double) || size > SIZE_MAX / sizeof (size_t))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   double maximum = 0;
   for (size_t i = 0; i < size; ++i) {
-    if (!isfinite (weights[i]) || weights[i] < 0) return CRPX_ERROR_INVALID_ARGUMENT;
+    if (!isfinite (weights[i]) || weights[i] < 0) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
     maximum = fmax (maximum, weights[i]);
   }
-  if (maximum == 0) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (maximum == 0) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   long double total = 0;
   for (size_t i = 0; i < size; ++i) total += (long double)weights[i] / maximum;
   crpx_discrete_sampler_t sampler = calloc (1, sizeof (*sampler));
-  if (!sampler) return CRPX_ERROR_ALLOCATION;
+  if (!sampler) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   sampler->size = size;
   sampler->aliases = malloc (size * sizeof (size_t));
   sampler->thresholds = malloc (size * sizeof (double));
@@ -130,7 +134,7 @@ crpx_discrete_sampler_new (const double *weights, size_t size, crpx_discrete_sam
     free (small);
     free (large);
     crpx_discrete_sampler_free (sampler);
-    return CRPX_ERROR_ALLOCATION;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   }
   size_t small_count = 0, large_count = 0;
   for (size_t i = 0; i < size; ++i) {
@@ -173,10 +177,10 @@ crpx_discrete_sampler_size (const struct crpx_discrete_sampler_struct *sampler)
 crpx_status
 crpx_discrete_sampler_sample (const struct crpx_discrete_sampler_struct *sampler, crpx_rng_stream *stream, size_t *out)
 {
-  if (!sampler || !stream || !out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!sampler || !stream || !out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   uint64_t column;
   crpx_status status = crpx_rng_stream_range (stream, sampler->size, &column);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   *out = crpx_rng_stream_double (stream) < sampler->thresholds[column] ? (size_t)column : sampler->aliases[column];
   return CRPX_OK;
 }
@@ -184,8 +188,8 @@ crpx_discrete_sampler_sample (const struct crpx_discrete_sampler_struct *sampler
 crpx_status
 crpx_discrete_sampler_pdf (const struct crpx_discrete_sampler_struct *sampler, size_t index, double *out)
 {
-  if (!sampler || !out) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (index >= sampler->size) return CRPX_ERROR_OUT_OF_RANGE;
+  if (!sampler || !out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (index >= sampler->size) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   *out = sampler->probabilities[index];
   return CRPX_OK;
 }

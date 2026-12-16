@@ -19,7 +19,7 @@ crpx_dexp_dt (double d, double lambda, double m, bool log_p)
   double prob_sum;
   if ((isnan (d)) || (isnan (lambda)) || (isnan (m)) || (d < 0.) || (!isfinite (lambda)) || (!isfinite (m)) ||
       (lambda <= 0.) || (m < 0.) || (m != floor (m)))
-    return NAN;
+    return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
   if (d > m || d < 0 || d != floor (d)) return log_p ? (-INFINITY) : 0.;
   prob_sum = crpx_expm1 (-lambda * (m + 1.)) / crpx_expm1 (-lambda); /* expm1(x) = (exp(x) - 1) when x ~ 0 */
 
@@ -32,7 +32,7 @@ crpx_pexp_dt (double d, double lambda, double m, bool log_p)
 {
   if ((isnan (d)) || (isnan (lambda)) || (isnan (m)) || (d < 0.) || (!isfinite (lambda)) || (!isfinite (m)) ||
       (lambda <= 0.) || (m < 0.) || (m != floor (m)))
-    return NAN;
+    return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
   if (d >= m) return log_p ? 0. : 1.;
   d = floor (d);
 
@@ -47,14 +47,14 @@ crpx_qexp_dt (double p, double lambda, double m, bool log_p)
   double x;
   if ((isnan (p)) || (isnan (lambda)) || (isnan (m)) || (!isfinite (lambda)) || (!isfinite (m)) || (lambda <= 0.) ||
       (m < 0.) || (m != floor (m)))
-    return NAN;
+    return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
 
   if (log_p) {
-    if (p > 0.) return NAN;
+    if (p > 0.) return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
     if (p == 0.) return m;
     if (p == (-INFINITY)) return 0.;
   } else {
-    if ((p < 0.) || (p > 1.)) return NAN;
+    if ((p < 0.) || (p > 1.)) return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
     if (p == 1.) return m;
     if (p == 0.) return 0.;
   }
@@ -82,7 +82,9 @@ positive_log_gamma (double x)
                  square * (1.0 / 1260 + square * (-1.0 / 1680 + square * (1.0 / 1188 - square * 691.0 / 360360)))));
   double logarithm = log (x);
   /* Group before multiplication so a representable final log-gamma does not overflow merely because x*log(x) is larger than x*(log(x)-1). */
-  return x * (logarithm - 1) - .5 * logarithm + .91893853320467274178 + correction;
+  double value = x * (logarithm - 1) - .5 * logarithm + .91893853320467274178 + correction;
+  if (!isfinite (value)) CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  return value;
 }
 
 /* Reflection gives both log-magnitude and sign locally. Reduce the distance to the nearest integer before taking sine; multiplying a large
@@ -92,7 +94,8 @@ double
 crpx_lgammafn (double x, int *sign)
 {
   if (sign) *sign = 1;
-  if (isnan (x) || isinf (x)) return fabs (x);
+  if (isnan (x)) return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
+  if (isinf (x)) return fabs (x);
   if (x == 0) {
     if (sign && signbit (x)) *sign = -1;
     return INFINITY;
@@ -108,6 +111,7 @@ crpx_lgammafn (double x, int *sign)
 double
 crpx_log1pmx (double x)
 { /* Taylor terms avoid cancellation near zero. */
+  if (isnan (x) || x < -1) return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), log1p (x) - x);
   if (fabs (x) > .125) return log1p (x) - x;
   double power = x * x, sum = -power / 2;
   for (unsigned n = 3; n < 40; n++) {
@@ -121,7 +125,8 @@ crpx_log1pmx (double x)
 double
 crpx_dnorm (double x, double mu, double sigma, bool log_p)
 {
-  if (isnan (x) || isnan (mu) || isnan (sigma) || sigma < 0 || (isinf (x) && x == mu)) return NAN;
+  if (isnan (x) || isnan (mu) || isnan (sigma) || sigma < 0 || (isinf (x) && x == mu))
+    return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
   if (sigma == 0) return x == mu ? INFINITY : result (-INFINITY, log_p);
   double z = (x - mu) / sigma;
   return log_p ? -.91893853320467274178 - .5 * z * z - log (sigma) : .39894228040143267794 * exp (-.5 * z * z) / sigma;
@@ -129,7 +134,8 @@ crpx_dnorm (double x, double mu, double sigma, bool log_p)
 double
 crpx_pnorm (double x, double mu, double sigma, bool log_p)
 {
-  if (isnan (x) || isnan (mu) || isnan (sigma) || sigma < 0 || (isinf (x) && x == mu)) return NAN;
+  if (isnan (x) || isnan (mu) || isnan (sigma) || sigma < 0 || (isinf (x) && x == mu))
+    return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
   if (sigma == 0) return result (x < mu ? -INFINITY : 0, log_p);
   double z = (x - mu) / sigma;
   return log_p ? crpx_private_normal_logcdf (z) : .5 * erfc (-z * .7071067811865475244);
@@ -138,20 +144,21 @@ crpx_pnorm (double x, double mu, double sigma, bool log_p)
 double
 crpx_dlnorm (double x, double m, double s, bool log_p)
 {
-  if (isnan (x) || isnan (m) || isnan (s) || s <= 0) return NAN;
+  if (isnan (x) || isnan (m) || isnan (s) || s <= 0) return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
   if (x <= 0 || isinf (x)) return result (-INFINITY, log_p);
   return result (crpx_dnorm (log (x), m, s, true) - log (x), log_p);
 }
 double
 crpx_plnorm (double x, double m, double s, bool log_p)
 {
-  if (isnan (x) || isnan (m) || isnan (s) || s <= 0) return NAN;
+  if (isnan (x) || isnan (m) || isnan (s) || s <= 0) return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
   return x <= 0 ? result (-INFINITY, log_p) : crpx_pnorm (log (x), m, s, log_p);
 }
 double
 crpx_qlnorm (double p, double m, double s, bool log_p)
 {
-  if (isnan (m) || isnan (s) || s < 0 || isnan (log_probability (p, log_p))) return NAN;
+  if (isnan (m) || isnan (s) || s < 0 || isnan (log_probability (p, log_p)))
+    return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
   if (log_p ? p == -INFINITY : p == 0) return 0;
   if (log_p ? p == 0 : p == 1) return INFINITY;
   return exp (crpx_qnorm (p, m, s, log_p));
@@ -159,7 +166,8 @@ crpx_qlnorm (double p, double m, double s, bool log_p)
 double
 crpx_dgamma (double x, double a, double b, bool log_p)
 {
-  if (isnan (x) || !isfinite (a) || !isfinite (b) || a < 0 || b <= 0) return NAN;
+  if (isnan (x) || !isfinite (a) || !isfinite (b) || a < 0 || b <= 0)
+    return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
   if (x < 0 || isinf (x)) return result (-INFINITY, log_p);
   if (a == 0) return x == 0 ? INFINITY : result (-INFINITY, log_p);
   if (x == 0) return a < 1 ? INFINITY : a == 1 ? result (log (b), log_p) : result (-INFINITY, log_p);
@@ -169,7 +177,8 @@ crpx_dgamma (double x, double a, double b, bool log_p)
 double
 crpx_pgamma (double x, double a, double b, bool log_p)
 {
-  if (isnan (x) || !isfinite (a) || !isfinite (b) || a < 0 || b <= 0) return NAN;
+  if (isnan (x) || !isfinite (a) || !isfinite (b) || a < 0 || b <= 0)
+    return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
   if (a == 0) return result (x < 0 ? -INFINITY : 0, log_p);
   if (x > 0 && x * b == 0) return result (a * (log (x) + log (b)) - crpx_private_log_gamma_one_plus (a), log_p);
   return result (crpx_private_gamma_tail (a, x * b, 0), log_p);
@@ -178,7 +187,7 @@ crpx_pgamma (double x, double a, double b, bool log_p)
 double
 crpx_dpois (double x, double lambda, bool log_p)
 {
-  if (isnan (x) || !isfinite (lambda) || lambda < 0) return NAN;
+  if (isnan (x) || !isfinite (lambda) || lambda < 0) return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
   if (x < 0 || x != floor (x) || isinf (x)) return result (-INFINITY, log_p);
   if (lambda == 0) return result (x == 0 ? 0 : -INFINITY, log_p);
   if (x == 0) return result (-lambda, log_p);
@@ -187,7 +196,7 @@ crpx_dpois (double x, double lambda, bool log_p)
 double
 crpx_ppois (double x, double lambda, bool log_p)
 {
-  if (isnan (x) || !isfinite (lambda) || lambda < 0) return NAN;
+  if (isnan (x) || !isfinite (lambda) || lambda < 0) return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
   if (x < 0) return result (-INFINITY, log_p);
   if (isinf (x) || lambda == 0) return result (0, log_p);
   return result (crpx_private_gamma_tail (floor (x) + 1, lambda, 1), log_p);
@@ -196,7 +205,8 @@ double
 crpx_qpois (double p, double lambda, bool log_p)
 {
   double target = log_probability (p, log_p);
-  if (isnan (target) || !isfinite (lambda) || lambda < 0 || lambda > 0x1p52) return NAN;
+  if (isnan (target) || !isfinite (lambda) || lambda < 0 || lambda > 0x1p52)
+    return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
   if (target == -INFINITY || lambda == 0) return 0;
   if (target == 0) return INFINITY;
   double low = -1, high = fmax (1, ceil (lambda + sqrt (lambda) * crpx_private_normal_quantile (target)));
@@ -221,23 +231,32 @@ result (double x, bool log_p)
 double
 crpx_gammafn (double x)
 {
-  return tgamma (x);
+  double value = tgamma (x);
+  if (isnan (value)) CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  else if (isfinite (x) && isinf (value))
+    CRPX_REPORT_STATUS (x == 0 ? CRPX_ERROR_INVALID_ARGUMENT : CRPX_ERROR_OVERFLOW);
+  return value;
 }
 double
 crpx_log1p (double x)
 {
-  return log1p (x);
+  double value = log1p (x);
+  if (isnan (x) || x < -1) CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  return value;
 }
 double
 crpx_expm1 (double x)
 {
-  return expm1 (x);
+  double value = expm1 (x);
+  if (isnan (x)) CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  else if (isfinite (x) && isinf (value)) CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  return value;
 }
 
 double
 crpx_logspace_add (double log_x, double log_y)
 {
-  if (isnan (log_x) || isnan (log_y)) return NAN;
+  if (isnan (log_x) || isnan (log_y)) return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
   if (log_x == INFINITY || log_y == INFINITY) return INFINITY;
   if (log_x == -INFINITY) return log_y;
   if (log_y == -INFINITY) return log_x;
@@ -248,7 +267,8 @@ crpx_logspace_add (double log_x, double log_y)
 double
 crpx_logspace_sub (double log_x, double log_y)
 {
-  if (isnan (log_x) || isnan (log_y) || log_y > log_x || (log_x == INFINITY && log_y == INFINITY)) return NAN;
+  if (isnan (log_x) || isnan (log_y) || log_y > log_x || (log_x == INFINITY && log_y == INFINITY))
+    return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
   if (log_x == log_y) return -INFINITY;
   if (log_y == -INFINITY || log_x == INFINITY) return log_x;
   double difference = log_y - log_x;
@@ -259,16 +279,16 @@ crpx_status
 crpx_discrete_gamma (double alpha, double beta, double *rates, size_t count)
 {
   if (!rates || !count || !isfinite (alpha) || !isfinite (beta) || alpha <= 0 || beta <= 0)
-    return CRPX_ERROR_INVALID_ARGUMENT;
-  if (count > SIZE_MAX / sizeof (double)) return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (count > SIZE_MAX / sizeof (double)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   if (count == 1) {
     double mean = alpha / beta;
-    if (!isfinite (mean)) return CRPX_ERROR_OVERFLOW;
+    if (!isfinite (mean)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
     rates[0] = mean;
     return CRPX_OK;
   }
   double *means = malloc (count * sizeof (double));
-  if (!means) return CRPX_ERROR_ALLOCATION;
+  if (!means) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   double previous = 0;
   for (size_t i = 0; i < count; ++i) {
     double probability = 1;
@@ -277,7 +297,7 @@ crpx_discrete_gamma (double alpha, double beta, double *rates, size_t count)
       probability = crpx_pgamma (boundary, alpha + 1, beta, false);
     }
     means[i] = (double)((long double)(probability - previous) * count * alpha / beta);
-    if (!isfinite (means[i]) || means[i] < 0) { free (means); return CRPX_ERROR_OUT_OF_RANGE; }
+    if (!isfinite (means[i]) || means[i] < 0) { free (means); return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE); }
     previous = probability;
   }
   for (size_t i = 0; i < count; ++i) rates[i] = means[i];
@@ -289,7 +309,8 @@ double
 crpx_pgamma_tail (double x, double shape, double rate, bool upper, bool log_p)
 {
   if (!upper) return crpx_pgamma (x, shape, rate, log_p);
-  if (isnan (x) || !isfinite (shape) || !isfinite (rate) || shape < 0 || rate <= 0) return NAN;
+  if (isnan (x) || !isfinite (shape) || !isfinite (rate) || shape < 0 || rate <= 0)
+    return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
   if (shape == 0) return result (x < 0 ? 0 : -INFINITY, log_p);
   if (x > 0 && x * rate == 0) {
     double p = shape * (log (x) + log (rate)) - crpx_private_log_gamma_one_plus (shape);

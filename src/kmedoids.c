@@ -30,13 +30,13 @@ crpx_status
 crpx_kmedoids_run (crpx_distance_generator_t generator, size_t component, size_t k, const size_t *initial,
                    size_t max_swaps, crpx_kmedoids **out)
 { // Cache each point's nearest two representatives; evaluate all removals together for each new candidate.
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   size_t size = crpx_distance_generator_samples (generator);
   if (!generator || !k || k > size || component >= crpx_distance_generator_components (generator))
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (size > SIZE_MAX / sizeof (size_t) || size > SIZE_MAX / sizeof (double) || k > SIZE_MAX / sizeof (long double))
-    return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   crpx_kmedoids *result = calloc (1, sizeof (*result));
   bool *selected = calloc (size, sizeof (*selected));
   double *second = malloc (size * sizeof (*second));
@@ -105,7 +105,7 @@ done:
   free (removal);
   if (status != CRPX_OK) crpx_kmedoids_free (result);
   else *out = result;
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 static crpx_status
@@ -122,18 +122,18 @@ medoid_build (crpx_distance_generator_t generator, size_t component, crpx_kmedoi
       for (size_t i = 0; i < size; i++) {
         double distance;
         crpx_status status = crpx_cluster_distance (generator, i, candidate, component, &distance);
-        if (status != CRPX_OK) return status;
+        if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
         cost += fmin (nearest[i], distance);
       }
       if (cost < best_cost) { best_cost = cost; best = candidate; }
     }
-    if (best == SIZE_MAX) return CRPX_ERROR_OVERFLOW;
+    if (best == SIZE_MAX) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
     result->medoids[slot] = best;
     selected[best] = true;
     for (size_t i = 0; i < size; i++) {
       double distance;
       crpx_status status = crpx_cluster_distance (generator, i, best, component, &distance);
-      if (status != CRPX_OK) return status;
+      if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
       if (distance < nearest[i]) nearest[i] = distance;
     }
   }
@@ -152,7 +152,7 @@ medoid_assign (crpx_distance_generator_t generator, size_t component, crpx_kmedo
     for (size_t slot = 0; slot < result->clusters; slot++) {
       double distance;
       crpx_status status = crpx_cluster_distance (generator, i, result->medoids[slot], component, &distance);
-      if (status != CRPX_OK) return status;
+      if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
       bool better =
           distance < first ||
           (distance == first && (i == result->medoids[slot] ||

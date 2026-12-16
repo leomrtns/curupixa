@@ -57,6 +57,13 @@ test_edit_distance (void)
   const char *repeated = "aaaa";
   assert (crpx_string_last_substring (repeated, "aa") == repeated + 2);
   assert (crpx_string_common_prefix ("ACGT", "ACGG") == 3);
+  crpx_status_clear_error ();
+  assert (!crpx_string_last_substring ("ACGT", "missing"));
+  assert (!crpx_string_common_prefix ("ACGT", ""));
+  assert (crpx_status_last_error () == CRPX_OK);
+  assert (!crpx_string_last_substring (NULL, "") && crpx_status_last_error () == CRPX_ERROR_INVALID_ARGUMENT);
+  crpx_status_clear_error ();
+  assert (!crpx_string_common_prefix (NULL, "") && crpx_status_last_error () == CRPX_ERROR_INVALID_ARGUMENT);
 }
 static crpx_node_id
 leaf (const crpx_tree *tree, const char *label)

@@ -58,7 +58,7 @@ string_append (tree_string *string, const char *text, size_t length)
 {
   size_t needed, capacity;
   char *replacement;
-  if (length > SIZE_MAX - string->size - 1) return CRPX_ERROR_OVERFLOW;
+  if (length > SIZE_MAX - string->size - 1) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   needed = string->size + length + 1;
   if (needed > string->capacity) {
     capacity = string->capacity ? string->capacity : 64;
@@ -67,7 +67,7 @@ string_append (tree_string *string, const char *text, size_t length)
       capacity *= 2;
     }
     replacement = (char *)realloc (string->data, capacity);
-    if (!replacement) return CRPX_ERROR_ALLOCATION;
+    if (!replacement) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
     string->data = replacement;
     string->capacity = capacity;
   }
@@ -81,10 +81,10 @@ crpx_status
 crpx_tree_new (crpx_tree **result)
 {
   crpx_tree *tree;
-  if (!result) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *result = NULL;
   tree = (crpx_tree *)calloc (1, sizeof (*tree));
-  if (!tree) return CRPX_ERROR_ALLOCATION;
+  if (!tree) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   tree->root = CRPX_NODE_NONE;
   tree->revision = 1;
   tree->topology_revision = 1;
@@ -112,22 +112,22 @@ crpx_tree_reserve (crpx_tree *tree, size_t capacity)
   double *lengths = NULL;
   char **labels = NULL;
   size_t i;
-  if (!tree) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!tree) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (capacity <= tree->capacity) return CRPX_OK;
   if (capacity > UINT32_MAX || capacity > SIZE_MAX / sizeof (*nodes) || capacity > SIZE_MAX / sizeof (*lengths) ||
       capacity > SIZE_MAX / sizeof (*labels))
-    return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   nodes = (crpx_tree_node *)malloc (capacity * sizeof (*nodes));
-  if (!nodes) return CRPX_ERROR_ALLOCATION;
+  if (!nodes) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   if (tree->lengths) {
     lengths = (double *)malloc (capacity * sizeof (*lengths));
-    if (!lengths) { free (nodes); return CRPX_ERROR_ALLOCATION; }
+    if (!lengths) { free (nodes); return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION); }
     if (tree->count) memcpy (lengths, tree->lengths, tree->count * sizeof (*lengths));
     for (i = tree->count; i < capacity; ++i) lengths[i] = NAN;
   }
   if (tree->labels) {
     labels = (char **)calloc (capacity, sizeof (*labels));
-    if (!labels) { free (lengths); free (nodes); return CRPX_ERROR_ALLOCATION; }
+    if (!labels) { free (lengths); free (nodes); return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION); }
     if (tree->count) memcpy (labels, tree->labels, tree->count * sizeof (*labels));
   }
   if (tree->count) memcpy (nodes, tree->nodes, tree->count * sizeof (*nodes));
@@ -147,15 +147,15 @@ add_node_at_tail (crpx_tree *tree, crpx_node_id parent, crpx_node_id tail, crpx_
   crpx_status status;
   size_t capacity;
   crpx_node_id node;
-  if (!tree || !result) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!tree || !result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if ((!tree->count && parent != CRPX_NODE_NONE) || (tree->count && !valid_node (tree, parent)))
-    return CRPX_ERROR_OUT_OF_RANGE;
-  if (tree->count == UINT32_MAX || tree->revision == UINT64_MAX) return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
+  if (tree->count == UINT32_MAX || tree->revision == UINT64_MAX) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   if (tree->count == tree->capacity) {
     capacity = tree->capacity ? tree->capacity : 16;
     if (capacity <= tree->count) capacity = capacity > UINT32_MAX / 2 ? UINT32_MAX : capacity * 2;
     status = crpx_tree_reserve (tree, capacity);
-    if (status != CRPX_OK) return status;
+    if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   }
   node = (crpx_node_id)tree->count;
   tree->nodes[node].parent = parent;
@@ -175,22 +175,22 @@ crpx_status
 crpx_tree_add_node (crpx_tree *tree, crpx_node_id parent, crpx_node_id *result)
 {
   crpx_node_id tail = CRPX_NODE_NONE;
-  if (!tree || !result) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (tree->count && !valid_node (tree, parent)) return CRPX_ERROR_OUT_OF_RANGE;
+  if (!tree || !result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (tree->count && !valid_node (tree, parent)) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   if (valid_node (tree, parent)) {
     tail = tree->nodes[parent].first_child;
     if (tail != CRPX_NODE_NONE)
       while (tree->nodes[tail].next_sibling != CRPX_NODE_NONE) tail = tree->nodes[tail].next_sibling;
   }
-  return add_node_at_tail (tree, parent, tail, result);
+  return CRPX_REPORT_STATUS (add_node_at_tail (tree, parent, tail, result));
 }
 
 crpx_status
 crpx_tree_builder_new (crpx_tree_builder **result)
 {
-  if (!result) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *result = (crpx_tree_builder *)calloc (1, sizeof (**result));
-  return *result ? CRPX_OK : CRPX_ERROR_ALLOCATION;
+  return CRPX_REPORT_STATUS (*result ? CRPX_OK : CRPX_ERROR_ALLOCATION);
 }
 void
 crpx_tree_builder_free (crpx_tree_builder *builder)
@@ -210,13 +210,13 @@ crpx_tree_builder_storage_size (const crpx_tree_builder *builder)
 crpx_status
 crpx_tree_builder_append (crpx_tree_builder *builder, crpx_tree *tree, crpx_node_id parent, crpx_node_id *result)
 {
-  if (!builder || !tree || !result) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!builder || !tree || !result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if ((!tree->count && parent != CRPX_NODE_NONE) || (tree->count && !valid_node (tree, parent)))
-    return CRPX_ERROR_OUT_OF_RANGE;
-  if (tree->count == UINT32_MAX) return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
+  if (tree->count == UINT32_MAX) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   if (builder->tree != tree || builder->revision != tree->topology_revision) {
     crpx_status status = crpx_tree_validate (tree);
-    if (status != CRPX_OK) return status;
+    if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
     /* Mark stale before reallocating: failed refresh cannot certify old tails. */
     crpx_tree_builder_reset (builder);
   }
@@ -226,9 +226,9 @@ crpx_tree_builder_append (crpx_tree_builder *builder, crpx_tree *tree, crpx_node
       if (capacity > UINT32_MAX / 2) { capacity = tree->count + 1; break; }
       capacity *= 2;
     }
-    if (capacity > SIZE_MAX / sizeof (crpx_node_id)) return CRPX_ERROR_OVERFLOW;
+    if (capacity > SIZE_MAX / sizeof (crpx_node_id)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
     crpx_node_id *tails = (crpx_node_id *)realloc (builder->tails, capacity * sizeof (*tails));
-    if (!tails) return CRPX_ERROR_ALLOCATION;
+    if (!tails) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
     builder->tails = tails;
     builder->capacity = capacity;
   }
@@ -244,7 +244,7 @@ crpx_tree_builder_append (crpx_tree_builder *builder, crpx_tree *tree, crpx_node
   }
   crpx_node_id added, tail = parent == CRPX_NODE_NONE ? CRPX_NODE_NONE : builder->tails[parent];
   crpx_status status = add_node_at_tail (tree, parent, tail, &added);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   builder->tails[added] = CRPX_NODE_NONE;
   if (parent != CRPX_NODE_NONE) builder->tails[parent] = added;
   builder->revision = tree->topology_revision;
@@ -313,14 +313,14 @@ crpx_tree_validate (const crpx_tree *tree)
   crpx_node_id *stack, node, child;
   size_t pending = 0, visited = 0, siblings;
   crpx_status status = CRPX_OK;
-  if (!tree) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (!tree->count) return tree->root == CRPX_NODE_NONE ? CRPX_OK : CRPX_ERROR_TOPOLOGY;
+  if (!tree) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!tree->count) return CRPX_REPORT_STATUS (tree->root == CRPX_NODE_NONE ? CRPX_OK : CRPX_ERROR_TOPOLOGY);
   if (!valid_node (tree, tree->root) || tree->nodes[tree->root].parent != CRPX_NODE_NONE ||
       tree->nodes[tree->root].next_sibling != CRPX_NODE_NONE)
-    return CRPX_ERROR_TOPOLOGY;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
   seen = (uint8_t *)calloc (tree->count, sizeof (*seen));
   stack = (crpx_node_id *)malloc (tree->count * sizeof (*stack));
-  if (!seen || !stack) { free (seen); free (stack); return CRPX_ERROR_ALLOCATION; }
+  if (!seen || !stack) { free (seen); free (stack); return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION); }
   stack[pending++] = tree->root;
   while (pending) {
     node = stack[--pending];
@@ -341,7 +341,7 @@ crpx_tree_validate (const crpx_tree *tree)
   if (visited != tree->count) status = CRPX_ERROR_TOPOLOGY;
   free (stack);
   free (seen);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 static int
@@ -352,15 +352,15 @@ compare_label_pointers (const void *a, const void *b)
 crpx_status
 crpx_tree_validate_policy (const crpx_tree *tree, uint32_t requirements)
 {
-  if (requirements & ~UINT32_C (127)) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (requirements & ~UINT32_C (127)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_status status = crpx_tree_validate (tree);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   const char **names = NULL;
   size_t named = 0;
   if (requirements & CRPX_TREE_REQUIRE_UNIQUE_TIPS) {
-    if (tree->count > SIZE_MAX / sizeof (*names)) return CRPX_ERROR_OVERFLOW;
+    if (tree->count > SIZE_MAX / sizeof (*names)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
     names = tree->count ? (const char **)malloc (tree->count * sizeof (*names)) : NULL;
-    if (tree->count && !names) return CRPX_ERROR_ALLOCATION;
+    if (tree->count && !names) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   }
   for (size_t i = 0; i < tree->count; ++i) {
     crpx_node_id first = tree->nodes[i].first_child;
@@ -393,7 +393,7 @@ crpx_tree_validate_policy (const crpx_tree *tree, uint32_t requirements)
   }
 done:
   free (names);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
@@ -401,21 +401,21 @@ crpx_tree_set_label (crpx_tree *tree, crpx_node_id node, const char *label)
 {
   size_t length;
   char *copy = NULL;
-  if (!tree) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (!valid_node (tree, node)) return CRPX_ERROR_OUT_OF_RANGE;
+  if (!tree) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!valid_node (tree, node)) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   if ((!label && (!tree->labels || !tree->labels[node])) ||
       (label && tree->labels && tree->labels[node] && !strcmp (label, tree->labels[node])))
     return CRPX_OK;
-  if (tree->revision == UINT64_MAX) return CRPX_ERROR_OVERFLOW;
+  if (tree->revision == UINT64_MAX) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   if (label) {
     length = strlen (label);
-    if (length == SIZE_MAX) return CRPX_ERROR_OVERFLOW;
+    if (length == SIZE_MAX) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
     copy = (char *)malloc (length + 1);
-    if (!copy) return CRPX_ERROR_ALLOCATION;
+    if (!copy) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
     memcpy (copy, label, length + 1);
     if (!tree->labels) {
       tree->labels = (char **)calloc (tree->capacity, sizeof (*tree->labels));
-      if (!tree->labels) { free (copy); return CRPX_ERROR_ALLOCATION; }
+      if (!tree->labels) { free (copy); return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION); }
     }
   }
   free (tree->labels[node]);
@@ -434,14 +434,14 @@ crpx_status
 crpx_tree_set_branch_length (crpx_tree *tree, crpx_node_id node, double length)
 {
   size_t i;
-  if (!tree || !isfinite (length)) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (!valid_node (tree, node)) return CRPX_ERROR_OUT_OF_RANGE;
+  if (!tree || !isfinite (length)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!valid_node (tree, node)) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   if (tree->lengths && tree->lengths[node] == length && signbit (tree->lengths[node]) == signbit (length))
     return CRPX_OK;
-  if (tree->revision == UINT64_MAX) return CRPX_ERROR_OVERFLOW;
+  if (tree->revision == UINT64_MAX) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   if (!tree->lengths) {
     tree->lengths = (double *)malloc (tree->capacity * sizeof (*tree->lengths));
-    if (!tree->lengths) return CRPX_ERROR_ALLOCATION;
+    if (!tree->lengths) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
     for (i = 0; i < tree->capacity; ++i) tree->lengths[i] = NAN;
   }
   tree->lengths[node] = length;
@@ -452,10 +452,10 @@ crpx_tree_set_branch_length (crpx_tree *tree, crpx_node_id node, double length)
 crpx_status
 crpx_tree_clear_branch_length (crpx_tree *tree, crpx_node_id node)
 {
-  if (!tree) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (!valid_node (tree, node)) return CRPX_ERROR_OUT_OF_RANGE;
+  if (!tree) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!valid_node (tree, node)) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   if (!tree->lengths || isnan (tree->lengths[node])) return CRPX_OK;
-  if (tree->revision == UINT64_MAX) return CRPX_ERROR_OVERFLOW;
+  if (tree->revision == UINT64_MAX) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   tree->lengths[node] = NAN;
   ++tree->revision;
   return CRPX_OK;
@@ -464,9 +464,9 @@ crpx_tree_clear_branch_length (crpx_tree *tree, crpx_node_id node)
 crpx_status
 crpx_tree_branch_length (const crpx_tree *tree, crpx_node_id node, double *length)
 {
-  if (!tree || !length) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (!valid_node (tree, node)) return CRPX_ERROR_OUT_OF_RANGE;
-  if (!tree->lengths || isnan (tree->lengths[node])) return CRPX_ERROR_NOT_FOUND;
+  if (!tree || !length) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!valid_node (tree, node)) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
+  if (!tree->lengths || isnan (tree->lengths[node])) return CRPX_REPORT_STATUS (CRPX_ERROR_NOT_FOUND);
   *length = tree->lengths[node];
   return CRPX_OK;
 }
@@ -477,24 +477,24 @@ crpx_tree_clone (const crpx_tree *tree, crpx_tree **result)
   crpx_tree *copy;
   crpx_status status;
   size_t i;
-  if (!result) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *result = NULL;
-  if (!tree) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!tree) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   status = crpx_tree_new (&copy);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   status = crpx_tree_reserve (copy, tree->count);
-  if (status != CRPX_OK) { crpx_tree_free (copy); return status; }
+  if (status != CRPX_OK) { crpx_tree_free (copy); return CRPX_REPORT_STATUS (status); }
   copy->count = tree->count;
   copy->root = tree->root;
   if (tree->count) memcpy (copy->nodes, tree->nodes, tree->count * sizeof (*tree->nodes));
   for (i = 0; i < tree->count; ++i) {
     if (tree->labels && tree->labels[i]) {
       status = crpx_tree_set_label (copy, (crpx_node_id)i, tree->labels[i]);
-      if (status != CRPX_OK) { crpx_tree_free (copy); return status; }
+      if (status != CRPX_OK) { crpx_tree_free (copy); return CRPX_REPORT_STATUS (status); }
     }
     if (tree->lengths && !isnan (tree->lengths[i])) {
       status = crpx_tree_set_branch_length (copy, (crpx_node_id)i, tree->lengths[i]);
-      if (status != CRPX_OK) { crpx_tree_free (copy); return status; }
+      if (status != CRPX_OK) { crpx_tree_free (copy); return CRPX_REPORT_STATUS (status); }
     }
   }
   *result = copy;
@@ -541,9 +541,9 @@ crpx_status
 crpx_tree_swap_subtrees (crpx_tree *tree, crpx_node_id first, crpx_node_id second)
 {
   crpx_node_id first_parent, second_parent, first_next, second_next, ancestor;
-  if (!tree) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (!valid_node (tree, first) || !valid_node (tree, second)) return CRPX_ERROR_OUT_OF_RANGE;
-  if (first == tree->root || second == tree->root) return CRPX_ERROR_TOPOLOGY;
+  if (!tree) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!valid_node (tree, first) || !valid_node (tree, second)) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
+  if (first == tree->root || second == tree->root) return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
   if (first == second) return CRPX_OK;
   first_parent = tree->nodes[first].parent;
   second_parent = tree->nodes[second].parent;
@@ -552,11 +552,11 @@ crpx_tree_swap_subtrees (crpx_tree *tree, crpx_node_id first, crpx_node_id secon
   if (!((tree->nodes[first_parent].parent == second_parent && first_parent != second) ||
         (tree->nodes[second_parent].parent == first_parent && second_parent != first))) {
     for (ancestor = first_parent; ancestor != CRPX_NODE_NONE; ancestor = tree->nodes[ancestor].parent)
-      if (ancestor == second) return CRPX_ERROR_TOPOLOGY;
+      if (ancestor == second) return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
     for (ancestor = second_parent; ancestor != CRPX_NODE_NONE; ancestor = tree->nodes[ancestor].parent)
-      if (ancestor == first) return CRPX_ERROR_TOPOLOGY;
+      if (ancestor == first) return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
   }
-  if (tree->revision == UINT64_MAX) return CRPX_ERROR_OVERFLOW;
+  if (tree->revision == UINT64_MAX) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   first_next = tree->nodes[first].next_sibling;
   second_next = tree->nodes[second].next_sibling;
   replace_child (tree, first_parent, first, second);
@@ -576,22 +576,23 @@ crpx_tree_spr (crpx_tree *tree, crpx_node_id prune, crpx_node_id regraft, double
   crpx_node_id parent, grandparent, sister, first, second, ancestor, target_parent, target_next;
   double collapsed_length = NAN, target_length = NAN, stem_length = NAN;
   if (!tree || !isfinite (graft_fraction) || graft_fraction < 0 || graft_fraction > 1)
-    return CRPX_ERROR_INVALID_ARGUMENT;
-  if (!valid_node (tree, prune) || !valid_node (tree, regraft)) return CRPX_ERROR_OUT_OF_RANGE;
-  if (prune == tree->root) return CRPX_ERROR_TOPOLOGY;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!valid_node (tree, prune) || !valid_node (tree, regraft)) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
+  if (prune == tree->root) return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
   parent = tree->nodes[prune].parent;
   first = tree->nodes[parent].first_child;
   second = tree->nodes[first].next_sibling;
-  if (second == CRPX_NODE_NONE || tree->nodes[second].next_sibling != CRPX_NODE_NONE) return CRPX_ERROR_TOPOLOGY;
+  if (second == CRPX_NODE_NONE || tree->nodes[second].next_sibling != CRPX_NODE_NONE)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
   sister = first == prune ? second : first;
-  if (regraft == parent || regraft == sister) return CRPX_ERROR_TOPOLOGY;
+  if (regraft == parent || regraft == sister) return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
   for (ancestor = regraft; ancestor != CRPX_NODE_NONE; ancestor = tree->nodes[ancestor].parent)
-    if (ancestor == prune) return CRPX_ERROR_TOPOLOGY;
-  if (tree->revision == UINT64_MAX) return CRPX_ERROR_OVERFLOW;
+    if (ancestor == prune) return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
+  if (tree->revision == UINT64_MAX) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   grandparent = tree->nodes[parent].parent;
   if (tree->lengths) {
     collapsed_length = tree->lengths[parent] + tree->lengths[sister];
-    if (grandparent != CRPX_NODE_NONE && isinf (collapsed_length)) return CRPX_ERROR_OVERFLOW;
+    if (grandparent != CRPX_NODE_NONE && isinf (collapsed_length)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
     target_length = tree->lengths[regraft];
     stem_length = tree->lengths[tree->root];
   }
@@ -636,13 +637,13 @@ crpx_status
 crpx_tree_reparent (crpx_tree *tree, crpx_node_id node, crpx_node_id parent)
 {
   crpx_node_id ancestor;
-  if (!tree) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (!valid_node (tree, node) || !valid_node (tree, parent)) return CRPX_ERROR_OUT_OF_RANGE;
-  if (node == tree->root) return CRPX_ERROR_TOPOLOGY;
+  if (!tree) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!valid_node (tree, node) || !valid_node (tree, parent)) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
+  if (node == tree->root) return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
   for (ancestor = parent; ancestor != CRPX_NODE_NONE; ancestor = tree->nodes[ancestor].parent)
-    if (ancestor == node) return CRPX_ERROR_TOPOLOGY;
+    if (ancestor == node) return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
   if (tree->nodes[node].parent == parent) return CRPX_OK;
-  if (tree->revision == UINT64_MAX) return CRPX_ERROR_OVERFLOW;
+  if (tree->revision == UINT64_MAX) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   detach_child (tree, tree->nodes[node].parent, node);
   append_child (tree, parent, node);
   ++tree->revision;
@@ -655,13 +656,13 @@ crpx_tree_reroot (crpx_tree *tree, crpx_node_id node)
 {
   crpx_node_id parent, grandparent, current;
   double edge_length = NAN, next_length, stem_length = NAN;
-  if (!tree) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (!valid_node (tree, node)) return CRPX_ERROR_OUT_OF_RANGE;
+  if (!tree) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!valid_node (tree, node)) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   if (node == tree->root) return CRPX_OK;
   if (tree->nodes[node].first_child == CRPX_NODE_NONE ||
       tree->nodes[tree->nodes[tree->root].first_child].next_sibling == CRPX_NODE_NONE)
-    return CRPX_ERROR_TOPOLOGY;
-  if (tree->revision == UINT64_MAX) return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
+  if (tree->revision == UINT64_MAX) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   if (tree->lengths) { edge_length = tree->lengths[node]; stem_length = tree->lengths[tree->root]; }
   current = node;
   parent = tree->nodes[node].parent;
@@ -692,23 +693,23 @@ crpx_tree_reroot_edge (crpx_tree *tree, crpx_node_id child, double fraction, crp
 {
   if (!tree || !result || !isfinite (fraction) || fraction < 0 || fraction > 1 ||
       (policy != CRPX_TREE_REUSE_BINARY_ROOT && policy != CRPX_TREE_KEEP_OLD_ROOT))
-    return CRPX_ERROR_INVALID_ARGUMENT;
-  if (!valid_node (tree, child)) return CRPX_ERROR_OUT_OF_RANGE;
-  if (child == tree->root) return CRPX_ERROR_TOPOLOGY;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!valid_node (tree, child)) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
+  if (child == tree->root) return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
   if (tree->revision == UINT64_MAX || (policy == CRPX_TREE_KEEP_OLD_ROOT && tree->count == UINT32_MAX))
-    return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   crpx_status status = crpx_tree_validate (tree);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   crpx_node_id old_root = tree->root, parent = tree->nodes[child].parent;
   crpx_node_id a = tree->nodes[old_root].first_child, b = tree->nodes[a].next_sibling;
-  if (b == CRPX_NODE_NONE) return CRPX_ERROR_UNSUPPORTED;
+  if (b == CRPX_NODE_NONE) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
   if (policy == CRPX_TREE_REUSE_BINARY_ROOT && tree->nodes[b].next_sibling != CRPX_NODE_NONE)
-    return CRPX_ERROR_UNSUPPORTED;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
   size_t count = tree->count + (policy == CRPX_TREE_KEEP_OLD_ROOT), capacity = tree->capacity;
   if (count > capacity) capacity = capacity > UINT32_MAX / 2 ? UINT32_MAX : capacity * 2;
   if (capacity < count || capacity > SIZE_MAX / sizeof (crpx_tree_node) || capacity > SIZE_MAX / sizeof (double) ||
       capacity > SIZE_MAX / sizeof (char *))
-    return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   crpx_tree copy = *tree;
   copy.nodes = (crpx_tree_node *)malloc (capacity * sizeof (*copy.nodes));
   copy.lengths = tree->lengths ? (double *)malloc (capacity * sizeof (*copy.lengths)) : NULL;
@@ -717,7 +718,7 @@ crpx_tree_reroot_edge (crpx_tree *tree, crpx_node_id child, double fraction, crp
     free (copy.nodes);
     free (copy.lengths);
     free (copy.labels);
-    return CRPX_ERROR_ALLOCATION;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   }
   memcpy (copy.nodes, tree->nodes, tree->count * sizeof (*copy.nodes));
   if (copy.labels) memcpy (copy.labels, tree->labels, tree->count * sizeof (*copy.labels));
@@ -781,7 +782,7 @@ failed:
   free (copy.nodes);
   free (copy.lengths);
   free (copy.labels);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 /* Skip whitespace and nested Newick comments, without consulting or changing a process locale. */
@@ -801,7 +802,7 @@ skip_newick_space (const char *text, size_t *position)
     depth = 1;
     ++*position;
     while (depth) {
-      if (!text[*position]) return CRPX_ERROR_PARSE;
+      if (!text[*position]) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
       if (text[*position] == '[') ++depth;
       else if (text[*position] == ']') --depth;
       ++*position;
@@ -825,28 +826,28 @@ parse_label (const char *text, size_t *position, char **result)
   if (text[*position] == '\'') {
     ++*position;
     for (;;) {
-      if (!text[*position]) { free (label.data); return CRPX_ERROR_PARSE; }
+      if (!text[*position]) { free (label.data); return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE); }
       if (text[*position] == '\'') {
         ++*position;
         if (text[*position] != '\'') break;
       }
       status = string_append (&label, text + *position, 1);
-      if (status != CRPX_OK) { free (label.data); return status; }
+      if (status != CRPX_OK) { free (label.data); return CRPX_REPORT_STATUS (status); }
       ++*position;
     }
     if (!label.data) {
       status = string_append (&label, "", 0);
-      if (status != CRPX_OK) return status;
+      if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
     }
   } else {
     begin = *position;
     while (text[*position] && !newick_delimiter (text[*position]) && !newick_space ((unsigned char)text[*position])) {
-      if (text[*position] == '\'') return CRPX_ERROR_PARSE;
+      if (text[*position] == '\'') return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
       ++*position;
     }
     if (begin == *position) return CRPX_OK;
     status = string_append (&label, text + begin, *position - begin);
-    if (status != CRPX_OK) { free (label.data); return status; }
+    if (status != CRPX_OK) { free (label.data); return CRPX_REPORT_STATUS (status); }
   }
   *result = label.data;
   return CRPX_OK;
@@ -887,11 +888,11 @@ parse_length (const char *text, size_t *position, double *result)
       ++*position;
     } else break;
   }
-  if (!any_digit) return CRPX_ERROR_PARSE;
+  if (!any_digit) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
   if (text[*position] == 'e' || text[*position] == 'E') {
     ++*position;
     if (text[*position] == '+' || text[*position] == '-') exponent_negative = text[(*position)++] == '-';
-    if (!ascii_digit (text[*position])) return CRPX_ERROR_PARSE;
+    if (!ascii_digit (text[*position])) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
     while (ascii_digit (text[*position])) {
       if (exponent < 1000000) exponent = exponent * 10 + (text[*position] - '0');
       ++*position;
@@ -902,7 +903,7 @@ parse_length (const char *text, size_t *position, double *result)
   value = mantissa == 0.0L ? 0.0L : mantissa * powl (10.0L, (long double)exponent);
   if (negative) value = -value;
   *result = (double)value;
-  return isfinite (*result) ? CRPX_OK : CRPX_ERROR_PARSE;
+  return CRPX_REPORT_STATUS (isfinite (*result) ? CRPX_OK : CRPX_ERROR_PARSE);
 }
 
 static crpx_status
@@ -911,26 +912,26 @@ parse_suffix (const char *text, size_t *position, crpx_tree *tree, crpx_node_id 
   char *label;
   double length;
   crpx_status status = skip_newick_space (text, position);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   status = parse_label (text, position, &label);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   if (label) {
     status = crpx_tree_set_label (tree, node, label);
     free (label);
-    if (status != CRPX_OK) return status;
+    if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   }
   status = skip_newick_space (text, position);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   if (text[*position] == ':') {
     ++*position;
     status = skip_newick_space (text, position);
-    if (status != CRPX_OK) return status;
+    if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
     status = parse_length (text, position, &length);
-    if (status != CRPX_OK) return status;
+    if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
     status = crpx_tree_set_branch_length (tree, node, length);
-    if (status != CRPX_OK) return status;
+    if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   }
-  return skip_newick_space (text, position);
+  return CRPX_REPORT_STATUS (skip_newick_space (text, position));
 }
 
 typedef struct {
@@ -946,12 +947,12 @@ crpx_tree_from_newick (const char *newick, crpx_tree **result, size_t *error_off
   crpx_node_id parent, node;
   bool expect_subtree = true;
   crpx_status status;
-  if (!result) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *result = NULL;
   if (error_offset) *error_offset = 0;
-  if (!newick) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!newick) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   status = crpx_tree_new (&tree);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   for (;;) {
     status = skip_newick_space (newick, &position);
     if (status != CRPX_OK) break;
@@ -999,7 +1000,7 @@ crpx_tree_from_newick (const char *newick, crpx_tree **result, size_t *error_off
   }
   free (stack);
   if (error_offset) *error_offset = position;
-  if (status != CRPX_OK) { crpx_tree_free (tree); return status; }
+  if (status != CRPX_OK) { crpx_tree_free (tree); return CRPX_REPORT_STATUS (status); }
   *result = tree;
   return CRPX_OK;
 }
@@ -1019,25 +1020,25 @@ write_suffix (const crpx_tree *tree, crpx_node_id node, tree_string *string)
       if (newick_space ((unsigned char)label[i]) || newick_delimiter (label[i]) || label[i] == '\'') quote = true;
     if (quote) {
       status = string_append (string, "'", 1);
-      if (status != CRPX_OK) return status;
+      if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
     }
     for (i = 0; label[i]; ++i) {
       status = string_append (string, label + i, 1);
-      if (status != CRPX_OK) return status;
+      if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
       if (quote && label[i] == '\'') {
         status = string_append (string, "'", 1);
-        if (status != CRPX_OK) return status;
+        if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
       }
     }
     if (quote) {
       status = string_append (string, "'", 1);
-      if (status != CRPX_OK) return status;
+      if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
     }
   }
   if (tree->lengths && !isnan (tree->lengths[node])) {
     size_t source = 0, target = 0;
     count = snprintf (number, sizeof (number), "%.17g", tree->lengths[node]);
-    if (count < 0 || (size_t)count >= sizeof (number)) return CRPX_ERROR_OVERFLOW;
+    if (count < 0 || (size_t)count >= sizeof (number)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
     /* %g uses ASCII digits and a locale-specific decimal separator. Replace that separator without calling setlocale or localeconv, both of
        which expose shared locale state. */
     while (number[source]) {
@@ -1052,9 +1053,9 @@ write_suffix (const crpx_tree *tree, crpx_node_id node, tree_string *string)
       }
     }
     status = string_append (string, ":", 1);
-    if (status != CRPX_OK) return status;
+    if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
     status = string_append (string, decimal, target);
-    if (status != CRPX_OK) return status;
+    if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   }
   return CRPX_OK;
 }
@@ -1065,12 +1066,12 @@ crpx_tree_to_newick (const crpx_tree *tree, char **result)
   tree_string string = {NULL, 0, 0};
   crpx_node_id node;
   crpx_status status;
-  if (!result) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *result = NULL;
-  if (!tree) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (!tree->count) return CRPX_ERROR_TOPOLOGY;
+  if (!tree) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!tree->count) return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
   status = crpx_tree_validate (tree);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   node = tree->root;
   for (;;) {
     if (tree->nodes[node].first_child != CRPX_NODE_NONE) {
@@ -1100,7 +1101,7 @@ crpx_tree_to_newick (const crpx_tree *tree, char **result)
     }
   }
 finished:
-  if (status != CRPX_OK) { free (string.data); return status; }
+  if (status != CRPX_OK) { free (string.data); return CRPX_REPORT_STATUS (status); }
   *result = string.data;
   return CRPX_OK;
 }
@@ -1115,11 +1116,12 @@ crpx_status
 crpx_tree_workspace_new (uint32_t features, crpx_tree_workspace **result)
 {
   crpx_tree_workspace *workspace;
-  if (!result) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *result = NULL;
-  if (!features || (features & ~((uint32_t)CRPX_TREE_WORKSPACE_ALL))) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!features || (features & ~((uint32_t)CRPX_TREE_WORKSPACE_ALL)))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   workspace = (crpx_tree_workspace *)calloc (1, sizeof (*workspace));
-  if (!workspace) return CRPX_ERROR_ALLOCATION;
+  if (!workspace) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   workspace->features = features;
   *result = workspace;
   return CRPX_OK;
@@ -1176,10 +1178,10 @@ crpx_tree_workspace_refresh (crpx_tree_workspace *workspace, const crpx_tree *tr
   uint32_t depth = 0;
   size_t pre = 0, post = 0, i;
   crpx_status status;
-  if (!workspace || !tree) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!workspace || !tree) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (crpx_tree_workspace_is_current (workspace, tree)) return CRPX_OK;
   status = crpx_tree_validate (tree);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   if (tree->count > workspace->capacity) {
     if (workspace->features & CRPX_TREE_WORKSPACE_TRAVERSAL) {
       preorder = (crpx_node_id *)malloc (tree->count * sizeof (*preorder));
@@ -1246,7 +1248,7 @@ allocation_failed:
   free (depths);
   free (sisters);
   free (updated);
-  return CRPX_ERROR_ALLOCATION;
+  return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
 }
 
 size_t
@@ -1279,10 +1281,10 @@ crpx_status
 crpx_tree_workspace_set_updated (crpx_tree_workspace *workspace, const crpx_tree *tree, crpx_node_id node,
                                  uint8_t flags)
 {
-  if (!workspace || !tree || flags > CRPX_TREE_UPDATED_BOTH) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (!(workspace->features & CRPX_TREE_WORKSPACE_UPDATED)) return CRPX_ERROR_UNSUPPORTED;
-  if (!crpx_tree_workspace_is_current (workspace, tree)) return CRPX_ERROR_TOPOLOGY;
-  if (!valid_node (tree, node)) return CRPX_ERROR_OUT_OF_RANGE;
+  if (!workspace || !tree || flags > CRPX_TREE_UPDATED_BOTH) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!(workspace->features & CRPX_TREE_WORKSPACE_UPDATED)) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
+  if (!crpx_tree_workspace_is_current (workspace, tree)) return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
+  if (!valid_node (tree, node)) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   workspace->updated[node] = flags;
   return CRPX_OK;
 }
@@ -1291,10 +1293,10 @@ crpx_status
 crpx_tree_workspace_get_updated (const crpx_tree_workspace *workspace, const crpx_tree *tree, crpx_node_id node,
                                  uint8_t *flags)
 {
-  if (!workspace || !tree || !flags) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (!(workspace->features & CRPX_TREE_WORKSPACE_UPDATED)) return CRPX_ERROR_UNSUPPORTED;
-  if (!crpx_tree_workspace_is_current (workspace, tree)) return CRPX_ERROR_TOPOLOGY;
-  if (!valid_node (tree, node)) return CRPX_ERROR_OUT_OF_RANGE;
+  if (!workspace || !tree || !flags) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!(workspace->features & CRPX_TREE_WORKSPACE_UPDATED)) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
+  if (!crpx_tree_workspace_is_current (workspace, tree)) return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
+  if (!valid_node (tree, node)) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   *flags = workspace->updated[node];
   return CRPX_OK;
 }

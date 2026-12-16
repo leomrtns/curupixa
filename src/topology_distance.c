@@ -15,8 +15,9 @@
 crpx_status
 crpx_tree_is_ancestor (const crpx_tree *tree, crpx_node_id ancestor, crpx_node_id node, bool *result)
 {
-  if (!tree || !result) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (ancestor >= crpx_tree_node_count (tree) || node >= crpx_tree_node_count (tree)) return CRPX_ERROR_OUT_OF_RANGE;
+  if (!tree || !result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (ancestor >= crpx_tree_node_count (tree) || node >= crpx_tree_node_count (tree))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   while (node != CRPX_NODE_NONE && node != ancestor) node = crpx_tree_parent (tree, node);
   *result = node == ancestor;
   return CRPX_OK;
@@ -27,8 +28,9 @@ crpx_tree_lca (const crpx_tree *tree, crpx_node_id first, crpx_node_id second, c
 {
   size_t first_depth = 0, second_depth = 0;
   crpx_node_id node;
-  if (!tree || !result) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (first >= crpx_tree_node_count (tree) || second >= crpx_tree_node_count (tree)) return CRPX_ERROR_OUT_OF_RANGE;
+  if (!tree || !result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (first >= crpx_tree_node_count (tree) || second >= crpx_tree_node_count (tree))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   for (node = first; node != CRPX_NODE_NONE; node = crpx_tree_parent (tree, node)) ++first_depth;
   for (node = second; node != CRPX_NODE_NONE; node = crpx_tree_parent (tree, node)) ++second_depth;
   while (first_depth > second_depth) { first = crpx_tree_parent (tree, first); --first_depth; }
@@ -43,7 +45,7 @@ edge_length (const crpx_tree *tree, crpx_node_id node, double missing_length, do
 {
   crpx_status status = crpx_tree_branch_length (tree, node, result);
   if (status == CRPX_ERROR_NOT_FOUND && isfinite (missing_length)) { *result = missing_length; return CRPX_OK; }
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
@@ -53,20 +55,20 @@ crpx_tree_patristic_distance (const crpx_tree *tree, crpx_node_id first, crpx_no
   crpx_node_id lca, node;
   double length, sum = 0;
   crpx_status status;
-  if (!tree || !result || isinf (missing_length)) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!tree || !result || isinf (missing_length)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   status = crpx_tree_lca (tree, first, second, &lca);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   for (node = first; node != lca; node = crpx_tree_parent (tree, node)) {
     status = edge_length (tree, node, missing_length, &length);
-    if (status != CRPX_OK) return status;
+    if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
     sum += length;
-    if (!isfinite (sum)) return CRPX_ERROR_OVERFLOW;
+    if (!isfinite (sum)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   }
   for (node = second; node != lca; node = crpx_tree_parent (tree, node)) {
     status = edge_length (tree, node, missing_length, &length);
-    if (status != CRPX_OK) return status;
+    if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
     sum += length;
-    if (!isfinite (sum)) return CRPX_ERROR_OVERFLOW;
+    if (!isfinite (sum)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   }
   *result = sum;
   return CRPX_OK;
@@ -87,19 +89,19 @@ crpx_tree_patristic_matrix (const crpx_tree *tree, double missing_length, crpx_d
   double *lengths = NULL, length;
   size_t count, leaf_count, i, j, pending;
   crpx_status status;
-  if (!result) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *result = NULL;
   if (leaf_order) *leaf_order = NULL;
   if (!tree || isinf (missing_length) || (!isnan (missing_length) && missing_length < 0))
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   status = crpx_tree_validate (tree);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   count = crpx_tree_node_count (tree);
-  if (!count) return CRPX_ERROR_TOPOLOGY;
+  if (!count) return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
   leaf_count = crpx_tree_leaf_count (tree);
   if (count > SIZE_MAX / sizeof (*stack) || count > SIZE_MAX / sizeof (*lengths) ||
       count > SIZE_MAX / sizeof (*indices) || leaf_count > SIZE_MAX / sizeof (*leaves))
-    return CRPX_ERROR_OVERFLOW;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   stack = (distance_frame *)malloc (count * sizeof (*stack));
   lengths = (double *)malloc (count * sizeof (*lengths));
   indices = (crpx_node_id *)malloc (count * sizeof (*indices));
@@ -162,7 +164,7 @@ finished:
     crpx_distance_matrix_free (matrix);
     free (leaves);
   }
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 void
@@ -194,7 +196,8 @@ collect_splits (const crpx_tree *tree, crpx_hashtable_t labels, size_t leaf_coun
   crpx_status status;
   const char *label;
   bool replaced;
-  if (count > SIZE_MAX / words || count * words > SIZE_MAX / sizeof (*bits)) return CRPX_ERROR_OVERFLOW;
+  if (count > SIZE_MAX / words || count * words > SIZE_MAX / sizeof (*bits))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   bits = (uint64_t *)calloc (count * words, sizeof (*bits));
   seen = (uint8_t *)calloc (leaf_count, sizeof (*seen));
   if (!bits || !seen) { status = CRPX_ERROR_ALLOCATION; goto finished; }
@@ -255,7 +258,7 @@ finished:
   crpx_tree_workspace_free (workspace);
   free (bits);
   free (seen);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
@@ -266,13 +269,13 @@ crpx_tree_rf_distance (const crpx_tree *first, const crpx_tree *second, bool roo
   const char *label;
   bool replaced;
   crpx_status status;
-  if (!first || !second || !result) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!first || !second || !result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   status = crpx_tree_validate (first);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   status = crpx_tree_validate (second);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   leaves = crpx_tree_leaf_count (first);
-  if (!leaves || leaves != crpx_tree_leaf_count (second)) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!leaves || leaves != crpx_tree_leaf_count (second)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   status = crpx_hashtable_new (leaves, 0, &labels);
   if (status != CRPX_OK) goto finished;
   for (i = 0; i < crpx_tree_node_count (first); ++i) {
@@ -292,5 +295,5 @@ crpx_tree_rf_distance (const crpx_tree *first, const crpx_tree *second, bool roo
 finished:
   crpx_hashtable_free (labels);
   crpx_hashtable_free (splits);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }

@@ -28,6 +28,7 @@ extern "C" {
 
 #include "config.h"
 #include "context_types.h"
+#include "../status.h"
 
 #include <stdio.h>
 #include <stdlib.h>    /* random number, searching, sorting, EXIT_SUCCESS */
@@ -143,14 +144,21 @@ crpx_global_t crpx_global_retain (crpx_global_t original);
 
 void crpx_fprintf_colour (FILE *stream, int regular, int colour, const char *message, const char *normaltext, ...);
 
-/* ! \brief Prints message to stderr, and also to log file depending on global settings. Thread safe when all sharing same global; maybe
-   safe even with several globals sharing file name, since we can have several FILE*s pointed to same file in append mode. Prints to sdterr
-   in colours and to log file in plain text, without compression (since it's lowlevel). Called through macros as in
-   crpx_logger_error(cglobal, "message") etc. variadic args start at cglobal */
+/* Print to stderr and the optional log file at the context's configured levels. Calls sharing a context are serialised. Independent
+   contexts writing to the same destination may interleave messages. ERROR and FATAL set a sticky flag even when output is filtered; neither
+   terminates the process. Use crpx_logger_error(context, "message") etc.; variadic arguments start at context. */
 void crpx_logger_message (uint8_t level, const char *c_file, const int c_line, crpx_global_t cglobal, const char *fmt,
                           ...);
 void crpx_logger_set_level (crpx_global_t cglobal, uint8_t level);
 void crpx_logger_set_file (crpx_global_t cglobal, const char *filename, const char *level_string);
+/*! Checked logger configuration; failure preserves the old destination. */
+crpx_status crpx_logger_set_file_checked (crpx_global_t cglobal, const char *filename, const char *level_string);
+/*! Bind with crpx_status_set_handler(crpx_logger_status_callback, context) in each worker to route API diagnostics through this logger. Keep
+   a live context reference until the handler is restored or disabled. No automatic process-wide or thread-wide binding is made. */
+void crpx_logger_status_callback (void *context, crpx_status status, const char *file, int line, const char *function);
+/*! Synchronised access to the legacy sticky error flag (0 none, 1 error, 2 fatal). Direct field access requires exclusive ownership. */
+uint8_t crpx_logger_get_error (crpx_global_t context);
+void crpx_logger_clear_error (crpx_global_t context);
 uint8_t crpx_get_logger_level_number (const char *level_string, char *level_stdout);
 
 #ifdef __cplusplus

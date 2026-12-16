@@ -22,12 +22,13 @@ crpx_status
 crpx_tree_prior_sample (const crpx_tree_prior *prior, size_t leaves, const char *const *labels,
                         crpx_uniform_function uniform, void *state, crpx_tree **out)
 { /* Construct a topology independently of biological waiting-time parameters. */
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   crpx_status status = validate_prior (prior);
-  if (status != CRPX_OK) return status;
-  if (!leaves || !uniform) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (leaves > UINT32_MAX / 2 || leaves > SIZE_MAX / 4 / sizeof (size_t)) return CRPX_ERROR_OVERFLOW;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
+  if (!leaves || !uniform) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (leaves > UINT32_MAX / 2 || leaves > SIZE_MAX / 4 / sizeof (size_t))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   size_t nodes = 2 * leaves - 1, root = 0;
   size_t *children = calloc (2 * leaves, sizeof (*children));
   size_t *active = malloc (nodes * sizeof (*active)), *parent = malloc (nodes * sizeof (*parent));
@@ -102,18 +103,18 @@ done:
   free (parent);
   free (ages);
   free (times);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
 crpx_tree_prior_log_density (const crpx_tree_prior *prior, const crpx_tree *tree, double *value)
 {
   crpx_status status = validate_prior (prior);
-  if (status != CRPX_OK || !tree || !value) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (status != CRPX_OK || !tree || !value) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   status = crpx_tree_validate_policy (tree, CRPX_TREE_REQUIRE_BINARY);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   size_t leaves = crpx_tree_leaf_count (tree), nodes = crpx_tree_node_count (tree);
-  if (!leaves) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!leaves) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   double score = 0;
   if (prior->kind == CRPX_TREE_PRIOR_UNIFORM) {
     for (size_t i = 2; i <= leaves; i++) score -= log (2 * (double)i - 3);
@@ -122,7 +123,7 @@ crpx_tree_prior_log_density (const crpx_tree_prior *prior, const crpx_tree *tree
   }
   crpx_tree_workspace *traversal = NULL;
   double *ages = calloc (nodes, sizeof (*ages)), *times = malloc (leaves * sizeof (*times));
-  if (!ages || !times) { free (ages); free (times); return CRPX_ERROR_ALLOCATION; }
+  if (!ages || !times) { free (ages); free (times); return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION); }
   status = crpx_tree_workspace_new (CRPX_TREE_WORKSPACE_TRAVERSAL, &traversal);
   if (status == CRPX_OK) status = crpx_tree_workspace_refresh (traversal, tree);
   if (status != CRPX_OK) goto done;
@@ -171,21 +172,21 @@ done:
   free (ages);
   free (times);
   crpx_tree_workspace_free (traversal);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
 crpx_tree_resolution_sample (const crpx_tree *constraint, crpx_uniform_function uniform, void *state, crpx_tree **out)
 {
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!constraint) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!constraint) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   for (size_t node = 0; node < crpx_tree_node_count (constraint); node++) {
     crpx_node_id child = crpx_tree_first_child (constraint, (crpx_node_id)node);
     if (child != CRPX_NODE_NONE && crpx_tree_next_sibling (constraint, child) == CRPX_NODE_NONE)
-      return CRPX_ERROR_UNSUPPORTED;
+      return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
   }
-  return crpx_tree_resolve_random (constraint, uniform, state, out);
+  return CRPX_REPORT_STATUS (crpx_tree_resolve_random (constraint, uniform, state, out));
 }
 
 crpx_status
@@ -195,9 +196,9 @@ crpx_tree_resolution_log_density (const crpx_tree *constraint, const crpx_node_i
 {
   if (!constraint || !candidate || !constraint_tips || !candidate_tips || !value ||
       taxa != crpx_tree_leaf_count (constraint) || taxa != crpx_tree_leaf_count (candidate))
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_status status = crpx_tree_validate_policy (candidate, CRPX_TREE_REQUIRE_BINARY);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   crpx_tree_comparison *first = NULL, *second = NULL;
   status = crpx_tree_comparison_new (constraint, constraint_tips, taxa, true, false, &first);
   if (status == CRPX_OK) status = crpx_tree_comparison_new (candidate, candidate_tips, taxa, true, false, &second);
@@ -205,7 +206,7 @@ crpx_tree_resolution_log_density (const crpx_tree *constraint, const crpx_node_i
   if (status == CRPX_OK) status = crpx_tree_comparison_distance (first, second, &comparison);
   crpx_tree_comparison_free (first);
   crpx_tree_comparison_free (second);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   /* RF=a+b-2*common: every constraint clade must occur in the candidate. */
   if (comparison.second_splits < comparison.first_splits ||
       comparison.rf != comparison.second_splits - comparison.first_splits) {
@@ -218,7 +219,7 @@ crpx_tree_resolution_log_density (const crpx_tree *constraint, const crpx_node_i
     for (crpx_node_id child = crpx_tree_first_child (constraint, (crpx_node_id)node); child != CRPX_NODE_NONE;
          child = crpx_tree_next_sibling (constraint, child))
       children++;
-    if (children == 1) return CRPX_ERROR_UNSUPPORTED;
+    if (children == 1) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
     for (size_t i = 2; i <= children; i++) score -= log (2 * (double)i - 3);
   }
   *value = score;
@@ -229,15 +230,16 @@ static crpx_status
 validate_prior (const crpx_tree_prior *prior)
 {
   if (!prior || prior->kind < CRPX_TREE_PRIOR_UNIFORM || prior->kind > CRPX_TREE_PRIOR_COALESCENT)
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (prior->kind == CRPX_TREE_PRIOR_UNIFORM) return CRPX_OK;
   if (prior->kind == CRPX_TREE_PRIOR_COALESCENT)
-    return isfinite (prior->coalescent_scale) && prior->coalescent_scale > 0 ? CRPX_OK : CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (
+        isfinite (prior->coalescent_scale) && prior->coalescent_scale > 0 ? CRPX_OK : CRPX_ERROR_INVALID_ARGUMENT);
   if (!isfinite (prior->birth_rate) || prior->birth_rate <= 0 || !isfinite (prior->origin_age) ||
       prior->origin_age <= 0)
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (prior->kind == CRPX_TREE_PRIOR_BIRTH_DEATH && (!isfinite (prior->death_rate) || prior->death_rate < 0))
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   return CRPX_OK;
 }
 static double
@@ -273,14 +275,14 @@ draw_index (size_t count, crpx_uniform_function uniform, void *state, size_t *ou
   double draw;
   crpx_status status = crpx_sample_uniform (uniform, state, &draw);
   if (status == CRPX_OK) *out = (size_t)((long double)draw * count);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
 crpx_tree_prior_split_log_probability (const crpx_tree_prior *prior, size_t leaves, size_t first_side, double *out)
 { /* PDA split counts, or the Kingman/Yule ranked-topology root-split probability. */
   if (!out || !first_side || first_side >= leaves || validate_prior (prior) != CRPX_OK)
-    return CRPX_ERROR_INVALID_ARGUMENT;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   double value = 0;
   if (prior->kind == CRPX_TREE_PRIOR_UNIFORM) {
     for (size_t i = 2; i <= leaves; i++) value -= log (2 * (double)i - 3);
@@ -299,15 +301,16 @@ crpx_tree_prior_sample_split (const crpx_tree_prior *prior, size_t leaves, const
                               crpx_uniform_function uniform, void *state, crpx_tree **out)
 { /* Sample the conditional topology directly. For ranked histories the Doob transition chooses a side in proportion
      to its number of remaining within-side mergers. Times are independent of the ranked labelled topology. */
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!side || !uniform || leaves < 2) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (leaves > UINT32_MAX / 2 || leaves > SIZE_MAX / 4 / sizeof (size_t)) return CRPX_ERROR_OVERFLOW;
+  if (!side || !uniform || leaves < 2) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (leaves > UINT32_MAX / 2 || leaves > SIZE_MAX / 4 / sizeof (size_t))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   size_t counts[2] = {0, 0};
   for (size_t i = 0; i < leaves; i++) counts[side[i]]++;
   double probability;
   crpx_status status = crpx_tree_prior_split_log_probability (prior, leaves, counts[0], &probability);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   crpx_tree *tree = NULL;
   if (prior->kind == CRPX_TREE_PRIOR_UNIFORM) {
     crpx_node_id root, groups[2];
@@ -328,10 +331,10 @@ crpx_tree_prior_sample_split (const crpx_tree_prior *prior, size_t leaves, const
     }
     if (status == CRPX_OK) status = crpx_tree_resolution_sample (tree, uniform, state, out);
     crpx_tree_free (tree);
-    return status;
+    return CRPX_REPORT_STATUS (status);
   }
   status = crpx_tree_prior_sample (prior, leaves, labels, uniform, state, &tree);
-  if (status != CRPX_OK) return status;
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   size_t nodes = 2 * leaves - 1;
   double *original = malloc (nodes * sizeof (*original)), *ages = calloc (nodes, sizeof (*ages));
   double *times = malloc ((leaves - 1) * sizeof (*times));
@@ -378,5 +381,5 @@ crpx_tree_prior_sample_split (const crpx_tree_prior *prior, size_t leaves, const
   free (active);
   free (children);
   crpx_tree_free (tree);
-  return status;
+  return CRPX_REPORT_STATUS (status);
 }

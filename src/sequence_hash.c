@@ -27,11 +27,12 @@ static uint64_t split_rotate (uint64_t value, size_t distance);
 crpx_status
 crpx_sequence_hash_new (size_t window, uint64_t seed, crpx_sequence_alphabet alphabet, crpx_sequence_hash **out)
 { // Tables depend on the iterator, not on hidden global state or the input length.
-  if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!window || alphabet < CRPX_HASH_BYTES || alphabet > CRPX_HASH_PROTEIN) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!window || alphabet < CRPX_HASH_BYTES || alphabet > CRPX_HASH_PROTEIN)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_sequence_hash *iterator = calloc (1, sizeof (*iterator));
-  if (!iterator) return CRPX_ERROR_ALLOCATION;
+  if (!iterator) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   iterator->window = window;
   iterator->dna = alphabet == CRPX_HASH_DNA;
   uint64_t state = seed;
@@ -68,7 +69,7 @@ crpx_sequence_hash_free (crpx_sequence_hash *iterator)
 crpx_status
 crpx_sequence_hash_reset (crpx_sequence_hash *iterator, const void *data, size_t length)
 {
-  if (!iterator || (!data && length)) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!iterator || (!data && length)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   iterator->data = data;
   iterator->length = length;
   iterator->position = iterator->valid = 0;
@@ -79,18 +80,19 @@ crpx_sequence_hash_reset (crpx_sequence_hash *iterator, const void *data, size_t
 crpx_status
 crpx_sequence_hash_set_map (crpx_sequence_hash *iterator, const uint16_t codes[256])
 { // Equal codes share a hash entry; invalid characters restart the next contiguous window.
-  if (!iterator || !codes) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!iterator || !codes) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   for (size_t i = 0; i < 256; i++)
-    if (codes[i] > 256 || (iterator->dna && codes[i] > 3 && codes[i] != 256)) return CRPX_ERROR_INVALID_ARGUMENT;
+    if (codes[i] > 256 || (iterator->dna && codes[i] > 3 && codes[i] != 256))
+      return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   memcpy (iterator->codes, codes, sizeof (iterator->codes));
-  return crpx_sequence_hash_reset (iterator, iterator->data, iterator->length);
+  return CRPX_REPORT_STATUS (crpx_sequence_hash_reset (iterator, iterator->data, iterator->length));
 }
 
 crpx_status
 crpx_sequence_hash_next (crpx_sequence_hash *iterator, crpx_sequence_hash_value *value)
 { // Roll both DNA strands together; for protein/text only the forward recurrence is evaluated.
-  if (!iterator || !value) return CRPX_ERROR_INVALID_ARGUMENT;
-  if (iterator->window > iterator->length) return CRPX_ERROR_NOT_FOUND;
+  if (!iterator || !value) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (iterator->window > iterator->length) return CRPX_REPORT_STATUS (CRPX_ERROR_NOT_FOUND);
   while (iterator->position < iterator->length) {
     size_t position = iterator->position++;
     unsigned code = iterator->codes[iterator->data[position]];
@@ -116,7 +118,7 @@ crpx_sequence_hash_next (crpx_sequence_hash *iterator, crpx_sequence_hash_value 
     *value = result;
     return CRPX_OK;
   }
-  return CRPX_ERROR_NOT_FOUND;
+  return CRPX_REPORT_STATUS (CRPX_ERROR_NOT_FOUND);
 }
 
 static uint64_t
