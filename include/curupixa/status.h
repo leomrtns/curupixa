@@ -35,9 +35,9 @@ typedef enum crpx_status {
 /*! Return a borrowed immutable description; unknown enum values give "unknown status". The caller must not free or modify the string. */
 const char *crpx_status_string (crpx_status status);
 
-/*! Optional diagnostics for failed calls. The callback runs synchronously on the calling thread and must not throw or longjmp. file and
-   function are borrowed strings. Each failing return may report, including propagation through callers. A diagnostic may also describe a
-   failed internal attempt; always use the API's return value to decide whether that call succeeded. */
+/*! Optional diagnostics. The callback runs synchronously on the calling thread and must not throw or longjmp. file and function are
+   borrowed strings. Each failing return may report, including propagation through callers. A diagnostic may also describe a failed
+   internal attempt. An explicit completion report can deliver CRPX_OK. Use the API's return value to decide whether it succeeded. */
 typedef void (*crpx_status_callback) (void *user_data, crpx_status status, const char *file, int line,
                                       const char *function);
 typedef struct crpx_status_handler {
@@ -58,6 +58,10 @@ void crpx_status_clear_error (void);
 /*! Record and report a failure, returning status unchanged. CRPX_OK has no diagnostic side effects. */
 crpx_status crpx_status_report (crpx_status status, const char *file, int line, const char *function);
 #define CRPX_REPORT_STATUS(status) crpx_status_report ((status), __FILE__, __LINE__, __func__)
+
+/*! Report an operation's final status and return it unchanged. CRPX_OK invokes the handler and preserves the last error. Other
+   statuses follow crpx_status_report. Recursive reports from a handler are suppressed. */
+crpx_status crpx_status_report_completion (crpx_status status, const char *file, int line, const char *function);
 
 #ifdef __cplusplus
 }

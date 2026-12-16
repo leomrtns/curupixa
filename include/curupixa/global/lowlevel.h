@@ -153,8 +153,8 @@ void crpx_logger_set_level (crpx_global_t cglobal, uint8_t level);
 void crpx_logger_set_file (crpx_global_t cglobal, const char *filename, const char *level_string);
 /*! Checked logger configuration; failure preserves the old destination. */
 crpx_status crpx_logger_set_file_checked (crpx_global_t cglobal, const char *filename, const char *level_string);
-/*! Bind with crpx_status_set_handler(crpx_logger_status_callback, context) in each worker to route API diagnostics through this logger. Keep
-   a live context reference until the handler is restored or disabled. No automatic process-wide or thread-wide binding is made. */
+/*! Bind with crpx_status_set_handler(crpx_logger_status_callback, context) in each worker. Successful completions use INFO, iteration
+   limits and objective increases use WARNING, and other failures use ERROR. Keep the context live until the handler is replaced. */
 void crpx_logger_status_callback (void *context, crpx_status status, const char *file, int line, const char *function);
 /*! Synchronised access to the legacy sticky error flag (0 none, 1 error, 2 fatal). Direct field access requires exclusive ownership. */
 uint8_t crpx_logger_get_error (crpx_global_t context);

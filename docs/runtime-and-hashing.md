@@ -11,12 +11,9 @@ sentinels (`NULL`, `NAN`, or false). Predicate results, iterator exhaustion, abs
 optional values, and ordinary distribution support boundaries are not failures.
 Raw state-transform primitives retain their documented valid-buffer preconditions.
 
-Failures in status-returning APIs and numerical/legacy error paths pass through
-`CRPX_REPORT_STATUS`. This records a thread-local diagnostic and invokes an optional
-callback with the status, source file, line and function. Success never invokes the
-callback. With no callback installed, reporting is quiet; it does not require the
-runtime library or introduce a shared global logger. Connect all components to the
-existing runtime logger once in each worker:
+Failures in status-returning APIs and numerical or legacy error paths pass through `CRPX_REPORT_STATUS`. The macro records a thread-local diagnostic and invokes any installed callback with the status, source file, line and function. Use `crpx_status_report_completion()` to report the final status of a higher-level operation, including success. A successful completion preserves the previous thread-local error. Without a callback, reporting is quiet and needs only the portable core.
+
+Bind the runtime logger once in each worker to send diagnostics from all components to the same context.
 
 ```c
 #include <curupixa/global/global_variable.h>
@@ -53,6 +50,8 @@ This diagnostic state is separate from the logger's context-wide sticky flag.
 Use `crpx_logger_get_error()` / `crpx_logger_clear_error()` to access that flag
 safely while workers share a context. ERROR and FATAL record it even when output
 is filtered, and FATAL never terminates the host application.
+
+The runtime status adapter uses INFO for success, WARNING for iteration limits or objective increases, and ERROR for other failures. Its severity thresholds apply to these records in the same way as direct logger calls.
 
 `crpx_logger_set_file_checked()` returns an I/O status and keeps the old destination
 when opening a replacement fails. The historical void setter remains a wrapper. Checked timestamp helpers return

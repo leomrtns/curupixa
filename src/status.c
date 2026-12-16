@@ -42,8 +42,15 @@ crpx_status_clear_error (void)
 crpx_status
 crpx_status_report (crpx_status status, const char *file, int line, const char *function)
 {
-  if (status == CRPX_OK || reporting) return status;
-  last_error = status;
+  if (status == CRPX_OK) return status;
+  return crpx_status_report_completion (status, file, line, function);
+}
+
+crpx_status
+crpx_status_report_completion (crpx_status status, const char *file, int line, const char *function)
+{
+  if (reporting) return status;
+  if (status != CRPX_OK) last_error = status;
   crpx_status_handler handler = error_handler;
   if (handler.callback) {
     int saved_errno = errno;

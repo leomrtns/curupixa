@@ -132,6 +132,10 @@ test_error_reporting (void)
   CHECK (crpx_logger_set_file_checked (context, filename, "debug") == CRPX_OK);
   crpx_status_handler previous = crpx_status_set_handler (crpx_logger_status_callback, context);
   crpx_status_clear_error ();
+  CHECK (crpx_status_report_completion (CRPX_OK, __FILE__, __LINE__, "completed") == CRPX_OK);
+  CHECK (crpx_status_report_completion (CRPX_ERROR_CONVERGENCE, __FILE__, __LINE__, "limited") == CRPX_ERROR_CONVERGENCE);
+  CHECK (crpx_status_report_completion (CRPX_ERROR_INCREASE, __FILE__, __LINE__, "increased") == CRPX_ERROR_INCREASE);
+  CHECK (crpx_logger_get_error (context) == 0);
   uint64_t output = UINT64_MAX;
   crpx_rng_stream stream;
   crpx_rng_stream_init (&stream, 0, 0);
@@ -158,7 +162,10 @@ test_error_reporting (void)
   CHECK (!ferror (log));
   messages[length] = '\0';
   CHECK (fclose (log) == 0);
-  CHECK (strstr (messages, "crpx_rng_stream_range: invalid argument"));
+  CHECK (strstr (messages, "[INFO] completed: success"));
+  CHECK (strstr (messages, "[WARNING] limited: numerical iteration did not converge"));
+  CHECK (strstr (messages, "[WARNING] increased: optimisation objective increased"));
+  CHECK (strstr (messages, "[ERROR] crpx_rng_stream_range: invalid argument"));
   CHECK (strstr (messages, "previous destination remains active"));
   crpx_status_set_handler (previous.callback, previous.user_data);
   crpx_global_finalise (context);

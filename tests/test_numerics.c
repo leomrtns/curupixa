@@ -5,8 +5,47 @@
 #include "random_stream.h"
 #include "global/random_number_generators.h"
 #include <assert.h>
+#include <errno.h>
 #include <math.h>
 #include <stdint.h>
+#include <string.h>
+
+struct completion_record {
+  size_t count;
+  crpx_status status;
+};
+
+static void
+record_completion (void *user_data, crpx_status status, const char *file, int line, const char *function)
+{
+  struct completion_record *record = user_data;
+  record->count++;
+  assert (record->count <= 3);
+  assert (file && line > 0 && !strcmp (function, "check_completions"));
+  record->status = status;
+  assert (crpx_status_report_completion (CRPX_ERROR_NUMERIC, __FILE__, __LINE__, __func__) == CRPX_ERROR_NUMERIC);
+  errno = EDOM;
+}
+
+/* Completion reports share the failure handler without clearing its last error. */
+static void
+check_completions (void)
+{
+  struct completion_record record = {0};
+  crpx_status_handler previous = crpx_status_set_handler (record_completion, &record);
+  crpx_status_clear_error ();
+  errno = ERANGE;
+  assert (CRPX_REPORT_STATUS (CRPX_OK) == CRPX_OK && !record.count);
+  assert (crpx_status_report_completion (CRPX_OK, __FILE__, __LINE__, __func__) == CRPX_OK);
+  assert (record.count == 1 && record.status == CRPX_OK && crpx_status_last_error () == CRPX_OK);
+  assert (crpx_status_report_completion (CRPX_ERROR_CONVERGENCE, __FILE__, __LINE__, __func__) == CRPX_ERROR_CONVERGENCE);
+  assert (record.count == 2 && record.status == CRPX_ERROR_CONVERGENCE);
+  assert (crpx_status_report_completion (CRPX_OK, __FILE__, __LINE__, __func__) == CRPX_OK);
+  assert (record.count == 3 && record.status == CRPX_OK && crpx_status_last_error () == CRPX_ERROR_CONVERGENCE);
+  assert (errno == ERANGE);
+  crpx_status_set_handler (previous.callback, previous.user_data);
+  crpx_status_clear_error ();
+}
 
 /* Check an exactly known least-squares line with orthogonal residuals. */
 static void
@@ -116,6 +155,7 @@ check_streams (void)
 int
 main (void)
 {
+  check_completions ();
   check_qr ();
   check_svd ();
   check_null_columns ();

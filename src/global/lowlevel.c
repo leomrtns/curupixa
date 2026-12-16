@@ -155,9 +155,10 @@ crpx_logger_set_file_checked (crpx_global_t context, const char *filename, const
 void
 crpx_logger_status_callback (void *context, crpx_status status, const char *file, int line, const char *function)
 {
-  if (status == CRPX_OK) return;
-  crpx_logger_message (CRPX_LOGLEVEL_ERROR, file, line, context, "%s: %s", function ? function : "?",
-                       crpx_status_string (status));
+  uint8_t level = CRPX_LOGLEVEL_ERROR;
+  if (status == CRPX_OK) level = CRPX_LOGLEVEL_INFO;
+  else if (status == CRPX_ERROR_CONVERGENCE || status == CRPX_ERROR_INCREASE) level = CRPX_LOGLEVEL_WARN;
+  crpx_logger_message (level, file, line, context, "%s: %s", function ? function : "?", crpx_status_string (status));
 }
 
 uint8_t
