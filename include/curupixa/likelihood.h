@@ -20,6 +20,8 @@ extern "C" {
 
 typedef struct crpx_likelihood_workspace crpx_likelihood_workspace;
 typedef struct crpx_likelihood_binding crpx_likelihood_binding;
+/* Optional live-tree commit/reject evaluation is a separate additive API in likelihood_session.h;
+   ordinary workspaces and immutable prepared bindings keep their existing contracts. */
 typedef struct {
   crpx_branch_mode branch_mode;
   const double *edge_values;

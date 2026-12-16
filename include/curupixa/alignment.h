@@ -20,6 +20,11 @@ extern "C" {
 
 typedef struct crpx_alignment crpx_alignment;
 typedef enum { CRPX_DISTANCE_P, CRPX_DISTANCE_JC69, CRPX_DISTANCE_K2P } crpx_sequence_distance;
+/*! Optional NEXUS input policies. Existing readers use zero flags. */
+typedef enum {
+  CRPX_ALIGNMENT_CAPTURE_CHARSETS = 1u, /**< Retain contiguous CHARSET declarations in ASSUMPTIONS/SETS blocks. */
+  CRPX_ALIGNMENT_ALLOW_MISSING_GAP = 2u /**< Also accept the historical FORMAT MISSING=- convention. */
+} crpx_alignment_input_flags;
 
 /* Immutable owned copies, unique nonempty taxon names; ASCII sequence symbols are uppercased. Ragged FASTA is allowed unless
    compact_patterns=true. */
@@ -32,6 +37,20 @@ void crpx_alignment_free (crpx_alignment *alignment);
    return UNSUPPORTED where detected. */
 crpx_status crpx_alignment_from_text (const char *text, bool compact_patterns, crpx_alignment **out);
 crpx_status crpx_alignment_read (const char *path, bool compact_patterns, crpx_alignment **out);
+/*! Parse using optional input policies. Unknown flags return INVALID_ARGUMENT. With CAPTURE_CHARSETS, unsupported disjoint/stepped
+   CHARSET expressions return UNSUPPORTED, invalid coordinates return PARSE and integer overflow returns OVERFLOW. Default readers
+   continue to ignore these declarations.
+   Sequences, pattern ordering and DNA state-mask semantics are otherwise identical to the existing readers. */
+crpx_status crpx_alignment_from_text_with_options (const char *text, bool compact_patterns, unsigned flags,
+                                                  crpx_alignment **out);
+crpx_status crpx_alignment_read_with_options (const char *path, bool compact_patterns, unsigned flags,
+                                             crpx_alignment **out);
+/*! Number of retained declarations, in file order; zero for NULL and readers without CAPTURE_CHARSETS. */
+size_t crpx_alignment_charset_count (const crpx_alignment *alignment);
+/*! Borrow a declaration's name and zero-based half-open [start,end) site interval. All output pointers are required; results remain
+   unchanged on failure. Names and intervals remain valid until alignment_free. A single-site CHARSET has end=start+1. */
+crpx_status crpx_alignment_charset (const crpx_alignment *alignment, size_t index, const char **name,
+                                   size_t *start, size_t *end);
 crpx_status crpx_alignment_write_fasta (const crpx_alignment *alignment, const char *path, size_t line_width);
 size_t crpx_alignment_taxa (const crpx_alignment *alignment);
 bool crpx_alignment_is_aligned (const crpx_alignment *alignment);

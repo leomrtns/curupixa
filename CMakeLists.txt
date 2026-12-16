@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Leonardo de Oliveira Martins
+# SPDX-License-Identifier: MIT
+# Build, test and install Curupixa's independent library components.
 cmake_minimum_required(VERSION 3.16)
 project(curupixa VERSION 0.2.1 LANGUAGES C)
 
@@ -136,6 +139,7 @@ set(curupixa_runtime_sources
   src/global/random_number.c src/global/random_number_generators.c)
 list(REMOVE_ITEM curupixa_phylogenetics_sources ${curupixa_core_sources} ${curupixa_runtime_sources})
 list(APPEND curupixa_headers include/curupixa/core.h include/curupixa/numerics.h include/curupixa/random_stream.h)
+list(APPEND curupixa_headers include/curupixa/tree_edit.h include/curupixa/likelihood_session.h)
 if(NOT CURUPIXA_BUILD_PHYLOGENETICS)
   # Install only interfaces provided by this build. No tree declarations or
   # context/OS headers are required by a foundation-only installation.
@@ -267,9 +271,9 @@ if(CURUPIXA_BUILD_TESTS)
   endforeach()
   if(CURUPIXA_BUILD_PHYLOGENETICS)
   find_package(Threads REQUIRED)
-  foreach(test_name rooting core tree runtime concurrency statistics probability hashing rng_hash graph assignment kmedoids density_clustering sequence_hash suffix_index topology alignment
+  foreach(test_name rooting core tree tree_edit runtime concurrency statistics probability hashing rng_hash graph assignment kmedoids density_clustering sequence_hash suffix_index topology topology_proposal alignment
       compression gff3 phylogenetics minimiser svd clustering algorithms
-      character_analysis substitution_model likelihood likelihood_prepared continuous_traits reconstruction tree_extensions tree_allocation
+      character_analysis substitution_model likelihood likelihood_prepared likelihood_session continuous_traits reconstruction tree_extensions tree_allocation
       spr reconciliation_roots quartet tanglegram dtl amalgamation inference tree_search paralog_quartets comparative tree_priors asr_sampling clocks)
     if(NOT CURUPIXA_BUILD_GENE_SPECIES AND test_name MATCHES "^(algorithms|phylogenetics|spr|reconciliation_roots|paralog_quartets)$")
       continue()
@@ -297,6 +301,12 @@ if(CURUPIXA_BUILD_TESTS)
       target_link_options(test_${test_name} PRIVATE
         -Wl,--wrap=malloc -Wl,--wrap=calloc -Wl,--wrap=realloc
         -Wl,--wrap=crpx_character_data_map_tips -Wl,--wrap=crpx_tree_validate)
+    endif()
+    if(test_name STREQUAL "tree_edit" AND NOT BUILD_SHARED_LIBS AND CMAKE_SYSTEM_NAME STREQUAL "Linux"
+        AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+      target_compile_definitions(test_${test_name} PRIVATE CRPX_TEST_EDIT_ALLOCATION_WRAPPERS)
+      target_link_options(test_${test_name} PRIVATE
+        -Wl,--wrap=malloc -Wl,--wrap=calloc -Wl,--wrap=realloc)
     endif()
     add_test(NAME ${test_name} COMMAND test_${test_name})
   endforeach()

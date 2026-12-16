@@ -12,6 +12,7 @@
 - [Source and installed files](general_structure.md)
 - [Migration coverage](migration.md)
 - [Tree design](tree-design.md)
+- [Optional analysis state](optional-analyses.md)
 - [Downstream trait API improvements](downstream-trait-api.md)
 - [Tree rooting, builders and validation](tree-extensions.md)
 - [Discrete ancestral reconstruction](reconstruction.md)

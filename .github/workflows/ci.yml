@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Leonardo de Oliveira Martins
+# SPDX-License-Identifier: MIT
+# Validate portable builds, additive APIs and unchanged installed consumers.
 name: C library
 
 on:
@@ -28,15 +31,32 @@ jobs:
       - run: cmake --install build/core --config Release --prefix installed
 
   full-library:
+    strategy:
+      matrix:
+        shared: ["OFF", "ON"]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: python3 tools/module_map.py
-      - run: cmake -S . -B build/full -DCMAKE_BUILD_TYPE=Release
+      - run: cmake -S . -B build/full -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=${{ matrix.shared }} -DCMAKE_INSTALL_LIBDIR=lib
       - run: cmake --build build/full --parallel
       - run: ctest --test-dir build/full --output-on-failure
-      - run: sudo apt-get update && sudo apt-get install -y autoconf automake libtool
+      - run: cmake --install build/full --prefix "$PWD/installed"
+      - run: python3 tests/check_headers.py installed/include/curupixa --work-dir build/header-check
+      - name: Run unchanged C and C++ example consumers
+        run: |
+          export PKG_CONFIG_PATH="$PWD/installed/lib/pkgconfig"
+          export LD_LIBRARY_PATH="$PWD/installed/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          cc -std=c17 -Wall -Wextra -Wpedantic -Werror examples/discrete_characters.c \
+            $(pkg-config --cflags --libs --static curupixa-phylogenetics) -o build/old-c-consumer
+          c++ -std=c++17 -Wall -Wextra -Wpedantic -Werror examples/discrete_characters.c \
+            $(pkg-config --cflags --libs --static curupixa-phylogenetics) -o build/old-cxx-consumer
+          build/old-c-consumer
+          build/old-cxx-consumer
+      - if: matrix.shared == 'OFF'
+        run: sudo apt-get update && sudo apt-get install -y autoconf automake libtool
       - name: Check the retained Autotools build
+        if: matrix.shared == 'OFF'
         run: |
           autoreconf -fi
           mkdir -p build/autotools

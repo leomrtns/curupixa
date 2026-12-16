@@ -1,4 +1,6 @@
-/* SPDX-License-Identifier: MIT */
+/* Copyright (C) 2026 Leonardo de Oliveira Martins
+ * SPDX-License-Identifier: MIT
+ * Validate sequence input, weighted site patterns and optional NEXUS partition metadata. */
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
@@ -13,6 +15,7 @@
 
 #define OK(expression) assert ((expression) == CRPX_OK)
 
+/*! Reconstruct original columns from the weighted pattern map and check distance/ambiguity semantics. */
 static void
 test_patterns (void)
 {
@@ -52,6 +55,7 @@ test_patterns (void)
   assert (crpx_alignment_from_text (">x\nA\n>y\nAC\n", true, &a) == CRPX_ERROR_INVALID_ARGUMENT && !a);
 }
 
+/*! Preserve established NEXUS labels, comments and matrix layouts while rejecting malformed/unsupported inputs. */
 static void
 test_nexus (void)
 {
@@ -99,7 +103,75 @@ test_nexus (void)
   assert (crpx_nexus_strip_comments ("unbalanced [", &copy, NULL) == CRPX_ERROR_PARSE && !copy);
 }
 
-/* CTest runs inside its project build directory. No temporary files leave it. */
+/*! Optional partition metadata leaves default parser policy and site-pattern coordinates unchanged. */
+static void
+test_nexus_partitions (void)
+{
+  const char *input = "#NEXUS\nBEGIN DATA; DIMENSIONS NTAX=2 NCHAR=4;\n"
+                      "FORMAT DATATYPE=DNA INTERLEAVE MISSING=-; MATRIX\n"
+                      "'first taxon' AC\nsecond AG\n\n'first taxon' AC\nsecond AG\n; END;\n"
+                      "BEGIN ASSUMPTIONS; CHARSET 'right ''gene' = 3-4;\n"
+                      "CHARSET left = 1 [nested [comment]] - 2; END;\n";
+  crpx_alignment *a = NULL;
+  assert (crpx_alignment_from_text (input, true, &a) == CRPX_ERROR_UNSUPPORTED && !a);
+  OK (crpx_alignment_from_text_with_options (input, true, CRPX_ALIGNMENT_ALLOW_MISSING_GAP, &a));
+  assert (crpx_alignment_charset_count (a) == 0);
+  crpx_alignment_free (a);
+  unsigned flags = CRPX_ALIGNMENT_CAPTURE_CHARSETS | CRPX_ALIGNMENT_ALLOW_MISSING_GAP;
+  OK (crpx_alignment_from_text_with_options (input, true, flags, &a));
+  assert (crpx_alignment_taxa (a) == 2 && crpx_alignment_sites (a) == 4);
+  assert (!strcmp (crpx_alignment_name (a, 0), "first taxon"));
+  assert (!strcmp (crpx_alignment_sequence (a, 1), "AGAG"));
+  assert (crpx_alignment_patterns (a) == 2 && crpx_alignment_charset_count (a) == 2);
+  const size_t *mapping = crpx_alignment_site_patterns (a);
+  const size_t *weights = crpx_alignment_pattern_weights (a);
+  assert (mapping[0] == 0 && mapping[1] == 1 && mapping[2] == 0 && mapping[3] == 1);
+  assert (weights[0] == 2 && weights[1] == 2);
+  const char *name = NULL;
+  size_t start = 99, end = 99;
+  OK (crpx_alignment_charset (a, 0, &name, &start, &end));
+  assert (!strcmp (name, "right 'gene") && start == 2 && end == 4);
+  OK (crpx_alignment_charset (a, 1, &name, &start, &end));
+  assert (!strcmp (name, "left") && start == 0 && end == 2);
+  const char *unchanged = name;
+  assert (crpx_alignment_charset (a, 2, &name, &start, &end) == CRPX_ERROR_OUT_OF_RANGE);
+  assert (name == unchanged && start == 0 && end == 2);
+  assert (crpx_alignment_charset (a, 0, NULL, &start, &end) == CRPX_ERROR_INVALID_ARGUMENT);
+  crpx_alignment_free (a);
+  assert (crpx_alignment_charset_count (NULL) == 0);
+  assert (crpx_alignment_from_text_with_options (input, true, 4u, &a) == CRPX_ERROR_INVALID_ARGUMENT && !a);
+
+  const char *prefix = "#NEXUS BEGIN DATA; DIMENSIONS NTAX=2 NCHAR=4; MATRIX\na ACAC\nb AGAG\n; END; BEGIN SETS; ";
+  const char *bad[] = {"CHARSET x = 0-2;", "CHARSET x = 2-1;", "CHARSET x = 1-5;",
+                      "CHARSET x = 1-4\\2;", "CHARSET x = 1-2 4;", "CHARSET x = 1-2,3-4;",
+                      "CHARSET x = 999999999999999999999999999999999;"};
+  const crpx_status expected[] = {CRPX_ERROR_PARSE, CRPX_ERROR_PARSE, CRPX_ERROR_PARSE,
+                                  CRPX_ERROR_UNSUPPORTED, CRPX_ERROR_UNSUPPORTED, CRPX_ERROR_UNSUPPORTED,
+                                  CRPX_ERROR_OVERFLOW};
+  for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
+    char text[512];
+    snprintf (text, sizeof text, "%s%s END;", prefix, bad[i]);
+    OK (crpx_alignment_from_text (text, true, &a));
+    assert (crpx_alignment_charset_count (a) == 0);
+    crpx_alignment_free (a);
+    assert (crpx_alignment_from_text_with_options (text, true, CRPX_ALIGNMENT_CAPTURE_CHARSETS, &a) == expected[i] && !a);
+  }
+  char singleton[512];
+  snprintf (singleton, sizeof singleton, "%s CHARSET site = 4; END;", prefix);
+  OK (crpx_alignment_from_text_with_options (singleton, false, CRPX_ALIGNMENT_CAPTURE_CHARSETS, &a));
+  OK (crpx_alignment_charset (a, 0, &name, &start, &end));
+  assert (start == 3 && end == 4 && crpx_alignment_patterns (a) == 4);
+  crpx_alignment_free (a);
+
+  FILE *file = fopen ("alignment-partitions.nex", "w");
+  assert (file && fputs (input, file) >= 0 && !fclose (file));
+  OK (crpx_alignment_read_with_options ("alignment-partitions.nex", true, flags, &a));
+  assert (crpx_alignment_charset_count (a) == 2);
+  crpx_alignment_free (a);
+  assert (!remove ("alignment-partitions.nex"));
+}
+
+/*! Round-trip enabled raw/compressed FASTA streams inside the project build directory. */
 static void
 test_io (void)
 {
@@ -119,11 +191,13 @@ test_io (void)
   crpx_alignment_free (a);
 }
 
+/*! Execute independent pattern, parser, metadata and file-interface regressions. */
 int
 main (void)
 {
   test_patterns ();
   test_nexus ();
+  test_nexus_partitions ();
   test_io ();
   puts ("alignments, patterns and sequence I/O: passed");
   return 0;

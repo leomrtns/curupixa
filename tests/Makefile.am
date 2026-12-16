@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Leonardo de Oliveira Martins
+# SPDX-License-Identifier: MIT
+# Build and run regression suites for the retained Autotools workflow.
 AM_CPPFLAGS = -I$(top_srcdir)/include/curupixa -I$(top_srcdir)/include/curupixa/global -I$(top_srcdir)/src -I$(top_builddir)/src/global
 AM_CFLAGS = @AM_CFLAGS@ @OPENMP_CFLAGS@ -UNDEBUG
 # Tests call foundation/runtime entry points directly as well as tree APIs;
@@ -7,9 +10,9 @@ check_PROGRAMS = test_numerics
 test_numerics_LDADD = ../src/libcurupixa_core.la
 if BUILD_PHYLOGENETICS
 check_PROGRAMS += test_rooting test_core test_tree test_runtime test_concurrency test_statistics test_probability test_hashing test_rng_hash test_graph test_assignment test_kmedoids test_density_clustering test_sequence_hash \
-  test_suffix_index test_topology test_alignment test_compression test_gff3 \
+  test_suffix_index test_topology test_topology_proposal test_alignment test_compression test_gff3 \
   test_minimiser test_svd test_clustering test_character_analysis \
-  test_substitution_model test_likelihood test_likelihood_prepared test_continuous_traits test_reconstruction test_tree_extensions test_tree_allocation
+  test_substitution_model test_likelihood test_likelihood_prepared test_likelihood_session test_continuous_traits test_reconstruction test_tree_extensions test_tree_allocation test_tree_edit
 check_PROGRAMS += test_quartet test_tanglegram test_dtl test_comparative test_asr_sampling
 if BUILD_GENE_SPECIES
 check_PROGRAMS += test_phylogenetics test_algorithms test_spr test_reconciliation_roots test_paralog_quartets

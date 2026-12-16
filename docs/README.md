@@ -30,6 +30,7 @@ Embedding needs no separate installation or bootstrap. Alternatively, configure 
 - [Source and installed files](general_structure.md) — Repository layout, public headers and installation paths.
 - [Migration coverage](migration.md) — Module coverage and API changes from biomcmc-lib.
 - [Tree design](tree-design.md) — Connectivity, ownership, workspaces and rearrangements.
+- [Optional analysis state](optional-analyses.md) — Reversible edits, incremental likelihood, SPR traces and alignment metadata.
 - [Downstream trait API improvements](downstream-trait-api.md) — Prepared analyses and the changes prompted by branchtraits.
 - [Tree rooting, builders and validation](tree-extensions.md) — Stable-ID rooting, bulk construction and operation-specific checks.
 - [Discrete ancestral reconstruction](reconstruction.md) — Full marginal ASR and optimal parsimony assignments and state sets.

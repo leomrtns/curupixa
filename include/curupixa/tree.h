@@ -29,7 +29,9 @@ typedef struct crpx_tree_builder crpx_tree_builder;
 
 /* An empty tree has no root. Node indices remain stable for the lifetime of a tree. All allocation failures return a status; destruction
    accepts NULL. Trees own their labels and branch lengths. No global context is required. A read-only tree may be shared by threads;
-   mutation and destruction require caller synchronisation. */
+   mutation and destruction require caller synchronisation. An active optional
+   tree_edit handle requires its explicit mutation wrappers. Close that edit before
+   destruction; free() reports INVALID_ARGUMENT and retains an actively edited tree. */
 crpx_status crpx_tree_new (crpx_tree **result);
 void crpx_tree_free (crpx_tree *tree);
 crpx_status crpx_tree_clone (const crpx_tree *tree, crpx_tree **result);
@@ -103,6 +105,8 @@ const char *crpx_tree_label (const crpx_tree *tree, crpx_node_id node);
 crpx_status crpx_tree_set_branch_length (crpx_tree *tree, crpx_node_id node, double length);
 crpx_status crpx_tree_clear_branch_length (crpx_tree *tree, crpx_node_id node);
 crpx_status crpx_tree_branch_length (const crpx_tree *tree, crpx_node_id node, double *length);
+/* Side-effect-free presence query, including a present root stem. */
+bool crpx_tree_has_branch_lengths (const crpx_tree *tree);
 
 /* Parse exactly one semicolon-terminated Newick tree. Supports polytomies, unary nodes, unnamed nodes, internal labels, nested bracket
    comments and single-quoted labels with doubled quotes. Comments are skipped; underscores are preserved. Error offsets are zero-based byte

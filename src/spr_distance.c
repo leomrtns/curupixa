@@ -8,6 +8,7 @@
    End module map. */
 #include "spr_distance.h"
 #include "tip_correspondence.h"
+#include "assignment.h"
 #include "lowlevel_algorithms.h"
 #include <stdlib.h>
 #include <string.h>
@@ -21,13 +22,25 @@ typedef struct {
   uint64_t *storage;
   size_t count, capacity, stride;
 } spr_set;
+typedef struct {
+  size_t first, last;
+} spr_group;
+typedef struct {
+  spr_group *groups;
+  size_t *next, *taxa, *round_ends;
+  size_t capacity, used_taxa, rounds;
+  bool ready;
+} spr_trace;
 struct crpx_spr_workspace {
   spr_set a, b, agree, disagree;
   double *costs;
   size_t *assignment, *indices;
   size_t assignment_capacity, index_capacity, bits;
+  crpx_assignment_workspace *packed_assignment;
   uint64_t *scratch;
   size_t scratch_words;
+  bool record_pruned_taxa;
+  spr_trace trace;
 };
 static size_t
 popcount (uint64_t x)
@@ -55,6 +68,40 @@ set_free (spr_set *s)
   free (s->storage);
   memset (s, 0, sizeof (*s));
 }
+static void
+trace_clear (spr_trace *trace)
+{
+  free (trace->groups);
+  free (trace->next);
+  free (trace->taxa);
+  free (trace->round_ends);
+  *trace = (spr_trace){0};
+}
+
+void
+crpx_spr_workspace_set_record_pruned_taxa (crpx_spr_workspace *w, bool record_pruned_taxa)
+{
+  if (!w || w->record_pruned_taxa == record_pruned_taxa) return;
+  w->record_pruned_taxa = record_pruned_taxa;
+  if (!record_pruned_taxa) trace_clear (&w->trace);
+}
+
+size_t
+crpx_spr_workspace_prune_count (const crpx_spr_workspace *w)
+{
+  return w && w->trace.ready ? w->trace.rounds : 0;
+}
+
+const size_t *
+crpx_spr_workspace_pruned_taxa (const crpx_spr_workspace *w, size_t round, size_t *count)
+{
+  if (count) *count = 0;
+  if (round >= crpx_spr_workspace_prune_count (w)) return NULL;
+  size_t start = round ? w->trace.round_ends[round - 1] : 0;
+  if (count) *count = w->trace.round_ends[round] - start;
+  return w->trace.taxa + start;
+}
+
 void
 crpx_spr_workspace_clear (crpx_spr_workspace *w)
 {
@@ -67,7 +114,11 @@ crpx_spr_workspace_clear (crpx_spr_workspace *w)
   free (w->assignment);
   free (w->indices);
   free (w->scratch);
+  crpx_assignment_workspace_free (w->packed_assignment);
+  trace_clear (&w->trace);
+  bool record_pruned_taxa = w->record_pruned_taxa;
   memset (w, 0, sizeof (*w));
+  w->record_pruned_taxa = record_pruned_taxa;
 }
 crpx_status
 crpx_spr_workspace_new (crpx_spr_workspace **out)
@@ -88,8 +139,57 @@ crpx_spr_workspace_storage_size (const crpx_spr_workspace *w)
   const spr_set *sets[] = {&w->a, &w->b, &w->agree, &w->disagree};
   size_t n = sizeof (*w);
   for (size_t i = 0; i < 4; ++i) n += sets[i]->capacity * (sizeof (spr_row) + sets[i]->stride * sizeof (uint64_t));
+  if (w->packed_assignment)
+    n += sizeof (*w->packed_assignment) + w->packed_assignment->rows * (3 * sizeof (long double) + 4 * sizeof (size_t) + 2);
   return n + w->assignment_capacity * w->assignment_capacity * sizeof (double) +
-         (w->assignment_capacity + w->index_capacity) * sizeof (size_t) + w->scratch_words * sizeof (uint64_t);
+         (w->assignment_capacity + w->index_capacity) * sizeof (size_t) + w->scratch_words * sizeof (uint64_t) +
+         w->trace.capacity * (sizeof (spr_group) + 3 * sizeof (size_t));
+}
+
+/* Active split bits own disjoint linked lists of original taxon indices.
+   Merge collapsed groups in constant time and copy taxa only when pruned. */
+static crpx_status
+trace_prepare (spr_trace *trace, size_t bits)
+{
+  if (bits > trace->capacity) {
+    if (bits > SIZE_MAX / sizeof (spr_group) || bits > SIZE_MAX / sizeof (size_t))
+      return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+    spr_trace fresh = {.capacity = bits};
+    fresh.groups = malloc (bits * sizeof (*fresh.groups));
+    fresh.next = malloc (bits * sizeof (*fresh.next));
+    fresh.taxa = malloc (bits * sizeof (*fresh.taxa));
+    fresh.round_ends = malloc (bits * sizeof (*fresh.round_ends));
+    if (!fresh.groups || !fresh.next || !fresh.taxa || !fresh.round_ends) {
+      trace_clear (&fresh);
+      return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+    }
+    trace_clear (trace);
+    *trace = fresh;
+  }
+  trace->rounds = trace->used_taxa = 0;
+  for (size_t bit = 0; bit < bits; ++bit) {
+    trace->groups[bit] = (spr_group){bit, bit};
+    trace->next[bit] = SIZE_MAX;
+  }
+  return CRPX_OK;
+}
+
+static void
+trace_merge (spr_trace *trace, size_t first, size_t second)
+{
+  spr_group *kept = trace->groups + first;
+  spr_group removed = trace->groups[second];
+  trace->next[kept->last] = removed.first;
+  kept->last = removed.last;
+}
+
+static void
+trace_prune (spr_trace *trace, const size_t *bits, size_t count)
+{
+  for (size_t i = 0; i < count; ++i)
+    for (size_t taxon = trace->groups[bits[i]].first; taxon != SIZE_MAX; taxon = trace->next[taxon])
+      trace->taxa[trace->used_taxa++] = taxon;
+  trace->round_ends[trace->rounds++] = trace->used_taxa;
 }
 static crpx_status
 set_reserve (spr_set *s, size_t rows, size_t words)
@@ -110,13 +210,19 @@ set_reserve (spr_set *s, size_t rows, size_t words)
   return CRPX_OK;
 }
 static void
-normalise (spr_row *r, size_t bits)
+restrict_row (spr_row *r, size_t bits)
 {
   r->nwords = words_for (bits);
   r->ones = 0;
   if (!r->nwords) return;
   r->words[r->nwords - 1] &= mask (bits);
   for (size_t i = 0; i < r->nwords; ++i) r->ones += popcount (r->words[i]);
+}
+static void
+normalise (spr_row *r, size_t bits)
+{
+  restrict_row (r, bits);
+  if (!r->nwords) return;
   /* Match the reference orientation: equal-size sides retain bit zero. */
   if (r->ones > bits - r->ones || (r->ones == bits - r->ones && !(r->words[0] & 1))) {
     for (size_t i = 0; i < r->nwords; ++i) r->words[i] = ~r->words[i];
@@ -153,13 +259,17 @@ erase (spr_set *s, size_t i)
   s->rows[s->count] = tmp;
 }
 static void
-simplify (spr_set *s, size_t bits)
+reduce_rows (spr_set *s, size_t bits)
 {
   for (size_t i = 0; i < s->count;) {
     normalise (s->rows + i, bits);
     if (s->rows[i].ones < 2) erase (s, i);
     else ++i;
   }
+}
+static void
+sort_unique (spr_set *s)
+{
   if (s->count > 1) qsort (s->rows, s->count, sizeof (spr_row), compare_rows);
   /* Do not overwrite row descriptors: each owns a distinct slice of storage. */
   for (size_t i = 1; i < s->count;) {
@@ -171,7 +281,23 @@ simplify (spr_set *s, size_t bits)
   }
 }
 static void
-agreement (crpx_spr_workspace *w)
+simplify (spr_set *s, size_t bits)
+{
+  reduce_rows (s, bits);
+  sort_unique (s);
+}
+static void
+discard_known_agreements (spr_set *s, const spr_set *known)
+{
+  for (size_t i = 0; i < s->count;) {
+    size_t j = 0;
+    for (; j < known->count; ++j) if (equal (s->rows + i, known->rows + j)) break;
+    if (j < known->count) erase (s, i);
+    else ++i;
+  }
+}
+static void
+agreement (crpx_spr_workspace *w, bool biomc2)
 {
   for (size_t i = 0; i < w->a.count;) {
     size_t j = 0;
@@ -180,6 +306,10 @@ agreement (crpx_spr_workspace *w)
     row_copy (w->agree.rows + w->agree.count++, w->a.rows + i);
     erase (&w->a, i);
     erase (&w->b, j);
+  }
+  if (biomc2) {
+    discard_known_agreements (&w->a, &w->agree);
+    discard_known_agreements (&w->b, &w->agree);
   }
 }
 static void
@@ -200,16 +330,19 @@ replace_bit (crpx_spr_workspace *w, size_t to, size_t from)
   spr_set *sets[] = {&w->a, &w->b, &w->agree};
   for (size_t k = 0; k < 3; ++k)
     for (size_t i = 0; i < sets[k]->count; ++i) bit_set (sets[k]->rows + i, to, bit_get (sets[k]->rows + i, from));
+  if (w->record_pruned_taxa) w->trace.groups[to] = w->trace.groups[from];
 }
 static void
-resize_sets (crpx_spr_workspace *w)
+resize_sets (crpx_spr_workspace *w, bool biomc2)
 {
-  simplify (&w->a, w->bits);
-  simplify (&w->b, w->bits);
-  simplify (&w->agree, w->bits);
+  spr_set *sets[] = {&w->a, &w->b, &w->agree};
+  for (size_t i = 0; i < 3; ++i) {
+    reduce_rows (sets[i], w->bits);
+    if (!biomc2) sort_unique (sets[i]);
+  }
 }
 static void
-compress_agreement (crpx_spr_workspace *w)
+compress_agreement (crpx_spr_workspace *w, bool biomc2)
 {
   for (;;) {
     size_t i = 0;
@@ -220,13 +353,20 @@ compress_agreement (crpx_spr_workspace *w)
       if (first == SIZE_MAX) first = bit;
       else { second = bit; break; }
     }
+    if (w->record_pruned_taxa) trace_merge (&w->trace, first, second);
     if (second < w->bits - 1) replace_bit (w, second, w->bits - 1);
     --w->bits;
-    resize_sets (w);
+    if (biomc2) {
+      /* The sampler carries unmatched rows, in their current order and
+         orientation, until the next actual prune. */
+      for (size_t j = 0; j < w->a.count; ++j) restrict_row (w->a.rows + j, w->bits);
+      for (size_t j = 0; j < w->b.count; ++j) restrict_row (w->b.rows + j, w->bits);
+      reduce_rows (&w->agree, w->bits);
+    } else resize_sets (w, false);
   }
 }
 static crpx_status
-assign (crpx_spr_workspace *w, uint64_t *score)
+assign (crpx_spr_workspace *w, bool find_prunes, bool use_jv, uint64_t *score)
 {
   size_t n = w->a.count > w->b.count ? w->a.count : w->b.count;
   *score = 0;
@@ -244,6 +384,13 @@ assign (crpx_spr_workspace *w, uint64_t *score)
     w->assignment = a;
     w->assignment_capacity = n;
   }
+  if (use_jv && (!w->packed_assignment || w->packed_assignment->rows < n)) {
+    crpx_assignment_workspace *next = NULL;
+    crpx_status status = crpx_assignment_workspace_new (n, n, &next);
+    if (status != CRPX_OK) return status;
+    crpx_assignment_workspace_free (w->packed_assignment);
+    w->packed_assignment = next;
+  }
   memset (w->costs, 0, n * n * sizeof (double));
   for (size_t i = 0; i < w->a.count; ++i)
     for (size_t j = 0; j < w->b.count; ++j) {
@@ -253,23 +400,18 @@ assign (crpx_spr_workspace *w, uint64_t *score)
       w->costs[i * n + j] = (double)ones;
     }
   double total;
-  crpx_status status = crpx_assignment_solve (w->costs, n, n, w->assignment, &total);
+  crpx_status status = use_jv ? crpx_assignment_jv_with_workspace (w->packed_assignment, w->costs, n, n, w->assignment, &total) :
+                              crpx_assignment_solve (w->costs, n, n, w->assignment, &total);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   *score = (uint64_t)total;
+  if (!find_prunes) return CRPX_OK;
   for (size_t i = 0; i < w->a.count; ++i) if (w->assignment[i] < w->b.count) {
     spr_row *r = w->disagree.rows + w->disagree.count++;
     for (size_t k = 0; k < words_for (w->bits); ++k)
       r->words[k] = w->a.rows[i].words[k] ^ w->b.rows[w->assignment[i]].words[k];
     normalise (r, w->bits);
   }
-  if (w->disagree.count > 1) qsort (w->disagree.rows, w->disagree.count, sizeof (spr_row), compare_rows);
-  for (size_t i = 1; i < w->disagree.count;) {
-    if (equal (w->disagree.rows + i, w->disagree.rows + i - 1)) {
-      spr_row removed = w->disagree.rows[i];
-      memmove (w->disagree.rows + i, w->disagree.rows + i + 1, (w->disagree.count - i - 1) * sizeof (spr_row));
-      w->disagree.rows[--w->disagree.count] = removed;
-    } else ++i;
-  }
+  sort_unique (&w->disagree);
   return CRPX_OK;
 }
 static bool
@@ -282,33 +424,50 @@ subset (const spr_row *container, const spr_row *part, bool complement, size_t b
   }
   return true;
 }
+typedef struct {
+  const crpx_splitset *splitset;
+  const uint64_t *const *packed;
+  size_t count;
+} spr_input;
+
 static crpx_status
-load_set (spr_set *to, const crpx_splitset *from, size_t bits)
+load_set (spr_set *to, spr_input input, size_t bits)
 {
-  for (size_t i = 0; i < crpx_splitset_count (from); ++i) {
-    const struct crpx_bipartition_struct *b = crpx_splitset_get (from, i);
-    if (crpx_bipartition_size (b) != bits) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-    size_t words;
-    const uint64_t *source = crpx_bipartition_words (b, &words);
+  size_t width = words_for (bits);
+  for (size_t i = 0; i < input.count; ++i) {
+    const uint64_t *source;
+    if (input.splitset) {
+      const struct crpx_bipartition_struct *b = crpx_splitset_get (input.splitset, i);
+      if (crpx_bipartition_size (b) != bits) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+      source = crpx_bipartition_words (b, NULL);
+    } else source = input.packed[i];
+    if (!source) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
     spr_row *r = to->rows + to->count++;
-    memcpy (r->words, source, words * sizeof (uint64_t));
-    normalise (r, bits);
+    memcpy (r->words, source, width * sizeof (uint64_t));
   }
   simplify (to, bits);
   return CRPX_OK;
 }
-crpx_status
-crpx_splitset_spr_distance (const crpx_splitset *a, const crpx_splitset *b, crpx_spr_workspace *w, crpx_spr_result *out)
+
+/* Count shared sorted rows without disturbing the order used by pruning. */
+static size_t
+count_shared (const spr_set *a, const spr_set *b)
 {
-  if (!a || !b || !w || !out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  size_t bits = crpx_splitset_taxa (a), ac = crpx_splitset_count (a), bc = crpx_splitset_count (b);
-  if (bits != crpx_splitset_taxa (b)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  size_t words = words_for (bits), smaller = ac < bc ? ac : bc;
-  crpx_status status = set_reserve (&w->a, ac, words);
-  if (status == CRPX_OK) status = set_reserve (&w->b, bc, words);
-  if (status == CRPX_OK) status = set_reserve (&w->agree, smaller, words);
-  if (status == CRPX_OK) status = set_reserve (&w->disagree, smaller, words);
-  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
+  size_t i = 0, j = 0, shared = 0;
+  while (i < a->count && j < b->count) {
+    int order = compare_rows (a->rows + i, b->rows + j);
+    if (order <= 0) ++i;
+    if (order >= 0) ++j;
+    if (!order) ++shared;
+  }
+  return shared;
+}
+
+static crpx_status
+prepare_pruning (crpx_spr_workspace *w, size_t bits, size_t words, size_t smaller)
+{
+  crpx_status status = set_reserve (&w->disagree, smaller, words);
+  if (status != CRPX_OK) return status;
   if (bits > w->index_capacity) {
     if (bits > SIZE_MAX / sizeof (size_t)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
     size_t *indices = malloc (bits * sizeof (size_t));
@@ -325,28 +484,53 @@ crpx_splitset_spr_distance (const crpx_splitset *a, const crpx_splitset *b, crpx
     w->scratch = scratch;
     w->scratch_words = words;
   }
-  w->bits = bits;
-  status = load_set (&w->a, a, bits);
+  return w->record_pruned_taxa ? trace_prepare (&w->trace, bits) : CRPX_OK;
+}
+
+static crpx_status
+compare_inputs (spr_input a, spr_input b, size_t bits, crpx_spr_workspace *w, crpx_spr_measure measure,
+                bool full_metrics, size_t max_spr, crpx_spr_result *out)
+{
+  size_t words = words_for (bits), smaller = a.count < b.count ? a.count : b.count;
+  crpx_status status = set_reserve (&w->a, a.count, words);
+  if (status == CRPX_OK) status = set_reserve (&w->b, b.count, words);
+  if (status == CRPX_OK) status = load_set (&w->a, a, bits);
   if (status == CRPX_OK) status = load_set (&w->b, b, bits);
-  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
-  agreement (w);
-  crpx_spr_result result = {0};
+  if (status != CRPX_OK) return status;
   if (w->a.count > SIZE_MAX - w->b.count) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
-  result.rf = w->a.count + w->b.count;
-  status = assign (w, &result.hdist);
-  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
-  /* Rebuild: agreement compression must retain the full trees' common edges. */
-  w->a.count = w->b.count = w->agree.count = 0;
-  status = load_set (&w->a, a, bits);
-  if (status == CRPX_OK) status = load_set (&w->b, b, bits);
-  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
+  crpx_spr_result result = {.rf = w->a.count + w->b.count - 2 * count_shared (&w->a, &w->b)};
+  if (measure == CRPX_SPR_COMPARE_RF || !result.rf) {
+    *out = result;
+    return CRPX_OK;
+  }
+
+  status = set_reserve (&w->agree, smaller, words);
+  if (status != CRPX_OK) return status;
+  w->bits = bits;
+  if (full_metrics || measure == CRPX_SPR_COMPARE_HDIST) {
+    agreement (w, false);
+    status = assign (w, false, !full_metrics, &result.hdist);
+    if (status != CRPX_OK) return status;
+    if (measure == CRPX_SPR_COMPARE_HDIST) {
+      *out = result;
+      return CRPX_OK;
+    }
+    /* Rebuild: agreement compression must retain the full trees' common edges. */
+    w->a.count = w->b.count = w->agree.count = 0;
+    status = load_set (&w->a, a, bits);
+    if (status == CRPX_OK) status = load_set (&w->b, b, bits);
+    if (status != CRPX_OK) return status;
+  }
+  status = prepare_pruning (w, bits, words, smaller);
+  if (status != CRPX_OK) return status;
   bool first_assignment = true;
+  bool biomc2 = measure == CRPX_SPR_COMPARE_DSPR_BIOMC2;
   for (;;) {
-    agreement (w);
-    compress_agreement (w);
+    agreement (w, biomc2);
+    compress_agreement (w, biomc2);
     if (!w->a.count || !w->b.count) break;
     uint64_t cost;
-    status = assign (w, &cost);
+    status = assign (w, true, biomc2, &cost);
     if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
     if (first_assignment) { result.reduced_hdist = cost; first_assignment = false; }
     if (!w->disagree.count) return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
@@ -366,9 +550,11 @@ crpx_splitset_spr_distance (const crpx_splitset *a, const crpx_splitset *b, crpx
           break;
         }
     }
-    if (!prune.ones || prune.ones >= w->bits) return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
+    if (prune.ones >= w->bits || (!prune.ones && !biomc2)) return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
+    if (++result.spr > max_spr) break;
     size_t n = w->bits - prune.ones, used = 0;
     for (size_t bit = 0; bit < w->bits; ++bit) if (bit_get (&prune, bit)) w->indices[used++] = bit;
+    if (w->record_pruned_taxa && used) trace_prune (&w->trace, w->indices, used);
     /* Reference tail-swap restriction preserves its deterministic tie behaviour. */
     size_t low = 0, high = prune.ones;
     for (size_t tail = w->bits; tail > n;) {
@@ -378,16 +564,41 @@ crpx_splitset_spr_distance (const crpx_splitset *a, const crpx_splitset *b, crpx
       else replace_bit (w, w->indices[low++], tail);
     }
     w->bits = n;
-    ++result.spr;
-    resize_sets (w);
+    resize_sets (w, biomc2);
   }
+  if (w->record_pruned_taxa) w->trace.ready = true;
   *out = result;
   return CRPX_OK;
+}
+
+crpx_status
+crpx_splitset_spr_distance (const crpx_splitset *a, const crpx_splitset *b, crpx_spr_workspace *w, crpx_spr_result *out)
+{
+  if (w && w->record_pruned_taxa) w->trace.ready = false;
+  if (!a || !b || !w || !out || crpx_splitset_taxa (a) != crpx_splitset_taxa (b))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  spr_input left = {.splitset = a, .count = crpx_splitset_count (a)};
+  spr_input right = {.splitset = b, .count = crpx_splitset_count (b)};
+  return compare_inputs (left, right, crpx_splitset_taxa (a), w, CRPX_SPR_COMPARE_DSPR, true, SIZE_MAX, out);
+}
+
+crpx_status
+crpx_spr_compare_packed (const uint64_t *const *a, size_t a_count, const uint64_t *const *b, size_t b_count, size_t taxa,
+                         crpx_spr_workspace *w, crpx_spr_measure measure, size_t max_spr, crpx_spr_result *out)
+{
+  if (w && w->record_pruned_taxa) w->trace.ready = false;
+  if ((!a && a_count) || (!b && b_count) || !taxa || !w || !out ||
+      measure < CRPX_SPR_COMPARE_RF || measure > CRPX_SPR_COMPARE_DSPR_BIOMC2)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  spr_input left = {.packed = a, .count = a_count};
+  spr_input right = {.packed = b, .count = b_count};
+  return compare_inputs (left, right, taxa, w, measure, false, max_spr, out);
 }
 /* Tree adapters share explicit taxon mapping; no analysis state is attached to nodes. */
 crpx_status
 crpx_tree_spr_distance (const crpx_tree *a, const crpx_tree *b, crpx_spr_workspace *w, crpx_spr_result *result)
 {
+  if (w && w->record_pruned_taxa) w->trace.ready = false;
   if (!a || !b || !w || !result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_tip_correspondence *correspondence = NULL;
   crpx_splitset *first = NULL, *second = NULL;

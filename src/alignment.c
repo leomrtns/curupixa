@@ -16,6 +16,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+typedef struct {
+  char *name;
+  size_t start, end;
+} alignment_charset;
+
 struct crpx_alignment {
   crpx_char_vector_t names, sequences;
   crpx_hashtable_t name_index;
@@ -23,6 +28,8 @@ struct crpx_alignment {
   bool aligned;
   unsigned char *pattern_data;
   size_t *weights, *site_patterns;
+  alignment_charset *charsets;
+  size_t charset_count;
 };
 
 static crpx_status
@@ -117,6 +124,7 @@ crpx_alignment_new (const char *const *names, const char *const *sequences, size
   return CRPX_OK;
 }
 
+/*! Release every owned sequence, pattern and optional partition buffer; borrowed views become invalid. */
 void
 crpx_alignment_free (crpx_alignment *a)
 {
@@ -127,7 +135,28 @@ crpx_alignment_free (crpx_alignment *a)
   free (a->pattern_data);
   free (a->weights);
   free (a->site_patterns);
+  for (size_t i = 0; i < a->charset_count; i++) free (a->charsets[i].name);
+  free (a->charsets);
   free (a);
+}
+
+/*! Retained NEXUS declarations are separate from the immutable sequence/pattern coordinate system. */
+size_t
+crpx_alignment_charset_count (const crpx_alignment *a)
+{
+  return a ? a->charset_count : 0;
+}
+
+/*! Publish borrowed metadata only after validating all arguments and the requested index. */
+crpx_status
+crpx_alignment_charset (const crpx_alignment *a, size_t index, const char **name, size_t *start, size_t *end)
+{
+  if (!a || !name || !start || !end) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (index >= a->charset_count) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
+  *name = a->charsets[index].name;
+  *start = a->charsets[index].start;
+  *end = a->charsets[index].end;
+  return CRPX_OK;
 }
 size_t
 crpx_alignment_taxa (const crpx_alignment *a)
@@ -454,8 +483,9 @@ parse_dimensions (const char *cursor, size_t *taxa, size_t *sites)
   return CRPX_REPORT_STATUS (status == CRPX_ERROR_NOT_FOUND ? CRPX_OK : status);
 }
 
+/*! Keep the standard DNA-format policy unless the caller explicitly permits historical MISSING=- input. */
 static crpx_status
-parse_format (const char *cursor, bool *interleaved)
+parse_format (const char *cursor, bool *interleaved, unsigned flags)
 {
   char key[64], equals[64], value[64];
   crpx_status status;
@@ -483,21 +513,108 @@ parse_format (const char *cursor, bool *interleaved)
         return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
     } else {
       char expected = equal_word (key, "GAP") ? '-' : equal_word (key, "MISSING") ? '?' : '.';
+      if (equal_word (key, "MISSING") && (flags & CRPX_ALIGNMENT_ALLOW_MISSING_GAP) && value[0] == '-') expected = '-';
       if (value[0] != expected || value[1]) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
     }
   }
   return CRPX_REPORT_STATUS (status == CRPX_ERROR_NOT_FOUND ? CRPX_OK : status);
 }
 
+/*! Read one positive one-based NEXUS coordinate with checked base-ten arithmetic. */
 static crpx_status
-parse_nexus (const char *text, bool compact, crpx_alignment **out)
+charset_coordinate (const char **cursor, size_t *value)
+{
+  const char *p = *cursor;
+  while (isspace ((unsigned char)*p)) p++;
+  if (*p < '0' || *p > '9') return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
+  size_t coordinate = 0;
+  while (*p >= '0' && *p <= '9') {
+    unsigned digit = (unsigned)(*p++ - '0');
+    if (coordinate > (SIZE_MAX - digit) / 10) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+    coordinate = coordinate * 10 + digit;
+  }
+  if (!coordinate) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
+  *cursor = p;
+  *value = coordinate;
+  return CRPX_OK;
+}
+
+/*! Preserve a NEXUS charset label, including doubled apostrophes, independently of the parser's scratch text. */
+static crpx_status
+charset_name (const char **cursor, char **name)
+{
+  const char *p = *cursor;
+  while (isspace ((unsigned char)*p)) p++;
+  char *copy = malloc (strlen (p) + 1);
+  if (!copy) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+  char *to = copy;
+  if (*p == '\'') {
+    bool closed = false;
+    p++;
+    while (*p) {
+      if (*p == '\'') {
+        p++;
+        if (*p != '\'') { closed = true; break; }
+      }
+      *to++ = *p++;
+    }
+    if (!closed || (*p && *p != '=' && !isspace ((unsigned char)*p))) {
+      free (copy);
+      return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
+    }
+  } else {
+    while (*p && *p != '=' && !isspace ((unsigned char)*p)) *to++ = *p++;
+  }
+  *to = '\0';
+  if (to == copy) { free (copy); return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE); }
+  *cursor = p;
+  *name = copy;
+  return CRPX_OK;
+}
+
+/*! Retain one contiguous CHARSET interval. Disjoint/stepped expressions need a richer site-set representation and are explicit
+   UNSUPPORTED outcomes for opt-in metadata readers. Default alignment input continues to ignore these commands. */
+static crpx_status
+parse_charset (const char *arguments, alignment_charset **records, size_t *count)
+{
+  char *name = NULL;
+  size_t first = 0, last = 0;
+  crpx_status status = charset_name (&arguments, &name);
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
+  while (isspace ((unsigned char)*arguments)) arguments++;
+  if (*arguments++ != '=') { free (name); return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE); }
+  status = charset_coordinate (&arguments, &first);
+  if (status != CRPX_OK) { free (name); return CRPX_REPORT_STATUS (status); }
+  while (isspace ((unsigned char)*arguments)) arguments++;
+  last = first;
+  if (*arguments == '-') {
+    arguments++;
+    status = charset_coordinate (&arguments, &last);
+    if (status != CRPX_OK) { free (name); return CRPX_REPORT_STATUS (status); }
+  }
+  while (isspace ((unsigned char)*arguments)) arguments++;
+  if (*arguments) { free (name); return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED); }
+  if (last < first) { free (name); return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE); }
+  if (*count >= SIZE_MAX / sizeof **records) { free (name); return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW); }
+  alignment_charset *grown = realloc (*records, (*count + 1) * sizeof **records);
+  if (!grown) { free (name); return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION); }
+  *records = grown;
+  grown[(*count)++] = (alignment_charset){name, first - 1, last};
+  return CRPX_OK;
+}
+
+/*! Parse closed NEXUS blocks and validate optional partitions against the original site coordinate system before compaction. */
+static crpx_status
+parse_nexus (const char *text, bool compact, unsigned flags, crpx_alignment **out)
 {
   char *copy = NULL, *matrix = NULL;
   crpx_char_vector_t names = NULL, sequences = NULL;
   crpx_status status = crpx_nexus_strip_comments (text, &copy, NULL);
   size_t expected_taxa = 0, expected_sites = 0;
   bool interleaved = false, alignment_closed = false;
-  int block = 0; /* DATA/CHARACTERS=1, TAXA=2, other=3, outside=0 */
+  alignment_charset *charsets = NULL;
+  size_t charset_count = 0;
+  int block = 0; /* DATA/CHARACTERS=1, TAXA=2, ignored=3, captured partitions=4, outside=0 */
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   char *cursor = copy + 6; /* from_text already checked the #NEXUS header */
   while (*cursor) {
@@ -528,6 +645,7 @@ parse_nexus (const char *text, bool compact, crpx_alignment **out)
         goto done;
       }
       block = equal_word (name, "DATA") || equal_word (name, "CHARACTERS") ? 1 : equal_word (name, "TAXA") ? 2 : 3;
+      if ((flags & CRPX_ALIGNMENT_CAPTURE_CHARSETS) && (equal_word (name, "ASSUMPTIONS") || equal_word (name, "SETS"))) block = 4;
     } else if (equal_word (command, "END") || equal_word (command, "ENDBLOCK")) {
       if (!block) { status = CRPX_ERROR_PARSE; goto done; }
       if (block == 1 && matrix) alignment_closed = true;
@@ -535,7 +653,7 @@ parse_nexus (const char *text, bool compact, crpx_alignment **out)
     } else if (block == 1 || block == 2) {
       if (block == 1 && matrix) { status = CRPX_ERROR_UNSUPPORTED; goto done; }
       if (equal_word (command, "DIMENSIONS")) status = parse_dimensions (arguments, &expected_taxa, &expected_sites);
-      else if (block == 1 && equal_word (command, "FORMAT")) status = parse_format (arguments, &interleaved);
+      else if (block == 1 && equal_word (command, "FORMAT")) status = parse_format (arguments, &interleaved, flags);
       else if (block == 1 && equal_word (command, "MATRIX")) {
         if (matrix) { status = CRPX_ERROR_UNSUPPORTED; goto done; }
         if (!expected_taxa || !expected_sites) { status = CRPX_ERROR_PARSE; goto done; }
@@ -544,6 +662,9 @@ parse_nexus (const char *text, bool compact, crpx_alignment **out)
                  !(block == 2 && equal_word (command, "TAXLABELS")))
         status = CRPX_ERROR_UNSUPPORTED;
       if (status != CRPX_OK) goto done;
+    } else if (block == 4 && equal_word (command, "CHARSET")) {
+      status = parse_charset (arguments, &charsets, &charset_count);
+      if (status != CRPX_OK) goto done;
     } else if (!block) {
       status = CRPX_ERROR_PARSE;
       goto done;
@@ -551,6 +672,8 @@ parse_nexus (const char *text, bool compact, crpx_alignment **out)
     cursor = end + 1;
   }
   if (!matrix || !alignment_closed || block) { status = CRPX_ERROR_PARSE; goto done; }
+  for (size_t i = 0; i < charset_count; i++)
+    if (charsets[i].end > expected_sites) { status = CRPX_ERROR_PARSE; goto done; }
   status = crpx_char_vector_new (0, &names);
   if (status == CRPX_OK) status = crpx_char_vector_new (0, &sequences);
   size_t current = SIZE_MAX;
@@ -611,26 +734,44 @@ parse_nexus (const char *text, bool compact, crpx_alignment **out)
     }
   }
   if (status == CRPX_OK) status = vectors_to_alignment (names, sequences, compact, out);
+  if (status == CRPX_OK) {
+    (*out)->charsets = charsets;
+    (*out)->charset_count = charset_count;
+    charsets = NULL;
+    charset_count = 0;
+  }
 done:
   free (copy);
   crpx_char_vector_free (names);
   crpx_char_vector_free (sequences);
+  for (size_t i = 0; i < charset_count; i++) free (charsets[i].name);
+  free (charsets);
   return CRPX_REPORT_STATUS (status);
 }
 
+/*! Preserve the established parser policy for callers using the original public entry point. */
 crpx_status
 crpx_alignment_from_text (const char *text, bool compact, crpx_alignment **out)
+{
+  return crpx_alignment_from_text_with_options (text, compact, 0, out);
+}
+
+/*! Parse one owned alignment with explicit optional input policies while preserving the historical zero-flag entry point. */
+crpx_status
+crpx_alignment_from_text_with_options (const char *text, bool compact, unsigned flags, crpx_alignment **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   if (!text) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (flags & ~(CRPX_ALIGNMENT_CAPTURE_CHARSETS | CRPX_ALIGNMENT_ALLOW_MISSING_GAP))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   while (isspace ((unsigned char)*text)) ++text;
   if (*text == '#') {
     char tag[7] = {0};
     size_t i = 0;
     while (i < 6 && text[i]) { tag[i] = (char)toupper ((unsigned char)text[i]); ++i; }
     if (!strcmp (tag, "#NEXUS") && (!text[6] || isspace ((unsigned char)text[6])))
-      return CRPX_REPORT_STATUS (parse_nexus (text, compact, out));
+      return CRPX_REPORT_STATUS (parse_nexus (text, compact, flags, out));
   }
   /* FASTA permits leading comment lines as well as comments between records. */
   while (*text == ';' || *text == '#') {
@@ -652,8 +793,16 @@ crpx_alignment_from_text (const char *text, bool compact, crpx_alignment **out)
   return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
 }
 
+/*! Preserve the established file-reader policy for callers using the original public entry point. */
 crpx_status
 crpx_alignment_read (const char *path, bool compact, crpx_alignment **out)
+{
+  return crpx_alignment_read_with_options (path, compact, 0, out);
+}
+
+/*! Read through the normal compressed/raw file interface, then apply the same opt-in parser policies as text input. */
+crpx_status
+crpx_alignment_read_with_options (const char *path, bool compact, unsigned flags, crpx_alignment **out)
 {
   crpx_file *file;
   crpx_char_vector_t text;
@@ -661,6 +810,8 @@ crpx_alignment_read (const char *path, bool compact, crpx_alignment **out)
   size_t capacity = 0, length;
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
+  if (flags & ~(CRPX_ALIGNMENT_CAPTURE_CHARSETS | CRPX_ALIGNMENT_ALLOW_MISSING_GAP))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_status status = crpx_file_open (path, "r", CRPX_FILE_AUTO, &file);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   status = crpx_char_vector_new (1, &text);
@@ -673,7 +824,7 @@ crpx_alignment_read (const char *path, bool compact, crpx_alignment **out)
   if (status == CRPX_ERROR_NOT_FOUND) status = CRPX_OK;
   crpx_status closed = crpx_file_close (file);
   if (status == CRPX_OK) status = closed;
-  if (status == CRPX_OK) status = crpx_alignment_from_text (crpx_char_vector_get (text, 0), compact, out);
+  if (status == CRPX_OK) status = crpx_alignment_from_text_with_options (crpx_char_vector_get (text, 0), compact, flags, out);
   free (line);
   crpx_char_vector_free (text);
   return CRPX_REPORT_STATUS (status);

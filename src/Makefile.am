@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Leonardo de Oliveira Martins
+# SPDX-License-Identifier: MIT
+# Compile and install retained Autotools library components and headers.
 SUBDIRS =
 if BUILD_PHYLOGENETICS
 SUBDIRS += global
@@ -25,6 +28,7 @@ phylogenetics_sources = rooting.c assignment.c graph.c kmedoids.c hdbscan.c inde
   likelihood.c likelihood_kernel_internal.c continuous_traits.c reconstruction.c quartet_distance.c \
   tanglegram.c dtl.c clock.c particle_weights.c sampling.c quasi_sequence.c tree_comparison.c triplet_distance.c \
   phylogenetic_regression.c trait_association.c stochastic_mapping.c tip_correspondence.c
+phylogenetics_headers += $(top_srcdir)/include/curupixa/tree_edit.h $(top_srcdir)/include/curupixa/likelihood_session.h
 gene_species_headers = $(top_srcdir)/include/curupixa/reconciliation.h $(top_srcdir)/include/curupixa/reconciliation_roots.h $(top_srcdir)/include/curupixa/taxon_map.h $(top_srcdir)/include/curupixa/gene_species_distances.h $(top_srcdir)/include/curupixa/paralog_quartets.h $(top_srcdir)/include/curupixa/gene_species.h
 gene_species_sources = reconciliation.c reconciliation_roots.c taxon_map.c gene_species_distances.c paralog_quartets.c
 inference_headers = $(top_srcdir)/include/curupixa/inference.h $(top_srcdir)/include/curupixa/amalgamation.h $(top_srcdir)/include/curupixa/tree_search.h $(top_srcdir)/include/curupixa/tree_prior.h $(top_srcdir)/include/curupixa/molecular_clock.h

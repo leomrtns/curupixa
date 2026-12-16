@@ -1,4 +1,10 @@
 # Local validation
+## Optional tree edits, sessions and metadata
+
+Static and shared Release builds with core, runtime, phylogenetics, gene/species and inference enabled pass all 51 CTest suites. The additions cover edit rollback and allocation failures, rooted/anchored-unrooted proposal inverses and descriptor probabilities, full/incremental likelihood agreement, original-taxon pruning traces and optional NEXUS metadata. Compression and CPU-instruction options retain their disabled defaults.
+
+The installed 85-header interface passes 176 standalone, repeated and combined-order C17/C++17 checks with strict warnings and an acyclic include graph. Unchanged discrete-character example consumers run against static and shared installations with their existing likelihood/parsimony reference values. The complete edit and alignment examples in the optional-state guide also compile and run. [Lifecycles and examples](optional-analyses.md)
+
 ## Probability and GSL-derived replacements, 22 November 2026
 The replacement kernels pass all 37 suites in strict static, shared and ASan/UBSan builds. The lower-library-only configuration passes 27 suites; all five phyloSMC suites pass against the updated sibling checkout. The 74 installed public headers pass 154 C17/C++17 checks. Autotools passes 37 suites and produces an archive containing the new sources, private coefficient tables and BSD notices. Leak detection remains disabled under the tracing environment.
 Optional SciPy/mpmath checks exercise 5,000 gamma log-CDF cases and 1,000 gamma quantile cases, excluding reference underflow from relative-error comparisons. The worst observed scaled log-CDF discrepancy in the checked shape range was 1.15e-14. High-precision fixtures cover large-shape and tiny-tail cases separately. Poisson tests check both mean and variance across means 1, 100 and one million. The [numerical guide](probability-numerics.md) records provenance, changed random sequences, timing results and the accepted inverse-function cost trade-off.
