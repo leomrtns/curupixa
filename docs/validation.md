@@ -1,4 +1,10 @@
 # Local validation
+## Hosted macOS runner selection
+
+The portable-core matrix uses the standard `macos-15-intel` runner for x64 macOS coverage. Two earlier `macos-latest` jobs ended before acquiring a runner, with the annotation “The job was not acquired by Runner of type hosted even after multiple attempts” and an ARM64 capacity notice. [Current run](https://github.com/leomrtns/curupixa/actions/runs/49923800488) · [Earlier run](https://github.com/leomrtns/curupixa/actions/runs/49870375691)
+
+GitHub lists `macos-15-intel` among its standard hosted runners, which are free for public repositories. The matrix completes platform jobs independently with `fail-fast: false`. [GitHub hosted-runner specifications](https://docs.github.com/en/actions/reference/runners/github-hosted-runners#standard-github-hosted-runners-for-public-repositories)
+
 ## Optional tree edits, sessions and metadata
 
 Static and shared Release builds with core, runtime, phylogenetics, gene/species and inference enabled pass all 51 CTest suites. The additions cover edit rollback and allocation failures, rooted/anchored-unrooted proposal inverses and descriptor probabilities, full/incremental likelihood agreement, original-taxon pruning traces and optional NEXUS metadata. Compression and CPU-instruction options retain their disabled defaults.
