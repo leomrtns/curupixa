@@ -1,6 +1,6 @@
 /* Copyright (C) 2026 Leonardo de Oliveira Martins
    SPDX-License-Identifier: MIT */
-#include <curupixa/empirical_statistics.h>
+#include "empirical_statistics.h"
 #include <assert.h>
 #include <math.h>
 #include <stdlib.h>
