@@ -13,6 +13,7 @@ signal analysis and trees link Itauba and the required Curupixa tree component.
 | `random_stream.h` | Reproducible caller-owned xoshiro256++ or one-word SplitMix64 sampling. |
 | `prob_distribution.h` | Distribution density/CDF/quantile functions, explicit-stream draws and alias tables. |
 | `gaussian.h` | Covariance factors, Gaussian regression and conditional prediction. |
+| `empirical_statistics.h` | Generalised Pareto tail fitting/probabilities and normal-mixture empirical-Bayes effect shrinkage. |
 | `status.h` | Recoverable status codes, descriptive strings and per-thread diagnostic callbacks. |
 | `core.h` | Convenience umbrella for the above headers. |
 
@@ -28,6 +29,10 @@ linking the runtime. To connect it to a runtime logger, see
 [recoverable errors and logging](runtime-and-hashing.md#recoverable-errors-and-logging).
 
 ## Building only the foundation
+
+The empirical-statistics functions use supplied numerical arrays and no external statistical runtime. `crpx_pareto_tail_fit` fits strict threshold excesses by probability-weighted moments; `crpx_pareto_tail_probability` returns both a tail probability and its logarithm. Negative shapes have a finite endpoint, so extrapolation can give a model probability zero. Neither extrapolation nor threshold selection is a distribution-free calibration guarantee. See Hosking and Wallis (1987), doi:[10.2307/1269343](https://doi.org/10.2307/1269343).
+
+`crpx_normal_shrinkage` fits weights on a supplied centred-normal scale grid, including an atom at zero. It requires estimates and positive standard errors across features, and returns posterior means, standard deviations, local false-sign/discovery rates and convergence. The `null_weight` parameter is the Dirichlet count for the atom (1: unpenalised; 10: null-biased). It uses a normal observation likelihood and treats feature independence as a working assumption. It does not transform p-values into effects. All scratch state is per-call; memory is proportional to feature count plus grid size rather than their product. See Stephens (2017), doi:[10.1093/biostatistics/kxw041](https://doi.org/10.1093/biostatistics/kxw041). These portable primitives are used by Obuina and are available to other consumers without a tree dependency.
 
 ```sh
 cmake -S . -B build/core -DCURUPIXA_BUILD_PHYLOGENETICS=OFF \

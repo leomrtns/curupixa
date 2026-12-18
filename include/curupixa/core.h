@@ -19,4 +19,5 @@
 #include "prob_distribution.h"
 #include "svd.h"
 #include "gaussian.h"
+#include "empirical_statistics.h"
 #endif

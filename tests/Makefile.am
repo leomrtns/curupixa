@@ -6,8 +6,9 @@ AM_CFLAGS = @AM_CFLAGS@ @OPENMP_CFLAGS@ -UNDEBUG
 # Tests call foundation/runtime entry points directly as well as tree APIs;
 # shared ELF linking must name each directly used library, not rely on DT_NEEDED.
 LDADD = ../src/libcurupixa_phylogenetics.la ../src/libcurupixa_runtime.la ../src/libcurupixa_core.la @OPENMP_CFLAGS@
-check_PROGRAMS = test_numerics
+check_PROGRAMS = test_numerics test_empirical_statistics
 test_numerics_LDADD = ../src/libcurupixa_core.la
+test_empirical_statistics_LDADD = ../src/libcurupixa_core.la
 if BUILD_PHYLOGENETICS
 check_PROGRAMS += test_rooting test_core test_tree test_runtime test_concurrency test_statistics test_probability test_hashing test_rng_hash test_graph test_assignment test_kmedoids test_density_clustering test_sequence_hash \
   test_suffix_index test_topology test_topology_proposal test_alignment test_compression test_gff3 \

@@ -131,20 +131,21 @@ list(APPEND curupixa_headers
 set(curupixa_core_sources
   src/status.c src/numerics_qr.c src/numerics_svd.c src/random_stream.c src/svd.c
   src/prob_distribution.c src/probability_sampling.c src/probability_extra.c
-  src/probability_special_internal.c src/gaussian.c)
+  src/probability_special_internal.c src/gaussian.c src/empirical_statistics.c)
 set(curupixa_runtime_sources
   src/global/global_variable.c src/global/lowlevel.c src/global/maths_and_bits.c
   src/global/internal_random_constants.c src/global/hash_bytes.c src/global/hash_metro.c
   src/global/hash_functions_generators.c src/global/hash_functions.c
   src/global/random_number.c src/global/random_number_generators.c)
 list(REMOVE_ITEM curupixa_phylogenetics_sources ${curupixa_core_sources} ${curupixa_runtime_sources})
-list(APPEND curupixa_headers include/curupixa/core.h include/curupixa/numerics.h include/curupixa/random_stream.h)
+list(APPEND curupixa_headers include/curupixa/core.h include/curupixa/numerics.h include/curupixa/random_stream.h
+  include/curupixa/empirical_statistics.h)
 list(APPEND curupixa_headers include/curupixa/tree_edit.h include/curupixa/likelihood_session.h)
 if(NOT CURUPIXA_BUILD_PHYLOGENETICS)
   # Install only interfaces provided by this build. No tree declarations or
   # context/OS headers are required by a foundation-only installation.
   set(curupixa_headers include/curupixa/core.h include/curupixa/status.h include/curupixa/numerics.h include/curupixa/random_stream.h
-    include/curupixa/svd.h include/curupixa/gaussian.h include/curupixa/prob_distribution.h)
+    include/curupixa/svd.h include/curupixa/gaussian.h include/curupixa/prob_distribution.h include/curupixa/empirical_statistics.h)
   set(curupixa_global_headers)
 endif()
 set(curupixa_libraries curupixa_core)
@@ -264,9 +265,14 @@ if(CURUPIXA_BUILD_TESTS)
     target_compile_options(test_numerics PRIVATE -UNDEBUG)
   endif()
   add_test(NAME numerics COMMAND test_numerics)
-  foreach(foundation_test svd probability)
+  foreach(foundation_test svd probability empirical_statistics)
     add_executable(test_foundation_${foundation_test} tests/test_${foundation_test}.c)
     target_link_libraries(test_foundation_${foundation_test} PRIVATE curupixa::core)
+    if(MSVC)
+      target_compile_options(test_foundation_${foundation_test} PRIVATE /UNDEBUG)
+    else()
+      target_compile_options(test_foundation_${foundation_test} PRIVATE -UNDEBUG)
+    endif()
     add_test(NAME foundation_${foundation_test} COMMAND test_foundation_${foundation_test})
   endforeach()
   if(CURUPIXA_BUILD_PHYLOGENETICS)

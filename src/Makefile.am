@@ -37,14 +37,14 @@ noinst_HEADERS = priority_queue_internal.h union_find_internal.h clustering_inte
   topology_counts_internal.h gaussian_internal.h numerics_internal.h
 
 otherincludedir = $(includedir)/curupixa
-otherinclude_HEADERS = $(top_srcdir)/include/curupixa/core.h $(top_srcdir)/include/curupixa/numerics.h $(top_srcdir)/include/curupixa/random_stream.h $(top_srcdir)/include/curupixa/status.h $(top_srcdir)/include/curupixa/svd.h $(top_srcdir)/include/curupixa/gaussian.h $(top_srcdir)/include/curupixa/prob_distribution.h
+otherinclude_HEADERS = $(top_srcdir)/include/curupixa/empirical_statistics.h $(top_srcdir)/include/curupixa/core.h $(top_srcdir)/include/curupixa/numerics.h $(top_srcdir)/include/curupixa/random_stream.h $(top_srcdir)/include/curupixa/status.h $(top_srcdir)/include/curupixa/svd.h $(top_srcdir)/include/curupixa/gaussian.h $(top_srcdir)/include/curupixa/prob_distribution.h
 if BUILD_PHYLOGENETICS
 otherinclude_HEADERS += $(top_srcdir)/include/curupixa/curupixa.h $(phylogenetics_headers) $(gene_species_headers) $(inference_headers)
 endif
 
 lib_LTLIBRARIES = libcurupixa_core.la
 libcurupixa_core_la_SOURCES = status.c numerics_qr.c numerics_svd.c random_stream.c svd.c \
-  probability_sampling.c probability_extra.c probability_special_internal.c prob_distribution.c gaussian.c
+  probability_sampling.c probability_extra.c probability_special_internal.c prob_distribution.c gaussian.c empirical_statistics.c
 libcurupixa_core_la_LDFLAGS = -version-info 0:0:0
 if BUILD_PHYLOGENETICS
 lib_LTLIBRARIES += libcurupixa_runtime.la libcurupixa_phylogenetics.la
