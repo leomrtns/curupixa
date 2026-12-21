@@ -1,12 +1,26 @@
 # Working on Curupixa
 Keep this as the only agent-instruction file. Be concise and improve existing files before adding guides, audits or checklists. The user has repeatedly requested fewer files, simple paths and documentation organised by public headers and build targets. Do not copy personal instructions into the repository.
 
-Read relevant headers and code before editing. Headers are the API reference: explain assumptions, ownership, errors, complexity and scientific references there; comment non-obvious implementation choices locally. Keep scientific explanations in the four component guides, and future ideas in `docs/developer.md`; read its roadmap when resuming work. Use UK English, plain prose, real headings and the surrounding style. Keep Markdown paragraphs on one source line. C uses two-space indentation and roughly 120 columns.
+Read relevant headers and code before editing. Keep unfinished ideas in `docs/developer.md` and read its roadmap when resuming work. Preserve surrounding conventions; C uses two-space indentation and roughly 120 columns.
+
+## Documentation and comments
+Document the public API both in headers and in `docs`. Headers must support correct calls; component guides must explain API use, prerequisites, ownership, errors and examples, alongside the scientific methods. Keep documentation organised by public headers and build targets, with clear links between these complementary explanations.
+
+All implemented methods require technical and academic documentation: purpose, assumptions, mathematical definitions, algorithm, complexity, exactness and limitations, with appropriate references and figures where necessary. Comment code to explain its operation and reasoning, especially non-obvious implementation choices and departures from published algorithms. Keep implementation-specific contracts beside the code and in its API documentation; keep this file focused on durable principles.
+
+Simplifying documentation means consolidating information while preserving scientific substance. Before deleting or merging documentation, compare it with the replacement and verify that important API contracts, algorithm descriptions, references and figures survive in clearly identified locations. Do not claim complete coverage without checking implemented methods against their documentation.
+
+### Technical and academic writing
+Use UK English and natural, plain, precise academic prose in documentation and comments. Explain mechanisms and relationships with concrete verbs and consistent technical terms. Prefer readability to compressed information density. Develop one main idea per paragraph; retain explanatory connections and examples that help readers understand. Preserve the author's terminology, structure and voice unless a change is necessary.
+
+Avoid formulaic prose, promotional claims, unnecessary contrasts, noun stacking, repetitive sentence templates and lists used only for rhythm. Use active voice when a genuine actor matters; use passive voice when the actor is irrelevant or obvious. Do not personify analyses, evidence or methods merely to force active voice. When shortening text, remove redundancy before compressing syntax or discarding substantive explanation.
+
+Keep Markdown paragraphs on one source line and use real, compact headings rather than bold section labels. Use `$...$` for inline maths and `$$` on separate lines for display equations; prefer inline maths for short expressions and avoid unnecessary boxed equations. Preserve paragraph breaks and the surrounding layout conventions.
 
 Do not add generated header copies, mandatory navigation annotations, freshness gates or regeneration duties. Entry READMEs must link actual headers and component guides and visibly show the small dependency hierarchy. Detailed include graphs are optional output in `build/`.
 
 ## Scientific and API invariants
-Every tree/treespace carries logical rootedness. Default to rooted unless explicitly declared unrooted, including `(A,B,C)` as a rooted trifurcation. Storage orientation is not biological evidence. Honour declarations, preserve flags, reject contradictions and guard root-dependent operations. NJ/BioNJ produce unrooted trees; hierarchy/history generators produce rooted trees. Explicit rerooting marks rooted and warns when replacing a root. Preserve two-pass unrooted reconciliation. Recheck root guards and root invariance after changes.
+For every tree operation, explicitly consider logical rootedness, branch-length meaning and availability, and multifurcations. Never infer biological rootedness from storage orientation. Honour declarations, document and validate each method's requirements, preserve relevant properties in derived outputs, and report contradictions or unsupported cases through recoverable errors and logging. Do not silently invent roots or lengths or resolve polytomies. Recheck these concerns and applicable root invariance when adding or changing algorithms; record method-specific conventions in the relevant headers and component guide.
 
 Keep compact connectivity, shared uint64_t split operations and optional workspaces. Each worker owns mutable scratch and its random stream; share immutable preparations only as documented. Public scientific capabilities need public APIs; scratch/layouts stay private. Report errors/warnings through statuses and diagnostics/logger; never exit or abort inside the library. Validate binary-only assumptions without silently resolving polytomies.
 
