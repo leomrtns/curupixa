@@ -18,7 +18,7 @@ Compatible-split and quartet-guided generative modes are stochastic greedy const
 Empirical topology entropy, effective topology counts and credible-set sizes describe diversity. They do not estimate temporal MCMC effective sample size or universally determine whether one, several or many trees suffice for a downstream calculation. Benchmark scale limits and keep those distinctions visible as the diagnostic API expands.
 
 ## Performance experiments from the native-tree benchmark
-Read the [saved benchmark and profiles](../benchmarks/results/tree-pairs-2026-12-21/REPORT.md) before changing tree representation or dSPR. The compact tree saves memory and performs well in many-tree sweeps; do not replace it based on an assumed pointer-traversal advantage. Preserve the raw O3/LTO baselines, corpora and score vectors.
+Read the [saved benchmark and profiles](../benchmarks/tree-pairs-2026-12-21/REPORT.md) before changing tree representation or dSPR. The compact tree saves memory and performs well in many-tree sweeps; do not replace it based on an assumed pointer-traversal advantage. Preserve the raw O3/LTO baselines, corpora and score vectors.
 
 Prioritise common-cherry collapse in `spr_distance.c`: the nearby-tree profile shows repeated whole-set normalisation/sorting dominating sampled executable time. Test deferred or batched restriction/deduplication, with pruning traces and explicit tie-policy checks, while retaining the compact disagreement buffers. Independent 500-tip dSPR exceeded the recorded process budget and requires its own bounded profile; the nearby-tree profile cannot establish that case's bottleneck. Investigate recurring split/correspondence/assignment allocations and fixed-order prepared pair contexts separately.
 

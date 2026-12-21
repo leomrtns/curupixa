@@ -91,7 +91,7 @@ def main():
                 if job['case']=='split_dspr' and library=='biomcmc': continue
                 run_jobs.append((0,library,True,job))
     rng.shuffle(run_jobs)
-    cpu=min(os.sched_getaffinity(0)); root=Path(__file__).resolve().parents[2]
+    cpu=min(os.sched_getaffinity(0)); root=Path(__file__).resolve().parents[3]
     flag_paths=['CMakeFiles/biomcmc_native.dir/flags.make','curupixa/CMakeFiles/curupixa_phylogenetics.dir/flags.make','CMakeFiles/tree_pairs.dir/flags.make']
     flags={x:(a.build/x).read_text() for x in flag_paths}
     if not all('-O3' in value and '-DNDEBUG' in value for value in flags.values()):

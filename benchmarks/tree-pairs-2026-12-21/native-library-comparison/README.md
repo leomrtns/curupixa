@@ -5,18 +5,18 @@ Use a separate upstream checkout and a Release build. No installation or system 
 ```sh
 git clone https://github.com/leomrtns/biomcmc-lib.git build/biomcmc-lib
 # Check out the exact biomcmc revision recorded in the result metadata when reproducing a saved run.
-cmake -S benchmarks/tree-pairs -B build/tree-pairs \
+cmake -S benchmarks/tree-pairs-2026-12-21/native-library-comparison -B build/tree-pairs \
   -DCMAKE_BUILD_TYPE=Release -DBIOMCMC_SOURCE="$PWD/build/biomcmc-lib"
 cmake --build build/tree-pairs --target tree_pairs tree_pairs_memory --parallel
-python3 benchmarks/tree-pairs/run.py --build build/tree-pairs \
+python3 benchmarks/tree-pairs-2026-12-21/native-library-comparison/run.py --build build/tree-pairs \
   --biomcmc build/biomcmc-lib --output build/tree-pair-results/O3
-cmake -S benchmarks/tree-pairs -B build/tree-pairs-lto \
+cmake -S benchmarks/tree-pairs-2026-12-21/native-library-comparison -B build/tree-pairs-lto \
   -DCMAKE_BUILD_TYPE=Release -DBENCH_LTO=ON -DBIOMCMC_SOURCE="$PWD/build/biomcmc-lib"
 cmake --build build/tree-pairs-lto --target tree_pairs tree_pairs_memory --parallel
-python3 benchmarks/tree-pairs/run.py --build build/tree-pairs-lto \
+python3 benchmarks/tree-pairs-2026-12-21/native-library-comparison/run.py --build build/tree-pairs-lto \
   --biomcmc build/biomcmc-lib --output build/tree-pair-results/LTO \
   --skip-distance --no-memory --label LTO --repetitions 5
-python3 benchmarks/tree-pairs/analyse.py build/tree-pair-results
+python3 benchmarks/tree-pairs-2026-12-21/native-library-comparison/analyse.py build/tree-pair-results
 ```
 Run the two measurement commands sequentially, without concurrent builds or other benchmark processes. Both libraries must have `-O3 -DNDEBUG`; the runner verifies their actual compiler flags before accepting a run. LTO is enabled for both libraries and adapters together. Optional compression, OpenMP and architecture-specific library features are disabled. The biomcmc source list is read from its maintained `lib/Makefile.am`; a minimal Linux configuration header supplies standard header/type information without modifying that checkout. Linux type-size assumptions are 4-byte int and 8-byte double/long long.
 ## Workloads

@@ -60,7 +60,7 @@ def main():
                     row['biomcmc_'+field]=int(b[field]); row['curupixa_'+field]=int(c[field]); row[field+'_matches']=int(b[field]==c[field])
                 comparisons.append(row)
     write(root/'paired-scores.csv',comparisons)
-    cache=Path(__file__).resolve().parents[2]/'build/benchmark-plot-cache'; cache.mkdir(parents=True,exist_ok=True)
+    cache=Path(__file__).resolve().parents[3]/'build/benchmark-plot-cache'; cache.mkdir(parents=True,exist_ok=True)
     os.environ.setdefault('MPLCONFIGDIR',str(cache)); os.environ.setdefault('XDG_CACHE_HOME',str(cache))
     import matplotlib
     matplotlib.use('Agg')

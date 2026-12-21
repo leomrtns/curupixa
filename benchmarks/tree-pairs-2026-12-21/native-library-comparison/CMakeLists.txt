@@ -20,7 +20,7 @@ endif()
 set(CURUPIXA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(CURUPIXA_INSTALL OFF CACHE BOOL "" FORCE)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
-add_subdirectory(../.. curupixa)
+add_subdirectory(../../.. curupixa)
 # Match optional features: compression/OpenMP/ISA-specific code are disabled in both libraries.
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bio-config")
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/bio-config/config.h" "#define SIZEOF_INT 4\n#define SIZEOF_DOUBLE 8\n#define SIZEOF_LONG_LONG_INT 8\n#define HAVE_UNISTD_H 1\n#define HAVE_SYS_TIME_H 1\n#define HAVE_SYS_TIMES_H 1\n")
