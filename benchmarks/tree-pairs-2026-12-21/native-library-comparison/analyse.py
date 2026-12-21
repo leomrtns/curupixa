@@ -16,8 +16,12 @@ def main():
     p=argparse.ArgumentParser(); p.add_argument('results',type=Path); a=p.parse_args(); root=a.results.resolve()
     groups=defaultdict(list); memory=[]
     keys=['build','library','tips','shape','pair_class','case','phase']
+    native_runs=[]
     for path in sorted(root.glob('*/raw.csv')):
-        for row in csv.DictReader(path.open()):
+        reader=csv.DictReader(path.open())
+        if 'build' not in reader.fieldnames: continue
+        native_runs.append(path.parent)
+        for row in reader:
             if int(row['instrumented']):
                 row['live_bytes_per_operation']=float(row['live_bytes'])/int(row['operations'])
                 row['allocations_per_operation']=float(row['allocations'])/int(row['operations'])
@@ -38,7 +42,7 @@ def main():
     write(root/'summary.csv',summary); write(root/'ratios.csv',ratios); write(root/'memory.csv',memory)
     # Each pair is reported once; repetitions remain available in the raw score files.
     comparisons=[]
-    for build_dir in sorted(p.parent for p in root.glob('*/raw.csv')):
+    for build_dir in native_runs:
         directory=build_dir/'scores'; files={}
         if directory.exists():
             files={path.name:path.read_text() for path in directory.glob('*.csv')}
@@ -102,5 +106,19 @@ def main():
     write(root/'lto-effects.csv',lto)
     for path in root.glob('*.svg'):
         path.write_text('\n'.join(line.rstrip() for line in path.read_text().splitlines())+'\n')
+    improved=root/'improvements/summary.csv'
+    if improved.exists():
+        data=list(csv.DictReader(improved.open()))
+        fig,axes=plt.subplots(1,3,figsize=(12,4))
+        for ax,case,classes in zip(axes,['dspr','patristic','reconcile'],
+                                 [['spr1','spr5','spr20'],['random','balanced','caterpillar'],['spr1','spr5','spr20','independent']]):
+            for offset,n in [(-.18,'50'),(.18,'500')]:
+                values=[float(next(r for r in data if r['case']==case and r['tips']==n and r['pair_class']==cls)['speedup']) for cls in classes]
+                ax.bar(np.arange(len(classes))+offset,values,width=.36,label=n+' tips')
+            ax.axhline(1,color='black',lw=.8); ax.set_title({'dspr':'dSPR','patristic':'Patristic matrix','reconcile':'Reconciliation'}[case]); ax.set_xticks(range(len(classes)),classes,rotation=25)
+            ax.set_ylabel('Baseline time / retained time'); ax.legend(); ax.grid(axis='y',alpha=.2)
+        fig.tight_layout();fig.savefig(root/'improvements/speedups.png',dpi=180)
+        figure=root/'improvements/speedups.svg';fig.savefig(figure,metadata={'Date':None});plt.close(fig)
+        figure.write_text('\n'.join(line.rstrip() for line in figure.read_text().splitlines())+'\n')
     print(f'{len(summary)} timing groups, {len(memory)} memory rows, {len(comparisons)} pair comparisons')
 if __name__=='__main__': main()

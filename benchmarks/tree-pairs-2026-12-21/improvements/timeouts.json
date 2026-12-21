@@ -1,0 +1,114 @@
+[
+  {
+    "version": "baseline",
+    "tips": 500,
+    "pair_class": "independent",
+    "case": "dspr",
+    "repetition": 1,
+    "instrumented": 0,
+    "event": "timeout",
+    "budget_seconds": 20
+  },
+  {
+    "version": "candidate",
+    "tips": 500,
+    "pair_class": "independent",
+    "case": "dspr",
+    "repetition": 4,
+    "instrumented": 0,
+    "event": "timeout",
+    "budget_seconds": 20
+  },
+  {
+    "version": "candidate",
+    "tips": 500,
+    "pair_class": "independent",
+    "case": "dspr",
+    "repetition": 0,
+    "instrumented": 0,
+    "event": "skipped_after_timeout"
+  },
+  {
+    "version": "baseline",
+    "tips": 500,
+    "pair_class": "independent",
+    "case": "dspr",
+    "repetition": 2,
+    "instrumented": 0,
+    "event": "skipped_after_timeout"
+  },
+  {
+    "version": "candidate",
+    "tips": 500,
+    "pair_class": "independent",
+    "case": "dspr",
+    "repetition": 1,
+    "instrumented": 0,
+    "event": "skipped_after_timeout"
+  },
+  {
+    "version": "candidate",
+    "tips": 500,
+    "pair_class": "independent",
+    "case": "dspr",
+    "repetition": 2,
+    "instrumented": 0,
+    "event": "skipped_after_timeout"
+  },
+  {
+    "version": "baseline",
+    "tips": 500,
+    "pair_class": "independent",
+    "case": "dspr",
+    "repetition": 0,
+    "instrumented": 1,
+    "event": "timeout",
+    "budget_seconds": 20
+  },
+  {
+    "version": "baseline",
+    "tips": 500,
+    "pair_class": "independent",
+    "case": "dspr",
+    "repetition": 4,
+    "instrumented": 0,
+    "event": "skipped_after_timeout"
+  },
+  {
+    "version": "baseline",
+    "tips": 500,
+    "pair_class": "independent",
+    "case": "dspr",
+    "repetition": 3,
+    "instrumented": 0,
+    "event": "skipped_after_timeout"
+  },
+  {
+    "version": "candidate",
+    "tips": 500,
+    "pair_class": "independent",
+    "case": "dspr",
+    "repetition": 0,
+    "instrumented": 1,
+    "event": "timeout",
+    "budget_seconds": 20
+  },
+  {
+    "version": "baseline",
+    "tips": 500,
+    "pair_class": "independent",
+    "case": "dspr",
+    "repetition": 0,
+    "instrumented": 0,
+    "event": "skipped_after_timeout"
+  },
+  {
+    "version": "candidate",
+    "tips": 500,
+    "pair_class": "independent",
+    "case": "dspr",
+    "repetition": 3,
+    "instrumented": 0,
+    "event": "skipped_after_timeout"
+  }
+]

@@ -1,23 +1,23 @@
-# Curupixá public interfaces
-Curupixa is a C17 library with a numerical foundation and progressively dependent phylogenetic components. Choose the highest-level public header needed by your program. It includes the public prerequisites beneath it, so you do not need to reconstruct the header dependency graph or initialise an unrelated analysis object.
+# Curupixa developer documentation
+Start with the component you use. Its umbrella header includes the prerequisites; its CMake target supplies the libraries to link. The actual C headers contain function contracts, ownership, error handling and references. There are no copied header-reference pages to maintain or read.
+## Dependencies
+An arrow means “includes”. The hierarchy is also the order in which component guides build on one another. Numerical-only installations expose only their enabled components through `curupixa.h`.
 
-Including a header supplies declarations to the compiler. Linking its CMake target supplies the implementations and their library dependencies. For example, `<curupixa/inference.h>` exposes the inference component and its public prerequisites; `curupixa::inference` supplies the corresponding link dependencies. `<curupixa/curupixa.h>` and `curupixa::curupixa` select the complete enabled interface. Installations generate `curupixa.h` for their selected components, including a numerical-only build. The source checkout's umbrella describes the full component hierarchy.
-## Component entry points
-| Public header | CMake target | What it includes |
+![Public header dependencies: curupixa.h includes inference.h, which includes gene_species.h, phylogenetics.h and core.h in sequence](dependencies.svg)
+
+| Component guide | Actual entry header | CMake target |
 | --- | --- | --- |
-| [`<curupixa/core.h>`](headers/core.md) | `curupixa::core` | Numerical arrays, matrix operations, probability distributions, explicit random streams and empirical numerical estimates. Independently buildable without trees. |
-| [`<curupixa/phylogenetics.h>`](headers/phylogenetics.md) | `curupixa::phylogenetics` | `core.h`, tree and sequence storage, comparisons, character calculations, tree collections and their summaries. |
-| [`<curupixa/gene_species.h>`](headers/gene_species.md) | `curupixa::gene_species` | `phylogenetics.h`, explicit gene-copy/species maps, reconciliation and paralogy-aware comparisons. |
-| [`<curupixa/inference.h>`](headers/inference.md) | `curupixa::inference` | `gene_species.h`, conditional-clade distributions, tree-distribution sampling, tree priors, clock models and tree search. |
-| [`<curupixa/curupixa.h>`](headers/curupixa.md) | `curupixa::curupixa` | All public interfaces enabled in the installation. |
+| [Numerical foundation](core.md) | [core.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/core.h) | `curupixa::core` |
+| [General phylogenetics](phylogenetics.md) | [phylogenetics.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/phylogenetics.h) | `curupixa::phylogenetics` |
+| [Gene/species calculations](gene_species.md) | [gene_species.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/gene_species.h) | `curupixa::gene_species` |
+| [Inference and tree distributions](inference.md) | [inference.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/inference.h) | `curupixa::inference` |
+| All enabled components | [curupixa.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/curupixa.h) | `curupixa::curupixa` |
 
-The existing target names are retained. Logging, allocation support and context-based random generators are provided beneath the phylogenetics interface; ordinary trees require no separate context initialisation. The [public header reference](header-reference.md) lists every individual header and its functions under its owning component. Individual headers remain available for applications that prefer narrower includes.
-## Reading the reference
-Follow a component link above to see its direct includes, public functions and declaration contracts. Those links lead to the individual header pages. The pages copy the technical comments from the maintained public declarations, so ownership and failure behaviour stay beside the functions they describe. Scientific guides explain the algorithms and assumptions in more detail.
+Public headers live in `include/curupixa/`; implementations and private headers live in `src/`. A component header leads directly to its individual headers. Optional logging/context support is exposed beneath phylogenetics; ordinary trees do not require a runtime context. Rootedness, polytomies and tree representation are explained together in the [phylogenetics guide](phylogenetics.md#logical-rootedness-and-downstream-migration).
 
-The compact dependency diagram below shows public umbrella inclusion. An arrow means “includes”. The [complete file diagrams](dependencies.md) show every maintained C and H file, including private implementation headers, tests and examples. The [source map](source-map.md) provides the corresponding header-to-implementation table.
+[Build/install options](build-systems.md) · [Implementation, compatibility and future work](developer.md) · [References](references.md) · [Historical validation/licence records](history.md) · [Saved benchmark](../benchmarks/tree-pairs-2026-12-21/REPORT.md)
 
-![Public umbrella inclusion](dependencies/umbrella-headers.svg)
+A complete source include graph is an optional diagnostic: run `python3 tools/dependency_graph.py` to write `build/dependencies.svg`. No documentation-generation command is required after editing a header or source file.
 ## First program
 A complete program can include one component header. This example reads and writes a topology using the rooted default. `(A,B,C)` would also be rooted, with its polytomy retained. Use `[&U]` or a reader policy for unrooted input.
 
@@ -51,11 +51,8 @@ target_link_libraries(first_curupixa PRIVATE curupixa::phylogenetics)
 ```
 
 With an installed library, replace `add_subdirectory(...)` with `find_package(curupixa CONFIG REQUIRED)`. Build with `cmake -S . -B build` and `cmake --build build`. The [build-system guide](build-systems.md) covers installation, package prefixes and optional codecs; these choices do not change the C declarations above.
-## Logical rootedness, ownership and errors
-The storage root gives traversal an orientation. Logical rootedness is explicit metadata, and the default interprets that root as rooted, independently of degree. This convention does not supply evidence of ancestry. Explicit `[U]`/`[&U]`, NEXUS `UTREE`, the `*_with_rooting()` readers or `crpx_tree_unroot()` declare unrooted interpretation. The setter `crpx_tree_set_rooted()` remains available, and an explicit rerooting operation marks its result rooted. Rooted-only calculations check the flag and report recoverable errors. See [rootedness and downstream migration](ROOTEDNESS.md) before updating an existing caller.
 
-Tree constructors return owned objects through output pointers. Release each successful object using its matching destructor; borrowed views have lifetimes stated in their header. Prepared models can be read by several workers where documented. Mutable workspaces, output arrays and random streams belong to one calculation at a time.
+## Ownership, errors and concurrent calculations
+Constructors return owned objects through output pointers; release each successful object with its matching destructor. Headers identify borrowed views and their lifetimes. Reuse analysis workspaces for repeated calculations, with one mutable workspace/random stream per worker. Immutable prepared objects can be shared where documented.
 
-Calculation APIs return `crpx_status`. A per-thread diagnostic handler can route errors, warnings and information through the existing logger or an application callback; no library call terminates the host process. The [logging and ownership guide](runtime-and-hashing.md) describes registration and context lifetimes. A diagnostic handler does not replace checking an operation's returned status.
-## Scientific and implementation guides
-The [guide catalogue](guide-catalogue.md) contains every maintained narrative Markdown guide, grouped by purpose. Use it for scientific assumptions, references, build details and historical material. The [future-work register](TODO.md) records remaining capabilities and ideas, including supertree extensions across multiple treespaces. The repository's [AGENTS.md](https://github.com/leomrtns/curupixa/blob/main/AGENTS.md) states the invariants that contributors must preserve.
+Check each returned `crpx_status`. Register a per-thread diagnostic handler to route ERROR/WARNING/INFO messages through the logger or your application. Library errors never terminate the host process. See the [logging contracts and example](phylogenetics.md#recoverable-errors-and-logging).

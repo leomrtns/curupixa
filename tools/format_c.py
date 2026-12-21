@@ -29,7 +29,7 @@ def comments(text):
         # Joining only a standalone closing delimiter is safe even for a
         # structured block; its text and diagrams retain their existing layout.
         closed = re.sub(r'(?:\n[ \t]*)+\*/$', ' */', block)
-        if prefix.strip() or 'Copyright' in block or 'SPDX-' in block or 'Module map (generated' in block: return closed
+        if prefix.strip() or 'Copyright' in block or 'SPDX-' in block: return closed
         if any(marker in block for marker in ('\\code', '\\verbatim', '```', '====', '----', '|')): return closed
         opener = '/*!' if block.startswith('/*!') else '/**' if block.startswith('/**') else '/*'
         body = block[len(opener):-2]

@@ -517,9 +517,40 @@ test_collections (void)
   CHECK (remove (path) == 0);
 }
 
+/* Independent path sums check the matrix's descendant-list merging on unary and multifurcating trees, for both logical interpretations. */
+static void
+test_patristic_merges (void)
+{
+  const char *examples[] = {"((A:.1,B:.2):.3,(C:.4,D:.5):.6,E:.7):99;", "(((A:0):.2):.3,B:.4);", "A:99;"};
+  for (size_t k = 0; k < 3; ++k)
+    for (unsigned rooted = 0; rooted < 2; ++rooted) {
+      crpx_tree *tree;
+      OK (crpx_tree_from_newick (examples[k], &tree, NULL));
+      OK (crpx_tree_set_rooted (tree, rooted != 0));
+      uint64_t revision = crpx_tree_revision (tree);
+      crpx_distance_matrix_t matrix;
+      crpx_node_id *tips;
+      OK (crpx_tree_patristic_matrix (tree, NAN, &matrix, &tips));
+      for (size_t a = 0; a < crpx_tree_leaf_count (tree); ++a) {
+        if (a) CHECK (tips[a - 1] < tips[a]);
+        for (size_t b = a + 1; b < crpx_tree_leaf_count (tree); ++b) {
+          double direct, merged;
+          OK (crpx_tree_patristic_distance (tree, tips[a], tips[b], NAN, &direct));
+          OK (crpx_distance_matrix_get (matrix, a, b, &merged));
+          CHECK (fabs (direct - merged) < 1e-12);
+        }
+      }
+      CHECK (crpx_tree_revision (tree) == revision);
+      crpx_tree_node_ids_free (tips);
+      crpx_distance_matrix_free (matrix);
+      crpx_tree_free (tree);
+    }
+}
+
 int
 main (void)
 {
+  test_patristic_merges ();
   test_rf ();
   test_distances ();
   test_spr_exhaustive ();

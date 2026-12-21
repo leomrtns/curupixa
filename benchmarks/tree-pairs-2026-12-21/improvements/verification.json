@@ -1,0 +1,657 @@
+{
+  "baseline_commit": "ede4b67",
+  "score_checks": [
+    {
+      "file": "baseline-50-spr20-dspr-0-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr20-reconcile-0-1.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr5-reconcile-0-1.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-independent-reconcile-1-0.csv",
+      "pairs": 4,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr20-reconcile-0-1.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr5-dspr-0-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-identical-reconcile-4-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-identical-reconcile-3-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr5-reconcile-1-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr20-dspr-4-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr5-reconcile-3-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-identical-reconcile-0-1.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-identical-dspr-0-1.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr5-dspr-4-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr5-reconcile-0-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-independent-reconcile-3-0.csv",
+      "pairs": 4,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr1-reconcile-1-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-independent-reconcile-4-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-identical-reconcile-0-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr1-dspr-1-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr20-dspr-1-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr1-reconcile-0-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr1-dspr-2-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr1-dspr-3-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr1-dspr-2-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr20-dspr-4-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-identical-dspr-3-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr5-reconcile-2-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-identical-dspr-4-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-identical-reconcile-2-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr5-reconcile-4-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr20-dspr-3-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr1-dspr-1-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr20-reconcile-0-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr5-dspr-4-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr5-dspr-3-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-identical-reconcile-1-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-independent-dspr-3-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-identical-reconcile-4-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-independent-reconcile-3-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr5-dspr-0-1.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-independent-reconcile-0-0.csv",
+      "pairs": 4,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr20-reconcile-0-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr5-dspr-1-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr5-dspr-2-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr5-reconcile-4-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr1-reconcile-4-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr20-reconcile-2-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-identical-reconcile-0-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr20-dspr-2-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr1-dspr-4-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-identical-dspr-1-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr1-reconcile-2-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr20-reconcile-4-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr5-dspr-1-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr20-dspr-2-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr1-dspr-0-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-identical-dspr-0-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr1-reconcile-0-1.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr1-reconcile-3-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr5-reconcile-1-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr20-dspr-0-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr5-dspr-3-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-independent-dspr-4-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-independent-reconcile-1-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-independent-reconcile-2-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-independent-reconcile-0-1.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-independent-reconcile-4-0.csv",
+      "pairs": 4,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr5-dspr-0-1.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr20-reconcile-4-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-independent-dspr-0-1.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-identical-dspr-0-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr20-reconcile-3-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr20-dspr-0-1.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-independent-reconcile-0-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-identical-dspr-4-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-identical-dspr-0-1.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr20-dspr-1-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-identical-reconcile-2-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-identical-reconcile-3-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr1-dspr-4-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-independent-reconcile-2-0.csv",
+      "pairs": 4,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr20-reconcile-2-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr5-reconcile-0-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-identical-dspr-1-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr1-reconcile-1-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr20-reconcile-1-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr5-dspr-2-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr5-reconcile-0-1.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-independent-dspr-1-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-identical-reconcile-1-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr5-reconcile-3-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr1-dspr-0-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-identical-dspr-3-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr20-dspr-0-1.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr20-reconcile-1-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-independent-dspr-0-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr20-reconcile-3-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr1-reconcile-3-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr20-dspr-3-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-identical-dspr-2-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-identical-dspr-2-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-independent-dspr-2-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr1-reconcile-0-1.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr1-reconcile-0-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr5-dspr-0-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr5-reconcile-2-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-independent-reconcile-0-1.csv",
+      "pairs": 4,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-50-spr1-dspr-0-1.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr1-dspr-0-1.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr1-dspr-3-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr1-reconcile-4-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-identical-reconcile-0-1.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "file": "baseline-500-spr1-reconcile-2-0.csv",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    }
+  ],
+  "packed_differential": {
+    "comparisons": 4800,
+    "score_and_pruning_traces_identical": true,
+    "seconds": 0.2036745690020325
+  },
+  "tree_differential": {
+    "tree_pairs": 900,
+    "score_and_pruning_traces_identical": true,
+    "seconds": 11.218557547999808
+  },
+  "retained_reconciliation_checks": [
+    {
+      "tips": 50,
+      "pair_class": "identical",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "tips": 50,
+      "pair_class": "spr1",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "tips": 50,
+      "pair_class": "spr5",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "tips": 50,
+      "pair_class": "spr20",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "tips": 50,
+      "pair_class": "independent",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "tips": 500,
+      "pair_class": "identical",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "tips": 500,
+      "pair_class": "spr1",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "tips": 500,
+      "pair_class": "spr5",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "tips": 500,
+      "pair_class": "spr20",
+      "pairs": 32,
+      "all_score_fields_identical": true
+    },
+    {
+      "tips": 500,
+      "pair_class": "independent",
+      "pairs": 4,
+      "all_score_fields_identical": true
+    }
+  ],
+  "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+  "flags": "-O3 -DNDEBUG; serial CPU affinity; timing and allocation executables separate",
+  "selected_changes": [
+    "tree/splitset dSPR batched restriction",
+    "patristic descendant-list matrix",
+    "ancestry LCA equal-node/root shortcut"
+  ],
+  "rejected_changes": [
+    "depth-bounded LCA lifting loop: inconsistent speedup"
+  ]
+}

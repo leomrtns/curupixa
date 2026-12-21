@@ -40,3 +40,12 @@ endforeach()
 target_sources(tree_pairs_memory PRIVATE memory.c)
 target_compile_definitions(tree_pairs_memory PRIVATE BENCH_MEMORY=1)
 target_link_options(tree_pairs_memory PRIVATE -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free)
+
+# Patristic matrices can also be compared between two curupixa revisions with exactly the same driver.
+foreach(exe patristic patristic_memory)
+  add_executable(${exe} patristic.c)
+  target_link_libraries(${exe} PRIVATE curupixa::phylogenetics)
+endforeach()
+target_sources(patristic_memory PRIVATE memory.c)
+target_compile_definitions(patristic_memory PRIVATE BENCH_MEMORY=1)
+target_link_options(patristic_memory PRIVATE -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free)

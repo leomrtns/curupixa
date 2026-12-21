@@ -3,7 +3,7 @@
 Curupixa is licensed under MIT. Historical source references below retain their original licence descriptions; current incorporated third-party notices are in `LICENSES/`.
 
 Copyright (C) 2022-today --- Leonardo de Oliveira Martins
-The references below record source implementations, algorithm descriptions and historical influences on curupixa. Current module behaviour is described in [Migration coverage](migration.md).
+The references below record source implementations, algorithm descriptions and historical influences on curupixa. Current module behaviour is described in [Migration coverage](developer.md#migration-coverage).
 
 ## List of libraries and algorithms supporting curupixa
 
@@ -27,7 +27,7 @@ The references below record source implementations, algorithm descriptions and h
 
 
 ## Algorithm and historical references
-The references below include historical sources from [biomcmc-lib](https://github.com/quadram-institute-bioscience/biomcmc-lib) as well as the redesigned implementations. The [migration inventory](migration.md) identifies current capabilities and deliberate changes. Source files retain the attribution for incorporated code; a historical reference does not imply that the current module copies that implementation.
+The references below include historical sources from [biomcmc-lib](https://github.com/quadram-institute-bioscience/biomcmc-lib) as well as the redesigned implementations. The [migration inventory](developer.md#migration-coverage) identifies current capabilities and deliberate changes. Source files retain the attribution for incorporated code; a historical reference does not imply that the current module copies that implementation.
 
 #### hash functions
 
@@ -79,14 +79,14 @@ The original message follows:
 
 #### Probability distributions
 
-Earlier probability kernels derived from the [R project for Statistical Computing](https://www.r-project.org/), version 2.9.1, under GPL. The [current probability kernels](probability-numerics.md) use the later replacements and recorded permissive numerical sources.
+Earlier probability kernels derived from the [R project for Statistical Computing](https://www.r-project.org/), version 2.9.1, under GPL. The [current probability kernels](core.md#probability-kernels-and-provenance) use the later replacements and recorded permissive numerical sources.
 The historical discrete sampler credits the [GNU Scientific Library](https://www.gnu.org/software/gsl/), version 1.14. The current opaque sampler builds a Walker alias table and uses an explicit caller-owned stream.
 
 #### Random number generation
 
 The historical RNG collection credited the [GNU Scientific Library](https://www.gnu.org/software/gsl/), version 1.14, with
 motivation for the uncorrelated parallel streams from the [Scalable Parallel Pseudo Random Number Generators Library (SPRNG)](http://www.sprng.org/).
-The [current RNG/hash guide](random-hashing.md) records replacements and their grants. Other historical references:
+The [current RNG/hash guide](phylogenetics.md#random-generators-and-hashes) records replacements and their grants. Other historical references:
 
 * http://www.mcs.anl.gov/~itf/dbpp/text/node119.html (random tree method)
 * http://ianbullard.squarespace.com/journal/2009/4/28/why-you-should-never-use-rand.html (gamerand)
@@ -100,7 +100,7 @@ The [current RNG/hash guide](random-hashing.md) records replacements and their g
 It is noted that most of these algorithms are in the public domain.
 
 #### Split distances and all-root reconciliation
-The greedy dSPR and directional reconciliation implementations adapt Leonardo de Oliveira Martins's `topology_splitset.c` and `topology_mrca.c` from [guenomu](https://bitbucket.org/leomrtns/guenomu) and the newer [genefam-dist](https://github.com/leomrtns/genefam-dist), originally released under GPL-2.0-or-later and relicensed here under MIT with the author’s confirmed rights. Curupixa replaces attached scratch fields, the quadratic MRCA cache and all-pairs disagreement bitsets with separate analysis objects. The [distance guide](cladistic-distances.md) records conventions, corrections and heuristic differences.
+The greedy dSPR and directional reconciliation implementations adapt Leonardo de Oliveira Martins's `topology_splitset.c` and `topology_mrca.c` from [guenomu](https://bitbucket.org/leomrtns/guenomu) and the newer [genefam-dist](https://github.com/leomrtns/genefam-dist), originally released under GPL-2.0-or-later and relicensed here under MIT with the author’s confirmed rights. Curupixa replaces attached scratch fields, the quadratic MRCA cache and all-pairs disagreement bitsets with separate analysis objects. The [distance guide](gene_species.md#cladistic-distances-and-reconciliation) records conventions, corrections and heuristic differences.
 
 #### reconciliation
 
@@ -138,7 +138,7 @@ Earlier work considered Ivan Vitjuk's [libhll](https://github.com/ivitjuk/libhll
 
 #### File formats and tree construction
 The [Sequence Ontology GFF3 specification](https://github.com/The-Sequence-Ontology/Specifications/blob/master/gff3.md) defines GFF coordinates, attributes and escaping. The parser implements the subset and validation limits described in its public header.
-BioNJ follows [Gascuel (1997)](https://academic.oup.com/mbe/article-pdf/14/7/685/11165731/1gasc.pdf); the [tree design](tree-design.md) records corrections to the local legacy implementation.
+BioNJ follows [Gascuel (1997)](https://academic.oup.com/mbe/article-pdf/14/7/685/11165731/1gasc.pdf); the [tree design](phylogenetics.md#tree-design) records corrections to the local legacy implementation.
 
 
 ### Comparative methods and sampling additions
@@ -153,6 +153,6 @@ The new functions follow the mathematical methods below. Numerical regression us
 | Conditioned reconstructed birth–death trees | [Gernhard (2008)](https://doi.org/10.1016/j.jtbi.2008.04.005). |
 | Kingman coalescent | [Kingman (1982)](https://doi.org/10.1016/0304-4149(82)90011-4). |
 | Sobol sequence direction numbers | [Bratley and Fox (1988)](https://doi.org/10.1145/42288.214372). |
-The corresponding headers identify their references; [comparative methods](comparative-methods.md) and [sampling](tree-sampling.md) state the implemented conditioning and remaining limits.
+The corresponding headers identify their references; [comparative methods](phylogenetics.md#comparisons-ancestral-states-and-comparative-methods) and [sampling](inference.md#tree-priors) state the implemented conditioning and remaining limits.
 ### Github page
 [https://github.com/leomrtns/curupixa](https://github.com/leomrtns/curupixa)

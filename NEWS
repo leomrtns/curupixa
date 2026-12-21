@@ -1,3 +1,16 @@
+Repeated-calculation and documentation update
+
+Tree-derived dSPR batches common-cherry restriction/sorting without extra
+workspace; scores and pruning traces are preserved. Patristic matrices write
+each tip pair once using descendant-list merging. An equal-node/root LCA
+shortcut avoids unnecessary lifting. Public signatures and rootedness semantics
+are unchanged. Saved baseline comparisons include memory and rejected trials.
+
+Documentation now uses four component guides and the actual public headers.
+Removed generated header copies, module-map annotations/checks and mandatory
+documentation synchronisation. AGENTS.md is the single concise contributor
+instruction file; detailed include graphs are optional build-directory output.
+
 Version 0.3.1
 
 Trees and treespaces default to rooted unless explicitly declared unrooted.
@@ -8,7 +21,7 @@ Unannotated input emits a warning; [R]/[&R]/[U]/[&U], NEXUS UTREE and new
 rooting declarations return a recoverable error. crpx_tree_unroot() preserves
 node IDs and lengths while clearing rooted interpretation. NJ/BioNJ explicitly
 return unrooted outputs; other constructors and derived outputs were audited.
-See docs/ROOTEDNESS.md for downstream changes to review.
+See docs/phylogenetics.md for downstream changes to review.
 
 Version 0.3.0
 
@@ -16,7 +29,7 @@ Trees and treespaces now default to logically unrooted, independently of the
 storage root. Root-dependent operations require an explicit rooted declaration.
 Existing applications that used unannotated Newick for rooted models must mark
 those trees or collections rooted before preparing analyses. See
-`docs/ROOTEDNESS.md` for downstream migration and the module audits.
+`docs/phylogenetics.md` for downstream migration and the module audits.
 
 Added majority/extended consensus, empirical MAP, rooted MCC and unrooted
 bipartition credibility, HIPSTR/MrHIPSTR, quartet reconstruction, weighted

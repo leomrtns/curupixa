@@ -76,3 +76,32 @@ The benchmark covers one serial worker, two tree sizes, one seed/corpus per size
 
 ## Directory relocation
 The experiment now lives directly under `benchmarks/`, with its harness in `native-library-comparison/`. Historical metadata, command manifests and source archives retain their original paths as provenance. Use the current reproduction instructions for the new paths.
+
+## Retained optimisation trials
+These trials compare the frozen `ede4b67` library against changes to dSPR, patristic matrices and ancestry queries. Both use static GCC `-O3 -DNDEBUG` builds, the same saved inputs, CPU affinity and five process repetitions. Allocation measurements use separate executables. The original baseline files above are unchanged.
+Tree-derived dSPR now restricts/sorts unmatched rows after a common-cherry collapse sequence. Each step still chooses the smallest canonical cherry, and a no-collapse iteration retains unmatched row order to preserve assignment ties. Arbitrary packed rows keep eager reduction; the historical BIOMC2 policy is unchanged. No extra scratch is allocated.
+Patristic matrices merge descendant leaf lists in postorder, calculate each pair once and retain the original ascending-node-ID leaf order. Positive path additions avoid root-distance subtraction. The driver checks every entry against direct path summation before timing. Its source is `native-library-comparison/patristic.c`.
+LCA queries now return directly for equal nodes or the storage root, without changing the immutable index or its memory. A depth-bounded lifting-loop trial was rejected because its gains were inconsistent. Reconciliation timing for the retained root shortcut is in `reconciliation-trials.csv` under `root_only`; the broader `raw.csv` includes the initial combined candidate and is retained as a trial record, not silently rewritten.
+| Tips | Workload | Baseline µs/op | Retained µs/op | Speedup |
+| --- | --- | ---: | ---: | ---: |
+| 50 | dspr, spr1 | 105.007 | 87.555 | 1.20× |
+| 500 | dspr, spr1 | 8209.168 | 2794.107 | 2.94× |
+| 50 | dspr, spr5 | 207.761 | 163.149 | 1.27× |
+| 500 | dspr, spr5 | 9698.575 | 3196.668 | 3.03× |
+| 50 | dspr, spr20 | 1234.349 | 1054.037 | 1.17× |
+| 500 | dspr, spr20 | 21510.317 | 13885.834 | 1.55× |
+| 50 | patristic, random | 33.982 | 5.498 | 6.18× |
+| 500 | patristic, random | 3504.322 | 438.920 | 7.98× |
+| 50 | patristic, balanced | 38.566 | 5.395 | 7.15× |
+| 500 | patristic, balanced | 3401.731 | 383.012 | 8.88× |
+| 50 | patristic, caterpillar | 33.932 | 8.640 | 3.93× |
+| 500 | patristic, caterpillar | 3420.011 | 794.342 | 4.31× |
+| 50 | reconcile, spr5 | 11.683 | 10.718 | 1.09× |
+| 500 | reconcile, spr5 | 267.432 | 232.439 | 1.15× |
+| 50 | reconcile, independent | 12.668 | 9.645 | 1.31× |
+| 500 | reconcile, independent | 274.452 | 245.609 | 1.12× |
+![Speedups of the retained changes](improvements/speedups.svg)
+
+All completed paired score fields match the frozen baseline. Differential checks additionally matched 900 binary/polytomous tree pairs and 4,800 arbitrary packed-input comparisons, including recorded pruning traces and cutoff policies. The final root-only reconciliation shortcut separately matched all 292 corpus comparisons. Patristic values match independent path sums within floating-point tolerance; summation order can change rounding.
+dSPR/reconciliation retained heap size and allocation counts are unchanged. For a 500-tip random-tree matrix, peak usable heap fell from 1,028,032 to 1,022,176 bytes; its output matrix dominates both measurements. Matrix construction makes 12 allocation calls instead of 8 per evaluation, while running substantially faster. Nothing is added to ordinary tree objects. The independent 500-tip dSPR cases still exceed the 20-second process budget in both versions: this change does not solve that remaining problem.
+[Selected results](improvements/summary.csv) · [All initial trials](improvements/raw.csv) · [LCA ablation trials](improvements/reconciliation-trials.csv) · [Verification](improvements/verification.json) · [Commands](improvements/commands.jsonl). The score archive preserves repeated scientific outputs. The [patch](improvements/changes.diff.gz) and [source archive](improvements/comparison-source.tar.gz) preserve the comparison drivers and retained implementation; tests, installed-header checks and sanitizer results are recorded in the repository history.

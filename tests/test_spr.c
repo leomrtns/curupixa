@@ -41,8 +41,7 @@ pair (crpx_spr_workspace *w, const char *first, const char *second, size_t spr, 
 static void
 check_packed_trace (crpx_spr_workspace *w)
 {
-  /* The common AB and EF cherries become single active bits. A prune of
-     their collapsed groups must include all four original taxa. */
+  /* The common AB and EF cherries become single active bits. A prune of their collapsed groups must include all four original taxa. */
   const uint64_t left[] = {0x03, 0x30, 0x07}, right[] = {0x03, 0x30, 0x0b};
   const uint64_t *a[] = {left, left + 1, left + 2}, *b[] = {right, right + 1, right + 2};
   crpx_spr_result plain, traced;
@@ -61,10 +60,7 @@ check_packed_trace (crpx_spr_workspace *w)
   const size_t *taxa = crpx_spr_workspace_pruned_taxa (w, 0, &count);
   assert (taxa && count == 4);
   unsigned mask = 0;
-  for (size_t i = 0; i < count; ++i) {
-    assert (taxa[i] < 6);
-    mask |= 1U << taxa[i];
-  }
+  for (size_t i = 0; i < count; ++i) { assert (taxa[i] < 6); mask |= 1U << taxa[i]; }
   assert (mask == 0x33);
   assert (!crpx_spr_workspace_pruned_taxa (w, 1, NULL));
   crpx_spr_workspace_set_record_pruned_taxa (w, false);
@@ -93,6 +89,27 @@ check_packed_trace (crpx_spr_workspace *w)
   assert (traced.rf == 2 && traced.spr == 1 && crpx_spr_workspace_prune_count (w) == 1);
   taxa = crpx_spr_workspace_pruned_taxa (w, 0, &count);
   assert (count == 2 && taxa[0] == 65 && taxa[1] == 66);
+  crpx_spr_workspace_set_record_pruned_taxa (w, false);
+}
+
+/* Packed callers may supply mutually incompatible rows. Keep the historical reduction/tie semantics even when a row becomes trivial during
+   a common-cherry collapse; it must not reappear in a later pruning trace. */
+static void
+check_incompatible_packed (crpx_spr_workspace *w)
+{
+  const uint64_t left[] = {173, 901, 766, 834, 237, 636, 320, 17, 260, 36};
+  const uint64_t right[] = {217, 890, 258, 932, 287, 320, 17, 260, 36};
+  const uint64_t *a[10], *b[9];
+  for (size_t i = 0; i < 10; ++i) a[i] = left + i;
+  for (size_t i = 0; i < 9; ++i) b[i] = right + i;
+  crpx_spr_result result;
+  crpx_spr_workspace_set_record_pruned_taxa (w, true);
+  OK (crpx_spr_compare_packed (a, 10, b, 9, 10, w, CRPX_SPR_COMPARE_DSPR, SIZE_MAX, &result));
+  assert (result.rf == 11 && result.spr == 3 && result.spr_extra == 1 && result.reduced_hdist == 6);
+  assert (crpx_spr_workspace_prune_count (w) == 3);
+  size_t count;
+  const size_t *taxa = crpx_spr_workspace_pruned_taxa (w, 2, &count);
+  assert (count == 2 && taxa[0] == 6 && taxa[1] == 1);
   crpx_spr_workspace_set_record_pruned_taxa (w, false);
 }
 
@@ -129,8 +146,8 @@ check_tree_trace (crpx_spr_workspace *w)
 static void
 check_biomc2_policy (crpx_spr_workspace *w)
 {
-  /* Two seven-tip binary trees for which sorting after each collapse changes
-     the greedy distance. Keep both public policies and the reported taxa. */
+  /* Two seven-tip binary trees for which sorting after each collapse changes the greedy distance. Keep both public policies and the
+     reported taxa. */
   const uint64_t left[] = {3, 24, 28, 60}, right[] = {48, 3, 51, 55};
   const uint64_t *a[] = {left, left + 1, left + 2, left + 3};
   const uint64_t *b[] = {right, right + 1, right + 2, right + 3};
@@ -163,6 +180,7 @@ main (void)
   pair (w, "((A,B),(C,D));", "(A,B,C,D);", 0, 1); /* unresolved compatibility */
   pair (w, "(((A,B),C),(D,(E,F)));", "(((A,C),B),(D,(E,F)));", 1, 2);
   check_packed_trace (w);
+  check_incompatible_packed (w);
   check_tree_trace (w);
   check_biomc2_policy (w);
   uint64_t state = 19;
@@ -188,10 +206,7 @@ main (void)
         size_t count;
         const size_t *taxa = crpx_spr_workspace_pruned_taxa (w, round, &count);
         assert (taxa && count);
-        for (size_t j = 0; j < count; ++j) {
-          assert (taxa[j] < size && !seen[taxa[j]]);
-          seen[taxa[j]] = true;
-        }
+        for (size_t j = 0; j < count; ++j) { assert (taxa[j] < size && !seen[taxa[j]]); seen[taxa[j]] = true; }
       }
       crpx_spr_workspace_set_record_pruned_taxa (w, false);
       size_t rf;
