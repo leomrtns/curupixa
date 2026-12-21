@@ -66,7 +66,7 @@ def main():
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
     import numpy as np
-    plt.rcParams.update({'font.size':10,'svg.fonttype':'none'})
+    plt.rcParams.update({'font.size':10,'svg.fonttype':'none','svg.hashsalt':'curupixa-tree-pairs'})
     tasks=[('create','create'),('create','links_postorder'),('cached','cached_postorder'),('move','move'),('move_walk','move_walk')]
     fig,axes=plt.subplots(1,2,figsize=(12,4.3),sharey=True)
     for ax,n in zip(axes,[50,500]):
@@ -79,7 +79,7 @@ def main():
         ax.axhline(1,color='black',lw=.8); ax.set_yscale('log'); ax.set_title(f'{n} tips')
         ax.set_xticks(range(len(tasks)),['Construct','Link\ntraversal','Cached\npostorder','SPR','SPR +\nrefresh/traverse']); ax.grid(axis='y',alpha=.2)
     axes[0].set_ylabel('Elapsed time ratio: curupixa / biomcmc\n(lower favours curupixa)'); axes[1].legend()
-    fig.tight_layout(); fig.savefig(root/'tree-operations.svg'); fig.savefig(root/'tree-operations.png',dpi=180); plt.close(fig)
+    fig.tight_layout(); fig.savefig(root/'tree-operations.svg',metadata={'Date':None}); fig.savefig(root/'tree-operations.png',dpi=180); plt.close(fig)
     fig,axes=plt.subplots(1,2,figsize=(12,4.3))
     for ax,n in zip(axes,[50,500]):
         for j,case in enumerate(['rf','dspr','reconcile']):
@@ -88,15 +88,19 @@ def main():
                 r=next((x for x in ratios if x['build']=='O3' and x['tips']==str(n) and x['pair_class']==cls and x['case']==case and x['phase']=='compare_batch'),None)
                 vals.append(r['ratio'] if r else float('nan'))
             ax.bar(np.arange(5)+(j-1)*.24,vals,width=.24,label=case)
+            for k,v in enumerate(vals):
+                if not np.isfinite(v): ax.text(k+(j-1)*.24,1.05,'timeout',ha='center',va='bottom',rotation=90,fontsize=8,color=f'C{j}')
         ax.axhline(1,color='black',lw=.8); ax.set_yscale('log'); ax.set_title(f'{n} tips')
         ax.set_xticks(range(5),['Same','1 SPR','5 SPR','20 SPR','Independent']); ax.grid(axis='y',alpha=.2)
     axes[0].set_ylabel('Elapsed time ratio: curupixa / biomcmc'); axes[1].legend()
-    fig.tight_layout(); fig.savefig(root/'tree-pairs.svg'); fig.savefig(root/'tree-pairs.png',dpi=180); plt.close(fig)
+    fig.tight_layout(); fig.savefig(root/'tree-pairs.svg',metadata={'Date':None}); fig.savefig(root/'tree-pairs.png',dpi=180); plt.close(fig)
     lto=[]
     for row in summary:
         if row['build']!='LTO': continue
         key=tuple('O3' if k=='build' else row[k] for k in keys)
         if key in index: lto.append({k:row[k] for k in keys if k!='build'}|dict(O3_us=index[key]['median_us'],LTO_us=row['median_us'],ratio=row['median_us']/index[key]['median_us']))
     write(root/'lto-effects.csv',lto)
+    for path in root.glob('*.svg'):
+        path.write_text('\n'.join(line.rstrip() for line in path.read_text().splitlines())+'\n')
     print(f'{len(summary)} timing groups, {len(memory)} memory rows, {len(comparisons)} pair comparisons')
 if __name__=='__main__': main()
