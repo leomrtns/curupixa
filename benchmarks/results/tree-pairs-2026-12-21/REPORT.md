@@ -1,0 +1,75 @@
+# Native binary-tree benchmark: results and next changes
+Curupixa is not uniformly slower. In these runs it used substantially less heap memory and swept through 1,000 trees faster, while 50-tip cached traversal, dSPR and reconciliation exposed performance costs. The source/profile evidence identifies repeated split processing as a better first target for dSPR than replacing the tree structure.
+## Method and scope
+One executable links both native libraries through separate adapters. No library algorithm or tree struct was rewritten. Both libraries used verified GCC `-O3 -DNDEBUG`, with optional compression/OpenMP/ISA-specific features disabled. Five subprocess repetitions were pinned to CPU 24 on the recorded shared Linux host; a second build enabled LTO for both libraries. Construction and SPR used 1,000 trees/moves. Traversal used ten sweeps through the 1,000-tree collection. Pair calculations used 32 queries per class, reduced to four independent pairs at 500 tips. See the [complete protocol](../../tree-pairs/README.md) for responsibilities, validation and exclusions.
+Curupixa library revision: `7fe76b1cb728205d40f9e8af7ec09babf4f6febd`. Biomcmc revision: `d3cfbfe997b352e5c1a195d113131ce9ea81dbd9`. Histories, descriptors, scores, compiler flags and harness snapshots are preserved. Initial unoptimised development pilots were excluded; every reported performance observation passed the Release-flag check. Profiling and allocation instrumentation run separately and their elapsed times are excluded.
+## Construction, traversal and SPR
+The table gives median microseconds per native operation for random-shaped trees. A traversal visits all nodes; an SPR+traversal operation also refreshes native analysis state. Ratios are curupixa/biomcmc: values below one favour curupixa. The CSVs include median absolute deviations, ranges, balanced/caterpillar controls and every raw repetition.
+| Tips | Operation | Curupixa µs | Biomcmc µs | Ratio |
+| --- | --- | ---: | ---: | ---: |
+| 50 | Construct | 7.274 | 19.142 | 0.38 |
+| 50 | Link postorder | 0.960 | 1.391 | 0.69 |
+| 50 | Cached postorder | 1.126 | 0.498 | 2.26 |
+| 50 | SPR only | 0.045 | 0.034 | 1.29 |
+| 50 | SPR + refresh + postorder | 2.488 | 1.002 | 2.48 |
+| 500 | Construct | 93.019 | 271.227 | 0.34 |
+| 500 | Link postorder | 10.498 | 37.098 | 0.28 |
+| 500 | Cached postorder | 9.490 | 18.963 | 0.50 |
+| 500 | SPR only | 0.051 | 0.048 | 1.06 |
+| 500 | SPR + refresh + postorder | 11.132 | 14.212 | 0.78 |
+![Tree operation ratios](tree-operations.svg)
+These are many-tree sweeps, not isolated cache-hot traversal timings. Biomcmc allocates each relatively large node and its split separately, while curupixa keeps connectivity in a compact contiguous array. Better cache density is a plausible explanation for the large-tree result; this experiment has no hardware cache-miss counters to establish it directly. Construction includes the public APIs’ validation/label ownership and their adapter bookkeeping. It excludes RNG, parsing and input I/O. It therefore measures usable native construction rather than a pure memory-layout microbenchmark.
+Curupixa’s LTO control reduces random-tree link traversal by about 32% at both sizes and cached traversal by about 37–38%. Its 50-tip SPR+refresh+traversal falls from 2.488 µs to about 0.993 µs, close to biomcmc’s LTO result of about 0.858 µs. Cross-module access/validation costs therefore matter. This supports investigating inlining or an optional validated binary view before changing every tree’s representation. The small difference in bare SPR timings is too close to noise to support a sweeping structural claim. The controlled moves are leaf-prune/leaf-regraft moves, not a benchmark of complete random proposal generation or rollback.
+## Pair calculations
+Both dSPR APIs calculate historical approximate unrooted dSPR, including an initial h-distance assignment. Neither is an exact SPR solver. The table gives median milliseconds per comparison against a fixed reference/species tree, using varied query trees and reused workspaces.
+| Tips | Pair class | Method | Curupixa ms | Biomcmc ms | Ratio |
+| --- | --- | --- | ---: | ---: | ---: |
+| 50 | spr1 | rf | 0.013 | 0.008 | 1.50 |
+| 50 | spr1 | dspr | 0.111 | 0.041 | 2.73 |
+| 50 | spr1 | reconcile | 0.012 | 0.003 | 4.16 |
+| 50 | spr5 | rf | 0.015 | 0.013 | 1.15 |
+| 50 | spr5 | dspr | 0.336 | 0.118 | 2.84 |
+| 50 | spr5 | reconcile | 0.014 | 0.003 | 4.54 |
+| 50 | spr20 | rf | 0.019 | 0.009 | 2.17 |
+| 50 | spr20 | dspr | 1.096 | 0.402 | 2.72 |
+| 50 | spr20 | reconcile | 0.015 | 0.003 | 4.46 |
+| 50 | independent | rf | 0.017 | 0.008 | 2.25 |
+| 50 | independent | dspr | 3.171 | 0.832 | 3.81 |
+| 50 | independent | reconcile | 0.015 | 0.004 | 3.34 |
+| 500 | spr1 | rf | 0.248 | 0.326 | 0.76 |
+| 500 | spr1 | dspr | 8.475 | 3.539 | 2.39 |
+| 500 | spr1 | reconcile | 0.288 | 0.107 | 2.70 |
+| 500 | spr5 | rf | 0.303 | 0.576 | 0.53 |
+| 500 | spr5 | dspr | 10.173 | 3.576 | 2.85 |
+| 500 | spr5 | reconcile | 0.244 | 0.093 | 2.62 |
+| 500 | spr20 | rf | 0.287 | 0.750 | 0.38 |
+| 500 | spr20 | dspr | 25.142 | 14.185 | 1.77 |
+| 500 | spr20 | reconcile | 0.299 | 0.107 | 2.79 |
+| 500 | independent | rf | 0.428 | 0.712 | 0.60 |
+| 500 | independent | dspr | Censored | 2217.303 | — |
+| 500 | independent | reconcile | 0.329 | 0.139 | 2.37 |
+![Pair calculation ratios](tree-pairs.svg)
+For independent 500-tip trees, the curupixa tree dSPR and species-prepared split control exceeded the 20-second process budget in both normal and allocation-instrumented runs. The saved partial output shows that they had not completed the first comparison. No distance or numerical speed ratio is invented for those censored cases. Subsequent identical configurations were skipped and recorded in `O3/timeouts.json`. Biomcmc completed the same independent-pair workload at roughly 2.2 seconds per comparison. That is itself expensive for MCMC; these distant-tree inputs should not stand in for nearby proposals.
+Reconciliation evaluates every gene-edge root with two directional passes in both libraries. Curupixa is slower here despite retaining this approach. Biomcmc memoises MRCA queries in a mutable quadratic table; curupixa uses an immutable binary-lifting ancestry index with logarithmic LCA queries and performs additional structural/degree validation. This is a preparation/cache/algorithm comparison, not proof that first-child/next-sibling connectivity makes reconciliation intrinsically slower. All genes in this initial workload have one copy of every species; multi-copy and missing-species families remain a follow-up.
+## Memory and allocations
+Heap measurements use a separate allocator-wrapped executable and glibc usable bytes, including allocation rounding but excluding allocator metadata and RSS. Tree bundles include labels and adapter bookkeeping; curupixa additionally needs a tip-ID lookup. Traversal arrays and descendant-count scratch are measured separately. Workspace figures below include retained bytes after preparation plus the first 500-tip, five-SPR comparison.
+| Object/workload | Curupixa bytes | Biomcmc bytes | Biomcmc / curupixa |
+| --- | ---: | ---: | ---: |
+| 50-tip tree bundle | 4,072 | 21,232 | 5.2× |
+| 500-tip tree bundle | 34,632 | 259,984 | 7.5× |
+| 500-tip dSPR workspace/preparation | 220,320 | 31,241,408 | 141.8× |
+| 500-tip reconciliation workspace/preparation | 234,096 | 4,027,760 | 17.2× |
+At 500 tips, constructing 1,000 trees required about 519,000 allocation calls in curupixa and 5,006,000 in biomcmc. These include label ownership and adapter allocations. Biomcmc’s dSPR preparation allocated about 503,530 blocks, predominantly its quadratic disagreement-bitset array. Curupixa avoids that retained array but still makes thousands of transient allocations per distance evaluation. Improving speed should preserve this memory advantage rather than reinstating the entire quadratic bitset matrix.
+## What the profile makes actionable
+A separate `-pg` Release build profiled 500-tip five-SPR pairs. In curupixa, approximately 39.5% of sampled executable self time was in the split comparator, 27.2% in row reduction and 4.9% in duplicate sorting. The generic assignment solver accounted for about 3.7% in this particular nearby-tree profile. These are coarse gprof samples, not precise whole-process percentages or evidence about the censored independent-tree case. The complete profiles and commands are saved under `profiles/`.
+The call counts explain the finding: 166 dSPR evaluations invoked row reduction 248,170 times and sorting 248,995 times. `compress_agreement()` currently calls `resize_sets()` after every collapsed common cherry, which normalises and sorts the gene, species and agreement rows repeatedly. The reference implementation updates the agreement rows during collapse and restricts the unmatched gene/species rows afterwards. Thus the expensive dSPR work has already moved beyond the tree struct into split arrays. Replacing node links would miss this measured bottleneck.
+1. First experiment: defer or batch split normalisation and duplicate sorting across common-cherry collapse. Retain the compact disagreement buffers. Replay every saved input and compare scores and pruning traces; tie changes must be explicit.
+2. Second experiment: remove recurring split/correspondence/validation allocations through a prepared pair/family context and existing workspaces. Use fixed taxon bit order when isolating preprocessing cost. The current species-prepared control changes bit order relative to the tree adapter, so its timing difference cannot be attributed to caching alone.
+3. For traversal/MCMC, test an optional binary view and inlining against the saved O3/LTO baselines. Separate connectivity-order refresh from split/likelihood preparation. Keep the general compact tree and thread-local/reusable workspaces until a measured workload justifies another representation.
+4. For reconciliation, measure validation and repeated species preparation separately, then investigate immutable constant-time LCA/RMQ or a prepared family context. Compare the memory increase against the existing 234 KB footprint; do not automatically copy biomcmc’s quadratic mutable cache.
+5. Profile independent-tree dSPR separately with a bounded diagnostic workload, then investigate assignment reuse and algorithmic progress. The nearby-tree profile does not establish its bottleneck.
+## Scientific agreement and remaining limits
+All 292 paired exact-RF results and all 292 paired reconciliation minima agree. For the 288 completed paired dSPR inputs, RF and initial h-distance agree throughout, but the dSPR round count differs in 43 cases and `spr_extra` differs in 52. Differences cluster in more distant trees. This is consistent with documented assignment ties, bit-order and reduction-policy differences; it does not prove that every discrepancy is harmless. The reference’s skipped one-pair assignment is another documented semantic difference, but these data do not isolate that defect. The per-pair fields are preserved for a dedicated regression investigation. No equality with exact SPR distance is asserted.
+The benchmark covers one serial worker, two tree sizes, one seed/corpus per size/shape and a shared cloud CPU. Five process repetitions measure runtime variation, not uncertainty across random tree distributions. There are no cache-miss counters, multi-rank MCMC measurements, accepted/rejected likelihood updates, undo costs or multi-copy reconciliation tests. Both libraries receive the same construction histories and accepted SPR descriptors; proposal RNG/selection overhead is deliberately excluded.
+## Files for reuse
+[Raw Release measurements](O3/raw.csv), [raw LTO measurements](LTO/raw.csv), [timing summaries](summary.csv), [ratios](ratios.csv), [heap measurements](memory.csv), [paired scientific outputs](paired-scores.csv) and [LTO effects](lto-effects.csv) are ordinary CSV files. The input/score archives preserve every tree, move and repetition. Metadata and command manifests identify compilers, native library revisions, CPU affinity, flags and timeouts. `analyse.py` regenerates figures from these saved files without rerunning the benchmark.

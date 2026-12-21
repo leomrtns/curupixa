@@ -1,0 +1,4 @@
+{"phase":"pair_prepare","seconds":0.15297694,"operations":1,"checksum":0,"live_bytes":0,"peak_bytes":0,"allocations":0,"reported_tree_bytes":0}
+{"phase":"compare_first","seconds":0.009157789,"operations":1,"checksum":147,"live_bytes":0,"peak_bytes":0,"allocations":0,"reported_tree_bytes":0}
+{"phase":"compare_batch","seconds":1.27097725,"operations":160,"checksum":37425,"live_bytes":0,"peak_bytes":0,"allocations":0,"reported_tree_bytes":0}
+{"phase":"compare_same_pair","seconds":0.033977278,"operations":5,"checksum":735,"live_bytes":0,"peak_bytes":0,"allocations":0,"reported_tree_bytes":0}

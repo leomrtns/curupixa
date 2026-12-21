@@ -1,5 +1,10 @@
 {
   "files": [
+    "benchmarks/tree-pairs/bench.h",
+    "benchmarks/tree-pairs/biomcmc.c",
+    "benchmarks/tree-pairs/curupixa.c",
+    "benchmarks/tree-pairs/main.c",
+    "benchmarks/tree-pairs/memory.c",
     "examples/discrete_characters.c",
     "examples/gene_species_distances.c",
     "examples/trait_analysis.c",
@@ -263,6 +268,46 @@
     "tests/test_treespace_sampling.c"
   ],
   "includes": [
+    [
+      "benchmarks/tree-pairs/biomcmc.c",
+      "benchmarks/tree-pairs/bench.h"
+    ],
+    [
+      "benchmarks/tree-pairs/biomcmc.c",
+      "include/curupixa/reconciliation.h"
+    ],
+    [
+      "benchmarks/tree-pairs/biomcmc.c",
+      "include/curupixa/splitset_distances.h"
+    ],
+    [
+      "benchmarks/tree-pairs/curupixa.c",
+      "benchmarks/tree-pairs/bench.h"
+    ],
+    [
+      "benchmarks/tree-pairs/curupixa.c",
+      "include/curupixa/gene_species.h"
+    ],
+    [
+      "benchmarks/tree-pairs/curupixa.c",
+      "include/curupixa/reconciliation_roots.h"
+    ],
+    [
+      "benchmarks/tree-pairs/curupixa.c",
+      "include/curupixa/sampling.h"
+    ],
+    [
+      "benchmarks/tree-pairs/curupixa.c",
+      "include/curupixa/spr_distance.h"
+    ],
+    [
+      "benchmarks/tree-pairs/main.c",
+      "benchmarks/tree-pairs/bench.h"
+    ],
+    [
+      "benchmarks/tree-pairs/memory.c",
+      "benchmarks/tree-pairs/bench.h"
+    ],
     [
       "examples/discrete_characters.c",
       "include/curupixa/curupixa.h"

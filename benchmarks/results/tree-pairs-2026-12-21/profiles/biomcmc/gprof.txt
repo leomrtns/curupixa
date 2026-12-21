@@ -1,0 +1,570 @@
+Flat profile:
+
+Each sample counts as 0.01 seconds.
+  %   cumulative   self              self     total           
+ time   seconds   seconds    calls  ms/call  ms/call  name    
+ 42.86      0.24     0.24 18301310     0.00     0.00  bipartition_count_n_ones_pop1
+ 14.29      0.32     0.08      987     0.08     0.08  hungarian_reset
+  7.14      0.36     0.04 48193018     0.00     0.00  bipartition_is_equal
+  5.36      0.39     0.03   244362     0.00     0.00  bipartition_replace_bit_in_vector
+  3.57      0.41     0.02 18559798     0.00     0.00  bipartition_flip_to_smaller_set
+  3.57      0.43     0.02    86124     0.00     0.00  bipartition_resize_vector
+  3.57      0.45     0.02    82502     0.00     0.00  bipartition_to_int_vector
+  3.57      0.47     0.02     1152     0.02     0.06  split_create_agreement_list
+  3.57      0.49     0.02      986     0.02     0.31  split_compress_agreement
+  1.79      0.50     0.01  2674421     0.00     0.00  bipartition_XOR
+  1.79      0.51     0.01  2627218     0.00     0.00  hungarian_update_cost
+  1.79      0.52     0.01   318887     0.00     0.00  bipartition_copy
+  1.79      0.53     0.01   284472     0.00     0.00  del_bipartition
+  1.79      0.54     0.01   251501     0.00     0.00  new_bipartition_from_bipsize
+  1.79      0.55     0.01      332     0.03     0.05  prepare_genetree_sptree_split
+  1.79      0.56     0.01                             _init
+  0.00      0.56     0.00   652518     0.00     0.00  biomcmc_malloc
+  0.00      0.56     0.00   331336     0.00     0.00  bipsize_resize
+  0.00      0.56     0.00   182135     0.00     0.00  bipartition_OR
+  0.00      0.56     0.00   166168     0.00     0.00  bipartition_zero
+  0.00      0.56     0.00    82502     0.00     0.00  split_new_size
+  0.00      0.56     0.00    32971     0.00     0.00  new_bipartition
+  0.00      0.56     0.00    17000     0.00     0.00  bipartition_set
+  0.00      0.56     0.00    16500     0.00     0.00  biomcmc_realloc
+  0.00      0.56     0.00    16500     0.00     0.00  char_vector_add_string_at_position
+  0.00      0.56     0.00    16467     0.00     0.00  biomcmc_hashint_mix_salted
+  0.00      0.56     0.00    16467     0.00     0.00  biomcmc_hashint_salted
+  0.00      0.56     0.00    16467     0.00     0.00  bipartition_is_larger
+  0.00      0.56     0.00    16467     0.00     0.00  create_parent_node_from_children
+  0.00      0.56     0.00     1489     0.00     0.00  split_remove_duplicates
+  0.00      0.56     0.00      991     0.00     0.05  split_create_disagreement_list
+  0.00      0.56     0.00      991     0.00     0.09  split_disagreement_assign_match
+  0.00      0.56     0.00      986     0.00     0.00  HighwayHashCatFinish256
+  0.00      0.56     0.00      986     0.00     0.00  hungarian_solve
+  0.00      0.56     0.00      825     0.00     0.00  split_find_small_disagreement
+  0.00      0.56     0.00      825     0.00     0.00  split_minimize_subtrees
+  0.00      0.56     0.00      825     0.00     0.00  split_remove_small_disagreement
+  0.00      0.56     0.00      166     0.00     3.19  compare
+  0.00      0.56     0.00      166     0.00     0.29  dSPR_gene_species
+  0.00      0.56     0.00      166     0.00     2.90  dSPR_topology_lowlevel
+  0.00      0.56     0.00       34     0.00     0.03  del_topology
+  0.00      0.56     0.00       33     0.00     0.00  create
+  0.00      0.56     0.00       33     0.00     0.00  del_char_vector
+  0.00      0.56     0.00       33     0.00     0.03  destroy
+  0.00      0.56     0.00       33     0.00     0.00  new_char_vector
+  0.00      0.56     0.00       33     0.00     0.00  new_topology
+  0.00      0.56     0.00       33     0.00     0.00  refresh
+  0.00      0.56     0.00       33     0.00     0.00  traversal_free
+  0.00      0.56     0.00       33     0.00     0.00  traversal_new
+  0.00      0.56     0.00       33     0.00     0.00  update_subtree_bipartitions
+  0.00      0.56     0.00       33     0.00     0.00  update_subtree_traversal
+  0.00      0.56     0.00       33     0.00     0.00  update_topology_traversal
+  0.00      0.56     0.00       10     0.00     0.00  bipartition_contains_bits
+  0.00      0.56     0.00        5     0.00     0.00  bipartition_NOT
+  0.00      0.56     0.00        4     0.00     0.00  emit
+  0.00      0.56     0.00        1     0.00     0.00  del_hungarian
+  0.00      0.56     0.00        1     0.00     0.00  del_reconciliation
+  0.00      0.56     0.00        1     0.00     0.03  del_speciestree
+  0.00      0.56     0.00        1     0.00     8.84  del_splitset
+  0.00      0.56     0.00        1     0.00     0.00  initialize_reconciliation_sp_count
+  0.00      0.56     0.00        1     0.00     0.08  new_hungarian
+  0.00      0.56     0.00        1     0.00     0.00  new_reconciliation
+  0.00      0.56     0.00        1     0.00    10.08  new_splitset
+  0.00      0.56     0.00        1     0.00    10.08  new_splitset_genespecies
+  0.00      0.56     0.00        1     0.00     8.88  pair_free
+  0.00      0.56     0.00        1     0.00    10.08  pair_new
+
+ %         the percentage of the total running time of the
+time       program used by this function.
+
+cumulative a running sum of the number of seconds accounted
+ seconds   for by this function and those listed above it.
+
+ self      the number of seconds accounted for by this
+seconds    function alone.  This is the major sort for this
+           listing.
+
+calls      the number of times this function was invoked, if
+           this function is profiled, else blank.
+
+ self      the average number of milliseconds spent in this
+ms/call    function per call, if this function is profiled,
+	   else blank.
+
+ total     the average number of milliseconds spent in this
+ms/call    function and its descendents per call, if this
+	   function is profiled, else blank.
+
+name       the name of the function.  This is the minor sort
+           for this listing. The index shows the location of
+	   the function in the gprof listing. If the index is
+	   in parenthesis it shows where it would appear in
+	   the gprof listing if it were to be printed.
+
+Copyright (C) 2012-2025 Free Software Foundation, Inc.
+
+Copying and distribution of this file, with or without modification,
+are permitted in any medium without royalty provided the copyright
+notice and this notice are preserved.
+
+		     Call graph (explanation follows)
+
+
+granularity: each sample hit covers 2 byte(s) for 1.79% of 0.56 seconds
+
+index % time    self  children    called     name
+                                                 <spontaneous>
+[1]     98.2    0.00    0.55                 main [1]
+                0.00    0.53     166/166         compare [2]
+                0.00    0.01       1/1           pair_new [19]
+                0.00    0.01       1/1           pair_free [26]
+                0.00    0.00      33/33          destroy [31]
+                0.00    0.00      33/33          create [51]
+                0.00    0.00      33/33          traversal_new [57]
+                0.00    0.00      33/33          update_topology_traversal [60]
+                0.00    0.00      33/33          refresh [55]
+                0.00    0.00      33/33          traversal_free [56]
+                0.00    0.00       4/4           emit [63]
+-----------------------------------------------
+                0.00    0.53     166/166         main [1]
+[2]     94.6    0.00    0.53     166         compare [2]
+                0.00    0.48     166/166         dSPR_topology_lowlevel [3]
+                0.00    0.05     166/166         dSPR_gene_species [10]
+-----------------------------------------------
+                0.00    0.48     166/166         compare [2]
+[3]     86.0    0.00    0.48     166         dSPR_topology_lowlevel [3]
+                0.02    0.29     986/986         split_compress_agreement [4]
+                0.00    0.08     825/991         split_disagreement_assign_match [7]
+                0.02    0.04     986/1152        split_create_agreement_list [9]
+                0.00    0.04     825/991         split_create_disagreement_list [11]
+                0.00    0.00     825/825         split_remove_small_disagreement [29]
+                0.00    0.00     825/1489        split_remove_duplicates [32]
+                0.00    0.00     825/825         split_minimize_subtrees [34]
+                0.00    0.00     825/825         split_find_small_disagreement [36]
+                0.00    0.00       5/284472      del_bipartition [23]
+                0.00    0.00     332/331336      bipsize_resize [38]
+-----------------------------------------------
+                0.02    0.29     986/986         dSPR_topology_lowlevel [3]
+[4]     55.2    0.02    0.29     986         split_compress_agreement [4]
+                0.02    0.20   83649/86124       bipartition_resize_vector [6]
+                0.03    0.00  241917/244362      bipartition_replace_bit_in_vector [13]
+                0.02    0.00   81677/82502       bipartition_to_int_vector [15]
+                0.02    0.00 15481386/18559798     bipartition_flip_to_smaller_set [14]
+                0.00    0.00   81677/82502       split_new_size [28]
+-----------------------------------------------
+                0.00    0.00   47198/18301310     split_disagreement_assign_match [7]
+                0.03    0.00 2627223/18301310     split_create_disagreement_list [11]
+                0.20    0.00 15626889/18301310     bipartition_resize_vector [6]
+[5]     42.9    0.24    0.00 18301310         bipartition_count_n_ones_pop1 [5]
+-----------------------------------------------
+                0.00    0.00     825/86124       split_remove_small_disagreement [29]
+                0.00    0.00    1650/86124       split_new_size [28]
+                0.02    0.20   83649/86124       split_compress_agreement [4]
+[6]     40.2    0.02    0.20   86124         bipartition_resize_vector [6]
+                0.20    0.00 15626889/18301310     bipartition_count_n_ones_pop1 [5]
+-----------------------------------------------
+                0.00    0.02     166/991         dSPR_gene_species [10]
+                0.00    0.08     825/991         dSPR_topology_lowlevel [3]
+[7]     16.2    0.00    0.09     991         split_disagreement_assign_match [7]
+                0.08    0.00     986/987         hungarian_reset [8]
+                0.01    0.00 2627218/2627218     hungarian_update_cost [21]
+                0.00    0.00   47198/18301310     bipartition_count_n_ones_pop1 [5]
+                0.00    0.00   47198/2674421     bipartition_XOR [20]
+                0.00    0.00   47198/18559798     bipartition_flip_to_smaller_set [14]
+                0.00    0.00     986/986         HighwayHashCatFinish256 [49]
+                0.00    0.00     986/986         hungarian_solve [50]
+-----------------------------------------------
+                0.00    0.00       1/987         new_hungarian [33]
+                0.08    0.00     986/987         split_disagreement_assign_match [7]
+[8]     14.3    0.08    0.00     987         hungarian_reset [8]
+-----------------------------------------------
+                0.00    0.01     166/1152        dSPR_gene_species [10]
+                0.02    0.04     986/1152        dSPR_topology_lowlevel [3]
+[9]     11.5    0.02    0.04    1152         split_create_agreement_list [9]
+                0.04    0.00 47828085/48193018     bipartition_is_equal [12]
+                0.00    0.00  153058/318887      bipartition_copy [22]
+-----------------------------------------------
+                0.00    0.05     166/166         compare [2]
+[10]     8.6    0.00    0.05     166         dSPR_gene_species [10]
+                0.01    0.01     332/332         prepare_genetree_sptree_split [16]
+                0.00    0.02     166/991         split_disagreement_assign_match [7]
+                0.00    0.01     166/1152        split_create_agreement_list [9]
+                0.00    0.01     166/991         split_create_disagreement_list [11]
+                0.00    0.00     332/331336      bipsize_resize [38]
+-----------------------------------------------
+                0.00    0.01     166/991         dSPR_gene_species [10]
+                0.00    0.04     825/991         dSPR_topology_lowlevel [3]
+[11]     8.4    0.00    0.05     991         split_create_disagreement_list [11]
+                0.03    0.00 2627223/18301310     bipartition_count_n_ones_pop1 [5]
+                0.01    0.00 2627223/2674421     bipartition_XOR [20]
+                0.00    0.00 2627223/18559798     bipartition_flip_to_smaller_set [14]
+-----------------------------------------------
+                0.00    0.00  364933/48193018     split_remove_duplicates [32]
+                0.04    0.00 47828085/48193018     split_create_agreement_list [9]
+[12]     7.1    0.04    0.00 48193018         bipartition_is_equal [12]
+-----------------------------------------------
+                0.00    0.00    2445/244362      split_remove_small_disagreement [29]
+                0.03    0.00  241917/244362      split_compress_agreement [4]
+[13]     5.4    0.03    0.00  244362         bipartition_replace_bit_in_vector [13]
+-----------------------------------------------
+                0.00    0.00   47198/18559798     split_disagreement_assign_match [7]
+                0.00    0.00   73319/18559798     split_minimize_subtrees [34]
+                0.00    0.00  330672/18559798     prepare_genetree_sptree_split [16]
+                0.00    0.00 2627223/18559798     split_create_disagreement_list [11]
+                0.02    0.00 15481386/18559798     split_compress_agreement [4]
+[14]     3.6    0.02    0.00 18559798         bipartition_flip_to_smaller_set [14]
+-----------------------------------------------
+                0.00    0.00     825/82502       split_remove_small_disagreement [29]
+                0.02    0.00   81677/82502       split_compress_agreement [4]
+[15]     3.6    0.02    0.00   82502         bipartition_to_int_vector [15]
+-----------------------------------------------
+                0.01    0.01     332/332         dSPR_gene_species [10]
+[16]     2.8    0.01    0.01     332         prepare_genetree_sptree_split [16]
+                0.01    0.00  165004/318887      bipartition_copy [22]
+                0.00    0.00  330672/18559798     bipartition_flip_to_smaller_set [14]
+                0.00    0.00     664/1489        split_remove_duplicates [32]
+                0.00    0.00  165668/166168      bipartition_zero [40]
+                0.00    0.00  165668/182135      bipartition_OR [39]
+                0.00    0.00     664/331336      bipsize_resize [38]
+-----------------------------------------------
+                0.00    0.01       1/1           new_splitset_genespecies [18]
+[17]     1.8    0.00    0.01       1         new_splitset [17]
+                0.01    0.00  251496/251501      new_bipartition_from_bipsize [24]
+                0.00    0.00       1/1           new_hungarian [33]
+                0.00    0.00       5/652518      biomcmc_malloc [37]
+                0.00    0.00       4/32971       new_bipartition [41]
+-----------------------------------------------
+                0.00    0.01       1/1           pair_new [19]
+[18]     1.8    0.00    0.01       1         new_splitset_genespecies [18]
+                0.00    0.01       1/1           new_splitset [17]
+                0.00    0.00     500/166168      bipartition_zero [40]
+                0.00    0.00     500/17000       bipartition_set [42]
+-----------------------------------------------
+                0.00    0.01       1/1           main [1]
+[19]     1.8    0.00    0.01       1         pair_new [19]
+                0.00    0.01       1/1           new_splitset_genespecies [18]
+                0.00    0.00       1/1           new_reconciliation [67]
+                0.00    0.00       1/1           initialize_reconciliation_sp_count [66]
+-----------------------------------------------
+                0.00    0.00   47198/2674421     split_disagreement_assign_match [7]
+                0.01    0.00 2627223/2674421     split_create_disagreement_list [11]
+[20]     1.8    0.01    0.00 2674421         bipartition_XOR [20]
+-----------------------------------------------
+                0.01    0.00 2627218/2627218     split_disagreement_assign_match [7]
+[21]     1.8    0.01    0.00 2627218         hungarian_update_cost [21]
+-----------------------------------------------
+                0.00    0.00     825/318887      split_find_small_disagreement [36]
+                0.00    0.00  153058/318887      split_create_agreement_list [9]
+                0.01    0.00  165004/318887      prepare_genetree_sptree_split [16]
+[22]     1.8    0.01    0.00  318887         bipartition_copy [22]
+-----------------------------------------------
+                0.00    0.00       5/284472      dSPR_topology_lowlevel [3]
+                0.00    0.00   32967/284472      del_topology [30]
+                0.01    0.00  251500/284472      del_splitset [27]
+[23]     1.8    0.01    0.00  284472         del_bipartition [23]
+-----------------------------------------------
+                0.00    0.00       5/251501      split_find_small_disagreement [36]
+                0.01    0.00  251496/251501      new_splitset [17]
+[24]     1.8    0.01    0.00  251501         new_bipartition_from_bipsize [24]
+                0.00    0.00  503002/652518      biomcmc_malloc [37]
+-----------------------------------------------
+                                                 <spontaneous>
+[25]     1.8    0.01    0.00                 _init [25]
+-----------------------------------------------
+                0.00    0.01       1/1           main [1]
+[26]     1.6    0.00    0.01       1         pair_free [26]
+                0.00    0.01       1/1           del_splitset [27]
+                0.00    0.00       1/1           del_speciestree [35]
+                0.00    0.00       1/1           del_reconciliation [65]
+-----------------------------------------------
+                0.00    0.01       1/1           pair_free [26]
+[27]     1.6    0.00    0.01       1         del_splitset [27]
+                0.01    0.00  251500/284472      del_bipartition [23]
+                0.00    0.00       1/1           del_hungarian [64]
+-----------------------------------------------
+                0.00    0.00     825/82502       split_remove_small_disagreement [29]
+                0.00    0.00   81677/82502       split_compress_agreement [4]
+[28]     0.8    0.00    0.00   82502         split_new_size [28]
+                0.00    0.00    1650/86124       bipartition_resize_vector [6]
+                0.00    0.00  330008/331336      bipsize_resize [38]
+-----------------------------------------------
+                0.00    0.00     825/825         dSPR_topology_lowlevel [3]
+[29]     0.5    0.00    0.00     825         split_remove_small_disagreement [29]
+                0.00    0.00     825/86124       bipartition_resize_vector [6]
+                0.00    0.00    2445/244362      bipartition_replace_bit_in_vector [13]
+                0.00    0.00     825/82502       bipartition_to_int_vector [15]
+                0.00    0.00     825/82502       split_new_size [28]
+                0.00    0.00     825/652518      biomcmc_malloc [37]
+-----------------------------------------------
+                0.00    0.00       1/34          del_speciestree [35]
+                0.00    0.00      33/34          destroy [31]
+[30]     0.2    0.00    0.00      34         del_topology [30]
+                0.00    0.00   32967/284472      del_bipartition [23]
+                0.00    0.00      33/33          del_char_vector [52]
+-----------------------------------------------
+                0.00    0.00      33/33          main [1]
+[31]     0.2    0.00    0.00      33         destroy [31]
+                0.00    0.00      33/34          del_topology [30]
+-----------------------------------------------
+                0.00    0.00     664/1489        prepare_genetree_sptree_split [16]
+                0.00    0.00     825/1489        dSPR_topology_lowlevel [3]
+[32]     0.1    0.00    0.00    1489         split_remove_duplicates [32]
+                0.00    0.00  364933/48193018     bipartition_is_equal [12]
+-----------------------------------------------
+                0.00    0.00       1/1           new_splitset [17]
+[33]     0.0    0.00    0.00       1         new_hungarian [33]
+                0.00    0.00       1/987         hungarian_reset [8]
+-----------------------------------------------
+                0.00    0.00     825/825         dSPR_topology_lowlevel [3]
+[34]     0.0    0.00    0.00     825         split_minimize_subtrees [34]
+                0.00    0.00   73319/18559798     bipartition_flip_to_smaller_set [14]
+-----------------------------------------------
+                0.00    0.00       1/1           pair_free [26]
+[35]     0.0    0.00    0.00       1         del_speciestree [35]
+                0.00    0.00       1/34          del_topology [30]
+-----------------------------------------------
+                0.00    0.00     825/825         dSPR_topology_lowlevel [3]
+[36]     0.0    0.00    0.00     825         split_find_small_disagreement [36]
+                0.00    0.00     825/318887      bipartition_copy [22]
+                0.00    0.00       5/251501      new_bipartition_from_bipsize [24]
+                0.00    0.00      10/10          bipartition_contains_bits [61]
+                0.00    0.00       5/5           bipartition_NOT [62]
+-----------------------------------------------
+                0.00    0.00       5/652518      new_splitset [17]
+                0.00    0.00       9/652518      new_reconciliation [67]
+                0.00    0.00     825/652518      split_remove_small_disagreement [29]
+                0.00    0.00   16599/652518      new_char_vector [53]
+                0.00    0.00   33165/652518      new_topology [54]
+                0.00    0.00   98913/652518      new_bipartition [41]
+                0.00    0.00  503002/652518      new_bipartition_from_bipsize [24]
+[37]     0.0    0.00    0.00  652518         biomcmc_malloc [37]
+-----------------------------------------------
+                0.00    0.00     332/331336      dSPR_topology_lowlevel [3]
+                0.00    0.00     332/331336      dSPR_gene_species [10]
+                0.00    0.00     664/331336      prepare_genetree_sptree_split [16]
+                0.00    0.00  330008/331336      split_new_size [28]
+[38]     0.0    0.00    0.00  331336         bipsize_resize [38]
+-----------------------------------------------
+                0.00    0.00   16467/182135      update_subtree_bipartitions [58]
+                0.00    0.00  165668/182135      prepare_genetree_sptree_split [16]
+[39]     0.0    0.00    0.00  182135         bipartition_OR [39]
+-----------------------------------------------
+                0.00    0.00     500/166168      new_splitset_genespecies [18]
+                0.00    0.00  165668/166168      prepare_genetree_sptree_split [16]
+[40]     0.0    0.00    0.00  166168         bipartition_zero [40]
+-----------------------------------------------
+                0.00    0.00       4/32971       new_splitset [17]
+                0.00    0.00   32967/32971       new_topology [54]
+[41]     0.0    0.00    0.00   32971         new_bipartition [41]
+                0.00    0.00   98913/652518      biomcmc_malloc [37]
+-----------------------------------------------
+                0.00    0.00     500/17000       new_splitset_genespecies [18]
+                0.00    0.00   16500/17000       new_topology [54]
+[42]     0.0    0.00    0.00   17000         bipartition_set [42]
+-----------------------------------------------
+                0.00    0.00   16500/16500       char_vector_add_string_at_position [44]
+[43]     0.0    0.00    0.00   16500         biomcmc_realloc [43]
+-----------------------------------------------
+                0.00    0.00   16500/16500       create [51]
+[44]     0.0    0.00    0.00   16500         char_vector_add_string_at_position [44]
+                0.00    0.00   16500/16500       biomcmc_realloc [43]
+-----------------------------------------------
+                0.00    0.00      33/16467       update_topology_traversal [60]
+                0.00    0.00   16434/16467       update_subtree_traversal [59]
+[45]     0.0    0.00    0.00   16467         biomcmc_hashint_mix_salted [45]
+-----------------------------------------------
+                0.00    0.00   16467/16467       update_subtree_bipartitions [58]
+[46]     0.0    0.00    0.00   16467         biomcmc_hashint_salted [46]
+-----------------------------------------------
+                0.00    0.00   16467/16467       update_subtree_bipartitions [58]
+[47]     0.0    0.00    0.00   16467         bipartition_is_larger [47]
+-----------------------------------------------
+                0.00    0.00   16467/16467       create [51]
+[48]     0.0    0.00    0.00   16467         create_parent_node_from_children [48]
+-----------------------------------------------
+                0.00    0.00     986/986         split_disagreement_assign_match [7]
+[49]     0.0    0.00    0.00     986         HighwayHashCatFinish256 [49]
+-----------------------------------------------
+                0.00    0.00     986/986         split_disagreement_assign_match [7]
+[50]     0.0    0.00    0.00     986         hungarian_solve [50]
+-----------------------------------------------
+                0.00    0.00      33/33          main [1]
+[51]     0.0    0.00    0.00      33         create [51]
+                0.00    0.00   16500/16500       char_vector_add_string_at_position [44]
+                0.00    0.00   16467/16467       create_parent_node_from_children [48]
+                0.00    0.00      33/33          new_topology [54]
+                0.00    0.00      33/33          new_char_vector [53]
+-----------------------------------------------
+                0.00    0.00      33/33          del_topology [30]
+[52]     0.0    0.00    0.00      33         del_char_vector [52]
+-----------------------------------------------
+                0.00    0.00      33/33          create [51]
+[53]     0.0    0.00    0.00      33         new_char_vector [53]
+                0.00    0.00   16599/652518      biomcmc_malloc [37]
+-----------------------------------------------
+                0.00    0.00      33/33          create [51]
+[54]     0.0    0.00    0.00      33         new_topology [54]
+                0.00    0.00   33165/652518      biomcmc_malloc [37]
+                0.00    0.00   32967/32971       new_bipartition [41]
+                0.00    0.00   16500/17000       bipartition_set [42]
+-----------------------------------------------
+                0.00    0.00      33/33          main [1]
+[55]     0.0    0.00    0.00      33         refresh [55]
+-----------------------------------------------
+                0.00    0.00      33/33          main [1]
+[56]     0.0    0.00    0.00      33         traversal_free [56]
+-----------------------------------------------
+                0.00    0.00      33/33          main [1]
+[57]     0.0    0.00    0.00      33         traversal_new [57]
+-----------------------------------------------
+                               16434             update_subtree_bipartitions [58]
+                0.00    0.00      33/33          update_topology_traversal [60]
+[58]     0.0    0.00    0.00      33+16434   update_subtree_bipartitions [58]
+                0.00    0.00   16467/182135      bipartition_OR [39]
+                0.00    0.00   16467/16467       bipartition_is_larger [47]
+                0.00    0.00   16467/16467       biomcmc_hashint_salted [46]
+                               16434             update_subtree_bipartitions [58]
+-----------------------------------------------
+                               16434             update_subtree_traversal [59]
+                0.00    0.00      33/33          update_topology_traversal [60]
+[59]     0.0    0.00    0.00      33+16434   update_subtree_traversal [59]
+                0.00    0.00   16434/16467       biomcmc_hashint_mix_salted [45]
+                               16434             update_subtree_traversal [59]
+-----------------------------------------------
+                0.00    0.00      33/33          main [1]
+[60]     0.0    0.00    0.00      33         update_topology_traversal [60]
+                0.00    0.00      33/33          update_subtree_bipartitions [58]
+                0.00    0.00      33/16467       biomcmc_hashint_mix_salted [45]
+                0.00    0.00      33/33          update_subtree_traversal [59]
+-----------------------------------------------
+                0.00    0.00      10/10          split_find_small_disagreement [36]
+[61]     0.0    0.00    0.00      10         bipartition_contains_bits [61]
+-----------------------------------------------
+                0.00    0.00       5/5           split_find_small_disagreement [36]
+[62]     0.0    0.00    0.00       5         bipartition_NOT [62]
+-----------------------------------------------
+                0.00    0.00       4/4           main [1]
+[63]     0.0    0.00    0.00       4         emit [63]
+-----------------------------------------------
+                0.00    0.00       1/1           del_splitset [27]
+[64]     0.0    0.00    0.00       1         del_hungarian [64]
+-----------------------------------------------
+                0.00    0.00       1/1           pair_free [26]
+[65]     0.0    0.00    0.00       1         del_reconciliation [65]
+-----------------------------------------------
+                0.00    0.00       1/1           pair_new [19]
+[66]     0.0    0.00    0.00       1         initialize_reconciliation_sp_count [66]
+-----------------------------------------------
+                0.00    0.00       1/1           pair_new [19]
+[67]     0.0    0.00    0.00       1         new_reconciliation [67]
+                0.00    0.00       9/652518      biomcmc_malloc [37]
+-----------------------------------------------
+
+ This table describes the call tree of the program, and was sorted by
+ the total amount of time spent in each function and its children.
+
+ Each entry in this table consists of several lines.  The line with the
+ index number at the left hand margin lists the current function.
+ The lines above it list the functions that called this function,
+ and the lines below it list the functions this one called.
+ This line lists:
+     index	A unique number given to each element of the table.
+		Index numbers are sorted numerically.
+		The index number is printed next to every function name so
+		it is easier to look up where the function is in the table.
+
+     % time	This is the percentage of the `total' time that was spent
+		in this function and its children.  Note that due to
+		different viewpoints, functions excluded by options, etc,
+		these numbers will NOT add up to 100%.
+
+     self	This is the total amount of time spent in this function.
+
+     children	This is the total amount of time propagated into this
+		function by its children.
+
+     called	This is the number of times the function was called.
+		If the function called itself recursively, the number
+		only includes non-recursive calls, and is followed by
+		a `+' and the number of recursive calls.
+
+     name	The name of the current function.  The index number is
+		printed after it.  If the function is a member of a
+		cycle, the cycle number is printed between the
+		function's name and the index number.
+
+
+ For the function's parents, the fields have the following meanings:
+
+     self	This is the amount of time that was propagated directly
+		from the function into this parent.
+
+     children	This is the amount of time that was propagated from
+		the function's children into this parent.
+
+     called	This is the number of times this parent called the
+		function `/' the total number of times the function
+		was called.  Recursive calls to the function are not
+		included in the number after the `/'.
+
+     name	This is the name of the parent.  The parent's index
+		number is printed after it.  If the parent is a
+		member of a cycle, the cycle number is printed between
+		the name and the index number.
+
+ If the parents of the function cannot be determined, the word
+ `<spontaneous>' is printed in the `name' field, and all the other
+ fields are blank.
+
+ For the function's children, the fields have the following meanings:
+
+     self	This is the amount of time that was propagated directly
+		from the child into the function.
+
+     children	This is the amount of time that was propagated from the
+		child's children to the function.
+
+     called	This is the number of times the function called
+		this child `/' the total number of times the child
+		was called.  Recursive calls by the child are not
+		listed in the number after the `/'.
+
+     name	This is the name of the child.  The child's index
+		number is printed after it.  If the child is a
+		member of a cycle, the cycle number is printed
+		between the name and the index number.
+
+ If there are any cycles (circles) in the call graph, there is an
+ entry for the cycle-as-a-whole.  This entry shows who called the
+ cycle (as parents) and the members of the cycle (as children.)
+ The `+' recursive calls entry shows the number of function calls that
+ were internal to the cycle, and the calls entry for each member shows,
+ for that member, how many times it was called from other members of
+ the cycle.
+
+Copyright (C) 2012-2025 Free Software Foundation, Inc.
+
+Copying and distribution of this file, with or without modification,
+are permitted in any medium without royalty provided the copyright
+notice and this notice are preserved.
+
+Index by function name
+
+  [49] HighwayHashCatFinish256 [2] compare                [67] new_reconciliation
+  [25] _init                  [51] create                 [17] new_splitset
+  [45] biomcmc_hashint_mix_salted [48] create_parent_node_from_children [18] new_splitset_genespecies
+  [46] biomcmc_hashint_salted [10] dSPR_gene_species      [54] new_topology
+  [37] biomcmc_malloc          [3] dSPR_topology_lowlevel [26] pair_free
+  [43] biomcmc_realloc        [23] del_bipartition        [19] pair_new
+  [62] bipartition_NOT        [52] del_char_vector        [16] prepare_genetree_sptree_split
+  [39] bipartition_OR         [64] del_hungarian          [55] refresh
+  [20] bipartition_XOR        [65] del_reconciliation      [4] split_compress_agreement
+  [61] bipartition_contains_bits [35] del_speciestree      [9] split_create_agreement_list
+  [22] bipartition_copy       [27] del_splitset           [11] split_create_disagreement_list
+   [5] bipartition_count_n_ones_pop1 [30] del_topology     [7] split_disagreement_assign_match
+  [14] bipartition_flip_to_smaller_set [31] destroy       [36] split_find_small_disagreement
+  [12] bipartition_is_equal   [63] emit                   [34] split_minimize_subtrees
+  [47] bipartition_is_larger   [8] hungarian_reset        [28] split_new_size
+  [13] bipartition_replace_bit_in_vector [50] hungarian_solve [32] split_remove_duplicates
+   [6] bipartition_resize_vector [21] hungarian_update_cost [29] split_remove_small_disagreement
+  [42] bipartition_set        [66] initialize_reconciliation_sp_count [56] traversal_free
+  [15] bipartition_to_int_vector [41] new_bipartition     [57] traversal_new
+  [40] bipartition_zero       [24] new_bipartition_from_bipsize [58] update_subtree_bipartitions
+  [38] bipsize_resize         [53] new_char_vector        [59] update_subtree_traversal
+  [44] char_vector_add_string_at_position [33] new_hungarian [60] update_topology_traversal

@@ -53,6 +53,8 @@ This catalogue includes every maintained narrative Markdown guide at the top lev
 
 - [Tree rooting, builders and validation](tree-extensions.md)
 
+- [Comparing native tree representations](tree-pair-benchmark.md)
+
 - [`tree_representatives.h`](tree-representatives.md)
 
 - [Tree sampling and numerical sequences](tree-sampling.md)
