@@ -84,7 +84,7 @@ def plot():
         for offset,impl,label in [(-.18,'old','Preserved API'),(.18,'new','Alternative')]:
             for i,r in enumerate(chosen):
                 if r[impl+'_us']:ax.bar(i+offset,float(r[impl+'_us']),.36,color='#3274a1' if impl=='old' else '#e1812c',label=label if i==0 else None)
-                else:ax.text(i+offset,10,'timeout',rotation=90,ha='center',va='bottom')
+                else:ax.text(i+offset,.1,'timeout',transform=ax.get_xaxis_transform(),rotation=90,ha='center',va='bottom')
         ax.set_yscale('log');ax.set_xticks([0,1],['50 gene tips','500 gene tips']);ax.set_ylabel('Microseconds / complete API call')
         ax.set_title(('DL/ILS' if model=='dli' else 'Undated DTL')+' — '+('rooted' if rooted=='1' else 'all roots'));ax.legend();ax.grid(axis='y',alpha=.2)
     fig.suptitle('Paralogs and absent species; random corpus seed 123')
