@@ -435,3 +435,339 @@ crpx_dtl_traceback (crpx_dtl_workspace *workspace, crpx_dtl_mapping *mapping, si
   *counts = total;
   return CRPX_OK;
 }
+
+/* Fast minimum-cost evaluator. Each gene component is calculated once per direction; choosing a root joins its two component vectors. The
+   original evaluator above remains available for compatibility and as an independent exhaustive-recipient reference. */
+#include "reconciliation_graph_internal.h"
+struct crpx_dtl_optimiser {
+  reconcile_graph graph;
+  const crpx_dtl_species *species;
+  crpx_dtl_costs costs;
+  double *values;
+  size_t *left, *right, *recipient_left, *recipient_right, *temporary;
+  crpx_node_id *node, *tip_map;
+  history_frame *stack;
+  history_step *scratch;
+  size_t cell_capacity, row_capacity, state_capacity, best_row;
+  crpx_dtl_optimum result;
+  bool valid;
+};
+crpx_status
+crpx_dtl_optimiser_new (crpx_dtl_optimiser **out)
+{
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  *out = calloc (1, sizeof (**out));
+  return CRPX_REPORT_STATUS (*out ? CRPX_OK : CRPX_ERROR_ALLOCATION);
+}
+void
+crpx_dtl_optimiser_free (crpx_dtl_optimiser *w)
+{
+  if (!w) return;
+  reconcile_graph_clear (&w->graph);
+  free (w->values);
+  free (w->left);
+  free (w->right);
+  free (w->node);
+  free (w->tip_map);
+  free (w->stack);
+  free (w->recipient_left);
+  free (w->recipient_right);
+  free (w->temporary);
+  free (w->scratch);
+  free (w);
+}
+size_t
+crpx_dtl_optimiser_storage_size (const crpx_dtl_optimiser *w)
+{
+  return w ? sizeof (*w) + w->graph.capacity * (sizeof (reconcile_vertex) + sizeof (crpx_node_id)) +
+                 w->cell_capacity * sizeof (double) +
+                 w->row_capacity * (2 * sizeof (size_t) + 2 * sizeof (crpx_node_id) + sizeof (history_frame)) +
+                 w->state_capacity * (3 * sizeof (size_t) + sizeof (history_step))
+           : 0;
+}
+static crpx_status
+optimise_reserve (crpx_dtl_optimiser *w, size_t rows, size_t states)
+{
+  if (rows > SIZE_MAX / states || rows * states > SIZE_MAX / sizeof (double) ||
+      rows > SIZE_MAX / sizeof (history_frame) || states > SIZE_MAX / sizeof (history_step))
+    return CRPX_ERROR_OVERFLOW;
+  if (rows * states > w->cell_capacity) {
+    double *v = malloc (rows * states * sizeof (*v));
+    if (!v) return CRPX_ERROR_ALLOCATION;
+    free (w->values);
+    w->values = v;
+    w->cell_capacity = rows * states;
+  }
+  if (rows > w->row_capacity) {
+    size_t *a = malloc (rows * sizeof (*a)), *b = malloc (rows * sizeof (*b));
+    crpx_node_id *n = malloc (rows * sizeof (*n)), *t = malloc (rows * sizeof (*t));
+    history_frame *f = malloc (rows * sizeof (*f));
+    if (!a || !b || !n || !t || !f) {
+      free (a);
+      free (b);
+      free (n);
+      free (t);
+      free (f);
+      return CRPX_ERROR_ALLOCATION;
+    }
+    free (w->left);
+    free (w->right);
+    free (w->node);
+    free (w->tip_map);
+    free (w->stack);
+    w->left = a;
+    w->right = b;
+    w->node = n;
+    w->tip_map = t;
+    w->stack = f;
+    w->row_capacity = rows;
+  }
+  if (states > w->state_capacity) {
+    size_t *a = malloc (states * sizeof (*a)), *b = malloc (states * sizeof (*b)), *t = malloc (states * sizeof (*t));
+    history_step *h = malloc (states * sizeof (*h));
+    if (!a || !b || !t || !h) {
+      free (a);
+      free (b);
+      free (t);
+      free (h);
+      return CRPX_ERROR_ALLOCATION;
+    }
+    free (w->recipient_left);
+    free (w->recipient_right);
+    free (w->temporary);
+    free (w->scratch);
+    w->recipient_left = a;
+    w->recipient_right = b;
+    w->temporary = t;
+    w->scratch = h;
+    w->state_capacity = states;
+  }
+  return CRPX_OK;
+}
+/* Minimise a vector, breaking ties by state ID. SIZE_MAX represents an unavailable transfer recipient. */
+static size_t
+cheaper_state (const double *values, size_t a, size_t b)
+{
+  if (a == SIZE_MAX) return b;
+  if (b == SIZE_MAX) return a;
+  return values[a] < values[b] || (values[a] == values[b] && a < b) ? a : b;
+}
+static void
+optimise_recipients (crpx_dtl_optimiser *w, const double *values, size_t *out)
+{
+  const crpx_dtl_species *s = w->species;
+  size_t n = s->state_count;
+  if (s->dated) {
+    for (size_t i = 0; i < n;) {
+      size_t end = s->interval_end[s->states[i].interval], first = SIZE_MAX, second = SIZE_MAX;
+      for (size_t j = i; j < end; j++) {
+        size_t best = cheaper_state (values, first, j);
+        if (best == j) {
+          second = first;
+          first = j;
+        } else second = cheaper_state (values, second, j);
+      }
+      for (size_t j = i; j < end; j++) out[j] = j == first ? second : first;
+      i = end;
+    }
+  } else {
+    /* Incomparable recipients lie in a sibling subtree of some ancestor. Subtree minima then a downward outside pass exclude both donor
+       descendants and its ancestors, without scanning every recipient for every donor. */
+    for (size_t i = 0; i < n; i++) {
+      size_t best = i;
+      species_state st = s->states[i];
+      if (st.first != SIZE_MAX) best = cheaper_state (values, best, w->temporary[st.first]);
+      if (st.second != SIZE_MAX) best = cheaper_state (values, best, w->temporary[st.second]);
+      w->temporary[i] = best;
+      out[i] = SIZE_MAX;
+    }
+    for (size_t i = n; i > 0;) {
+      species_state st = s->states[--i];
+      if (st.first != SIZE_MAX)
+        out[st.first] = cheaper_state (values, out[i], st.second == SIZE_MAX ? SIZE_MAX : w->temporary[st.second]);
+      if (st.second != SIZE_MAX) out[st.second] = cheaper_state (values, out[i], w->temporary[st.first]);
+    }
+  }
+}
+static void
+optimise_row (crpx_dtl_optimiser *w, size_t row_id, history_step *steps)
+{
+  const crpx_dtl_species *s = w->species;
+  size_t k = s->state_count, a = w->left[row_id], b = w->right[row_id];
+  bool internal = a != SIZE_MAX;
+  double *row = w->values + row_id * k;
+  const double *left = internal ? w->values + a * k : NULL, *right = internal ? w->values + b * k : NULL;
+  if (internal) {
+    optimise_recipients (w, left, w->recipient_left);
+    optimise_recipients (w, right, w->recipient_right);
+  }
+  for (size_t i = 0; i < k; i++) {
+    species_state st = s->states[i];
+    double best = INFINITY;
+    history_step choice = {SIZE_MAX, SIZE_MAX, HISTORY_TIP};
+    if (st.first == SIZE_MAX) {
+      if (!internal && w->tip_map[w->node[row_id]] == st.species) best = 0;
+    } else if (st.second == SIZE_MAX)
+      consider_history (CRPX_DTL_MINIMUM_COST, row[st.first], (history_step){st.first, SIZE_MAX, HISTORY_DESCEND},
+                        &best, &choice);
+    else {
+      consider_history (CRPX_DTL_MINIMUM_COST, w->costs.loss + row[st.first],
+                        (history_step){st.first, SIZE_MAX, HISTORY_LOSS}, &best, &choice);
+      consider_history (CRPX_DTL_MINIMUM_COST, w->costs.loss + row[st.second],
+                        (history_step){st.second, SIZE_MAX, HISTORY_LOSS}, &best, &choice);
+      if (internal) {
+        consider_history (CRPX_DTL_MINIMUM_COST, left[st.first] + right[st.second],
+                          (history_step){st.first, st.second, HISTORY_SPECIATION}, &best, &choice);
+        consider_history (CRPX_DTL_MINIMUM_COST, left[st.second] + right[st.first],
+                          (history_step){st.second, st.first, HISTORY_SPECIATION}, &best, &choice);
+      }
+    }
+    if (internal) {
+      consider_history (CRPX_DTL_MINIMUM_COST, w->costs.duplication + left[i] + right[i],
+                        (history_step){i, i, HISTORY_DUPLICATION}, &best, &choice);
+      size_t x = w->recipient_right[i], y = w->recipient_left[i];
+      if (x != SIZE_MAX)
+        consider_history (CRPX_DTL_MINIMUM_COST, w->costs.transfer + left[i] + right[x],
+                          (history_step){i, x, HISTORY_TRANSFER}, &best, &choice);
+      if (y != SIZE_MAX)
+        consider_history (CRPX_DTL_MINIMUM_COST, w->costs.transfer + left[y] + right[i],
+                          (history_step){y, i, HISTORY_TRANSFER}, &best, &choice);
+    }
+    row[i] = best;
+    if (steps) steps[i] = choice;
+  }
+}
+static void
+optimise_component (crpx_dtl_optimiser *w, crpx_node_id node, size_t excluded, size_t row)
+{
+  size_t children[2], count = reconcile_graph_inputs (&w->graph, node, excluded, children);
+  w->node[row] = node;
+  w->left[row] = count ? children[0] : SIZE_MAX;
+  w->right[row] = count ? children[1] : SIZE_MAX;
+  optimise_row (w, row, NULL);
+}
+static void
+optimise_trace (crpx_dtl_optimiser *w, crpx_dtl_mapping *mapping, crpx_dtl_counts *counts)
+{
+  size_t used = 1;
+  w->stack[0] = (history_frame){(crpx_node_id)w->best_row, w->species->origin};
+  *counts = (crpx_dtl_counts){0, 0, 0};
+  while (used) {
+    history_frame f = w->stack[--used];
+    size_t row = f.gene;
+    optimise_row (w, row, w->scratch);
+    history_step step = w->scratch[f.species];
+    while (step.action == HISTORY_DESCEND || step.action == HISTORY_LOSS) {
+      counts->losses += step.action == HISTORY_LOSS;
+      f.species = step.first;
+      step = w->scratch[f.species];
+    }
+    crpx_dtl_mapping m = {CRPX_DTL_TIP, w->species->states[f.species].species, CRPX_NODE_NONE};
+    if (step.action != HISTORY_TIP) {
+      if (step.action == HISTORY_SPECIATION) m.event = CRPX_DTL_SPECIATION;
+      else if (step.action == HISTORY_DUPLICATION) {
+        m.event = CRPX_DTL_DUPLICATION;
+        counts->duplications++;
+      } else {
+        m.event = CRPX_DTL_TRANSFER;
+        counts->transfers++;
+        size_t recipient = step.first == f.species ? step.second : step.first;
+        m.recipient = w->species->states[recipient].species;
+      }
+      w->stack[used++] = (history_frame){(crpx_node_id)w->left[row], step.first};
+      w->stack[used++] = (history_frame){(crpx_node_id)w->right[row], step.second};
+    }
+    if (mapping) mapping[w->node[row]] = m;
+  }
+}
+crpx_status
+crpx_dtl_optimise (const crpx_tree *gene, const crpx_dtl_species *s, const crpx_node_id *map,
+                   const crpx_dtl_costs *costs, crpx_dtl_optimiser *w, crpx_dtl_optimum *out)
+{
+  if (w) w->valid = false;
+  if (!gene || !s || !map || !costs || !w || !out || !isfinite (costs->duplication) || costs->duplication < 0 ||
+      !isfinite (costs->transfer) || costs->transfer < 0 || !isfinite (costs->loss) || costs->loss < 0)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  crpx_status status = reconcile_graph_prepare (&w->graph, gene);
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
+  reconcile_graph *g = &w->graph;
+  size_t rows = g->rooted ? g->nodes : g->directions + 1;
+  /* Frame row IDs use the public fixed-width node type; reject sizes beyond its range rather than truncate. */
+  if (rows >= CRPX_NODE_NONE) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  status = optimise_reserve (w, rows, s->state_count);
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
+  w->species = s;
+  w->costs = *costs;
+  for (size_t i = 0; i < g->nodes; i++) {
+    w->tip_map[i] = crpx_tree_first_child (gene, (crpx_node_id)i) == CRPX_NODE_NONE ? map[i] : CRPX_NODE_NONE;
+    if (crpx_tree_first_child (gene, (crpx_node_id)i) == CRPX_NODE_NONE && (map[i] >= s->nodes || !s->leaves[map[i]]))
+      return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  }
+  for (size_t i = g->visited; i > 0;) {
+    crpx_node_id x = g->order[--i];
+    size_t slot = reconcile_graph_slot (g, x, g->v[x].parent);
+    if (g->rooted) optimise_component (w, x, slot, x);
+    else if (slot != SIZE_MAX) optimise_component (w, x, slot, g->v[x].offset + slot);
+  }
+  w->result = (crpx_dtl_optimum){.cost = INFINITY};
+  if (g->rooted || g->visited == 1) {
+    if (!g->rooted) optimise_component (w, g->root, SIZE_MAX, 0);
+    w->best_row = g->rooted ? g->root : 0;
+    w->result.cost = w->values[w->best_row * s->state_count + s->origin];
+    w->result.first = g->root;
+    w->result.second = CRPX_NODE_NONE;
+    w->result.rootings = 1;
+  } else {
+    for (size_t i = 0; i < g->visited; i++) {
+      crpx_node_id x = g->order[i];
+      reconcile_vertex *v = g->v + x;
+      for (size_t j = 0; j < v->degree; j++)
+        if (v->adjacent[j] != v->parent) optimise_component (w, x, j, v->offset + j);
+    }
+    size_t virtual_row = g->directions, best_left = 0, best_right = 0;
+    for (size_t i = 0; i < g->nodes; i++) {
+      reconcile_vertex *v = g->v + i;
+      for (size_t j = 0; j < v->degree; j++) if (i < v->adjacent[j]) {
+        size_t left = v->offset + j, right = g->v[v->adjacent[j]].offset + v->reverse[j];
+        w->left[virtual_row] = left;
+        w->right[virtual_row] = right;
+        optimise_row (w, virtual_row, NULL);
+        double value = w->values[virtual_row * s->state_count + s->origin];
+        w->result.rootings++;
+        if (value < w->result.cost) {
+          w->result.cost = value;
+          w->result.first = (crpx_node_id)i;
+          w->result.second = v->adjacent[j];
+          best_left = left;
+          best_right = right;
+        }
+      }
+    }
+    w->left[virtual_row] = best_left;
+    w->right[virtual_row] = best_right;
+    w->node[virtual_row] = g->suppressed != CRPX_NODE_NONE ? g->suppressed : (crpx_node_id)g->nodes;
+    w->best_row = virtual_row;
+    optimise_row (w, virtual_row, NULL);
+  }
+  if (!isfinite (w->result.cost)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  optimise_trace (w, NULL, &w->result.counts);
+  w->valid = true;
+  *out = w->result;
+  return CRPX_OK;
+}
+size_t
+crpx_dtl_optimum_mapping_size (const crpx_dtl_optimiser *w)
+{
+  return w && w->valid
+             ? w->graph.nodes + (!w->graph.rooted && w->graph.suppressed == CRPX_NODE_NONE && w->graph.visited > 1)
+             : 0;
+}
+crpx_status
+crpx_dtl_optimum_mapping (crpx_dtl_optimiser *w, crpx_dtl_mapping *map, size_t capacity)
+{
+  if (!w || !w->valid || !map) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (capacity < crpx_dtl_optimum_mapping_size (w)) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
+  crpx_dtl_counts counts;
+  optimise_trace (w, map, &counts);
+  return CRPX_OK;
+}

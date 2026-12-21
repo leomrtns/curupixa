@@ -97,7 +97,7 @@ set(curupixa_phylogenetics_sources
   src/global/random_number.c
   src/global/random_number_generators.c)
 set(curupixa_gene_species_sources
-  src/reconciliation.c src/reconciliation_roots.c src/taxon_map.c src/gene_species_distances.c src/paralog_quartets.c)
+  src/reconciliation.c src/reconciliation_roots.c src/reconciliation_dli.c src/taxon_map.c src/gene_species_distances.c src/paralog_quartets.c)
 set(curupixa_inference_sources src/inference.c src/amalgamation.c src/tree_search.c)
 set(curupixa_headers
   include/curupixa/curupixa.h include/curupixa/phylogenetics.h include/curupixa/gene_species.h include/curupixa/inference.h include/curupixa/amalgamation.h

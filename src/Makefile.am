@@ -32,7 +32,7 @@ phylogenetics_sources += tree_summary.c tree_representatives.c treespace_rooting
 phylogenetics_headers += $(top_srcdir)/include/curupixa/tree_summary.h $(top_srcdir)/include/curupixa/tree_representatives.h $(top_srcdir)/include/curupixa/treespace_rooting.h
 phylogenetics_headers += $(top_srcdir)/include/curupixa/tree_edit.h $(top_srcdir)/include/curupixa/likelihood_session.h
 gene_species_headers = $(top_srcdir)/include/curupixa/reconciliation.h $(top_srcdir)/include/curupixa/reconciliation_roots.h $(top_srcdir)/include/curupixa/taxon_map.h $(top_srcdir)/include/curupixa/gene_species_distances.h $(top_srcdir)/include/curupixa/paralog_quartets.h $(top_srcdir)/include/curupixa/gene_species.h
-gene_species_sources = reconciliation.c reconciliation_roots.c taxon_map.c gene_species_distances.c paralog_quartets.c
+gene_species_sources = reconciliation.c reconciliation_roots.c reconciliation_dli.c taxon_map.c gene_species_distances.c paralog_quartets.c
 inference_headers = $(top_srcdir)/include/curupixa/inference.h $(top_srcdir)/include/curupixa/amalgamation.h $(top_srcdir)/include/curupixa/tree_search.h $(top_srcdir)/include/curupixa/tree_prior.h $(top_srcdir)/include/curupixa/molecular_clock.h
 inference_headers += $(top_srcdir)/include/curupixa/treespace_sampling.h
 inference_sources = treespace_sampling.c  inference.c amalgamation.c tree_search.c tree_prior.c molecular_clock.c
@@ -80,3 +80,5 @@ endif
 if BUILD_INFERENCE
 otherinclude_HEADERS += $(inference_headers)
 endif
+
+EXTRA_DIST += reconciliation_graph_internal.h

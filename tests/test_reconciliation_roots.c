@@ -161,6 +161,46 @@ case_roots (const char *newick, const char *species_newick)
       crpx_reconciliation_free (coal);
       crpx_tree_free (oriented);
     }
+    crpx_dli_species *fast_species;
+    crpx_dli_workspace *fast;
+    crpx_dli_result summary;
+    OK (crpx_dli_species_new (species, &fast_species));
+    OK (crpx_dli_workspace_new (&fast));
+    OK (crpx_tree_set_rooted (gene, false));
+    OK (crpx_dli_evaluate (gene, fast_species, map, (crpx_reconciliation_scope)scope, fast, &summary));
+    assert (summary.rootings == count);
+    crpx_root_reconciliation_score minima[3] = {summary.duplication, summary.loss, summary.ils};
+    for (size_t objective = 0; objective < 3; objective++) {
+      crpx_root_reconciliation_score best = minima[objective];
+      for (size_t k = 0; k < count; k++) {
+        assert (objective == 0   ? best.duplications <= scores[k].duplications
+                : objective == 1 ? best.losses <= scores[k].losses
+                                 : best.extra_lineages <= scores[k].extra_lineages);
+        if (best.first == scores[k].first && best.second == scores[k].second) {
+          assert (best.duplications == scores[k].duplications && best.losses == scores[k].losses &&
+                  best.extra_lineages == scores[k].extra_lineages);
+          crpx_node_id actual[32], expected_map[32];
+          OK (crpx_dli_mapping (fast, (crpx_dli_objective)objective, actual, 32));
+          OK (crpx_reconciliation_root_mapping (workspace, best.first, best.second, expected_map, 32));
+          assert (!memcmp (actual, expected_map, n * sizeof (*actual)));
+        }
+      }
+    }
+    OK (crpx_tree_set_rooted (gene, true));
+    crpx_reconciliation *fixed;
+    OK (crpx_reconcile_lca (gene, species, map, &fixed));
+    OK (crpx_dli_evaluate (gene, fast_species, map, CRPX_RECONCILE_ALL_SPECIES, fast, &summary));
+    assert (summary.rootings == 1 && summary.duplication.duplications == crpx_reconciliation_duplications (fixed));
+    assert (summary.loss.losses == crpx_reconciliation_losses (fixed));
+    /* Explicit edge crossings are independent of the loss/duplication identity, including unequal copy and species counts. */
+    crpx_reconciliation_free (fixed);
+    crpx_node_id reduced_map[32];
+    OK (crpx_gene_species_map_labels (gene, reduced, '|', 0, reduced_map, 32));
+    OK (crpx_reconcile_lca (gene, reduced, reduced_map, &fixed));
+    assert (summary.ils.extra_lineages == crpx_reconciliation_extra_lineages (fixed));
+    crpx_reconciliation_free (fixed);
+    crpx_dli_workspace_free (fast);
+    crpx_dli_species_free (fast_species);
     size_t d, l, c;
     OK (crpx_root_reconciliations_minima (r, &d, &l, &c));
     for (size_t i = 0; i < count; ++i)
@@ -315,9 +355,86 @@ test_root_contract (void)
   crpx_tree_free (species);
 }
 
+static void
+test_fast_shapes (void)
+{
+  crpx_tree *s, *g;
+  crpx_dli_species *prepared;
+  crpx_dli_workspace *w;
+  OK (crpx_tree_from_newick ("((A,B),(C,D));", &s, NULL));
+  OK (crpx_dli_species_new (s, &prepared));
+  OK (crpx_dli_workspace_new (&w));
+  OK (crpx_tree_from_newick ("[&U] (A|1,(B|1,A|2),C|1);", &g, NULL));
+  crpx_node_id map[32], actual[32];
+  OK (crpx_gene_species_map_labels (g, s, '|', 0, map, 32));
+  crpx_dli_result r;
+  OK (crpx_dli_evaluate (g, prepared, map, CRPX_RECONCILE_ALL_SPECIES, w, &r));
+  assert (r.rootings == 5 && crpx_dli_mapping_size (w) == crpx_tree_node_count (g) + 1);
+  crpx_root_reconciliation_score best[3] = {r.duplication, r.loss, r.ils};
+  for (size_t k = 0; k < 3; k++) {
+    OK (crpx_dli_mapping (w, (crpx_dli_objective)k, actual, 32));
+    crpx_tree *copy;
+    OK (crpx_tree_clone (g, &copy));
+    crpx_node_id child = crpx_tree_parent (g, best[k].first) == best[k].second ? best[k].first : best[k].second, root;
+    OK (crpx_tree_reroot_edge (copy, child, .5, CRPX_TREE_KEEP_OLD_ROOT, &root));
+    crpx_node_id copied_map[32];
+    OK (crpx_gene_species_map_labels (copy, s, '|', 0, copied_map, 32));
+    crpx_reconciliation *reference;
+    OK (crpx_reconcile_lca (copy, s, copied_map, &reference));
+    assert (!memcmp (actual, crpx_reconciliation_mapping (reference), crpx_tree_node_count (copy) * sizeof (*actual)));
+    crpx_reconciliation_free (reference);
+    crpx_tree_free (copy);
+  }
+  OK (crpx_tree_set_rooted (g, true));
+  r.rootings = 123;
+  assert (crpx_dli_evaluate (g, prepared, map, CRPX_RECONCILE_ALL_SPECIES, w, &r) == CRPX_ERROR_UNSUPPORTED &&
+          r.rootings == 123);
+  assert (!crpx_dli_mapping_size (w));
+  crpx_tree_free (g);
+  OK (crpx_tree_from_newick ("[&U] A|1;", &g, NULL));
+  OK (crpx_gene_species_map_labels (g, s, '|', 0, map, 32));
+  OK (crpx_dli_evaluate (g, prepared, map, CRPX_RECONCILE_ALL_SPECIES, w, &r));
+  assert (r.rootings == 1 && !r.ils.extra_lineages && !r.loss.losses);
+  OK (crpx_dli_mapping (w, CRPX_DLI_ILS, actual, 32));
+  assert (actual[0] == map[0]);
+  map[0] = CRPX_NODE_NONE;
+  assert (crpx_dli_evaluate (g, prepared, map, CRPX_RECONCILE_ALL_SPECIES, w, &r) == CRPX_ERROR_INVALID_ARGUMENT);
+  assert (!crpx_dli_mapping_size (w));
+  crpx_tree_free (g);
+  crpx_tree_free (s);
+  crpx_dli_species_free (prepared);
+  crpx_dli_workspace_free (w);
+}
+
+/* ILS ties can legitimately select a root with more duplications; never substitute the DL winner for the independently ranked ILS result. */
+static void
+test_independent_optima (void)
+{
+  crpx_tree *s, *g;
+  OK (crpx_tree_from_newick ("(((A,B),(C,D)),(E,F));", &s, NULL));
+  OK (crpx_tree_from_newick ("[&U] (A|1,(((B|2,((C|3,(D|4,E|5)),F|6)),D|7),F|8));", &g, NULL));
+  crpx_node_id map[32];
+  OK (crpx_gene_species_map_labels (g, s, '|', 0, map, 32));
+  crpx_dli_species *p;
+  crpx_dli_workspace *w;
+  crpx_dli_result r;
+  OK (crpx_dli_species_new (s, &p));
+  OK (crpx_dli_workspace_new (&w));
+  OK (crpx_dli_evaluate (g, p, map, CRPX_RECONCILE_REPRESENTED_SPECIES, w, &r));
+  assert (r.duplication.duplications == 5 && r.duplication.losses == 17 && r.duplication.extra_lineages == 11);
+  assert (r.ils.duplications == 6 && r.ils.losses == 19 && r.ils.extra_lineages == 11);
+  assert (r.duplication.first != r.ils.first || r.duplication.second != r.ils.second);
+  crpx_dli_species_free (p);
+  crpx_dli_workspace_free (w);
+  crpx_tree_free (g);
+  crpx_tree_free (s);
+}
+
 int
 main (void)
 {
+  test_independent_optima ();
+  test_fast_shapes ();
   test_root_contract ();
   test_index ();
   test_map ();

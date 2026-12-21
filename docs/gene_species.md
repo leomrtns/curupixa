@@ -9,6 +9,8 @@ Include `<curupixa/gene_species.h>` and link `curupixa::gene_species`. [Read the
 | [reconciliation_roots.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/reconciliation_roots.h) | [Two-pass all-root scores and selected-root mappings](#reconciliation-over-every-gene-root) |
 | [paralog_quartets.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/paralog_quartets.h) | [Paralogy-aware quartet objective](#paralogy-aware-quartet-objective) |
 
+The [fast DL/ILS alternatives](#fast-dlils-alternatives) use the same public `reconciliation.h`; the original fixed-root and all-root APIs remain available. [Minimum-cost DTL](phylogenetics.md#minimum-cost-dtl-alternative) belongs to the lower-level `dtl.h`, which this umbrella also includes.
+
 ## Cladistic distances and reconciliation
 These modules adapt the reusable split-pruning and reconciliation algorithms in guenomu and the newer genefam-dist. Their data belong to analysis objects; the 12-byte connectivity node has no additional fields. Include only the public headers required by the application:
 ```c
@@ -60,3 +62,44 @@ This implements the per-locus objective in Definitions 1–5 of [Zhang et al. (2
 The species tree is rooted and binary; these operations allow several gene copies per species. Losses can be counted against the full or represented species tree. Duplication, loss and extra-lineage minima remain independent: their best roots can differ. The legacy extra-lineage identity is applied to each candidate separately, using represented-species losses. These score conventions do not infer how many biological ILS events actually occurred.
 ### Validation
 Tests check paralog equivalence classes and compare every selected-root LCA mapping against independent reconstruction and fixed-root reconciliation. Ordinary distances and the DTL recurrence are covered with their lower-level phylogenetics interfaces.
+
+## Fast DL/ILS alternatives
+Include `<curupixa/reconciliation.h>` or the umbrella `<curupixa/gene_species.h>` and link `curupixa::gene_species`. `crpx_dli_species_new()` prepares an immutable rooted binary species snapshot; `crpx_dli_workspace_new()` creates mutable worker storage. Call `crpx_dli_evaluate()` with a gene-node-indexed tip map, a loss scope and these objects. Several gene copies may identify the same species tip. Labels and lengths are ignored. Species preparation can be shared between workers; each simultaneous evaluation needs its own workspace.
+
+A logically rooted gene is scored only at its supplied root. A logically unrooted gene is scored at every edge, including pendant edges. An unrooted binary topology may have a degree-two storage root, which is suppressed, or a degree-three storage root, which remains an ordinary vertex. Other multifurcations and unary nodes return `CRPX_ERROR_UNSUPPORTED`; singleton genes are supported. No root or polytomy is silently chosen or resolved, and input trees are unchanged.
+
+`crpx_dli_result` contains three complete records: `duplication`, `loss` and `ils`. Each records its own root endpoints and D/L/I scores. The duplication objective breaks duplication ties by loss, followed by edge IDs; the other objectives break ties by edge IDs. These records are independent optima. In particular the ILS optimum can have a different gene root from the DL optimum. Combining D from one record and I from another does not describe one reconciliation. `rootings` reports the number of candidates examined.
+
+### Recurrence and lineage identity
+For child component mappings $a,b$, let $m=\operatorname{LCA}(a,b)$ and $d=\mathbf{1}[m=a\ \mathrm{or}\ m=b]$. Combining their messages adds $d$ duplications and $h(a)+h(b)-2h(m)-2(1-d)$ losses, where $h$ is species depth. With `CRPX_RECONCILE_ALL_SPECIES`, losses use the full species topology below the family's mapped MRCA; species above that MRCA contribute no losses. With `CRPX_RECONCILE_REPRESENTED_SPECIES`, absent species are removed and unary paths contracted before counting depth. The original topology and node IDs remain available in the snapshot for mappings.
+
+![Directional reconciliation: one downward pass and one complementary pass supply the two components at every candidate root edge](reconciliation-messages.svg)
+
+This is the author's original biomcmc/genefam-dist downward/upward recurrence, expressed as directed component messages. The upward combination uses the parent-side and sister-side messages in place of the two children. Every directed component is evaluated once; joining the messages across each edge scores all rootings without constructing rerooted trees. The new evaluator replaces repeated public ancestor queries with constant-time Euler-tour range-minimum queries. It does not replace or remove `crpx_reconcile_lca()` or `crpx_reconcile_all_roots_into()`.
+
+Let $N_g$ be gene-copy count, $N_r$ the number of distinct represented species, $D$ the duplication count, $L_r$ losses on the contracted represented species tree, and $P$ the sum of mapped gene-edge path lengths on that tree. There are $N_g-1-D$ gene speciations, so $L_r=P-2(N_g-1-D)$. Every one of the $2N_r-2$ edges below the represented MRCA is crossed at least once. Consequently the extra-lineage crossing count is $I=P-(2N_r-2)=L_r-2D+2(N_g-N_r)$. This establishes the leaf correction with paralogs and unequal gene/species leaf counts under this convention. It also holds for one represented species, where both sides are zero. Substituting the total species count for $N_r$, or full-tree losses for $L_r$, generally invalidates the identity. On an uncontracted tree the crossing formula subtracts the number of occupied species edges instead.
+
+This ILS/ancestral-polymorphism score is combinatorial. It imposes no population sizes, coalescent likelihood or prior. With paralogs, it describes lineage crossings under the supplied LCA convention; it does not identify which observed discordances were biologically caused by duplication rather than ILS.
+
+### Ownership, mappings and cost
+Species preparation takes $O(S\log S)$ time and storage, using an Euler tour and a sparse range-minimum table. Evaluation takes $O(S+G)$ work and worker storage for $S$ species and $G$ gene vertices. The family-specific represented depths require two linear species sweeps. Validation and connectivity snapshots are included in evaluation; repeated calls retain capacities but still perform structural validation. No permanent fields or links are added to tree nodes. The saved benchmark reports preparation separately and includes complete API evaluation costs.
+
+Mappings are optional caller-owned outputs. After success, query `crpx_dli_mapping_size()`, allocate that many node IDs only if needed, and call `crpx_dli_mapping()` with `CRPX_DLI_DUPLICATIONS`, `CRPX_DLI_LOSSES` or `CRPX_DLI_ILS`. Original gene IDs identify the mapped vertices. An unrooted degree-two storage root is reused as the virtual root; a degree-three storage root needs one extra entry at index `gene_nodes`. Mapping extraction is linear, does not allocate, and does not require the input trees or species snapshot to remain alive. A subsequent evaluation invalidates the preceding mapping preparation. Errors leave the result/output arrays unchanged and report a recoverable status through the diagnostic facility.
+
+```c
+/* species is rooted; gene's logical flag selects fixed-root or all-edge optimisation.
+   tip_map has one entry per gene node, with species tip IDs at gene leaves. */
+crpx_dli_species *prepared = NULL;
+crpx_dli_workspace *worker = NULL;
+crpx_dli_result result;
+crpx_status status = crpx_dli_species_new(species, &prepared);
+if (status == CRPX_OK) status = crpx_dli_workspace_new(&worker);
+if (status == CRPX_OK)
+  status = crpx_dli_evaluate(gene, prepared, tip_map,
+                            CRPX_RECONCILE_REPRESENTED_SPECIES, worker, &result);
+/* Inspect the three result records only when status == CRPX_OK. */
+crpx_dli_workspace_free(worker);
+crpx_dli_species_free(prepared);
+```
+
+The LCA event classification follows Zmasek and Eddy (2001), *A simple algorithm to infer gene duplication and speciation events on a gene tree*, Bioinformatics 17:821–828, doi:[10.1093/bioinformatics/17.9.821](https://doi.org/10.1093/bioinformatics/17.9.821). The lineage interpretation relates to Maddison (1997), *Gene trees in species trees*, Systematic Biology 46:523–536, doi:[10.1093/sysbio/46.3.523](https://doi.org/10.1093/sysbio/46.3.523). The Euler-tour LCA reduction is described by Bender and Farach-Colton (2000), *The LCA Problem Revisited*; this implementation uses a sparse table rather than their linear-space RMQ construction. The original directional implementation is Leonardo de Oliveira Martins's `topology_mrca.c`, preserved in [genefam-dist](https://github.com/leomrtns/genefam-dist/blob/1502602863eb4180f4114724506180d12632390c/lib/topology_mrca.c). [Reproducible benchmark and limitations](../benchmarks/reconciliation-alternatives/README.md).

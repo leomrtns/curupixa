@@ -1,3 +1,18 @@
+Fast combinatorial reconciliation alternatives
+
+Added prepared DL/ILS evaluation in reconciliation.h, preserving the original
+fixed-root and two-pass all-root APIs. Logical rootedness selects fixed-root
+or all-edge optimisation. DL and ILS keep independent best-root records;
+optional mappings retain original node identities. The represented-species
+lineage identity is derived and checked with paralogs and absent species.
+
+Added minimum-cost DTL optimisation in dtl.h/dtl.c with shared directional gene
+components and linear recipient-minimum preparation. The original evaluator
+remains available. The event space, species origin, dated/undated constraints,
+optional traceback and memory trade-offs are explicit. Saved 50/500-tip rooted
+and unrooted benchmarks include scores, allocation counts, inputs and plots.
+Existing callers need no changes; these are opt-in alternatives.
+
 Repeated-calculation and documentation update
 
 Tree-derived dSPR batches common-cherry restriction/sorting without extra

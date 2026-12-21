@@ -8,7 +8,7 @@
 #ifndef CURUPIXA_DTL_H
 #define CURUPIXA_DTL_H
 #include "tree.h"
-/* Species preparation and gene evaluation require logically rooted trees. Unrooted inputs return UNSUPPORTED; storage orientation is insufficient. A biological root and any prior over alternative roots must be supplied explicitly before these directed event models are evaluated. */
+/* Species preparation requires a logical root. The original crpx_dtl_evaluate requires a rooted gene; crpx_dtl_optimise below also searches unrooted genes. */
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -62,6 +62,33 @@ crpx_status crpx_dtl_evaluate (const crpx_tree *gene, const crpx_dtl_species *sp
    root. MINIMUM_COST mode required. Output capacity must cover gene_node_count; no allocation is needed. */
 crpx_status crpx_dtl_traceback (crpx_dtl_workspace *workspace, crpx_dtl_mapping *mapping, size_t capacity,
                                 crpx_dtl_counts *counts);
+/* Minimum-cost alternative: no probability or likelihood interpretation. It preserves the finite observed-history event space above,
+   including fixed species-root-stem origin, excluded hidden duplication and transfer-loss chains, and the dated/undated transfer
+   constraints. See Doyon et al. (2010), WABI, An Efficient Algorithm for Gene/Species Trees Parsimonious Reconciliation with Losses,
+   Duplications and Transfers, for dated DTL dynamic programming; this API's restricted histories are explicit. Subtree/outside minima
+   replace recipient scans. Rooted genes retain the supplied root; unrooted genes search every edge using shared directed-component rows,
+   including terminal edges. Supports paralogs and binary unrooted degree-three storage roots. Branch lengths ignored. O(G*K) work/storage,
+   K prepared species states, plus O(G+K) scratch. Counts and a selected root are returned together for ONE optimum. Exact within this
+   documented event space; undated solutions need not be globally time-consistent. First encountered equal-cost history wins. */
+typedef struct crpx_dtl_optimiser crpx_dtl_optimiser;
+typedef struct {
+  double cost;
+  crpx_dtl_counts counts;
+  crpx_node_id first, second; /* Rooted: supplied root,NONE. Unrooted: edge endpoints; singleton: tip,NONE. */
+  size_t rootings;
+} crpx_dtl_optimum;
+crpx_status crpx_dtl_optimiser_new (crpx_dtl_optimiser **result);
+void crpx_dtl_optimiser_free (crpx_dtl_optimiser *workspace);
+size_t crpx_dtl_optimiser_storage_size (const crpx_dtl_optimiser *workspace);
+crpx_status crpx_dtl_optimise (const crpx_tree *gene, const crpx_dtl_species *species, const crpx_node_id *tip_map,
+                               const crpx_dtl_costs *costs, crpx_dtl_optimiser *workspace, crpx_dtl_optimum *result);
+/* Optional best-scenario mappings: allocate only if wanted. No per-cell traceback table is retained; choices are reconstructed from values.
+   Prepared species must remain alive until next evaluation/free when mappings are requested. Gene/map not retained. A degree-three unrooted
+   storage root needs an extra virtual-root entry; other IDs remain unchanged. Failures invalidate old traceback and leave outputs
+   unchanged. Mapping root is the old degree-two storage root, or extra entry gene_nodes for a degree-three storage root. */
+size_t crpx_dtl_optimum_mapping_size (const crpx_dtl_optimiser *workspace);
+crpx_status crpx_dtl_optimum_mapping (crpx_dtl_optimiser *workspace, crpx_dtl_mapping *mapping, size_t capacity);
+
 #ifdef __cplusplus
 }
 #endif

@@ -1091,3 +1091,36 @@ This is an implementation of [Schubert and Rousseeuw's FastPAM1 equations (2021)
 The C tests compare rectangular assignment with exhaustive enumeration and the retained Hungarian solver, Dijkstra with Floyd–Warshall on directed and undirected random graphs, and FastPAM1 with brute-force PAM swap searches. They also exercise negative MST weights, zero edges, disconnected graphs, callback failures, duplicate observations, indexed/full-scan OPTICS equivalence and a 10,000-point hierarchy without recursion.
 The optional `tests/check_graph_clustering_reference.py` needs NumPy, SciPy and scikit-learn in its Python environment. It checks 500 assignments against SciPy and 480 HDBSCAN configurations against a separate calculation that repeatedly cuts a SciPy MST and finds connected components. In the recorded run all 480 agreed with the simultaneous-cut calculation; 401 also agreed exactly with scikit-learn's labels and membership strengths. Differences occurred at tied splits. All tested configurations without tied core-distance merges agreed, including both selection methods. The reference packages used were SciPy 1.18.1 and scikit-learn 1.9.1.
 Local release-build timings, after warm-up, put 256-by-256 integer-cost assignments at about 4.5–4.6 ms for the retained Hungarian solver and 2.7 ms for JV with a retained workspace. On 2,500 evenly spaced one-dimensional points, radius two and `min_points=3`, the previous uncached OPTICS implementation took about 172–179 ms and the revised full scan 88–91 ms. A direct indexed radius callback took about 0.14–0.29 ms. These timings describe those inputs and this machine; index construction and other distance functions can change the comparison.
+
+## Minimum-cost DTL alternative
+Include `<curupixa/dtl.h>` or `<curupixa/phylogenetics.h>` and link `curupixa::phylogenetics`. The original `crpx_dtl_evaluate()` remains available. `crpx_dtl_optimiser_new()` creates worker storage for the alternative `crpx_dtl_optimise()` evaluator, using the same immutable `crpx_dtl_species` preparation and nonnegative finite event costs. Every gene copy is distinct; several copies may map to one species. There is no likelihood or probability interpretation in this API.
+
+The logical gene flag controls the search: rooted genes retain their supplied root; unrooted genes examine all edges using shared directional component rows. A binary unrooted topology can have a degree-two or degree-three storage root. Singleton genes are supported; other multifurcations and unary nodes return `UNSUPPORTED`. Species must be logically rooted and binary. Branch lengths are ignored. Optional explicit species ages enable the existing dated preparation; they must be strictly consistent with ancestry and contemporaneous extant tips.
+
+### Event space and optimisation
+For a gene component $g$ entering species state $s$, the dynamic programme minimises the costs of speciation, duplication, transfer and descent with loss. A transfer combines one child continuing in $s$ and the other entering an admissible recipient. Undated recipients are incomparable species branches. Dated recipients lie in the same open time interval; species branches are sliced at species divergence ages. Each duplication/transfer consumes an observed gene branching. Hidden duplication subtrees and transfer-loss chains along an unsplit gene edge are excluded. The answer is exact within this specified finite event space, not a claim about every possible DTL convention. Undated solutions need not admit one globally consistent chronology. These restrictions also apply to the preserved reference evaluator.
+
+For undated inputs, a recipient incomparable to $s$ lies in a sibling subtree of one of its ancestors. One subtree-minimum pass followed by one outside-minimum pass therefore gives the best recipient for every donor in linear work. For dated inputs, the two lowest values per interval give the best recipient other than the donor itself. This replaces a scan of all recipients at every cell. Two directional gene passes share the component calculations across all candidate roots. With $K$ prepared species states, work and storage are $O(GK)$; dated slicing can make $K$ substantially greater than the number of species nodes. Score cells retain doubles, with $O(G+K)$ auxiliary storage, rather than a traceback record at every cell.
+
+The origin remains the top of the species root stem. Losses between that origin and the gene root are included, unlike LCA DL scores that start at the family's MRCA. Thus disabling transfers does not automatically make scores from these differently conditioned interfaces identical. Equal-cost histories retain a deterministic first-encountered tie; several optimal histories can have different event counts.
+
+`crpx_dtl_optimum` returns one optimum's `cost`, `counts`, edge endpoints and candidate-root count together. The counts satisfy `cost = duplication_cost*D + transfer_cost*T + loss_cost*L`; they do not combine separate event-count minima. The original supplied/storage root is unchanged. Prepared species may be shared; every simultaneous evaluation requires its own optimiser. Errors leave the caller's result unchanged and invalidate old traceback information.
+
+### Optional best mappings
+Only allocate a mapping array if needed: query `crpx_dtl_optimum_mapping_size()` after success, then call `crpx_dtl_optimum_mapping()`. Entries use original gene IDs and identify event, species branch and transfer recipient. The virtual-root convention matches the [DL/ILS alternative](gene_species.md#ownership-mappings-and-cost): reuse the suppressed degree-two root ID, or append one entry for a degree-three storage root. Choices are recomputed from the retained score rows in $O(GK)$ work, avoiding permanent per-cell traceback storage. Keep the prepared species snapshot alive until mapping extraction or the next evaluation/free; gene trees and tip-map arrays are not retained. One mutable optimiser per worker is required.
+
+```c
+crpx_dtl_species *prepared = NULL;
+crpx_dtl_optimiser *worker = NULL;
+crpx_dtl_optimum result;
+crpx_dtl_costs costs = {2.0, 3.0, 1.0}; /* duplication, transfer, loss */
+crpx_status status = crpx_dtl_species_new(species, NULL, 0, &prepared); /* undated */
+if (status == CRPX_OK) status = crpx_dtl_optimiser_new(&worker);
+if (status == CRPX_OK)
+  status = crpx_dtl_optimise(gene, prepared, tip_map, &costs, worker, &result);
+/* Inspect result, or optionally extract mappings, only on success. */
+crpx_dtl_optimiser_free(worker);
+crpx_dtl_species_free(prepared);
+```
+
+Doyon, Scornavacca, Gorbunov, Szöllősi, Ranwez and Berry (2010), *An Efficient Algorithm for Gene/Species Trees Parsimonious Reconciliation with Losses, Duplications and Transfers*, WABI, describe dated DTL dynamic programming. This implementation's directional sharing, recipient minima, event restrictions and origin convention are specified above. The [saved benchmark](../benchmarks/reconciliation-alternatives/README.md) compares minimum costs with explicit rerooting and the original recipient-enumerating recurrence, including paralogs and missing species.

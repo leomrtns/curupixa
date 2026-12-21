@@ -1,0 +1,16 @@
+{
+  "paired_random_cases": 300,
+  "seed_range": [
+    100,
+    149
+  ],
+  "checks": "Rooted DLI reference counts lineage crossings explicitly on an independently pruned species tree. DLI independent D/L/I minima and root count; DTL optimum cost/root count; each DTL result checks event counts against its cost. Small C tests additionally check mappings, dated restrictions, degree-three roots and explicit lineage crossings.",
+  "regression_suites": {
+    "static": 59,
+    "shared": 59,
+    "asan_ubsan_with_leaks": 59,
+    "installed_headers": 90,
+    "c17_cpp17_header_checks": 186,
+    "local_document_links": 186
+  }
+}
