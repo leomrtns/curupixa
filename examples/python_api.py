@@ -55,8 +55,8 @@ def main():
   gene, species = c.c_void_p(), c.c_void_p()
   model, workspace = c.c_void_p(), c.c_void_p()
   try:
-    check(phylo.crpx_tree_from_newick(b"((A|1,A|2),B|1);", c.byref(gene), None))
-    check(phylo.crpx_tree_from_newick(b"(A,B);", c.byref(species), None))
+    check(phylo.crpx_tree_from_newick(b"[&R] ((A|1,A|2),B|1);", c.byref(gene), None))
+    check(phylo.crpx_tree_from_newick(b"[&R] (A,B);", c.byref(species), None))
     nodes = phylo.crpx_tree_node_count(gene)
     mapping = (c.c_uint32 * nodes)()
     check(mapped.crpx_gene_species_map_labels(gene, species, b"|", 0, mapping, nodes))

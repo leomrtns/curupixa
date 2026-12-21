@@ -12,7 +12,7 @@ main (void)
   crpx_character_data *data = NULL;
   crpx_substitution_model *model = NULL;
   crpx_character_analysis *analysis = NULL;
-  crpx_status status = crpx_tree_from_newick ("((A:0.1,B:0.2):0.3,C:0.4);", &tree, NULL);
+  crpx_status status = crpx_tree_from_newick ("[&R] ((A:0.1,B:0.2):0.3,C:0.4);", &tree, NULL);
   double log_likelihood, sitewise, unrooted_sitewise, parsimony;
   if (status == CRPX_OK) status = crpx_character_data_from_binary (names, 3, 3, observations, NULL, true, &data);
   if (status == CRPX_OK) status = crpx_substitution_model_poisson (2, &model);

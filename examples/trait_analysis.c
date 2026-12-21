@@ -22,7 +22,7 @@ main (void)
   const char *names[] = {"A", "B"};
   const uint8_t observations[] = {0, 1};
   const double traits[] = {1, 3};
-  crpx_status status = crpx_tree_from_newick ("(A:0.2,B:0.3);", &tree, NULL);
+  crpx_status status = crpx_tree_from_newick ("[&R] (A:0.2,B:0.3);", &tree, NULL);
   if (status != CRPX_OK) goto done;
   status = crpx_character_data_from_binary (names, 2, 1, observations, NULL, false, &data);
   if (status == CRPX_OK) status = crpx_substitution_model_poisson (2, &model);
