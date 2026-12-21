@@ -181,6 +181,7 @@ check_packed_words_and_edge_roots (void)
 {
   crpx_tree *large;
   OK (crpx_tree_new (&large));
+  OK (crpx_tree_unroot (large));
   crpx_node_id parent;
   OK (crpx_tree_add_node (large, CRPX_NODE_NONE, &parent));
   for (size_t i = 0; i < 70; i++) {

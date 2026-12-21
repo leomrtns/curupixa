@@ -30,6 +30,7 @@ crpx_tree_space_new (crpx_tree_space **result)
 {
   if (!result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *result = (crpx_tree_space *)calloc (1, sizeof (**result));
+  if (*result) (*result)->rooted = true;
   return CRPX_REPORT_STATUS (*result ? CRPX_OK : CRPX_ERROR_ALLOCATION);
 }
 
@@ -168,6 +169,7 @@ crpx_tree_space_clone (const crpx_tree_space *space, crpx_tree_space **result)
 
 typedef struct {
   crpx_tree_space *space;
+  crpx_tree_read_rooting rooting;
   char *text;
   size_t size, capacity, offset, start, comments, error_offset;
   bool quoted, meaningful;
@@ -387,12 +389,18 @@ parse_nexus_statement (newick_stream *stream)
     status = nexus_token (stream->text, &position, &token);
     if (status != CRPX_OK) goto finished;
     if (!nexus_equal (token, "=")) { status = CRPX_ERROR_PARSE; goto finished; }
-    status = crpx_tree_from_newick (stream->text + position, &tree, &local_offset);
-    if (status != CRPX_OK) { position += local_offset; goto finished; }
+    crpx_tree_read_rooting rooting = stream->rooting;
     if (nexus_equal (command, "utree")) {
-      status = crpx_tree_set_rooted (tree, false);
-      if (status != CRPX_OK) goto finished;
+      if (rooting == CRPX_TREE_ROOTING_ROOTED) {
+        crpx_diagnostic_message (CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__,
+                                 "NEXUS UTREE contradicts the caller's rooted input context");
+        status = CRPX_ERROR_INVALID_ARGUMENT;
+        goto finished;
+      }
+      rooting = CRPX_TREE_ROOTING_UNROOTED;
     }
+    status = crpx_tree_from_newick_with_rooting (stream->text + position, rooting, &tree, &local_offset);
+    if (status != CRPX_OK) { position += local_offset; goto finished; }
     if (stream->translation)
       for (i = 0; i < crpx_tree_node_count (tree); ++i) {
         if (crpx_tree_first_child (tree, (crpx_node_id)i) != CRPX_NODE_NONE) continue;
@@ -466,7 +474,7 @@ stream_feed (newick_stream *stream, const char *text, size_t length)
       status = parse_nexus_statement (stream);
       if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
     } else {
-      status = crpx_tree_from_newick (stream->text, &tree, &local_offset);
+      status = crpx_tree_from_newick_with_rooting (stream->text, stream->rooting, &tree, &local_offset);
       if (status != CRPX_OK) {
         stream->error_offset = stream->start + local_offset;
         return CRPX_REPORT_STATUS (status);
@@ -495,14 +503,23 @@ stream_finish (const newick_stream *stream)
 crpx_status
 crpx_tree_space_add_trees (crpx_tree_space *space, const char *text, size_t *error_offset)
 {
+  return crpx_tree_space_add_trees_with_rooting (space, text, CRPX_TREE_ROOTING_FROM_INPUT, error_offset);
+}
+
+crpx_status
+crpx_tree_space_add_trees_with_rooting (crpx_tree_space *space, const char *text, crpx_tree_read_rooting rooting,
+                                        size_t *error_offset)
+{
   crpx_tree_space *incoming;
   newick_stream stream = {0};
   crpx_status status;
   if (error_offset) *error_offset = 0;
-  if (!space || !text) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!space || !text || rooting < CRPX_TREE_ROOTING_FROM_INPUT || rooting > CRPX_TREE_ROOTING_UNROOTED)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   status = crpx_tree_space_new (&incoming);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   stream.space = incoming;
+  stream.rooting = rooting;
   status = stream_feed (&stream, text, strlen (text));
   if (status == CRPX_OK) status = stream_finish (&stream);
   if (error_offset) *error_offset = stream.error_offset;
@@ -537,6 +554,13 @@ crpx_tree_space_add_newick (crpx_tree_space *space, const char *text, size_t *er
 crpx_status
 crpx_tree_space_read_file (const char *path, crpx_tree_space **result, size_t *error_offset)
 {
+  return crpx_tree_space_read_file_with_rooting (path, CRPX_TREE_ROOTING_FROM_INPUT, result, error_offset);
+}
+
+crpx_status
+crpx_tree_space_read_file_with_rooting (const char *path, crpx_tree_read_rooting rooting, crpx_tree_space **result,
+                                        size_t *error_offset)
+{
   crpx_tree_space *space;
   crpx_file *file = NULL;
   crpx_status status, close_status;
@@ -546,10 +570,14 @@ crpx_tree_space_read_file (const char *path, crpx_tree_space **result, size_t *e
   if (!result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *result = NULL;
   if (error_offset) *error_offset = 0;
-  if (!path) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!path || rooting < CRPX_TREE_ROOTING_FROM_INPUT || rooting > CRPX_TREE_ROOTING_UNROOTED)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   status = crpx_tree_space_new (&space);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   stream.space = space;
+  stream.rooting = rooting;
+  space->rooted = rooting != CRPX_TREE_ROOTING_UNROOTED;
+  space->rooted_declared = rooting != CRPX_TREE_ROOTING_FROM_INPUT;
   status = crpx_file_open (path, "r", CRPX_FILE_AUTO, &file);
   if (status == CRPX_OK)
     for (;;) {

@@ -21,7 +21,8 @@ extern "C" {
    bounded draws use rejection sampling. */
 typedef uint64_t (*crpx_tree_random_function) (void *state);
 /* Randomly coalesce pairs of active lineages. Uniform pair choices give unequal probabilities to labelled rooted trees. Leaves receive
-   supplied labels or zero-based decimal names. Branch lengths remain absent. Construction costs O(leaves). */
+   supplied labels or zero-based decimal names. The result is logically rooted; use crpx_tree_unroot() to discard that interpretation.
+   Branch lengths remain absent. Construction costs O(leaves). */
 crpx_status crpx_tree_random_binary (size_t leaves, const char *const *labels, crpx_tree_random_function random_word,
                                      void *state, crpx_tree **result);
 /* Storage-local binary NNI exchanges the selected child (0=first, 1=second) with its parent's other child. The selected node and its parent

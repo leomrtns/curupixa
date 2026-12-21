@@ -31,12 +31,12 @@ next_word (void *state)
   return rng->word;
 }
 
-/*! Parse a small branchless test tree through the public API. */
+/*! Parse branchless fixtures as unrooted; rooted-kernel fixtures explicitly set their required interpretation. */
 static crpx_tree *
 parse (const char *newick)
 {
   crpx_tree *tree = NULL;
-  assert (crpx_tree_from_newick (newick, &tree, NULL) == CRPX_OK);
+  assert (crpx_tree_from_newick_with_rooting (newick, CRPX_TREE_ROOTING_UNROOTED, &tree, NULL) == CRPX_OK);
   return tree;
 }
 
@@ -417,11 +417,11 @@ random_and_failures (void)
   crpx_tree_free (empty);
 }
 
-/*! Default-unrooted convenience moves also handle binary roots far from the anchor. */
+/*! Explicitly unrooted convenience moves also handle binary roots far from the anchor. */
 static void
-default_unrooted_moves (void)
+unrooted_moves (void)
 {
-  crpx_tree *tree = parse ("((a,b),(c,(d,e)));");
+  crpx_tree *tree = parse ("[&U] ((a,b),(c,(d,e)));");
   crpx_tree_proposal_workspace *workspace;
   assert (crpx_tree_proposal_workspace_new (&workspace) == CRPX_OK);
   const crpx_node_id *ids;
@@ -445,7 +445,7 @@ default_unrooted_moves (void)
 int
 main (void)
 {
-  default_unrooted_moves ();
+  unrooted_moves ();
   exhaustive_balance ("((a,b),(c,d));", CRPX_TREE_PROPOSAL_ROOTED_SPR, 15);
   exhaustive_balance ("((a,b),(c,d));", CRPX_TREE_PROPOSAL_ROOTED_NNI, 15);
   exhaustive_balance ("(a,b,(c,(d,e)));", CRPX_TREE_PROPOSAL_UNROOTED_SPR, 15);

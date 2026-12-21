@@ -15,7 +15,7 @@ main (void)
 {
   crpx_tree *tree;
   crpx_tree_workspace *workspace;
-  OK (crpx_tree_from_newick ("((A:1,B:1):2,C:3);", &tree, NULL));
+  OK (crpx_tree_from_newick ("[&U] ((A:1,B:1):2,C:3);", &tree, NULL));
   OK (crpx_tree_workspace_new (CRPX_TREE_WORKSPACE_TRAVERSAL, &workspace));
   double ages[5] = {91, 92, 93, 94, 95}, rates[5], lengths[5], density;
   assert (!crpx_tree_is_rooted (tree));

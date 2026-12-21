@@ -21,7 +21,7 @@ struct crpx_tree {
   char **labels;
   size_t count, capacity;
   crpx_node_id root;
-  bool rooted; /* Biological interpretation; calloc leaves ordinary trees unrooted. */
+  bool rooted; /* Interpretation defaults rooted; it does not certify biological ancestry. */
   uint64_t revision, topology_revision;
   crpx_tree_edit *active_edit;
 };
@@ -222,6 +222,7 @@ crpx_tree_new (crpx_tree **result)
   tree = (crpx_tree *)calloc (1, sizeof (*tree));
   if (!tree) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   tree->root = CRPX_NODE_NONE;
+  tree->rooted = true;
   tree->revision = 1;
   tree->topology_revision = 1;
   *result = tree;
@@ -425,6 +426,18 @@ crpx_tree_set_rooted (crpx_tree *tree, bool rooted)
   ++tree->revision;
   ++tree->topology_revision;
   return CRPX_OK;
+}
+
+crpx_status
+crpx_tree_unroot (crpx_tree *tree)
+{
+  bool was_rooted = crpx_tree_is_rooted (tree);
+  crpx_status status = crpx_tree_set_rooted (tree, false);
+  if (status == CRPX_OK && was_rooted)
+    crpx_diagnostic_message (
+        CRPX_DIAGNOSTIC_INFO, __FILE__, __LINE__, __func__,
+        "Discarded rooted interpretation; retained the storage root and stable node IDs for traversal");
+  return status;
 }
 
 crpx_status
@@ -1198,8 +1211,60 @@ typedef struct {
   crpx_node_id node, tail;
 } newick_frame;
 
+/* Only leading whole-comment tokens declare rootedness. Embedded label text and nested comments are never interpreted as declarations. */
+static crpx_status
+read_rooting (const char *text, crpx_tree_read_rooting policy, bool *rooted, bool *declared, size_t *error_offset)
+{
+  if (policy < CRPX_TREE_ROOTING_FROM_INPUT || policy > CRPX_TREE_ROOTING_UNROOTED)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  size_t position = 0;
+  *rooted = policy != CRPX_TREE_ROOTING_UNROOTED;
+  *declared = false;
+  for (;;) {
+    while (newick_space ((unsigned char)text[position])) ++position;
+    if (text[position] != '[') break;
+    size_t begin = position++, token = position, depth = 1;
+    while (newick_space ((unsigned char)text[token])) ++token;
+    if (text[token] == '&') ++token;
+    char flag = text[token];
+    if (flag == 'R' || flag == 'r' || flag == 'U' || flag == 'u') {
+      ++token;
+      while (newick_space ((unsigned char)text[token])) ++token;
+      if (text[token] == ']') {
+        bool value = flag == 'R' || flag == 'r';
+        if ((*declared && *rooted != value) ||
+            (policy != CRPX_TREE_ROOTING_FROM_INPUT && value != (policy == CRPX_TREE_ROOTING_ROOTED))) {
+          if (error_offset) *error_offset = begin;
+          crpx_diagnostic_message (CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__,
+                                   "Contradictory rooting declarations in the input or caller's reading policy");
+          return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+        }
+        *rooted = value;
+        *declared = true;
+      }
+    }
+    while (text[position] && depth) {
+      if (text[position] == '[') ++depth;
+      if (text[position] == ']') --depth;
+      ++position;
+    }
+    if (depth) {
+      if (error_offset) *error_offset = position;
+      return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
+    }
+  }
+  return CRPX_OK;
+}
+
 crpx_status
 crpx_tree_from_newick (const char *newick, crpx_tree **result, size_t *error_offset)
+{
+  return crpx_tree_from_newick_with_rooting (newick, CRPX_TREE_ROOTING_FROM_INPUT, result, error_offset);
+}
+
+crpx_status
+crpx_tree_from_newick_with_rooting (const char *newick, crpx_tree_read_rooting rooting, crpx_tree **result,
+                                    size_t *error_offset)
 {
   crpx_tree *tree = NULL;
   newick_frame *stack = NULL, *replacement;
@@ -1211,23 +1276,12 @@ crpx_tree_from_newick (const char *newick, crpx_tree **result, size_t *error_off
   *result = NULL;
   if (error_offset) *error_offset = 0;
   if (!newick) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  bool rooted, declared;
+  status = read_rooting (newick, rooting, &rooted, &declared, error_offset);
+  if (status != CRPX_OK) return status;
   status = crpx_tree_new (&tree);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
-  size_t annotation = 0;
-  for (;;) {
-    while (newick_space ((unsigned char)newick[annotation])) ++annotation;
-    if (newick[annotation] != '[') break;
-    if (!strncmp (newick + annotation, "[&R]", 4) || !strncmp (newick + annotation, "[&r]", 4)) tree->rooted = true;
-    if (!strncmp (newick + annotation, "[&U]", 4) || !strncmp (newick + annotation, "[&u]", 4)) tree->rooted = false;
-    size_t depth = 1;
-    ++annotation;
-    while (newick[annotation] && depth) {
-      if (newick[annotation] == '[') ++depth;
-      if (newick[annotation] == ']') --depth;
-      ++annotation;
-    }
-    if (depth) break; /* The ordinary parser supplies the precise malformed-comment error. */
-  }
+  tree->rooted = rooted;
   for (;;) {
     status = skip_newick_space (newick, &position);
     if (status != CRPX_OK) break;
@@ -1276,6 +1330,10 @@ crpx_tree_from_newick (const char *newick, crpx_tree **result, size_t *error_off
   free (stack);
   if (error_offset) *error_offset = position;
   if (status != CRPX_OK) { crpx_tree_free (tree); return CRPX_REPORT_STATUS (status); }
+  if (!declared && rooting == CRPX_TREE_ROOTING_FROM_INPUT)
+    crpx_diagnostic_message (
+        CRPX_DIAGNOSTIC_WARNING, __FILE__, __LINE__, __func__,
+        "No explicit rooting declaration; treating the supplied Newick root as rooted, including polytomies");
   *result = tree;
   return CRPX_OK;
 }

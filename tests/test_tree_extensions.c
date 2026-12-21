@@ -131,7 +131,7 @@ validation (void)
   assert (crpx_tree_validate_policy (tree, lengths | CRPX_TREE_INCLUDE_ROOT_STEM) == CRPX_ERROR_INVALID_ARGUMENT);
   assert (crpx_tree_validate_policy (tree, CRPX_TREE_REQUIRE_POSITIVE_LENGTHS) == CRPX_ERROR_INVALID_ARGUMENT);
   crpx_tree_free (tree);
-  OK (crpx_tree_from_newick ("(A,A,);", &tree, NULL));
+  OK (crpx_tree_from_newick ("[&U] (A,A,);", &tree, NULL));
   OK (crpx_tree_validate_policy (tree, 0));
   assert (crpx_tree_validate_policy (tree, CRPX_TREE_REQUIRE_ROOTED) == CRPX_ERROR_UNSUPPORTED);
   assert (crpx_tree_validate_policy (tree, CRPX_TREE_REQUIRE_NAMED_TIPS) == CRPX_ERROR_INVALID_ARGUMENT);

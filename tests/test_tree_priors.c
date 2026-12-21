@@ -40,7 +40,7 @@ main (void)
   crpx_tree_free (star);
   /* n=2: coalescent density is Exp(1/scale), including its sole labelled history. */
   crpx_tree *tree;
-  OK (crpx_tree_from_newick ("(A:2,B:2);", &tree, NULL));
+  OK (crpx_tree_from_newick ("[&U] (A:2,B:2);", &tree, NULL));
   crpx_tree_prior prior = {CRPX_TREE_PRIOR_COALESCENT, 1, 0, 5, 10};
   double value = 123;
   assert (crpx_tree_prior_log_density (&prior, tree, &value) == CRPX_ERROR_UNSUPPORTED && value == 123);
@@ -87,7 +87,7 @@ main (void)
     }
     assert (fabs (integral - 1) < 1e-5);
   }
-  OK (crpx_tree_from_newick ("(A,B,C,D);", &star, NULL));
+  OK (crpx_tree_from_newick ("[&U] (A,B,C,D);", &star, NULL));
   crpx_node_id constraint_tips[] = {1, 2, 3, 4};
   OK (crpx_tree_resolution_sample (star, uniform, &stream, &resolved));
   crpx_node_id candidate_tips[4];
@@ -99,7 +99,7 @@ main (void)
   assert (!crpx_tree_is_rooted (resolved) && fabs (value + log (3)) < 1e-12);
   /* Equivalent unrooted candidates may be stored at a degree-three vertex. */
   crpx_tree *three_way;
-  OK (crpx_tree_from_newick ("(A,B,(C,D));", &three_way, NULL));
+  OK (crpx_tree_from_newick ("[&U] (A,B,(C,D));", &three_way, NULL));
   crpx_node_id three_tips[] = {1, 2, 4, 5};
   OK (crpx_tree_resolution_log_density (star, constraint_tips, three_way, three_tips, 4, &value));
   assert (fabs (value + log (3)) < 1e-12);
@@ -115,6 +115,7 @@ main (void)
   const char *labels[] = {"internal", "B", "root", "A"};
   double lengths[] = {2, 3, .5, 1};
   OK (crpx_tree_from_parents (parents, 4, labels, lengths, &tree));
+  assert (crpx_tree_is_rooted (tree));
   OK (crpx_tree_validate (tree));
   assert (crpx_tree_leaf_count (tree) == 2);
   assert (crpx_tree_node_count (tree) == 4);

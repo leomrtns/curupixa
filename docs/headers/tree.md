@@ -9,7 +9,7 @@ Scientific and implementation guides: [ROOTEDNESS](../ROOTEDNESS.md), [tree desi
 | --- | --- |
 | [`status.h`](status.md) | Included automatically. |
 ## Public functions
-[`crpx_tree_add_node()`](#crpx_tree_add_node), [`crpx_tree_branch_length()`](#crpx_tree_branch_length), [`crpx_tree_builder_append()`](#crpx_tree_builder_append), [`crpx_tree_builder_free()`](#crpx_tree_builder_free), [`crpx_tree_builder_new()`](#crpx_tree_builder_new), [`crpx_tree_builder_reset()`](#crpx_tree_builder_reset), [`crpx_tree_builder_storage_size()`](#crpx_tree_builder_storage_size), [`crpx_tree_clear_branch_length()`](#crpx_tree_clear_branch_length), [`crpx_tree_clone()`](#crpx_tree_clone), [`crpx_tree_first_child()`](#crpx_tree_first_child), [`crpx_tree_free()`](#crpx_tree_free), [`crpx_tree_from_newick()`](#crpx_tree_from_newick), [`crpx_tree_has_branch_lengths()`](#crpx_tree_has_branch_lengths), [`crpx_tree_is_rooted()`](#crpx_tree_is_rooted), [`crpx_tree_label()`](#crpx_tree_label), [`crpx_tree_leaf_count()`](#crpx_tree_leaf_count), [`crpx_tree_new()`](#crpx_tree_new), [`crpx_tree_next_sibling()`](#crpx_tree_next_sibling), [`crpx_tree_node_count()`](#crpx_tree_node_count), [`crpx_tree_parent()`](#crpx_tree_parent), [`crpx_tree_reparent()`](#crpx_tree_reparent), [`crpx_tree_require_rooted()`](#crpx_tree_require_rooted), [`crpx_tree_reroot()`](#crpx_tree_reroot), [`crpx_tree_reroot_edge()`](#crpx_tree_reroot_edge), [`crpx_tree_reserve()`](#crpx_tree_reserve), [`crpx_tree_revision()`](#crpx_tree_revision), [`crpx_tree_root()`](#crpx_tree_root), [`crpx_tree_set_branch_length()`](#crpx_tree_set_branch_length), [`crpx_tree_set_label()`](#crpx_tree_set_label), [`crpx_tree_set_rooted()`](#crpx_tree_set_rooted), [`crpx_tree_spr()`](#crpx_tree_spr), [`crpx_tree_storage_size()`](#crpx_tree_storage_size), [`crpx_tree_string_free()`](#crpx_tree_string_free), [`crpx_tree_swap_subtrees()`](#crpx_tree_swap_subtrees), [`crpx_tree_to_newick()`](#crpx_tree_to_newick), [`crpx_tree_validate()`](#crpx_tree_validate), [`crpx_tree_validate_policy()`](#crpx_tree_validate_policy), [`crpx_tree_workspace_depth()`](#crpx_tree_workspace_depth), [`crpx_tree_workspace_free()`](#crpx_tree_workspace_free), [`crpx_tree_workspace_get_updated()`](#crpx_tree_workspace_get_updated), [`crpx_tree_workspace_is_current()`](#crpx_tree_workspace_is_current), [`crpx_tree_workspace_new()`](#crpx_tree_workspace_new), [`crpx_tree_workspace_node_count()`](#crpx_tree_workspace_node_count), [`crpx_tree_workspace_postorder()`](#crpx_tree_workspace_postorder), [`crpx_tree_workspace_preorder()`](#crpx_tree_workspace_preorder), [`crpx_tree_workspace_refresh()`](#crpx_tree_workspace_refresh), [`crpx_tree_workspace_reset()`](#crpx_tree_workspace_reset), [`crpx_tree_workspace_set_updated()`](#crpx_tree_workspace_set_updated), [`crpx_tree_workspace_sisters()`](#crpx_tree_workspace_sisters), [`crpx_tree_workspace_storage_size()`](#crpx_tree_workspace_storage_size).
+[`crpx_tree_add_node()`](#crpx_tree_add_node), [`crpx_tree_branch_length()`](#crpx_tree_branch_length), [`crpx_tree_builder_append()`](#crpx_tree_builder_append), [`crpx_tree_builder_free()`](#crpx_tree_builder_free), [`crpx_tree_builder_new()`](#crpx_tree_builder_new), [`crpx_tree_builder_reset()`](#crpx_tree_builder_reset), [`crpx_tree_builder_storage_size()`](#crpx_tree_builder_storage_size), [`crpx_tree_clear_branch_length()`](#crpx_tree_clear_branch_length), [`crpx_tree_clone()`](#crpx_tree_clone), [`crpx_tree_first_child()`](#crpx_tree_first_child), [`crpx_tree_free()`](#crpx_tree_free), [`crpx_tree_from_newick()`](#crpx_tree_from_newick), [`crpx_tree_from_newick_with_rooting()`](#crpx_tree_from_newick_with_rooting), [`crpx_tree_has_branch_lengths()`](#crpx_tree_has_branch_lengths), [`crpx_tree_is_rooted()`](#crpx_tree_is_rooted), [`crpx_tree_label()`](#crpx_tree_label), [`crpx_tree_leaf_count()`](#crpx_tree_leaf_count), [`crpx_tree_new()`](#crpx_tree_new), [`crpx_tree_next_sibling()`](#crpx_tree_next_sibling), [`crpx_tree_node_count()`](#crpx_tree_node_count), [`crpx_tree_parent()`](#crpx_tree_parent), [`crpx_tree_reparent()`](#crpx_tree_reparent), [`crpx_tree_require_rooted()`](#crpx_tree_require_rooted), [`crpx_tree_reroot()`](#crpx_tree_reroot), [`crpx_tree_reroot_edge()`](#crpx_tree_reroot_edge), [`crpx_tree_reserve()`](#crpx_tree_reserve), [`crpx_tree_revision()`](#crpx_tree_revision), [`crpx_tree_root()`](#crpx_tree_root), [`crpx_tree_set_branch_length()`](#crpx_tree_set_branch_length), [`crpx_tree_set_label()`](#crpx_tree_set_label), [`crpx_tree_set_rooted()`](#crpx_tree_set_rooted), [`crpx_tree_spr()`](#crpx_tree_spr), [`crpx_tree_storage_size()`](#crpx_tree_storage_size), [`crpx_tree_string_free()`](#crpx_tree_string_free), [`crpx_tree_swap_subtrees()`](#crpx_tree_swap_subtrees), [`crpx_tree_to_newick()`](#crpx_tree_to_newick), [`crpx_tree_unroot()`](#crpx_tree_unroot), [`crpx_tree_validate()`](#crpx_tree_validate), [`crpx_tree_validate_policy()`](#crpx_tree_validate_policy), [`crpx_tree_workspace_depth()`](#crpx_tree_workspace_depth), [`crpx_tree_workspace_free()`](#crpx_tree_workspace_free), [`crpx_tree_workspace_get_updated()`](#crpx_tree_workspace_get_updated), [`crpx_tree_workspace_is_current()`](#crpx_tree_workspace_is_current), [`crpx_tree_workspace_new()`](#crpx_tree_workspace_new), [`crpx_tree_workspace_node_count()`](#crpx_tree_workspace_node_count), [`crpx_tree_workspace_postorder()`](#crpx_tree_workspace_postorder), [`crpx_tree_workspace_preorder()`](#crpx_tree_workspace_preorder), [`crpx_tree_workspace_refresh()`](#crpx_tree_workspace_refresh), [`crpx_tree_workspace_reset()`](#crpx_tree_workspace_reset), [`crpx_tree_workspace_set_updated()`](#crpx_tree_workspace_set_updated), [`crpx_tree_workspace_sisters()`](#crpx_tree_workspace_sisters), [`crpx_tree_workspace_storage_size()`](#crpx_tree_workspace_storage_size).
 ### crpx_tree_add_node
 The first node uses parent=CRPX_NODE_NONE. Later nodes are appended to a parent's child list. Appending costs O(number of existing children); Newick construction remains O(number of nodes).
 
@@ -60,10 +60,17 @@ crpx_node_id crpx_tree_first_child (const crpx_tree *tree, crpx_node_id node);
 void crpx_tree_free (crpx_tree *tree);
 ```
 ### crpx_tree_from_newick
-Parse exactly one semicolon-terminated Newick tree. Supports polytomies, unary nodes, unnamed nodes, internal labels, nested bracket comments and single-quoted labels with doubled quotes. Comments are skipped; underscores are preserved. Error offsets are zero-based byte positions. Numbers use a decimal point irrespective of the process locale. Parsing/writing use iterative traversal.
+Parse exactly one semicolon-terminated Newick tree. Supports polytomies, unary nodes, unnamed nodes, internal labels, nested bracket comments and single-quoted labels with doubled quotes. Rooting declarations are read; other comments are skipped. Unannotated trees default rooted regardless of root degree; this does not resolve polytomies. Underscores are preserved. Error offsets are zero-based byte positions. Numbers use a decimal point irrespective of the process locale. Parsing/writing use iterative traversal. An unannotated successful parse emits a WARNING explaining the rooted default. Construction takes O(input bytes + nodes) time and O(nodes) memory.
 
 ```c
 crpx_status crpx_tree_from_newick (const char *newick, crpx_tree **result, size_t *error_offset);
+```
+### crpx_tree_from_newick_with_rooting
+As from_newick, using the supplied reading policy. Explicit ROOTED/UNROOTED policies avoid the default-assumption warning. Conflicting declarations return INVALID_ARGUMENT at the conflicting comment offset. All failures set *result=NULL; successful results are owned.
+
+```c
+crpx_status crpx_tree_from_newick_with_rooting (const char *newick, crpx_tree_read_rooting rooting, crpx_tree **result,
+                                                size_t *error_offset);
 ```
 ### crpx_tree_has_branch_lengths
 Side-effect-free presence query, including a present root stem.
@@ -72,7 +79,7 @@ Side-effect-free presence query, including a present root stem.
 bool crpx_tree_has_branch_lengths (const crpx_tree *tree);
 ```
 ### crpx_tree_is_rooted
-Logical biological rootedness defaults to false, independently of the storage root. Mark true only when external information or an explicit rooting operation establishes that interpretation. Changing the flag invalidates prepared analyses through revision().
+Logical rootedness defaults to true: the supplied storage root is interpreted as the root unless explicitly declared otherwise. This input convention does not establish biological ancestry. Unrooted algorithms may ignore its location. Changing the flag invalidates prepared analyses through revision().
 
 ```c
 bool crpx_tree_is_rooted (const crpx_tree *tree);
@@ -112,7 +119,7 @@ Reparenting rejects cycles and moving the root. A node's branch length follows i
 crpx_status crpx_tree_reparent (crpx_tree *tree, crpx_node_id node, crpx_node_id parent);
 ```
 ### crpx_tree_require_rooted
-Return UNSUPPORTED and emit an explanatory error diagnostic unless explicitly logically rooted.
+Return UNSUPPORTED and emit an explanatory error diagnostic unless logically rooted.
 
 ```c
 crpx_status crpx_tree_require_rooted (const crpx_tree *tree);
@@ -179,6 +186,12 @@ crpx_status crpx_tree_swap_subtrees (crpx_tree *tree, crpx_node_id first, crpx_n
 ### crpx_tree_to_newick
 ```c
 crpx_status crpx_tree_to_newick (const crpx_tree *tree, char **result);
+```
+### crpx_tree_unroot
+Explicitly discard rooted interpretation without changing nodes, IDs, edge lengths or traversal orientation. Unrooted calculations suppress an artificial degree-two storage root when necessary; keeping that vertex preserves existing node references. This is O(1), emits INFO when the flag changes and is idempotent. As with set_rooted(), an active edit must be closed first.
+
+```c
+crpx_status crpx_tree_unroot (crpx_tree *tree);
 ```
 ### crpx_tree_validate
 ```c
@@ -297,11 +310,16 @@ crpx_status crpx_tree_builder_append (crpx_tree_builder *builder, crpx_tree *tre
 size_t crpx_tree_node_count (const crpx_tree *tree);
 size_t crpx_tree_leaf_count (const crpx_tree *tree);
 crpx_node_id crpx_tree_root (const crpx_tree *tree);
-/* Logical biological rootedness defaults to false, independently of the storage root. Mark true only when external information or an
-   explicit rooting operation establishes that interpretation. Changing the flag invalidates prepared analyses through revision(). */
+/* Logical rootedness defaults to true: the supplied storage root is interpreted as the root unless explicitly declared otherwise. This
+   input convention does not establish biological ancestry. Unrooted algorithms may ignore its location. Changing the flag invalidates
+   prepared analyses through revision(). */
 bool crpx_tree_is_rooted (const crpx_tree *tree);
 crpx_status crpx_tree_set_rooted (crpx_tree *tree, bool rooted);
-/* Return UNSUPPORTED and emit an explanatory error diagnostic unless explicitly logically rooted. */
+/* Explicitly discard rooted interpretation without changing nodes, IDs, edge lengths or traversal orientation. Unrooted calculations
+   suppress an artificial degree-two storage root when necessary; keeping that vertex preserves existing node references. This is O(1),
+   emits INFO when the flag changes and is idempotent. As with set_rooted(), an active edit must be closed first. */
+crpx_status crpx_tree_unroot (crpx_tree *tree);
+/* Return UNSUPPORTED and emit an explanatory error diagnostic unless logically rooted. */
 crpx_status crpx_tree_require_rooted (const crpx_tree *tree);
 /* The relationship queries return CRPX_NODE_NONE for an absent relationship or invalid node. */
 crpx_node_id crpx_tree_parent (const crpx_tree *tree, crpx_node_id node);
@@ -360,10 +378,25 @@ crpx_status crpx_tree_branch_length (const crpx_tree *tree, crpx_node_id node, d
 /* Side-effect-free presence query, including a present root stem. */
 bool crpx_tree_has_branch_lengths (const crpx_tree *tree);
 
+/* Reading policy only; tree objects continue to expose a single logical-rootedness boolean. FROM_INPUT honours an explicit leading
+   [R]/[&R]/[U]/[&U] declaration and otherwise defaults rooted, including multifurcating roots. ROOTED/UNROOTED declare the input context
+   without requiring annotation edits. A contradictory annotation is an error, rather than a silently discarded declaration. */
+typedef enum {
+  CRPX_TREE_ROOTING_FROM_INPUT = 0,
+  CRPX_TREE_ROOTING_ROOTED,
+  CRPX_TREE_ROOTING_UNROOTED
+} crpx_tree_read_rooting;
+
 /* Parse exactly one semicolon-terminated Newick tree. Supports polytomies, unary nodes, unnamed nodes, internal labels, nested bracket
-   comments and single-quoted labels with doubled quotes. Comments are skipped; underscores are preserved. Error offsets are zero-based byte
-   positions. Numbers use a decimal point irrespective of the process locale. Parsing/writing use iterative traversal. */
+   comments and single-quoted labels with doubled quotes. Rooting declarations are read; other comments are skipped. Unannotated trees
+   default rooted regardless of root degree; this does not resolve polytomies. Underscores are preserved. Error offsets are zero-based byte
+   positions. Numbers use a decimal point irrespective of the process locale. Parsing/writing use iterative traversal. An unannotated
+   successful parse emits a WARNING explaining the rooted default. Construction takes O(input bytes + nodes) time and O(nodes) memory. */
 crpx_status crpx_tree_from_newick (const char *newick, crpx_tree **result, size_t *error_offset);
+/* As from_newick, using the supplied reading policy. Explicit ROOTED/UNROOTED policies avoid the default-assumption warning. Conflicting
+   declarations return INVALID_ARGUMENT at the conflicting comment offset. All failures set *result=NULL; successful results are owned. */
+crpx_status crpx_tree_from_newick_with_rooting (const char *newick, crpx_tree_read_rooting rooting, crpx_tree **result,
+                                                size_t *error_offset);
 crpx_status crpx_tree_to_newick (const crpx_tree *tree, char **result);
 void crpx_tree_string_free (char *string);
 

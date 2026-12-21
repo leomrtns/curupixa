@@ -1,3 +1,15 @@
+Version 0.3.1
+
+Trees and treespaces default to rooted unless explicitly declared unrooted.
+This supersedes the 0.3.0 default, including for multifurcating roots such as
+(A,B,C). The flag records interpretation, not inferred biological evidence.
+Unannotated input emits a warning; [R]/[&R]/[U]/[&U], NEXUS UTREE and new
+*_with_rooting() input-context readers make intent explicit. Conflicting
+rooting declarations return a recoverable error. crpx_tree_unroot() preserves
+node IDs and lengths while clearing rooted interpretation. NJ/BioNJ explicitly
+return unrooted outputs; other constructors and derived outputs were audited.
+See docs/ROOTEDNESS.md for downstream changes to review.
+
 Version 0.3.0
 
 Trees and treespaces now default to logically unrooted, independently of the

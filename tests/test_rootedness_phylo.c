@@ -1,7 +1,7 @@
 /* Copyright (C) 2026 Leonardo de Oliveira Martins
  * SPDX-License-Identifier: MIT */
 /* Verify biological-root contracts independently of parser fixtures. Reversible pruning uses the pulley principle; directed models and
-   root-depth summaries must reject undeclared roots without changing caller outputs. */
+   root-depth summaries must reject explicitly unrooted input without changing caller outputs. */
 #include "phylogenetics.h"
 #include "phylogenetic_regression.h"
 #include <assert.h>
@@ -20,7 +20,7 @@ int
 main (void)
 {
   crpx_tree *tree, *copy;
-  OK (crpx_tree_from_newick ("((A:.2,B:.3):.4,C:.5);", &tree, NULL));
+  OK (crpx_tree_from_newick ("[&U] ((A:.2,B:.3):.4,C:.5);", &tree, NULL));
   assert (!crpx_tree_is_rooted (tree));
   crpx_node_id tips[] = {leaf (tree, "A"), leaf (tree, "B"), leaf (tree, "C")};
   crpx_ancestry_index *ancestry;

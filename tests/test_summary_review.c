@@ -36,6 +36,7 @@ check_representations (size_t taxa)
   OK (crpx_tree_space_new (&reversed));
   for (size_t i = 0; i < 5; i++) {
     OK (crpx_tree_random_binary (taxa, NULL, word, &seed, trees + i));
+    OK (crpx_tree_unroot (trees[i]));
     OK (crpx_tree_space_add (space, trees[i], i + 1));
   }
   for (size_t i = 5; i-- > 0;) {

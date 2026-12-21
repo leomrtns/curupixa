@@ -164,7 +164,7 @@ check_duplicates_and_polytomies (void)
   crpx_tree_space *space;
   crpx_tree *tree;
   OK (crpx_tree_space_new (&space));
-  OK (crpx_tree_from_newick ("((A,B),(C,D));", &tree, NULL));
+  OK (crpx_tree_from_newick ("[&U] ((A,B),(C,D));", &tree, NULL));
   OK (crpx_tree_space_add (space, tree, 2));
   OK (crpx_tree_space_add (space, tree, 7));
   crpx_tree_free (tree);
@@ -180,7 +180,7 @@ check_duplicates_and_polytomies (void)
   crpx_treespace_distribution_free (model);
 
   OK (crpx_tree_space_new (&space));
-  OK (crpx_tree_from_newick ("(A,B,C,D);", &tree, NULL));
+  OK (crpx_tree_from_newick ("[&U] (A,B,C,D);", &tree, NULL));
   OK (crpx_tree_space_add (space, tree, 1));
   crpx_tree_free (tree);
   OK (crpx_treespace_distribution_new (space, NULL, false, &model));
@@ -195,7 +195,7 @@ check_duplicates_and_polytomies (void)
   crpx_tree_space_free (space);
 
   OK (crpx_tree_space_new (&space));
-  OK (crpx_tree_from_newick ("A;", &tree, NULL));
+  OK (crpx_tree_from_newick ("[&U] A;", &tree, NULL));
   OK (crpx_tree_space_add (space, tree, 1));
   crpx_tree_free (tree);
   OK (crpx_treespace_distribution_new (space, NULL, false, &model));

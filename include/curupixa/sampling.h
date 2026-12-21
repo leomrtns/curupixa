@@ -21,13 +21,14 @@ crpx_status crpx_sample_log_weights (const double *weights, size_t count, crpx_u
 crpx_status crpx_sample_permutation (size_t *indices, size_t count, crpx_uniform_function uniform, void *state);
 /* Import a parent array in O(nodes) time. Exactly one parent must be NODE_NONE; remaining entries identify input node indices. Child order
    follows input index. Labels and lengths are node-indexed; NULL omits them, NAN marks missing lengths. The root's optional length is its
-   stem. Input indices need not be topologically sorted; output IDs may differ. Internal labels and unary nodes are supported. */
+   stem. Input indices need not be topologically sorted; output IDs may differ. Internal labels and unary nodes are supported. The result
+   follows the rooted default; call crpx_tree_unroot() for an unrooted parent-array interpretation. */
 crpx_status crpx_tree_from_parents (const crpx_node_id *parents, size_t nodes, const char *const *labels,
                                     const double *lengths, crpx_tree **out);
 /* Leaves are [0,leaves), internal vertices [leaves,2*leaves-1). children has two entries per internal vertex. Every non-root vertex must
    occur exactly once. ages=NULL omits lengths, otherwise ages are finite and parent>=child. labels is leaf-indexed and may be NULL. Node
-   IDs in the resulting tree are independent of these input indices. Explicit ages mark the result logically rooted; without ages the result
-   is unrooted. No input pointers survive construction. */
+   IDs in the resulting tree are independent of these input indices. The resulting history is logically rooted, with or without ages. Call
+   crpx_tree_unroot() if only its unrooted topology is wanted. No input pointers survive construction. */
 crpx_status crpx_tree_from_binary_history (size_t leaves, const size_t *children, size_t root, const double *ages,
                                            const char *const *labels, crpx_tree **out);
 /* Uniformly resolve each multifurcation, preserving logical rootedness and each existing incoming length/label; inserted edges have length

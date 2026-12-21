@@ -73,7 +73,7 @@ test_construction (void)
   CHECK (crpx_tree_reserve (tree, SIZE_MAX) == CRPX_ERROR_OVERFLOW);
   OK (crpx_tree_validate (tree));
   OK (crpx_tree_to_newick (tree, &text));
-  CHECK (!strcmp (text, "[&U] (('A label':0.125),'');"));
+  CHECK (!strcmp (text, "[&R] (('A label':0.125),'');"));
   crpx_tree_string_free (text);
   OK (crpx_tree_clone (tree, &clone));
   OK (crpx_tree_set_label (tree, child, "changed"));

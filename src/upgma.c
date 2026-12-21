@@ -307,6 +307,9 @@ neighbour_joining (const struct crpx_distance_matrix_struct *distances, const ch
                  preserve_negative);
   }
   status = build_cluster_tree (n, labels, children, lengths, result);
+  /* NJ/BioNJ infer an unrooted metric tree; the final join is only a storage root. */
+  if (status == CRPX_OK) status = crpx_tree_set_rooted (*result, false);
+  if (status != CRPX_OK) { crpx_tree_free (*result); *result = NULL; }
 finished:
   free (matrix);
   free (variance);

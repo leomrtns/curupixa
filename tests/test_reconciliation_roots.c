@@ -295,8 +295,8 @@ test_root_contract (void)
   crpx_ancestry_index *index;
   crpx_root_reconciliations *all = NULL;
   crpx_reconciliation *fixed = NULL;
-  OK (crpx_tree_from_newick ("(A,B);", &gene, NULL));
-  OK (crpx_tree_from_newick ("(A,B);", &species, NULL));
+  OK (crpx_tree_from_newick ("[&U] (A,B);", &gene, NULL));
+  OK (crpx_tree_from_newick ("[&U] (A,B);", &species, NULL));
   crpx_node_id mapping[3] = {CRPX_NODE_NONE, 1, 2};
   OK (crpx_ancestry_index_new (species, &index));
   assert (crpx_reconcile_all_roots (gene, index, mapping, CRPX_RECONCILE_ALL_SPECIES, &all) == CRPX_ERROR_UNSUPPORTED);

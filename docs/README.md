@@ -19,7 +19,7 @@ The compact dependency diagram below shows public umbrella inclusion. An arrow m
 
 ![Public umbrella inclusion](dependencies/umbrella-headers.svg)
 ## First program
-A complete program can include one component header. This example reads and writes a topology without declaring a biological root; newly constructed trees are logically unrooted by default.
+A complete program can include one component header. This example reads and writes a topology using the rooted default. `(A,B,C)` would also be rooted, with its polytomy retained. Use `[&U]` or a reader policy for unrooted input.
 
 ```c
 #include <curupixa/phylogenetics.h>
@@ -52,7 +52,7 @@ target_link_libraries(first_curupixa PRIVATE curupixa::phylogenetics)
 
 With an installed library, replace `add_subdirectory(...)` with `find_package(curupixa CONFIG REQUIRED)`. Build with `cmake -S . -B build` and `cmake --build build`. The [build-system guide](build-systems.md) covers installation, package prefixes and optional codecs; these choices do not change the C declarations above.
 ## Logical rootedness, ownership and errors
-The storage root gives traversal an orientation. Biological rootedness is explicit metadata, and the default is unrooted. Mark a tree rooted only when external information or an explicitly selected rooting method justifies that interpretation. Rooted-only calculations check the flag and report recoverable errors. See [rootedness and downstream migration](ROOTEDNESS.md) before updating an existing caller.
+The storage root gives traversal an orientation. Logical rootedness is explicit metadata, and the default interprets that root as rooted, independently of degree. This convention does not supply evidence of ancestry. Explicit `[U]`/`[&U]`, NEXUS `UTREE`, the `*_with_rooting()` readers or `crpx_tree_unroot()` declare unrooted interpretation. The setter `crpx_tree_set_rooted()` remains available, and an explicit rerooting operation marks its result rooted. Rooted-only calculations check the flag and report recoverable errors. See [rootedness and downstream migration](ROOTEDNESS.md) before updating an existing caller.
 
 Tree constructors return owned objects through output pointers. Release each successful object using its matching destructor; borrowed views have lifetimes stated in their header. Prepared models can be read by several workers where documented. Mutable workspaces, output arrays and random streams belong to one calculation at a time.
 

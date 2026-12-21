@@ -305,6 +305,7 @@ test_distance_construction (void)
   CHECK (!distance);
   crpx_tree_free (tree);
   OK (crpx_tree_single_linkage (distances, labels, &tree));
+  CHECK (crpx_tree_is_rooted (tree));
   compare_tree_matrix (tree, distances, labels, 4);
   crpx_tree_free (tree);
   crpx_tree_node_ids_free (order);
@@ -317,6 +318,7 @@ test_distance_construction (void)
   OK (crpx_tree_neighbour_joining (distances, labels, true, &tree));
   CHECK (!crpx_tree_is_rooted (tree));
   OK (crpx_tree_bionj (distances, labels, true, &other));
+  CHECK (!crpx_tree_is_rooted (other));
   compare_tree_matrix (tree, distances, labels, 5);
   compare_tree_matrix (other, distances, labels, 5);
   OK (crpx_tree_rf_distance (tree, source, false, &distance));
@@ -333,6 +335,7 @@ test_distance_construction (void)
   OK (crpx_distance_matrix_set (distances, 0, 2, 1));
   OK (crpx_distance_matrix_set (distances, 1, 2, 5));
   OK (crpx_tree_neighbour_joining (distances, NULL, true, &tree));
+  CHECK (!crpx_tree_is_rooted (tree));
   negative = false;
   for (i = 1; i < crpx_tree_node_count (tree); ++i) {
     OK (crpx_tree_branch_length (tree, (crpx_node_id)i, &length));
@@ -341,6 +344,7 @@ test_distance_construction (void)
   CHECK (negative);
   crpx_tree_free (tree);
   OK (crpx_tree_neighbour_joining (distances, NULL, false, &tree));
+  CHECK (!crpx_tree_is_rooted (tree));
   for (i = 1; i < crpx_tree_node_count (tree); ++i) {
     OK (crpx_tree_branch_length (tree, (crpx_node_id)i, &length));
     CHECK (length >= 0);
@@ -352,15 +356,18 @@ test_distance_construction (void)
   OK (crpx_distance_matrix_new (2, &distances));
   OK (crpx_distance_matrix_set (distances, 0, 1, 6));
   OK (crpx_tree_bionj (distances, NULL, true, &tree));
+  CHECK (!crpx_tree_is_rooted (tree));
   OK (crpx_tree_patristic_distance (tree, find_label (tree, "0"), find_label (tree, "1"), NAN, &length));
   CHECK (length == 6);
   crpx_tree_free (tree);
   crpx_distance_matrix_free (distances);
   OK (crpx_distance_matrix_new (1, &distances));
   OK (crpx_tree_upgma (distances, NULL, &tree));
+  CHECK (crpx_tree_is_rooted (tree));
   CHECK (crpx_tree_node_count (tree) == 1);
   crpx_tree_free (tree);
   OK (crpx_tree_bionj (distances, NULL, true, &tree));
+  CHECK (!crpx_tree_is_rooted (tree));
   CHECK (crpx_tree_node_count (tree) == 1);
   crpx_tree_free (tree);
   crpx_distance_matrix_free (distances);
@@ -373,10 +380,12 @@ test_distance_construction (void)
   OK (crpx_distance_matrix_set (distances, 1, 3, 10));
   OK (crpx_distance_matrix_set (distances, 2, 3, 6));
   OK (crpx_tree_upgma (distances, NULL, &tree));
+  CHECK (crpx_tree_is_rooted (tree));
   OK (crpx_tree_patristic_distance (tree, find_label (tree, "0"), find_label (tree, "3"), NAN, &length));
   CHECK (fabs (length - 26.0 / 3.0) < 1e-12);
   crpx_tree_free (tree);
   OK (crpx_tree_single_linkage (distances, NULL, &tree));
+  CHECK (crpx_tree_is_rooted (tree));
   OK (crpx_tree_patristic_distance (tree, find_label (tree, "0"), find_label (tree, "3"), NAN, &length));
   CHECK (length == 6);
   crpx_tree_free (tree);
@@ -389,6 +398,7 @@ test_distance_construction (void)
   OK (crpx_distance_matrix_set (distances, 1, 3, 9));
   OK (crpx_distance_matrix_set (distances, 2, 3, 8));
   OK (crpx_tree_bionj (distances, NULL, true, &tree));
+  CHECK (!crpx_tree_is_rooted (tree));
   OK (crpx_tree_patristic_distance (tree, find_label (tree, "0"), find_label (tree, "2"), NAN, &length));
   CHECK (length == 4);
   OK (crpx_tree_patristic_distance (tree, find_label (tree, "0"), find_label (tree, "3"), NAN, &length));

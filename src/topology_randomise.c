@@ -128,9 +128,9 @@ crpx_tree_nni (crpx_tree *tree, crpx_node_id node, unsigned child_choice)
   return CRPX_REPORT_STATUS (crpx_tree_swap_subtrees (tree, child, sister));
 }
 
-/* A default-unrooted convenience draw uses the existing edge kernel and journal. Rooted convenience laws below are retained only for
-   explicitly rooted trees. Branch-length transport on general unrooted SPR requires an explicit policy; the topology-only kernel rejects
-   such inputs before changing the tree. */
+/* An unrooted convenience draw uses the existing edge kernel and journal. Rooted convenience laws below are retained only for explicitly
+   rooted trees. Branch-length transport on general unrooted SPR requires an explicit policy; the topology-only kernel rejects such inputs
+   before changing the tree. */
 static crpx_status
 random_unrooted (crpx_tree *tree, crpx_tree_proposal_kind kind, crpx_tree_random_function random_word, void *state)
 {

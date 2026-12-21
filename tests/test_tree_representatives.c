@@ -123,7 +123,7 @@ check_credible_and_reroot (void)
 {
   crpx_tree_space *space = collection (false);
   crpx_tree *tree;
-  OK (crpx_tree_from_newick ("(A,(B,(C,D)));", &tree, NULL));
+  OK (crpx_tree_from_newick ("[&U] (A,(B,(C,D)));", &tree, NULL));
   OK (crpx_tree_space_add (space, tree, 10));
   crpx_tree_free (tree);
   crpx_tree_representatives *r;
@@ -148,7 +148,7 @@ check_kernel_example (void)
   crpx_tree_space *space;
   OK (crpx_tree_space_new (&space));
   OK (crpx_tree_space_set_rooted (space, true));
-  const char *newicks[] = {"(A,(B,(C,D)));", "(A,((B,C),D));"};
+  const char *newicks[] = {"[&U] (A,(B,(C,D)));", "(A,((B,C),D));"};
   for (size_t i = 0; i < 2; ++i) {
     crpx_tree *tree;
     OK (crpx_tree_from_newick (newicks[i], &tree, NULL));
@@ -175,6 +175,7 @@ check_large_bitvectors (void)
   crpx_tree *first, *second;
   OK (crpx_tree_space_new (&space));
   OK (crpx_tree_new (&first));
+  OK (crpx_tree_unroot (first));
   crpx_node_id root, left, right, tip;
   OK (crpx_tree_add_node (first, CRPX_NODE_NONE, &root));
   OK (crpx_tree_add_node (first, root, &left));
