@@ -54,6 +54,11 @@ crpx_tree_comparison_new (const crpx_tree *tree, const crpx_node_id *tips, size_
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   if (!tree || !tips || !taxa) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (rooted && !crpx_tree_is_rooted (tree)) {
+    crpx_diagnostic_message (CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__,
+                             "Rooted comparison requires an explicitly rooted tree");
+    return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
+  }
   size_t nodes = crpx_tree_node_count (tree), words = taxa / 64 + (taxa % 64 != 0);
   if (!nodes || nodes > SIZE_MAX / sizeof (split_record) || nodes > SIZE_MAX / words / sizeof (uint64_t) ||
       taxa > SIZE_MAX / taxa / sizeof (double))

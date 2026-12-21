@@ -11,6 +11,7 @@
 #ifndef CURUPIXA_TRAIT_ASSOCIATION_H
 #define CURUPIXA_TRAIT_ASSOCIATION_H
 #include "tree.h"
+/* Contrasting edge-disjoint pairs are root independent. Binary nodal dispersion requires a logically rooted tree because its sequence of mergers affects the result. */
 #ifdef __cplusplus
 extern "C" {
 #endif

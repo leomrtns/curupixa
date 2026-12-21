@@ -13,6 +13,7 @@
 #include "tree.h"
 #include "distance_matrix.h"
 
+/* LCA and ancestor queries describe storage orientation and remain available on unrooted trees for path algorithms. A rooted RF request requires both trees to be explicitly logically rooted. */
 #ifdef __cplusplus
 extern "C" {
 #endif

@@ -149,8 +149,8 @@ partial_scale (const likelihood_access *a, crpx_node_id node)
   return a->bank[partial_slot (a, node)]->scales + a->block * a->nodes + node;
 }
 
-/* Felsenstein contraction, identical for full and dirty-node pruning. Log scales
-   travel with each node's selected buffer, including impossible subtrees. */
+/* Felsenstein contraction, identical for full and dirty-node pruning. Log scales travel with each node's selected buffer, including
+   impossible subtrees. */
 static crpx_status
 prune_node (const crpx_tree *tree, const crpx_character_data *data, const crpx_substitution_model *model,
             const size_t *tip_index, size_t pattern, likelihood_access *a, crpx_node_id node)
@@ -196,10 +196,33 @@ pattern_score (likelihood_access *a, crpx_node_id root)
   const double *values = partial_values (a, root);
   for (size_t state = 0; state < a->states; state++) {
     double value = a->log_pi[state] + values[state];
-    if (a->joint) { if (value > score) score = value; }
-    else score = crpx_private_likelihood_log_add (score, value);
+    if (a->joint) {
+      if (value > score) score = value;
+    } else score = crpx_private_likelihood_log_add (score, value);
   }
   return score == -INFINITY ? score : score + *partial_scale (a, root);
+}
+
+/* Reversible stationary marginals obey the pulley principle. Joint ancestral maxima and arbitrary directed rates do not. An exponential
+   integral over two artificial-root edges also differs from one integral over their unsplit edge, so callers must select the existing
+   collapsed-root parameterisation explicitly. */
+static crpx_status
+check_root_interpretation (const crpx_tree *tree, const crpx_substitution_model *model,
+                           const crpx_likelihood_options *options, bool joint)
+{
+  if (crpx_tree_is_rooted (tree)) return CRPX_OK;
+  if (joint || !crpx_substitution_model_is_reversible (model)) {
+    crpx_diagnostic_message (CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__,
+                             "This directed or joint-state likelihood requires an explicitly rooted tree");
+    return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
+  }
+  if (options->branch_mode == CRPX_BRANCH_SITEWISE_EXPONENTIAL && !options->collapse_binary_root) {
+    crpx_node_id first = crpx_tree_first_child (tree, crpx_tree_root (tree));
+    crpx_node_id second = first == CRPX_NODE_NONE ? CRPX_NODE_NONE : crpx_tree_next_sibling (tree, first);
+    if (second != CRPX_NODE_NONE && crpx_tree_next_sibling (tree, second) == CRPX_NODE_NONE)
+      return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
+  }
+  return CRPX_OK;
 }
 
 static crpx_status
@@ -212,6 +235,8 @@ evaluate_core (const crpx_tree *tree, const crpx_character_data *data, const crp
   crpx_likelihood_options defaults;
   crpx_likelihood_options_init (&defaults);
   const crpx_likelihood_options *o = options ? options : &defaults;
+  crpx_status root_status = check_root_interpretation (tree, m, o, joint);
+  if (root_status != CRPX_OK) return root_status;
   size_t nodes = crpx_tree_node_count (tree), patterns = crpx_character_data_patterns (data);
   size_t states = m->states, taxa = crpx_character_data_taxa (data);
   if (!nodes || crpx_character_data_states (data) != states ||
@@ -387,15 +412,12 @@ crpx_private_likelihood_evaluate_joint (const crpx_tree *tree, const crpx_charac
   return CRPX_REPORT_STATUS (evaluate_core (tree, data, model, options, workspace, score, NULL, true));
 }
 
-/* Optional sessions keep numerical state separate from the canonical tree.
-   Felsenstein's node contraction depends only on child partials, incoming child
-   kernels and observations. Changed local dependencies therefore invalidate
-   their upward closure; all other accepted partials remain mathematically valid.
-   Each node selects one of two O(patterns*states) slots. A trial writes the other
-   slot only for dirty nodes, and commit flips those selectors. Reject needs no
-   partial copy. Complete kernels and root weights are compared by value, not by
-   model pointer or mutable option-array identity. Two banks and dependency
-   metadata are allocated only when incremental evaluation is enabled. */
+/* Optional sessions keep numerical state separate from the canonical tree. Felsenstein's node contraction depends only on child partials,
+   incoming child kernels and observations. Changed local dependencies therefore invalidate their upward closure; all other accepted
+   partials remain mathematically valid. Each node selects one of two O(patterns*states) slots. A trial writes the other slot only for dirty
+   nodes, and commit flips those selectors. Reject needs no partial copy. Complete kernels and root weights are compared by value, not by
+   model pointer or mutable option-array identity. Two banks and dependency metadata are allocated only when incremental evaluation is
+   enabled. */
 struct crpx_likelihood_session {
   crpx_tree *tree;
   const crpx_character_data *data;
@@ -461,8 +483,7 @@ crpx_likelihood_session_new (crpx_tree *tree, const crpx_character_data *data,
     s->selected = calloc (nodes, 1);
     s->dirty = calloc (nodes, 1);
     crpx_node_id *tips = malloc (taxa * sizeof *tips);
-    if (!s->tip_index || !s->first || !s->next || !s->selected || !s->dirty || !tips)
-      status = CRPX_ERROR_ALLOCATION;
+    if (!s->tip_index || !s->first || !s->next || !s->selected || !s->dirty || !tips) status = CRPX_ERROR_ALLOCATION;
     if (status == CRPX_OK) status = crpx_character_data_map_tips (data, tree, tips, taxa);
     if (status == CRPX_OK) {
       for (size_t node = 0; node < nodes; node++) s->tip_index[node] = SIZE_MAX;
@@ -482,8 +503,8 @@ crpx_likelihood_session_storage_size (const crpx_likelihood_session *s)
 {
   if (!s) return 0;
   return sizeof *s + crpx_likelihood_workspace_storage_size (s->bank[0]) +
-    crpx_likelihood_workspace_storage_size (s->bank[1]) + crpx_tree_workspace_storage_size (s->traversal) +
-    (s->incremental ? s->nodes * (sizeof (size_t) + 2 * sizeof (crpx_node_id) + 2) : 0);
+         crpx_likelihood_workspace_storage_size (s->bank[1]) + crpx_tree_workspace_storage_size (s->traversal) +
+         (s->incremental ? s->nodes * (sizeof (size_t) + 2 * sizeof (crpx_node_id) + 2) : 0);
 }
 
 bool
@@ -604,8 +625,9 @@ begin_session_trial (crpx_likelihood_session *s, crpx_tree_edit *edit)
       crpx_tree_edit_record record;
       crpx_status status = crpx_tree_edit_changes (edit, &record);
       if (status != CRPX_OK) return status;
-      if (record.tree != s->tree || record.old_revision != s->accepted_revision ||
-          record.new_revision != revision || record.rolled_back) return CRPX_ERROR_INVALID_ARGUMENT;
+      if (record.tree != s->tree || record.old_revision != s->accepted_revision || record.new_revision != revision ||
+          record.rolled_back)
+        return CRPX_ERROR_INVALID_ARGUMENT;
       s->edit = edit;
       s->pending = true;
       s->trial_valid = false;
@@ -620,22 +642,25 @@ begin_session_trial (crpx_likelihood_session *s, crpx_tree_edit *edit)
   return CRPX_OK;
 }
 
-/* Compare kernels by their numerical contents. Same-address model replacement and
-   in-place edge-array updates cannot leave stale cached contractions behind. */
+/* Compare kernels by their numerical contents. Same-address model replacement and in-place edge-array updates cannot leave stale cached
+   contractions behind. */
 static crpx_status
 prepare_session_kernels (crpx_likelihood_session *s, const crpx_substitution_model *model,
-                          const crpx_likelihood_options *o)
+                         const crpx_likelihood_options *o)
 {
+  crpx_status root_status = check_root_interpretation (s->tree, model, o, false);
+  if (root_status != CRPX_OK) return root_status;
   crpx_node_id root = crpx_tree_root (s->tree), first = CRPX_NODE_NONE, second = CRPX_NODE_NONE;
   if (o->collapse_binary_root) {
     first = crpx_tree_first_child (s->tree, root);
     if (first != CRPX_NODE_NONE) second = crpx_tree_next_sibling (s->tree, first);
     if (second == CRPX_NODE_NONE || crpx_tree_next_sibling (s->tree, second) != CRPX_NODE_NONE ||
-        !isfinite (o->root_edge_value) || o->root_edge_value < 0) return CRPX_ERROR_INVALID_ARGUMENT;
+        !isfinite (o->root_edge_value) || o->root_edge_value < 0)
+      return CRPX_ERROR_INVALID_ARGUMENT;
   }
   for (size_t state = 0; state < s->states; state++) s->bank[1]->log_pi[state] = log (model->pi[state]);
   bool global = !s->accepted || s->accepted_hky != model->hky || s->accepted_rates != (model->rates != NULL) ||
-    memcmp (s->bank[0]->log_pi, s->bank[1]->log_pi, s->states * sizeof (double));
+                memcmp (s->bank[0]->log_pi, s->bank[1]->log_pi, s->states * sizeof (double));
   memset (s->dirty, 0, s->nodes);
   for (size_t node = 0; node < s->nodes; node++) {
     crpx_node_id child = crpx_tree_first_child (s->tree, (crpx_node_id)node);
@@ -659,7 +684,7 @@ prepare_session_kernels (crpx_likelihood_session *s, const crpx_substitution_mod
     }
     unsigned int slot = s->selected[node];
     bool changed = global || memcmp (s->bank[slot]->kernels + node, &kernel, sizeof kernel) ||
-      s->first[node] != child || s->next[node] != crpx_tree_next_sibling (s->tree, (crpx_node_id)node);
+                   s->first[node] != child || s->next[node] != crpx_tree_next_sibling (s->tree, (crpx_node_id)node);
     s->bank[1 - slot]->kernels[node] = kernel;
     if (changed) s->dirty[node] = 1;
     /* A changed sibling link invalidates its parent's child-product as well. */
@@ -701,8 +726,8 @@ crpx_likelihood_session_evaluate (crpx_likelihood_session *s, const crpx_substit
     if (status == CRPX_OK) status = reserve_session_bank (s->bank[1], s->nodes, patterns, s->states);
     if (status == CRPX_OK) status = prepare_session_kernels (s, model, o);
     if (status == CRPX_OK) {
-      likelihood_access access = {{s->bank[0], s->bank[1]}, s->selected, s->dirty,
-        s->nodes, s->states, 0, s->bank[1]->log_pi, true, false};
+      likelihood_access access = {{s->bank[0], s->bank[1]}, s->selected, s->dirty, s->nodes, s->states, 0,
+                                  s->bank[1]->log_pi,       true,        false};
       const crpx_node_id *order = crpx_tree_workspace_postorder (s->traversal);
       const size_t *weights = crpx_character_data_pattern_weights (s->data);
       crpx_node_id root = crpx_tree_root (s->tree);

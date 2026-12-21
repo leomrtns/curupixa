@@ -22,6 +22,7 @@ struct crpx_tree_space {
   space_entry *entries;
   size_t size, capacity;
   uint64_t total_weight;
+  bool rooted, rooted_declared;
 };
 
 crpx_status
@@ -47,6 +48,30 @@ crpx_tree_space_size (const crpx_tree_space *space)
 {
   return space ? space->size : 0;
 }
+bool
+crpx_tree_space_is_rooted (const crpx_tree_space *space)
+{
+  return space && space->rooted;
+}
+
+crpx_status
+crpx_tree_space_set_rooted (crpx_tree_space *space, bool rooted)
+{
+  if (!space) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  /* Check before writes so that an overflow cannot leave mixed interpretations. Trees are owned by the collection. */
+  for (size_t i = 0; i < space->size; ++i)
+    if (crpx_tree_is_rooted (space->entries[i].tree) != rooted &&
+        crpx_tree_revision (space->entries[i].tree) == UINT64_MAX)
+      return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  for (size_t i = 0; i < space->size; ++i) {
+    crpx_status status = crpx_tree_set_rooted (space->entries[i].tree, rooted);
+    if (status != CRPX_OK) return status;
+  }
+  space->rooted = rooted;
+  space->rooted_declared = true;
+  return CRPX_OK;
+}
+
 uint64_t
 crpx_tree_space_total_weight (const crpx_tree_space *space)
 {
@@ -91,10 +116,14 @@ space_take (crpx_tree_space *space, crpx_tree *tree, uint64_t weight)
 {
   crpx_status status;
   if (!weight) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if ((space->size || space->rooted_declared) && space->rooted != crpx_tree_is_rooted (tree))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (space->size == SIZE_MAX || UINT64_MAX - space->total_weight < weight)
     return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   status = space_reserve (space, space->size + 1);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
+  space->rooted = crpx_tree_is_rooted (tree);
+  space->rooted_declared = true;
   space->entries[space->size].tree = tree;
   space->entries[space->size++].weight = weight;
   space->total_weight += weight;
@@ -127,6 +156,8 @@ crpx_tree_space_clone (const crpx_tree_space *space, crpx_tree_space **result)
   if (!space) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   status = crpx_tree_space_new (&copy);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
+  copy->rooted = space->rooted;
+  copy->rooted_declared = space->rooted_declared;
   for (i = 0; i < space->size; ++i) {
     status = crpx_tree_space_add (copy, space->entries[i].tree, space->entries[i].weight);
     if (status != CRPX_OK) { crpx_tree_space_free (copy); return CRPX_REPORT_STATUS (status); }
@@ -358,6 +389,10 @@ parse_nexus_statement (newick_stream *stream)
     if (!nexus_equal (token, "=")) { status = CRPX_ERROR_PARSE; goto finished; }
     status = crpx_tree_from_newick (stream->text + position, &tree, &local_offset);
     if (status != CRPX_OK) { position += local_offset; goto finished; }
+    if (nexus_equal (command, "utree")) {
+      status = crpx_tree_set_rooted (tree, false);
+      if (status != CRPX_OK) goto finished;
+    }
     if (stream->translation)
       for (i = 0; i < crpx_tree_node_count (tree); ++i) {
         if (crpx_tree_first_child (tree, (crpx_node_id)i) != CRPX_NODE_NONE) continue;
@@ -473,11 +508,16 @@ crpx_tree_space_add_trees (crpx_tree_space *space, const char *text, size_t *err
   if (error_offset) *error_offset = stream.error_offset;
   free (stream.text);
   clear_translation (&stream);
+  if (status == CRPX_OK && incoming->size && (space->size || space->rooted_declared) &&
+      space->rooted != incoming->rooted)
+    status = CRPX_ERROR_INVALID_ARGUMENT;
   if (status == CRPX_OK) {
     if (SIZE_MAX - space->size < incoming->size || UINT64_MAX - space->total_weight < incoming->total_weight)
       status = CRPX_ERROR_OVERFLOW;
     else status = space_reserve (space, space->size + incoming->size);
     if (status == CRPX_OK && incoming->size) {
+      space->rooted = incoming->rooted;
+      space->rooted_declared = true;
       memcpy (space->entries + space->size, incoming->entries, incoming->size * sizeof (*space->entries));
       space->size += incoming->size;
       space->total_weight += incoming->total_weight;
@@ -563,8 +603,11 @@ crpx_tree_space_compact (crpx_tree_space *space, bool rooted)
   size_t old_size, old_capacity;
   uint64_t old_weight;
   if (!space) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (rooted && !space->rooted) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
   status = crpx_tree_space_new (&compacted);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
+  compacted->rooted = space->rooted;
+  compacted->rooted_declared = space->rooted_declared;
   for (i = 0; i < space->size; ++i) {
     for (j = 0; j < compacted->size; ++j) {
       status = crpx_tree_rf_distance (space->entries[i].tree, compacted->entries[j].tree, rooted, &distance);
@@ -609,6 +652,8 @@ crpx_tree_space_select (const crpx_tree_space *space, size_t burnin, size_t thin
   if (!space || !thin) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   status = crpx_tree_space_new (&selected);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
+  selected->rooted = space->rooted;
+  selected->rooted_declared = space->rooted_declared;
   for (i = burnin; i < space->size;) {
     status = crpx_tree_space_add (selected, space->entries[i].tree, space->entries[i].weight);
     if (status != CRPX_OK) { crpx_tree_space_free (selected); return CRPX_REPORT_STATUS (status); }
@@ -626,12 +671,16 @@ crpx_tree_space_merge (crpx_tree_space *space, const crpx_tree_space *from, uint
   crpx_status status;
   size_t i;
   if (!space || !from || !multiplier) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (from->size && (space->size || space->rooted_declared) && space->rooted != from->rooted)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (from->total_weight > (UINT64_MAX - space->total_weight) / multiplier || SIZE_MAX - space->size < from->size)
     return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   status = crpx_tree_space_clone (from, &incoming);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   status = space_reserve (space, space->size + incoming->size);
   if (status == CRPX_OK && incoming->size) {
+    space->rooted = incoming->rooted;
+    space->rooted_declared = true;
     for (i = 0; i < incoming->size; ++i) incoming->entries[i].weight *= multiplier;
     memcpy (space->entries + space->size, incoming->entries, incoming->size * sizeof (*space->entries));
     space->size += incoming->size;

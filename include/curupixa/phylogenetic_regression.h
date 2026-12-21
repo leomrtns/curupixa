@@ -12,6 +12,7 @@
 #define CURUPIXA_PHYLOGENETIC_REGRESSION_H
 #include "tree.h"
 #include "gaussian.h"
+/* Brownian covariance/prediction requires explicit logical rootedness. Stationary OU covariance depends only on path distance and also accepts unrooted trees. */
 #ifdef __cplusplus
 extern "C" {
 #endif

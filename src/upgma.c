@@ -163,6 +163,8 @@ chain_clustering (const struct crpx_distance_matrix_struct *distances, const cha
     --active;
   }
   status = build_cluster_tree (n, labels, children, lengths, result);
+  /* UPGMA/single linkage explicitly infer a hierarchy; NJ/BioNJ below infer an unrooted topology. */
+  if (status == CRPX_OK) status = crpx_tree_set_rooted (*result, true);
 finished:
   free (matrix);
   free (height);

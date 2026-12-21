@@ -11,6 +11,7 @@
 #ifndef CURUPIXA_RECONCILIATION_ROOTS_H
 #define CURUPIXA_RECONCILIATION_ROOTS_H
 #include "ancestry_index.h"
+/* The gene tree may be logically unrooted or rooted; a rooted gene input emits a warning because all edge roots are evaluated. The species ancestry snapshot must be logically rooted. Root examination never changes either input. */
 #ifdef __cplusplus
 extern "C" {
 #endif

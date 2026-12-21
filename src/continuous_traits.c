@@ -42,7 +42,8 @@ tree_prepare (const crpx_tree *tree, const crpx_node_id *tips, const double *val
               continuous_tree *index)
 {
   if (!tree || !tips || !values) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  crpx_status status = crpx_tree_validate (tree);
+  /* Brownian root estimation and PIC direction require a declared biological root. */
+  crpx_status status = crpx_tree_validate_policy (tree, CRPX_TREE_REQUIRE_ROOTED);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   index->nodes = crpx_tree_node_count (tree);
   index->tips = crpx_tree_leaf_count (tree);

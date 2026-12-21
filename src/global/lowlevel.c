@@ -161,6 +161,16 @@ crpx_logger_status_callback (void *context, crpx_status status, const char *file
   crpx_logger_message (level, file, line, context, "%s: %s", function ? function : "?", crpx_status_string (status));
 }
 
+void
+crpx_logger_diagnostic_callback (void *context, crpx_diagnostic_level level, const char *file, int line,
+                                 const char *function, const char *message)
+{
+  uint8_t severity = level == CRPX_DIAGNOSTIC_ERROR     ? CRPX_LOGLEVEL_ERROR
+                     : level == CRPX_DIAGNOSTIC_WARNING ? CRPX_LOGLEVEL_WARN
+                                                        : CRPX_LOGLEVEL_INFO;
+  crpx_logger_message (severity, file, line, context, "%s: %s", function ? function : "?", message ? message : "");
+}
+
 uint8_t
 crpx_logger_get_error (crpx_global_t context)
 {

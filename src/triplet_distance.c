@@ -20,6 +20,12 @@ crpx_triplet_index_new (const crpx_tree *tree, const crpx_node_id *tips, size_t 
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   if (!tree || (taxa && !tips)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  /* A resolved rooted triple is not defined by an arbitrary storage root. */
+  if (!crpx_tree_is_rooted (tree)) {
+    crpx_diagnostic_message (CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__,
+                             "Rooted triples require an explicitly rooted tree");
+    return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
+  }
   if (taxa && taxa > SIZE_MAX / taxa / sizeof (uint32_t)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   crpx_ancestry_index *ancestry = NULL;
   crpx_status status = crpx_ancestry_index_new (tree, &ancestry);

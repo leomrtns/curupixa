@@ -12,7 +12,7 @@ struct crpx_ancestry_index {
   crpx_node_id *ancestors;
   uint32_t *depth;
   uint8_t *leaves;
-  bool binary;
+  bool binary, rooted;
 };
 crpx_status
 crpx_ancestry_index_new (const crpx_tree *tree, crpx_ancestry_index **out)
@@ -36,6 +36,7 @@ crpx_ancestry_index_new (const crpx_tree *tree, crpx_ancestry_index **out)
   index->nodes = n;
   index->levels = levels;
   index->binary = true;
+  index->rooted = crpx_tree_is_rooted (tree);
   index->ancestors = malloc (n * levels * sizeof (crpx_node_id));
   index->depth = malloc (n * sizeof (uint32_t));
   index->leaves = calloc (n, sizeof (uint8_t));
@@ -99,6 +100,11 @@ bool
 crpx_ancestry_index_is_binary (const crpx_ancestry_index *i)
 {
   return i && i->binary;
+}
+bool
+crpx_ancestry_index_is_rooted (const crpx_ancestry_index *index)
+{
+  return index && index->rooted;
 }
 crpx_status
 crpx_ancestry_index_lca (const crpx_ancestry_index *i, crpx_node_id a, crpx_node_id b, crpx_node_id *out)

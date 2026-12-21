@@ -72,6 +72,10 @@ crpx_tree_root_mad (const crpx_tree *tree, crpx_rooting_workspace *workspace, cr
 static crpx_status
 locate (const crpx_tree *tree, crpx_rooting_workspace *workspace, crpx_root_location *out, unsigned method)
 {
+  if (crpx_tree_is_rooted (tree))
+    crpx_diagnostic_message (CRPX_DIAGNOSTIC_WARNING, __FILE__, __LINE__, __func__,
+                             "Selecting another root for an already logically rooted tree");
+
   if (!tree || !out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_status status =
       crpx_tree_validate_policy (tree, CRPX_TREE_REQUIRE_COMPLETE_LENGTHS | CRPX_TREE_REQUIRE_NONNEGATIVE_LENGTHS);

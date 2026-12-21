@@ -91,6 +91,9 @@ prepare_context (const crpx_tree *tree, const crpx_node_id *tips, size_t count,
       options->kind < CRPX_TRAIT_BROWNIAN || options->kind > CRPX_TRAIT_OU_STATIONARY ||
       (options->kind == CRPX_TRAIT_OU_STATIONARY && (!isfinite (options->alpha) || options->alpha <= 0)))
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  /* Stationary OU depends only on patristic distance; Brownian covariance is measured from a biological root. */
+  if (!crpx_tree_is_rooted (tree) && options->kind != CRPX_TRAIT_OU_STATIONARY)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
   if (count > SIZE_MAX / count / sizeof (double)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   context->tree = tree;
   context->nodes = crpx_tree_node_count (tree);

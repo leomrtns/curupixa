@@ -22,7 +22,7 @@ main (void)
       crpx_tree_prior prior = {(crpx_tree_prior_kind)kind, 2, 1, 5, 100};
       crpx_tree *tree;
       OK (crpx_tree_prior_sample (&prior, leaves, NULL, uniform, &stream, &tree));
-      assert (crpx_tree_leaf_count (tree) == leaves);
+      assert (crpx_tree_leaf_count (tree) == leaves && crpx_tree_is_rooted (tree));
       OK (crpx_tree_validate_policy (tree, CRPX_TREE_REQUIRE_BINARY));
       double value;
       OK (crpx_tree_prior_log_density (&prior, tree, &value));
@@ -42,7 +42,9 @@ main (void)
   crpx_tree *tree;
   OK (crpx_tree_from_newick ("(A:2,B:2);", &tree, NULL));
   crpx_tree_prior prior = {CRPX_TREE_PRIOR_COALESCENT, 1, 0, 5, 10};
-  double value;
+  double value = 123;
+  assert (crpx_tree_prior_log_density (&prior, tree, &value) == CRPX_ERROR_UNSUPPORTED && value == 123);
+  OK (crpx_tree_set_rooted (tree, true));
   OK (crpx_tree_prior_log_density (&prior, tree, &value));
   assert (fabs (value + log (10) + .2) < 1e-12);
   prior.kind = CRPX_TREE_PRIOR_UNIFORM;
@@ -78,6 +80,7 @@ main (void)
       OK (crpx_tree_add_node (tree, root, &b));
       OK (crpx_tree_set_branch_length (tree, a, age));
       OK (crpx_tree_set_branch_length (tree, b, age));
+      OK (crpx_tree_set_rooted (tree, true));
       OK (crpx_tree_prior_log_density (&distribution, tree, &value));
       integral += exp (value) * 2 / steps;
       crpx_tree_free (tree);
@@ -92,6 +95,17 @@ main (void)
     const char *label = crpx_tree_label (resolved, (crpx_node_id)node);
     if (label && label[0] >= 'A' && label[0] <= 'D') candidate_tips[label[0] - 'A'] = (crpx_node_id)node;
   }
+  OK (crpx_tree_resolution_log_density (star, constraint_tips, resolved, candidate_tips, 4, &value));
+  assert (!crpx_tree_is_rooted (resolved) && fabs (value + log (3)) < 1e-12);
+  /* Equivalent unrooted candidates may be stored at a degree-three vertex. */
+  crpx_tree *three_way;
+  OK (crpx_tree_from_newick ("(A,B,(C,D));", &three_way, NULL));
+  crpx_node_id three_tips[] = {1, 2, 4, 5};
+  OK (crpx_tree_resolution_log_density (star, constraint_tips, three_way, three_tips, 4, &value));
+  assert (fabs (value + log (3)) < 1e-12);
+  crpx_tree_free (three_way);
+  OK (crpx_tree_set_rooted (star, true));
+  OK (crpx_tree_set_rooted (resolved, true));
   OK (crpx_tree_resolution_log_density (star, constraint_tips, resolved, candidate_tips, 4, &value));
   assert (fabs (value + log (15)) < 1e-12);
   crpx_tree_free (star);

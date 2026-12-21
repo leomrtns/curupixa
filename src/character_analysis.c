@@ -96,6 +96,8 @@ crpx_character_analysis_parsimony (const crpx_tree *tree, const crpx_character_d
       if (!isfinite (costs[i]) || costs[i] < 0 || (i / states == i % states && costs[i] != 0))
         return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   }
+  if (!crpx_tree_is_rooted (tree) && costs && !crpx_private_parsimony_metric (costs, states))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
   crpx_status status = reserve_work (analysis, nodes, states, patterns, taxa);
   if (status == CRPX_OK) status = crpx_character_data_map_tips (data, tree, analysis->tips, taxa);
   if (status == CRPX_OK) status = crpx_tree_workspace_refresh (analysis->traversal, tree);

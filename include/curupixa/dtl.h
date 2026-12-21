@@ -13,6 +13,7 @@
 #ifndef CURUPIXA_DTL_H
 #define CURUPIXA_DTL_H
 #include "tree.h"
+/* Species preparation and gene evaluation require logically rooted trees. Unrooted inputs return UNSUPPORTED; storage orientation is insufficient. A biological root and any prior over alternative roots must be supplied explicitly before these directed event models are evaluated. */
 #ifdef __cplusplus
 extern "C" {
 #endif

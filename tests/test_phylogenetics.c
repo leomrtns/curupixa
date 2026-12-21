@@ -66,7 +66,9 @@ reconcile_case (const char *newick, uint64_t duplications, uint64_t losses, uint
   crpx_tree *gene, *species;
   crpx_reconciliation *r;
   OK (crpx_tree_from_newick (newick, &gene, NULL));
+  OK (crpx_tree_set_rooted (gene, true));
   OK (crpx_tree_from_newick ("((A,B),C);", &species, NULL));
+  OK (crpx_tree_set_rooted (species, true));
   size_t nodes = crpx_tree_node_count (gene);
   crpx_node_id *mapping = malloc (nodes * sizeof (*mapping));
   assert (mapping);

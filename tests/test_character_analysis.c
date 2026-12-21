@@ -60,6 +60,7 @@ test_exhaustive (void)
   for (size_t i = 0; i < 3; ++i) {
     crpx_tree *tree;
     OK (crpx_tree_from_newick (trees[i], &tree, NULL));
+    OK (crpx_tree_set_rooted (tree, true));
     for (size_t model = 0; model < 2; ++model) {
       double total, expected = 0;
       const double *matrix = model ? costs : NULL;
@@ -93,6 +94,7 @@ test_data_and_large_states (void)
   assert (crpx_character_data_pattern_data (data)[69] == 1);
   crpx_tree *tree;
   OK (crpx_tree_from_newick ("(B,A);", &tree, NULL));
+  OK (crpx_tree_set_rooted (tree, true));
   crpx_character_analysis *analysis;
   OK (crpx_character_analysis_new (&analysis));
   double score;
@@ -139,6 +141,7 @@ test_failures (void)
   crpx_tree *tree;
   OK (crpx_character_analysis_new (&analysis));
   OK (crpx_tree_from_newick ("(A,B);", &tree, NULL));
+  OK (crpx_tree_set_rooted (tree, true));
   double score = -7;
 #if SIZE_MAX > 9007199254740992ULL
   const size_t huge[] = {UINT64_C (9007199254740993)};
@@ -152,6 +155,7 @@ test_failures (void)
   OK (crpx_character_data_from_binary (names, 2, 1, values, NULL, true, &data));
   crpx_tree *bad;
   OK (crpx_tree_from_newick ("(A,A);", &bad, NULL));
+  OK (crpx_tree_set_rooted (bad, true));
   crpx_node_id mapping[] = {77, 88};
   assert (crpx_character_data_map_tips (data, bad, mapping, 2) == CRPX_ERROR_TOPOLOGY && mapping[0] == 77 &&
           mapping[1] == 88);
@@ -209,6 +213,7 @@ test_concurrent_analysis (void)
   crpx_substitution_model *model;
   crpx_character_analysis *serial;
   OK (crpx_tree_from_newick ("((A:0.1,B:0.2):0.3,(C:0.4,D:0.5):0.6);", &tree, NULL));
+  OK (crpx_tree_set_rooted (tree, true));
   OK (crpx_character_data_from_states (names, 4, 3, 3, observations, weights, true, &data));
   OK (crpx_substitution_model_poisson (3, &model));
   OK (crpx_character_analysis_new (&serial));

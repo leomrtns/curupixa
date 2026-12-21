@@ -8,6 +8,7 @@
    End module map. */
 #ifndef CURUPIXA_PHYLOGENETICS_H
 #define CURUPIXA_PHYLOGENETICS_H
+#include "core.h"
 #include "global/global_variable.h"
 #include "index_arrangement.h"
 #include "quasi_random.h"
@@ -37,6 +38,9 @@
 #include "topology_randomise.h"
 #include "upgma.h"
 #include "newick_space.h"
+#include "tree_summary.h"
+#include "treespace_rooting.h"
+#include "tree_representatives.h"
 #include "prob_distribution.h"
 #include "svd.h"
 #include "distance_generator.h"

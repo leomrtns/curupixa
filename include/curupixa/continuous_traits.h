@@ -12,6 +12,7 @@
 #ifndef CURUPIXA_CONTINUOUS_TRAITS_H
 #define CURUPIXA_CONTINUOUS_TRAITS_H
 #include "tree.h"
+/* These root-mean/PIC interfaces require crpx_tree_is_rooted(tree). Unrooted trees return UNSUPPORTED; choose and report a biological rooting before fitting. Stationary root-independent OU covariance is available through phylogenetic_regression.h. */
 #ifdef __cplusplus
 extern "C" {
 #endif

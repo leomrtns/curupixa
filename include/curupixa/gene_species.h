@@ -8,6 +8,7 @@
    End module map. */
 #ifndef CURUPIXA_GENE_SPECIES_H
 #define CURUPIXA_GENE_SPECIES_H
+#include "phylogenetics.h"
 #include "reconciliation.h"
 #include "reconciliation_roots.h"
 #include "taxon_map.h"

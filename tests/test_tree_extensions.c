@@ -133,11 +133,12 @@ validation (void)
   crpx_tree_free (tree);
   OK (crpx_tree_from_newick ("(A,A,);", &tree, NULL));
   OK (crpx_tree_validate_policy (tree, 0));
+  assert (crpx_tree_validate_policy (tree, CRPX_TREE_REQUIRE_ROOTED) == CRPX_ERROR_UNSUPPORTED);
   assert (crpx_tree_validate_policy (tree, CRPX_TREE_REQUIRE_NAMED_TIPS) == CRPX_ERROR_INVALID_ARGUMENT);
   assert (crpx_tree_validate_policy (tree, CRPX_TREE_REQUIRE_UNIQUE_TIPS) == CRPX_ERROR_INVALID_ARGUMENT);
   assert (crpx_tree_validate_policy (tree, CRPX_TREE_REQUIRE_COMPLETE_LENGTHS) == CRPX_ERROR_NOT_FOUND);
   assert (crpx_tree_validate_policy (tree, CRPX_TREE_REQUIRE_BINARY) == CRPX_ERROR_UNSUPPORTED);
-  assert (crpx_tree_validate_policy (tree, UINT32_C (128)) == CRPX_ERROR_INVALID_ARGUMENT);
+  assert (crpx_tree_validate_policy (tree, UINT32_C (256)) == CRPX_ERROR_INVALID_ARGUMENT);
   crpx_tree_free (tree);
 }
 int

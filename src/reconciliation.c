@@ -51,8 +51,10 @@ crpx_reconcile_lca (const crpx_tree *gene, const crpx_tree *species, const crpx_
   if (!gene || !species || !gn || !sn || !leaf_map) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (gn > SIZE_MAX / sizeof (uint64_t) || sn > SIZE_MAX / sizeof (uint64_t))
     return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
-  status = crpx_tree_validate (gene);
-  if (status == CRPX_OK) status = crpx_tree_validate (species);
+  /* Fixed-root reconciliation has no biological meaning without both supplied roots. For an unrooted gene use the two-pass
+     crpx_reconcile_all_roots_into API. */
+  status = crpx_tree_validate_policy (gene, CRPX_TREE_REQUIRE_ROOTED);
+  if (status == CRPX_OK) status = crpx_tree_validate_policy (species, CRPX_TREE_REQUIRE_ROOTED);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   if (!is_binary (gene) || !is_binary (species)) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
   for (size_t node = 0; node < gn; ++node) if (crpx_tree_first_child (gene, (crpx_node_id)node) == CRPX_NODE_NONE) {

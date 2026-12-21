@@ -28,18 +28,21 @@ phylogenetics_sources = rooting.c assignment.c graph.c kmedoids.c hdbscan.c inde
   likelihood.c likelihood_kernel_internal.c continuous_traits.c reconstruction.c quartet_distance.c \
   tanglegram.c dtl.c clock.c particle_weights.c sampling.c quasi_sequence.c tree_comparison.c triplet_distance.c \
   phylogenetic_regression.c trait_association.c stochastic_mapping.c tip_correspondence.c
+phylogenetics_sources += tree_summary.c tree_representatives.c treespace_rooting.c
+phylogenetics_headers += $(top_srcdir)/include/curupixa/tree_summary.h $(top_srcdir)/include/curupixa/tree_representatives.h $(top_srcdir)/include/curupixa/treespace_rooting.h
 phylogenetics_headers += $(top_srcdir)/include/curupixa/tree_edit.h $(top_srcdir)/include/curupixa/likelihood_session.h
 gene_species_headers = $(top_srcdir)/include/curupixa/reconciliation.h $(top_srcdir)/include/curupixa/reconciliation_roots.h $(top_srcdir)/include/curupixa/taxon_map.h $(top_srcdir)/include/curupixa/gene_species_distances.h $(top_srcdir)/include/curupixa/paralog_quartets.h $(top_srcdir)/include/curupixa/gene_species.h
 gene_species_sources = reconciliation.c reconciliation_roots.c taxon_map.c gene_species_distances.c paralog_quartets.c
 inference_headers = $(top_srcdir)/include/curupixa/inference.h $(top_srcdir)/include/curupixa/amalgamation.h $(top_srcdir)/include/curupixa/tree_search.h $(top_srcdir)/include/curupixa/tree_prior.h $(top_srcdir)/include/curupixa/molecular_clock.h
-inference_sources = inference.c amalgamation.c tree_search.c tree_prior.c molecular_clock.c
+inference_headers += $(top_srcdir)/include/curupixa/treespace_sampling.h
+inference_sources = treespace_sampling.c  inference.c amalgamation.c tree_search.c tree_prior.c molecular_clock.c
 noinst_HEADERS = priority_queue_internal.h union_find_internal.h clustering_internal.h probability_special_internal.h probability_coefficients_internal.h parsimony_internal.h substitution_model_internal.h likelihood_kernel_internal.h \
   topology_counts_internal.h gaussian_internal.h numerics_internal.h
 
 otherincludedir = $(includedir)/curupixa
 otherinclude_HEADERS = $(top_srcdir)/include/curupixa/empirical_statistics.h $(top_srcdir)/include/curupixa/core.h $(top_srcdir)/include/curupixa/numerics.h $(top_srcdir)/include/curupixa/random_stream.h $(top_srcdir)/include/curupixa/status.h $(top_srcdir)/include/curupixa/svd.h $(top_srcdir)/include/curupixa/gaussian.h $(top_srcdir)/include/curupixa/prob_distribution.h
 if BUILD_PHYLOGENETICS
-otherinclude_HEADERS += $(top_srcdir)/include/curupixa/curupixa.h $(phylogenetics_headers) $(gene_species_headers) $(inference_headers)
+otherinclude_HEADERS += $(phylogenetics_headers)
 endif
 
 lib_LTLIBRARIES = libcurupixa_core.la
@@ -67,4 +70,13 @@ lib_LTLIBRARIES += libcurupixa_inference.la
 libcurupixa_inference_la_SOURCES = $(inference_sources) $(inference_headers)
 libcurupixa_inference_la_LIBADD = libcurupixa_gene_species.la
 libcurupixa_inference_la_LDFLAGS = -version-info 0:0:0 @OPENMP_CFLAGS@
+endif
+
+# Install an all-available-components umbrella for full and component-limited builds.
+nodist_otherinclude_HEADERS = curupixa.h
+if BUILD_GENE_SPECIES
+otherinclude_HEADERS += $(gene_species_headers)
+endif
+if BUILD_INFERENCE
+otherinclude_HEADERS += $(inference_headers)
 endif

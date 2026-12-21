@@ -1,0 +1,18 @@
+Version 0.3.0
+
+Trees and treespaces now default to logically unrooted, independently of the
+storage root. Root-dependent operations require an explicit rooted declaration.
+Existing applications that used unannotated Newick for rooted models must mark
+those trees or collections rooted before preparing analyses. See
+`docs/ROOTEDNESS.md` for downstream migration and the module audits.
+
+Added majority/extended consensus, empirical MAP, rooted MCC and unrooted
+bipartition credibility, HIPSTR/MrHIPSTR, quartet reconstruction, weighted
+representatives, MAST/KAST, MAPminer, empirical and generative sampling, and
+inspectable distribution diagnostics. Exactness, search budgets and heuristic
+sampling-density limitations are explicit in the public contracts.
+
+Public umbrella names are unchanged. phylogenetics.h includes core.h, higher
+umbrellas include their prerequisites, and installed curupixa.h exposes all
+enabled components. Documentation follows headers and targets and includes
+complete C/H dependency diagrams. Persistent development rules live in AGENTS.md.

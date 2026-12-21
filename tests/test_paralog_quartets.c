@@ -21,6 +21,7 @@ check_family (const char *newick, bool two_loci, bool pectinate)
 {
   crpx_tree *gene, *species, *other, *star;
   OK (crpx_tree_from_newick (newick, &gene, NULL));
+  OK (crpx_tree_set_rooted (gene, true));
   OK (crpx_tree_from_newick ("((A,B),(C,D));", &species, NULL));
   OK (crpx_tree_from_newick ("((A,C),(B,D));", &other, NULL));
   OK (crpx_tree_from_newick ("(A,B,C,D);", &star, NULL));

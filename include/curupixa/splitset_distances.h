@@ -15,6 +15,7 @@
 #define CURUPIXA_SPLITSET_DISTANCES_H
 #include "tree.h"
 #include "bipartition.h"
+/* These canonical unrooted split operations accept either logical rootedness and ignore the storage-root placement. */
 #ifdef __cplusplus
 extern "C" {
 #endif

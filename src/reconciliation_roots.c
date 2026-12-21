@@ -326,7 +326,17 @@ crpx_reconcile_all_roots_into (const crpx_tree *gene, const crpx_ancestry_index 
   if (!gene || !species || !tip_map || !workspace ||
       (scope != CRPX_RECONCILE_ALL_SPECIES && scope != CRPX_RECONCILE_REPRESENTED_SPECIES))
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (crpx_tree_is_rooted (gene))
+    crpx_diagnostic_message (
+        CRPX_DIAGNOSTIC_WARNING, __FILE__, __LINE__, __func__,
+        "All-root reconciliation examines alternative gene roots without changing the supplied biological root");
   size_t gene_nodes = crpx_tree_node_count (gene), species_nodes = crpx_ancestry_index_nodes (species);
+  /* The gene root is deliberately ignored; species ancestry still requires an explicit biological root. */
+  if (!crpx_ancestry_index_is_rooted (species)) {
+    crpx_diagnostic_message (CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__,
+                             "Species ancestry requires an explicitly rooted species tree");
+    return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
+  }
   if (!gene_nodes || !crpx_ancestry_index_is_binary (species)) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
   crpx_status status = crpx_tree_validate (gene);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);

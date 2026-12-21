@@ -270,6 +270,8 @@ crpx_tree_rf_distance (const crpx_tree *first, const crpx_tree *second, bool roo
   bool replaced;
   crpx_status status;
   if (!first || !second || !result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (rooted && (!crpx_tree_is_rooted (first) || !crpx_tree_is_rooted (second)))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
   status = crpx_tree_validate (first);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   status = crpx_tree_validate (second);

@@ -11,6 +11,7 @@
 #define CURUPIXA_CHARACTER_ANALYSIS_H
 #include "character_data.h"
 #include "likelihood.h"
+/* Unordered parsimony is root invariant. Custom costs on an unrooted tree must satisfy symmetry and the triangle inequality; otherwise UNSUPPORTED is returned rather than using the storage orientation as biology. */
 #ifdef __cplusplus
 extern "C" {
 #endif

@@ -12,6 +12,7 @@
 #ifndef CURUPIXA_PARALOG_QUARTETS_H
 #define CURUPIXA_PARALOG_QUARTETS_H
 #include "quartet_distance.h"
+/* Gene preparation requires an explicitly rooted gene tree because duplication/speciation tags and triple LCAs are directed. The candidate species quartet index remains an unrooted comparison. */
 #ifdef __cplusplus
 extern "C" {
 #endif

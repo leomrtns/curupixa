@@ -1,0 +1,82 @@
+# `<curupixa/sequence_hash.h>`
+Split-rotation rolling hashes for DNA, protein and byte windows, complementing rolling_hash.h.
+
+Include `<curupixa/sequence_hash.h>` and link `curupixa::phylogenetics`. [Public header](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/sequence_hash.h) · [Header index](../header-reference.md) · [File dependency graphs](../dependencies.md).
+
+Scientific and implementation guides: [ROOTEDNESS](../ROOTEDNESS.md), [tree design](../tree-design.md), [comparison and inference](../comparison-and-inference.md).
+## Included public interfaces
+| Header | Declaration coverage |
+| --- | --- |
+| [`status.h`](status.md) | Included automatically. |
+## Public functions
+[`crpx_sequence_hash_free()`](#crpx_sequence_hash_free), [`crpx_sequence_hash_new()`](#crpx_sequence_hash_new), [`crpx_sequence_hash_next()`](#crpx_sequence_hash_next), [`crpx_sequence_hash_reset()`](#crpx_sequence_hash_reset), [`crpx_sequence_hash_set_map()`](#crpx_sequence_hash_set_map).
+### crpx_sequence_hash_free
+```c
+void crpx_sequence_hash_free (crpx_sequence_hash *iterator);
+```
+### crpx_sequence_hash_new
+ntHash2-style 33/31-bit split rotation, O(window) initialisation and O(1) updates, without window-sized storage. DNA: ACGT/U, case-insensitive, other bytes break windows; hash is the strand-invariant forward+reverse sum. Protein: ASCII letters, case-insensitive, other bytes break windows. Bytes: all 256 values, including zero. DNA seed zero uses ntHash 2.4.0's original base constants and canonical hashes. Other seeds and alphabets use Curupixa's deterministic tables. The split rotation has period 1023; these are 64-bit non-cryptographic hashes. Kazemi et al. (2022), doi:10.1093/bioinformatics/btac564.
+
+```c
+crpx_status crpx_sequence_hash_new (size_t window, uint64_t seed, crpx_sequence_alphabet alphabet,
+                                    crpx_sequence_hash **out);
+```
+### crpx_sequence_hash_next
+Borrowed bytes must remain valid and unchanged. NOT_FOUND ends iteration; output is unchanged on failure.
+
+```c
+crpx_status crpx_sequence_hash_next (crpx_sequence_hash *iterator, crpx_sequence_hash_value *value);
+```
+### crpx_sequence_hash_reset
+```c
+crpx_status crpx_sequence_hash_reset (crpx_sequence_hash *iterator, const void *data, size_t length);
+```
+### crpx_sequence_hash_set_map
+Override the character map to define reduced alphabets. Codes 0..255 share seed-table entries; 256 breaks a window. DNA accepts only 0..3 and 256, with complements 3-code. Resets iteration to the start of the borrowed input.
+
+```c
+crpx_status crpx_sequence_hash_set_map (crpx_sequence_hash *iterator, const uint16_t codes[256]);
+```
+## Declarations and contracts
+The following declarations and comments are generated from the public header. They retain ownership, failure, conditioning and complexity contracts beside the functions to which they apply. Supporting references appear in these comments and in the linked guides.
+
+```c
+#ifndef CURUPIXA_SEQUENCE_HASH_H
+#define CURUPIXA_SEQUENCE_HASH_H
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include "status.h"
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef enum { CRPX_HASH_BYTES = 0, CRPX_HASH_DNA = 1, CRPX_HASH_PROTEIN = 2 } crpx_sequence_alphabet;
+typedef struct crpx_sequence_hash crpx_sequence_hash;
+typedef struct {
+  size_t position;
+  uint64_t forward, reverse_complement, hash;
+  bool reverse_is_canonical;
+} crpx_sequence_hash_value;
+
+/* ntHash2-style 33/31-bit split rotation, O(window) initialisation and O(1) updates, without window-sized storage. DNA: ACGT/U,
+   case-insensitive, other bytes break windows; hash is the strand-invariant forward+reverse sum. Protein: ASCII letters, case-insensitive,
+   other bytes break windows. Bytes: all 256 values, including zero. DNA seed zero uses ntHash 2.4.0's original base constants and canonical
+   hashes. Other seeds and alphabets use Curupixa's deterministic tables. The split rotation has period 1023; these are 64-bit
+   non-cryptographic hashes. Kazemi et al. (2022), doi:10.1093/bioinformatics/btac564. */
+crpx_status crpx_sequence_hash_new (size_t window, uint64_t seed, crpx_sequence_alphabet alphabet,
+                                    crpx_sequence_hash **out);
+void crpx_sequence_hash_free (crpx_sequence_hash *iterator);
+crpx_status crpx_sequence_hash_reset (crpx_sequence_hash *iterator, const void *data, size_t length);
+/* Override the character map to define reduced alphabets. Codes 0..255 share seed-table entries; 256 breaks a window. DNA accepts only 0..3
+   and 256, with complements 3-code. Resets iteration to the start of the borrowed input. */
+crpx_status crpx_sequence_hash_set_map (crpx_sequence_hash *iterator, const uint16_t codes[256]);
+/* Borrowed bytes must remain valid and unchanged. NOT_FOUND ends iteration; output is unchanged on failure. */
+crpx_status crpx_sequence_hash_next (crpx_sequence_hash *iterator, crpx_sequence_hash_value *value);
+#ifdef __cplusplus
+}
+#endif
+#endif
+```
+
+This page is generated by `python3 tools/dependency_graph.py`. Edit the public header or its associated scientific guide, then regenerate; do not edit this generated declaration copy.

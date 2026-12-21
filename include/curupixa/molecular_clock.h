@@ -12,6 +12,7 @@
 #define CURUPIXA_MOLECULAR_CLOCK_H
 #include "clock.h"
 #include "sampling.h"
+/* All clock models require an explicitly rooted tree and ages relative to that biological root. Unrooted inputs return UNSUPPORTED; no automatic clock rooting is performed. */
 #ifdef __cplusplus
 extern "C" {
 #endif

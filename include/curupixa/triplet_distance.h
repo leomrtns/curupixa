@@ -10,6 +10,7 @@
 #ifndef CURUPIXA_TRIPLET_DISTANCE_H
 #define CURUPIXA_TRIPLET_DISTANCE_H
 #include "quartet_distance.h"
+/* Rooted triple preparation requires explicitly rooted input; an arbitrary storage orientation cannot define rooted triple support. Use quartet_distance.h for unrooted comparisons. */
 #ifdef __cplusplus
 extern "C" {
 #endif

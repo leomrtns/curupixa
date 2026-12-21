@@ -11,6 +11,7 @@
 #ifndef CURUPIXA_RECONCILIATION_H
 #define CURUPIXA_RECONCILIATION_H
 #include "tree.h"
+/* Fixed-root reconciliation requires both trees to be logically rooted; unrooted input returns UNSUPPORTED with an error diagnostic. Use reconciliation_roots.h for efficient alternative gene-root scores against a rooted species tree. */
 #ifdef __cplusplus
 extern "C" {
 #endif

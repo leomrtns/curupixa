@@ -83,6 +83,7 @@ main (void)
   crpx_likelihood_binding *binding, *second;
   crpx_likelihood_workspace *w;
   OK (crpx_tree_from_newick ("(A:0.2,B:0.3);", &tree, NULL));
+  OK (crpx_tree_set_rooted (tree, true));
   OK (crpx_character_data_from_binary (names, 2, 1, observations, NULL, false, &data));
   OK (crpx_substitution_model_poisson (2, &model));
   double frequencies[] = {.3, .7};

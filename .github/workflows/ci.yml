@@ -40,12 +40,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 tools/module_map.py
+      - run: python3 tools/dependency_graph.py --check
       - run: cmake -S . -B build/full -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=${{ matrix.shared }} -DCMAKE_INSTALL_LIBDIR=lib
       - run: cmake --build build/full --parallel
       - run: ctest --test-dir build/full --output-on-failure
       - run: cmake --install build/full --prefix "$PWD/installed"
       - run: python3 tests/check_headers.py installed/include/curupixa --work-dir build/header-check
-      - name: Run unchanged C and C++ example consumers
+      - name: Run C and C++ example consumers
         run: |
           export PKG_CONFIG_PATH="$PWD/installed/lib/pkgconfig"
           export LD_LIBRARY_PATH="$PWD/installed/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"

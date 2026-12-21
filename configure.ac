@@ -1,5 +1,5 @@
 dnl Retained for downstream Autotools projects; CMake is the recommended standalone build.
-AC_INIT([curupixa],[0.2.1],[leomrtns@gmail.com],[],[https://github.com/leomrtns/curupixa])
+AC_INIT([curupixa],[0.3.0],[leomrtns@gmail.com],[],[https://github.com/leomrtns/curupixa])
 AC_CONFIG_AUX_DIR([.])
 AC_CONFIG_MACRO_DIR([m4])
 AC_CONFIG_HEADERS([src/global/config.h])
@@ -104,7 +104,12 @@ AS_IF([test "x$enable_phylogenetics" = xyes], [CURUPIXA_PC_TOP=curupixa-phylogen
 AS_IF([test "x$enable_gene_species" = xyes], [CURUPIXA_PC_TOP=curupixa-gene-species])
 AS_IF([test "x$enable_inference" = xyes], [CURUPIXA_PC_TOP=curupixa-inference])
 AC_SUBST([CURUPIXA_PC_TOP])
+CURUPIXA_UMBRELLA_INCLUDES='#include "core.h"'
+AS_IF([test "x$enable_phylogenetics" = xyes], [CURUPIXA_UMBRELLA_INCLUDES='#include "phylogenetics.h"'])
+AS_IF([test "x$enable_gene_species" = xyes], [CURUPIXA_UMBRELLA_INCLUDES='#include "gene_species.h"'])
+AS_IF([test "x$enable_inference" = xyes], [CURUPIXA_UMBRELLA_INCLUDES='#include "inference.h"'])
+AC_SUBST([CURUPIXA_UMBRELLA_INCLUDES])
 AC_SUBST([AM_CFLAGS])
-AC_CONFIG_FILES([Makefile src/Makefile src/global/Makefile tests/Makefile curupixa.pc
+AC_CONFIG_FILES([src/curupixa.h:cmake/umbrella.h.in Makefile src/Makefile src/global/Makefile tests/Makefile curupixa.pc
   curupixa-core.pc curupixa-runtime.pc curupixa-phylogenetics.pc curupixa-gene-species.pc curupixa-inference.pc])
 AC_OUTPUT

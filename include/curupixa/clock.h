@@ -10,6 +10,7 @@
 #ifndef CURUPIXA_CLOCK_H
 #define CURUPIXA_CLOCK_H
 #include "tree.h"
+/* Time conversion requires crpx_tree_is_rooted(tree)==true. Unrooted inputs return UNSUPPORTED before writing outputs; the direction of time cannot be inferred from a storage root. */
 #ifdef __cplusplus
 extern "C" {
 #endif

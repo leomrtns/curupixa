@@ -11,6 +11,7 @@
 #define CURUPIXA_RECONSTRUCTION_H
 #include "likelihood.h"
 #include "sampling.h"
+/* Marginal node-state reconstruction supports logically unrooted trees under the likelihood pulley conditions. Joint ancestral states require an explicitly rooted tree. Unrooted custom parsimony costs must be a symmetric metric; directed or non-metric costs require logical rootedness. */
 #ifdef __cplusplus
 extern "C" {
 #endif

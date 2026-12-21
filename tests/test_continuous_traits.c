@@ -74,6 +74,7 @@ dense_case (const char *newick)
 {
   crpx_tree *tree;
   OK (crpx_tree_from_newick (newick, &tree, NULL));
+  OK (crpx_tree_set_rooted (tree, true));
   size_t n = crpx_tree_node_count (tree), tips = 0, internal = 0;
   assert (n < 32);
   crpx_node_id nodes[32];
@@ -167,6 +168,7 @@ test_pic_and_failures (void)
 {
   crpx_tree *tree;
   OK (crpx_tree_from_newick ("((A:1,B:3):2,C:5):-7;", &tree, NULL));
+  OK (crpx_tree_set_rooted (tree, true));
   crpx_node_id nodes[] = {find (tree, "C"), find (tree, "A"), find (tree, "B")};
   double values[] = {8, 1, 5};
   crpx_pic_result *pic;

@@ -23,6 +23,10 @@ crpx_status crpx_tree_space_new (crpx_tree_space **result);
 void crpx_tree_space_free (crpx_tree_space *space);
 crpx_status crpx_tree_space_clone (const crpx_tree_space *space, crpx_tree_space **result);
 size_t crpx_tree_space_size (const crpx_tree_space *space);
+/* Defaults to unrooted. The first entry establishes an empty, undeclared collection's interpretation; subsequent entries must agree.
+   Explicitly setting the flag applies it to all owned trees, invalidating their prepared analyses. */
+bool crpx_tree_space_is_rooted (const crpx_tree_space *space);
+crpx_status crpx_tree_space_set_rooted (crpx_tree_space *space, bool rooted);
 uint64_t crpx_tree_space_total_weight (const crpx_tree_space *space);
 const crpx_tree *crpx_tree_space_get (const crpx_tree_space *space, size_t index);
 crpx_status crpx_tree_space_weight (const crpx_tree_space *space, size_t index, uint64_t *weight);
@@ -30,8 +34,8 @@ crpx_status crpx_tree_space_add (crpx_tree_space *space, const crpx_tree *tree, 
 /* Appending a list is transactional: errors preserve the original collection. Empty input/trailing whitespace/comments are allowed; each
    tree requires a semicolon. */
 crpx_status crpx_tree_space_add_newick (crpx_tree_space *space, const char *text, size_t *error_offset);
-/* Auto-detect Newick or NEXUS (#NEXUS, TREES blocks, TREE/UTREE and TRANSLATE). NEXUS tree names/root annotations are not retained; the
-   backbone stores the supplied rooting. */
+/* Auto-detect Newick or NEXUS (#NEXUS, TREES blocks, TREE/UTREE and TRANSLATE). NEXUS tree names are not retained. Explicit [&R]/[&U]
+   declarations are preserved; unannotated trees default to logically unrooted, independently of their storage root. */
 crpx_status crpx_tree_space_add_trees (crpx_tree_space *space, const char *text, size_t *error_offset);
 /* File reading detects Newick/NEXUS and compression through crpx_file_open(AUTO), streaming one tree at a time. A failed read destroys the
    partial result. Offsets count decompressed bytes from the start. */

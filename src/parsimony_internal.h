@@ -14,6 +14,20 @@
 #include <math.h>
 #include <stdint.h>
 #include <stddef.h>
+/* A symmetric metric is invariant to edge orientation and insertion/suppression of an artificial root. The caller has already checked
+   finite nonnegative entries and a zero diagonal. */
+static inline bool
+crpx_private_parsimony_metric (const double *costs, size_t states)
+{
+  for (size_t i = 0; i < states; ++i)
+    for (size_t j = 0; j < states; ++j) {
+      if (costs[i * states + j] != costs[j * states + i]) return false;
+      for (size_t k = 0; k < states; ++k)
+        if ((long double)costs[i * states + j] > (long double)costs[i * states + k] + costs[k * states + j])
+          return false;
+    }
+  return true;
+}
 /* mode: 0 unordered, 1 ordered absolute difference, 2 custom directed matrix. */
 static inline double
 crpx_private_parsimony_add (double first, double second)

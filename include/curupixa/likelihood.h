@@ -14,14 +14,15 @@
 #include <stdbool.h>
 #include "character_data.h"
 #include "substitution_model.h"
+/* Unrooted marginal evaluation requires a reversible model stationary at its supplied root frequencies. Joint ancestral maxima require logical rootedness. An artificial binary root in sitewise-exponential mode requires explicit collapse_binary_root; fixed-length reversible pruning obeys the pulley principle. */
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 typedef struct crpx_likelihood_workspace crpx_likelihood_workspace;
 typedef struct crpx_likelihood_binding crpx_likelihood_binding;
-/* Optional live-tree commit/reject evaluation is a separate additive API in likelihood_session.h;
-   ordinary workspaces and immutable prepared bindings keep their existing contracts. */
+/* Optional live-tree commit/reject evaluation is a separate additive API in likelihood_session.h; ordinary workspaces and immutable
+   prepared bindings keep their existing contracts. */
 typedef struct {
   crpx_branch_mode branch_mode;
   const double *edge_values;

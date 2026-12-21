@@ -27,8 +27,7 @@ same_score (crpx_tree *tree, crpx_character_data *data, crpx_substitution_model 
 {
   double expected;
   OK (crpx_likelihood_evaluate (tree, data, model, options, workspace, &expected));
-  if (expected != actual)
-    assert (fabs (expected - actual) < 1e-10 * (1 + fabs (expected)));
+  if (expected != actual) assert (fabs (expected - actual) < 1e-10 * (1 + fabs (expected)));
 }
 
 int
@@ -47,6 +46,7 @@ main (void)
   double pi[] = {.1, .2, .3, .4}, score, original;
   OK (crpx_character_data_from_states (names, 8, 17, 4, states, NULL, true, &data));
   OK (crpx_tree_from_newick ("(((a:.1,b:.2):.3,(c:.2,d:.3):.4):.2,((e:.2,f:.1):.2,(g:.4,h:.2):.1):.3);", &tree, NULL));
+  OK (crpx_tree_set_rooted (tree, true));
   OK (crpx_substitution_model_hky (pi, 2.7, &model));
   OK (crpx_likelihood_workspace_new (&full));
   crpx_likelihood_session_options settings;
@@ -146,7 +146,8 @@ main (void)
   OK (crpx_tree_edit_reroot (edit, crpx_tree_parent (tree, a)));
   crpx_node_id candidate_root = crpx_tree_root (tree);
   for (crpx_node_id n = 0; n < 15; ++n)
-    links[n] = (crpx_tree_links){crpx_tree_parent (tree, n), crpx_tree_first_child (tree, n), crpx_tree_next_sibling (tree, n)};
+    links[n] = (crpx_tree_links){crpx_tree_parent (tree, n), crpx_tree_first_child (tree, n),
+                                 crpx_tree_next_sibling (tree, n)};
   OK (crpx_likelihood_session_evaluate (session, model, &options, edit, &score));
   same_score (tree, data, model, &options, full, score);
   OK (crpx_likelihood_session_reject (session));

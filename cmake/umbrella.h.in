@@ -1,0 +1,5 @@
+/* Generated umbrella: declarations for exactly the enabled components. */
+#ifndef CURUPIXA_INSTALLED_UMBRELLA_H
+#define CURUPIXA_INSTALLED_UMBRELLA_H
+@CURUPIXA_UMBRELLA_INCLUDES@
+#endif

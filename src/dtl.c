@@ -80,7 +80,7 @@ crpx_dtl_species_new (const crpx_tree *tree, const double *ages, double origin_a
   if (!result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *result = NULL;
   if (!tree || !crpx_tree_node_count (tree)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  crpx_status status = crpx_tree_validate_policy (tree, CRPX_TREE_REQUIRE_BINARY);
+  crpx_status status = crpx_tree_validate_policy (tree, CRPX_TREE_REQUIRE_BINARY | CRPX_TREE_REQUIRE_ROOTED);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   size_t nodes = crpx_tree_node_count (tree);
   if (nodes > (SIZE_MAX / sizeof (size_t)) - 1) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
@@ -323,7 +323,7 @@ crpx_dtl_evaluate (const crpx_tree *gene, const crpx_dtl_species *species, const
       costs->duplication < 0 || !isfinite (costs->transfer) || costs->transfer < 0 || !isfinite (costs->loss) ||
       costs->loss < 0)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  crpx_status status = crpx_tree_validate_policy (gene, CRPX_TREE_REQUIRE_BINARY);
+  crpx_status status = crpx_tree_validate_policy (gene, CRPX_TREE_REQUIRE_BINARY | CRPX_TREE_REQUIRE_ROOTED);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   size_t gene_nodes = crpx_tree_node_count (gene), states = species->state_count;
   if (!gene_nodes) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);

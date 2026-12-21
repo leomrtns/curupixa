@@ -28,8 +28,11 @@ compare_distances (void)
 {
   crpx_tree *first, *second, *star;
   OK (crpx_tree_from_newick ("((A:1,B:1):1,C:2);", &first, NULL));
+  OK (crpx_tree_set_rooted (first, true));
   OK (crpx_tree_from_newick ("((A:2,B:1):1,C:2);", &second, NULL));
+  OK (crpx_tree_set_rooted (second, true));
   OK (crpx_tree_from_newick ("(A:1,B:1,C:1);", &star, NULL));
+  OK (crpx_tree_set_rooted (star, true));
   crpx_node_id a[3], b[3], c[3];
   map (first, 3, a);
   map (second, 3, b);
@@ -59,13 +62,16 @@ compare_distances (void)
   crpx_tree_free (star);
   /* Equivalent unrooted storage roots combine their incident lengths. */
   OK (crpx_tree_from_newick ("((A:1,B:1):2,(C:1,D:1):3);", &first, NULL));
+  OK (crpx_tree_set_rooted (first, true));
   OK (crpx_tree_from_newick ("(A:1,B:1,(C:1,D:1):5);", &second, NULL));
+  OK (crpx_tree_set_rooted (second, true));
   OK (crpx_tree_weighted_distances (first, second, false, &result));
   assert (!result.rf && result.weighted_rf == 0 && result.branch_score == 0);
   OK (crpx_tree_path_difference (first, second, false, &value));
   assert (value == 0);
   crpx_tree_free (second);
   OK (crpx_tree_from_newick ("((A:1,C:1):2,(B:1,D:1):3);", &second, NULL));
+  OK (crpx_tree_set_rooted (second, true));
   OK (crpx_tree_weighted_distances (first, second, false, &result));
   assert (result.rf == 2 && result.weighted_rf == 10);
   assert (fabs (result.branch_score - sqrt (50)) < 1e-12);
@@ -74,6 +80,7 @@ compare_distances (void)
   assert (rf == result.rf);
   crpx_tree_free (second);
   OK (crpx_tree_from_newick ("(A:1,B:1,C:1,E:1);", &second, NULL));
+  OK (crpx_tree_set_rooted (second, true));
   assert (crpx_tree_weighted_distances (first, second, false, &result) == CRPX_ERROR_INVALID_ARGUMENT);
   crpx_tree_free (first);
   crpx_tree_free (second);
@@ -111,6 +118,7 @@ gaussian_predictions (void)
   crpx_tree *tree;
   crpx_node_id tips[2];
   OK (crpx_tree_from_newick ("(A:1,B:1);", &tree, NULL));
+  OK (crpx_tree_set_rooted (tree, true));
   map (tree, 2, tips);
   crpx_trait_covariance_options options;
   crpx_trait_covariance_options_init (&options);
@@ -190,6 +198,7 @@ association (void)
   crpx_node_id tips[4];
   crpx_association_workspace *workspace;
   OK (crpx_tree_from_newick ("((A:1,B:1):1,(C:1,D:1):1);", &tree, NULL));
+  OK (crpx_tree_set_rooted (tree, true));
   map (tree, 4, tips);
   uint64_t paths[4][4] = {{0}};
   for (size_t i = 0; i < 4; i++)

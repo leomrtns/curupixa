@@ -14,6 +14,7 @@
 #define CURUPIXA_PARSIMONY_H
 #include "tree.h"
 #include "alignment.h"
+/* Unit unordered scores are invariant to the storage root and accept logically rooted or unrooted trees. */
 #ifdef __cplusplus
 extern "C" {
 #endif

@@ -111,6 +111,9 @@ test_splits (void)
   assert (crpx_gene_species_split_distances (b, a, mapping, &rf, &h) == CRPX_OK && rf == 0 && h == 0);
   crpx_tanglegram_workspace *tanglegram;
   crpx_tanglegram_result ordered;
+  /* A tanglegram preserves the supplied biological subtree orientations. */
+  assert (crpx_tree_set_rooted (a, true) == CRPX_OK);
+  assert (crpx_tree_set_rooted (b, true) == CRPX_OK);
   assert (crpx_gene_species_tanglegram_new (b, a, mapping, &tanglegram) == CRPX_OK);
   assert (crpx_tanglegram_optimise (tanglegram, 100, &ordered) == CRPX_OK);
   assert (ordered.exact && !ordered.crossings && ordered.first_leaves == 5 && ordered.second_leaves == 4);

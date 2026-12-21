@@ -98,6 +98,7 @@ crpx_tree_prior_sample (const crpx_tree_prior *prior, size_t leaves, const char 
   status = crpx_tree_from_binary_history (leaves, children, root, prior->kind == CRPX_TREE_PRIOR_UNIFORM ? NULL : ages,
                                           labels, out);
 done:
+  if (status == CRPX_OK && out && *out) status = crpx_tree_set_rooted (*out, true);
   free (children);
   free (active);
   free (parent);
@@ -111,7 +112,7 @@ crpx_tree_prior_log_density (const crpx_tree_prior *prior, const crpx_tree *tree
 {
   crpx_status status = validate_prior (prior);
   if (status != CRPX_OK || !tree || !value) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  status = crpx_tree_validate_policy (tree, CRPX_TREE_REQUIRE_BINARY);
+  status = crpx_tree_validate_policy (tree, CRPX_TREE_REQUIRE_BINARY | CRPX_TREE_REQUIRE_ROOTED);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   size_t leaves = crpx_tree_leaf_count (tree), nodes = crpx_tree_node_count (tree);
   if (!leaves) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
@@ -197,11 +198,26 @@ crpx_tree_resolution_log_density (const crpx_tree *constraint, const crpx_node_i
   if (!constraint || !candidate || !constraint_tips || !candidate_tips || !value ||
       taxa != crpx_tree_leaf_count (constraint) || taxa != crpx_tree_leaf_count (candidate))
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  crpx_status status = crpx_tree_validate_policy (candidate, CRPX_TREE_REQUIRE_BINARY);
+  if (crpx_tree_is_rooted (constraint) != crpx_tree_is_rooted (candidate))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  crpx_status status = crpx_tree_validate (candidate);
+  /* Rootless binary trees may be stored at a degree-three vertex. */
+  for (size_t node = 0; status == CRPX_OK && node < crpx_tree_node_count (candidate); node++) {
+    size_t children = 0;
+    for (crpx_node_id child = crpx_tree_first_child (candidate, node); child != CRPX_NODE_NONE;
+         child = crpx_tree_next_sibling (candidate, child))
+      children++;
+    if (children && children != 2 &&
+        !(!crpx_tree_is_rooted (candidate) && node == crpx_tree_root (candidate) && children == 3))
+      status = CRPX_ERROR_UNSUPPORTED;
+  }
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   crpx_tree_comparison *first = NULL, *second = NULL;
-  status = crpx_tree_comparison_new (constraint, constraint_tips, taxa, true, false, &first);
-  if (status == CRPX_OK) status = crpx_tree_comparison_new (candidate, candidate_tips, taxa, true, false, &second);
+  status =
+      crpx_tree_comparison_new (constraint, constraint_tips, taxa, crpx_tree_is_rooted (constraint), false, &first);
+  if (status == CRPX_OK)
+    status =
+        crpx_tree_comparison_new (candidate, candidate_tips, taxa, crpx_tree_is_rooted (candidate), false, &second);
   crpx_tree_distance_result comparison;
   if (status == CRPX_OK) status = crpx_tree_comparison_distance (first, second, &comparison);
   crpx_tree_comparison_free (first);
@@ -220,7 +236,12 @@ crpx_tree_resolution_log_density (const crpx_tree *constraint, const crpx_node_i
          child = crpx_tree_next_sibling (constraint, child))
       children++;
     if (children == 1) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
-    for (size_t i = 2; i <= children; i++) score -= log (2 * (double)i - 3);
+    /* At an unrooted storage root, rooting each binary resolution on any of its 2d-3 edges has the same multiplicity. Divide out those
+       artificial roots. */
+    size_t resolved = !crpx_tree_is_rooted (constraint) && node == crpx_tree_root (constraint) && children > 2
+                          ? children - 1
+                          : children;
+    for (size_t i = 2; i <= resolved; i++) score -= log (2 * (double)i - 3);
   }
   *value = score;
   return CRPX_OK;
@@ -329,6 +350,7 @@ crpx_tree_prior_sample_split (const crpx_tree_prior *prior, size_t leaves, const
         }
       }
     }
+    if (status == CRPX_OK) status = crpx_tree_set_rooted (tree, true);
     if (status == CRPX_OK) status = crpx_tree_resolution_sample (tree, uniform, state, out);
     crpx_tree_free (tree);
     return CRPX_REPORT_STATUS (status);
@@ -374,6 +396,7 @@ crpx_tree_prior_sample_split (const crpx_tree_prior *prior, size_t leaves, const
       ages[node] = times[leaves - remaining];
     }
     if (status == CRPX_OK) status = crpx_tree_from_binary_history (leaves, children, nodes - 1, ages, labels, out);
+    if (status == CRPX_OK) status = crpx_tree_set_rooted (*out, true);
   }
   free (original);
   free (ages);

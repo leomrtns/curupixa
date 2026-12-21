@@ -52,7 +52,8 @@ crpx_tanglegram_workspace_free (crpx_tanglegram_workspace *workspace)
 static crpx_status
 snapshot_order (const crpx_tree *source, ordered_tree *tree)
 {
-  crpx_status status = crpx_tree_validate (source);
+  /* This optimiser preserves rooted subtree blocks. Searching all unrooted embeddings is a different problem. */
+  crpx_status status = crpx_tree_validate_policy (source, CRPX_TREE_REQUIRE_ROOTED);
   size_t used = 0;
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   tree->nodes = crpx_tree_node_count (source);

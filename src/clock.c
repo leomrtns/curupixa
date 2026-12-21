@@ -13,7 +13,8 @@ crpx_clock_lengths (const crpx_tree *tree, const double *ages, const double *rat
   if (!tree || !ages || !lengths || !count || count != crpx_tree_node_count (tree) ||
       (!rates && (!isfinite (mean_rate) || mean_rate <= 0)) || lengths == ages || lengths == rates)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  crpx_status status = crpx_tree_validate (tree);
+  /* Ages increase towards a biological ancestor; the storage orientation alone is insufficient. */
+  crpx_status status = crpx_tree_validate_policy (tree, CRPX_TREE_REQUIRE_ROOTED);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   for (size_t node = 0; node < count; node++) {
     if (!isfinite (ages[node])) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
@@ -37,7 +38,8 @@ crpx_tree_ages (const crpx_tree *tree, const double *tip_ages, double tolerance,
   if (!tree || !workspace || !ages || !count || count != crpx_tree_node_count (tree) || !isfinite (tolerance) ||
       tolerance < 0)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  crpx_status status = crpx_tree_workspace_refresh (workspace, tree);
+  crpx_status status = crpx_tree_validate_policy (tree, CRPX_TREE_REQUIRE_ROOTED);
+  if (status == CRPX_OK) status = crpx_tree_workspace_refresh (workspace, tree);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   const crpx_node_id *order = crpx_tree_workspace_postorder (workspace);
   if (!order) { crpx_tree_workspace_reset (workspace); return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT); }

@@ -128,12 +128,42 @@ crpx_tree_nni (crpx_tree *tree, crpx_node_id node, unsigned child_choice)
   return CRPX_REPORT_STATUS (crpx_tree_swap_subtrees (tree, child, sister));
 }
 
+/* A default-unrooted convenience draw uses the existing edge kernel and journal. Rooted convenience laws below are retained only for
+   explicitly rooted trees. Branch-length transport on general unrooted SPR requires an explicit policy; the topology-only kernel rejects
+   such inputs before changing the tree. */
+static crpx_status
+random_unrooted (crpx_tree *tree, crpx_tree_proposal_kind kind, crpx_tree_random_function random_word, void *state)
+{
+  if (crpx_tree_has_branch_lengths (tree)) {
+    crpx_diagnostic_message (
+        CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__,
+        "Unrooted random moves currently require topology-only trees; select a branch transport policy first");
+    return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
+  }
+  crpx_node_id anchor = CRPX_NODE_NONE;
+  for (size_t i = 0; i < crpx_tree_node_count (tree); i++)
+    if (crpx_tree_first_child (tree, i) == CRPX_NODE_NONE) { anchor = (crpx_node_id)i; break; }
+  crpx_tree_edit *edit = NULL;
+  crpx_tree_proposal_workspace *workspace = NULL;
+  crpx_tree_proposal_info info;
+  crpx_status status = crpx_tree_edit_new (true, &edit);
+  if (status == CRPX_OK) status = crpx_tree_proposal_workspace_new (&workspace);
+  if (status == CRPX_OK) status = crpx_tree_edit_begin (edit, tree);
+  if (status == CRPX_OK) status = crpx_tree_proposal_random (edit, kind, anchor, random_word, state, workspace, &info);
+  if (status == CRPX_OK) status = crpx_tree_edit_commit (edit);
+  else if (crpx_tree_edit_is_active (edit)) (void)crpx_tree_edit_rollback (edit);
+  crpx_tree_proposal_workspace_free (workspace);
+  crpx_tree_edit_free (edit);
+  return CRPX_REPORT_STATUS (status);
+}
+
 crpx_status
 crpx_tree_random_nni (crpx_tree *tree, crpx_tree_random_function random_word, void *state)
 {
   size_t i, eligible = 0;
   crpx_node_id selected = CRPX_NODE_NONE, node;
   if (!tree || !random_word) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!crpx_tree_is_rooted (tree)) return random_unrooted (tree, CRPX_TREE_PROPOSAL_UNROOTED_NNI, random_word, state);
   for (i = 0; i < crpx_tree_node_count (tree); ++i) {
     node = (crpx_node_id)i;
     if (!binary_node (tree, node) || binary_sister (tree, node) == CRPX_NODE_NONE) continue;
@@ -154,6 +184,7 @@ crpx_tree_random_spr (crpx_tree *tree, double graft_fraction, crpx_tree_random_f
   crpx_status status;
   if (!tree || !random_word || !isfinite (graft_fraction) || graft_fraction < 0 || graft_fraction > 1)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!crpx_tree_is_rooted (tree)) return random_unrooted (tree, CRPX_TREE_PROPOSAL_UNROOTED_SPR, random_word, state);
   count = crpx_tree_node_count (tree);
   if (count < 4) return CRPX_REPORT_STATUS (CRPX_ERROR_NOT_FOUND);
   sizes = (uint32_t *)malloc (count * sizeof (*sizes));
@@ -194,12 +225,10 @@ finished:
   return CRPX_REPORT_STATUS (status);
 }
 
-/* Additive Metropolis interfaces: the old random_* laws above stay unchanged.
- * Auxiliary move descriptions can coincide in topology space. The inverse
- * description is a bijection, so Hastings' ratio applies to descriptions before
- * summing them, rather than mistaking one description's probability for a
- * marginal topology probability. Hastings (1970), doi:10.1093/biomet/57.1.97;
- * Green (1995), doi:10.1093/biomet/82.4.711. */
+/* Additive Metropolis interfaces: the old random_* laws above stay unchanged. Auxiliary move descriptions can coincide in topology space.
+   The inverse description is a bijection, so Hastings' ratio applies to descriptions before summing them, rather than mistaking one
+   description's probability for a marginal topology probability. Hastings (1970), doi:10.1093/biomet/57.1.97; Green (1995),
+   doi:10.1093/biomet/82.4.711. */
 typedef struct {
   crpx_node_id neighbours[3], up, old_children[3];
   size_t degree, size, preorder;
@@ -227,8 +256,10 @@ void
 crpx_tree_proposal_workspace_free (crpx_tree_proposal_workspace *workspace)
 {
   if (!workspace) return;
-  free (workspace->links); free (workspace->nodes);
-  free (workspace->stack); free (workspace->candidates);
+  free (workspace->links);
+  free (workspace->nodes);
+  free (workspace->stack);
+  free (workspace->candidates);
   free (workspace);
 }
 
@@ -236,8 +267,10 @@ crpx_tree_proposal_workspace_free (crpx_tree_proposal_workspace *workspace)
 size_t
 crpx_tree_proposal_workspace_storage_size (const crpx_tree_proposal_workspace *workspace)
 {
-  return workspace ? sizeof (*workspace) + workspace->capacity *
-    (sizeof (*workspace->links) + sizeof (*workspace->nodes) + 2 * sizeof (*workspace->stack)) : 0;
+  return workspace
+             ? sizeof (*workspace) + workspace->capacity * (sizeof (*workspace->links) + sizeof (*workspace->nodes) +
+                                                            2 * sizeof (*workspace->stack))
+             : 0;
 }
 
 /*! Reserve all scratch before publication; allocation failure preserves it. */
@@ -253,20 +286,26 @@ proposal_reserve (crpx_tree_proposal_workspace *workspace, size_t count)
     if (capacity > SIZE_MAX / 2) { capacity = count; break; }
     capacity *= 2;
   }
-  if (capacity > SIZE_MAX / (sizeof (*nodes) + sizeof (*links) + 2 * sizeof (*stack)))
-    return CRPX_ERROR_OVERFLOW;
+  if (capacity > SIZE_MAX / (sizeof (*nodes) + sizeof (*links) + 2 * sizeof (*stack))) return CRPX_ERROR_OVERFLOW;
   links = (crpx_tree_links *)malloc (capacity * sizeof (*links));
   nodes = (proposal_node *)malloc (capacity * sizeof (*nodes));
   stack = (crpx_node_id *)malloc (capacity * sizeof (*stack));
   candidates = (crpx_node_id *)malloc (capacity * sizeof (*candidates));
   if (!links || !nodes || !stack || !candidates) {
-    free (links); free (nodes); free (stack); free (candidates);
+    free (links);
+    free (nodes);
+    free (stack);
+    free (candidates);
     return CRPX_ERROR_ALLOCATION;
   }
-  free (workspace->links); free (workspace->nodes);
-  free (workspace->stack); free (workspace->candidates);
-  workspace->links = links; workspace->nodes = nodes;
-  workspace->stack = stack; workspace->candidates = candidates;
+  free (workspace->links);
+  free (workspace->nodes);
+  free (workspace->stack);
+  free (workspace->candidates);
+  workspace->links = links;
+  workspace->nodes = nodes;
+  workspace->stack = stack;
+  workspace->candidates = candidates;
   workspace->capacity = capacity;
   return CRPX_OK;
 }
@@ -337,7 +376,8 @@ proposal_rooted_sizes (crpx_tree_proposal_workspace *workspace)
     workspace->candidates[order++] = node;
     workspace->nodes[node].size = 1;
     for (child = workspace->links[node].first_child; child != CRPX_NODE_NONE;
-         child = workspace->links[child].next_sibling) workspace->stack[pending++] = child;
+         child = workspace->links[child].next_sibling)
+      workspace->stack[pending++] = child;
   }
   for (i = order; i > 0; --i) {
     node = workspace->candidates[i - 1];
@@ -346,8 +386,8 @@ proposal_rooted_sizes (crpx_tree_proposal_workspace *workspace)
   }
 }
 
-/*! Copy public relationships and check the declared branchless binary space.
- * The opaque tree backbone is never reproduced or accessed in this module. */
+/*! Copy public relationships and check the declared branchless binary space. The opaque tree backbone is never reproduced or accessed in
+   this module. */
 static crpx_status
 proposal_load (const crpx_tree *tree, crpx_tree_proposal_kind kind, crpx_node_id anchor,
                crpx_tree_proposal_workspace *workspace)
@@ -359,6 +399,13 @@ proposal_load (const crpx_tree *tree, crpx_tree_proposal_kind kind, crpx_node_id
     return CRPX_ERROR_INVALID_ARGUMENT;
   status = crpx_tree_validate (tree);
   if (status != CRPX_OK) return status;
+  if (!proposal_unrooted (kind) && !crpx_tree_is_rooted (tree)) return crpx_tree_require_rooted (tree);
+  if (proposal_unrooted (kind) && crpx_tree_is_rooted (tree)) {
+    crpx_diagnostic_message (
+        CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__,
+        "Unrooted proposal kernels require an explicitly unrooted tree; clear biological rooting before editing");
+    return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
+  }
   if (crpx_tree_has_branch_lengths (tree)) return CRPX_ERROR_UNSUPPORTED;
   workspace->count = crpx_tree_node_count (tree);
   if (!workspace->count) return CRPX_ERROR_TOPOLOGY;
@@ -394,9 +441,7 @@ proposal_load (const crpx_tree *tree, crpx_tree_proposal_kind kind, crpx_node_id
   if (root_children == 2) {
     first = workspace->links[workspace->root].first_child;
     second = workspace->links[first].next_sibling;
-    if (first != anchor && second != anchor) return CRPX_ERROR_UNSUPPORTED;
     workspace->artificial_root = true;
-    workspace->ingroup = first == anchor ? second : first;
   } else if (root_children != 3) return CRPX_ERROR_UNSUPPORTED;
   for (i = 0; i < workspace->count; ++i) {
     node = (crpx_node_id)i;
@@ -406,10 +451,11 @@ proposal_load (const crpx_tree *tree, crpx_tree_proposal_kind kind, crpx_node_id
     if (status != CRPX_OK) return status;
   }
   if (workspace->artificial_root) {
-    status = proposal_connect (workspace, anchor, workspace->ingroup);
+    status = proposal_connect (workspace, first, second);
     if (status != CRPX_OK) return status;
   }
   if (workspace->nodes[anchor].degree != 1) return CRPX_ERROR_TOPOLOGY;
+  workspace->ingroup = workspace->nodes[anchor].neighbours[0];
   proposal_orient (workspace);
   return CRPX_OK;
 }
@@ -426,21 +472,19 @@ proposal_sister (const crpx_tree_proposal_workspace *workspace, crpx_node_id nod
   return first == node ? second : first;
 }
 
-/*! Count descriptions locally. SPR excludes the cut and adjacent edges; NNI
- * targets distance-two edges in the line graph (Semple and Steel, 2003). */
+/*! Count descriptions locally. SPR excludes the cut and adjacent edges; NNI targets distance-two edges in the line graph (Semple and Steel,
+   2003). */
 static size_t
-proposal_target_count (const crpx_tree_proposal_workspace *workspace, crpx_tree_proposal_kind kind,
-                       crpx_node_id first)
+proposal_target_count (const crpx_tree_proposal_workspace *workspace, crpx_tree_proposal_kind kind, crpx_node_id first)
 {
   crpx_node_id parent, neighbour;
   size_t edges, total = 0, i;
   if (first >= workspace->count) return 0;
   if (!proposal_unrooted (kind)) {
     if (proposal_sister (workspace, first) == CRPX_NODE_NONE) return 0;
-    if (kind == CRPX_TREE_PROPOSAL_ROOTED_NNI)
-      return workspace->links[first].first_child == CRPX_NODE_NONE ? 0 : 2;
-    return workspace->count - workspace->nodes[first].size > 2 ?
-      workspace->count - workspace->nodes[first].size - 2 : 0;
+    if (kind == CRPX_TREE_PROPOSAL_ROOTED_NNI) return workspace->links[first].first_child == CRPX_NODE_NONE ? 0 : 2;
+    return workspace->count - workspace->nodes[first].size > 2 ? workspace->count - workspace->nodes[first].size - 2
+                                                               : 0;
   }
   if (first == workspace->anchor || (workspace->artificial_root && first == workspace->root)) return 0;
   parent = workspace->nodes[first].up;
@@ -465,8 +509,7 @@ static size_t
 proposal_source_count (const crpx_tree_proposal_workspace *workspace, crpx_tree_proposal_kind kind)
 {
   size_t count = 0, i;
-  for (i = 0; i < workspace->count; ++i)
-    count += proposal_target_count (workspace, kind, (crpx_node_id)i) != 0;
+  for (i = 0; i < workspace->count; ++i) count += proposal_target_count (workspace, kind, (crpx_node_id)i) != 0;
   return count;
 }
 
@@ -484,8 +527,8 @@ proposal_target_eligible (const crpx_tree_proposal_workspace *workspace, crpx_tr
     parent = workspace->links[first].parent;
     sister = proposal_sister (workspace, first);
     return second != parent && second != sister &&
-      !(workspace->nodes[second].preorder >= workspace->nodes[first].preorder &&
-        workspace->nodes[second].preorder - workspace->nodes[first].preorder < workspace->nodes[first].size);
+           !(workspace->nodes[second].preorder >= workspace->nodes[first].preorder &&
+             workspace->nodes[second].preorder - workspace->nodes[first].preorder < workspace->nodes[first].size);
   }
   if (second == workspace->anchor || (workspace->artificial_root && second == workspace->root)) return false;
   parent = workspace->nodes[first].up;
@@ -503,10 +546,9 @@ proposal_target_eligible (const crpx_tree_proposal_workspace *workspace, crpx_tr
 
 /*! Enumerate borrowed descriptor IDs in reproducible ascending order. */
 crpx_status
-crpx_tree_proposal_candidates (const crpx_tree *tree, crpx_tree_proposal_kind kind,
-                                crpx_node_id anchor, crpx_node_id first,
-                                crpx_tree_proposal_workspace *workspace,
-                                const crpx_node_id **candidates, size_t *count)
+crpx_tree_proposal_candidates (const crpx_tree *tree, crpx_tree_proposal_kind kind, crpx_node_id anchor,
+                               crpx_node_id first, crpx_tree_proposal_workspace *workspace,
+                               const crpx_node_id **candidates, size_t *count)
 {
   size_t i, total = 0;
   crpx_status status;
@@ -515,8 +557,8 @@ crpx_tree_proposal_candidates (const crpx_tree *tree, crpx_tree_proposal_kind ki
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   if (first != CRPX_NODE_NONE && first >= workspace->count) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   for (i = 0; i < workspace->count; ++i)
-    if (first == CRPX_NODE_NONE ? proposal_target_count (workspace, kind, (crpx_node_id)i) != 0 :
-        proposal_target_eligible (workspace, kind, first, (crpx_node_id)i))
+    if (first == CRPX_NODE_NONE ? proposal_target_count (workspace, kind, (crpx_node_id)i) != 0
+                                : proposal_target_eligible (workspace, kind, first, (crpx_node_id)i))
       workspace->candidates[total++] = (crpx_node_id)i;
   *candidates = workspace->candidates;
   *count = total;
@@ -525,8 +567,8 @@ crpx_tree_proposal_candidates (const crpx_tree *tree, crpx_tree_proposal_kind ki
 
 /*! Replace a child in scratch without changing its sibling-list position. */
 static void
-proposal_replace_child (crpx_tree_proposal_workspace *workspace, crpx_node_id parent,
-                        crpx_node_id old_child, crpx_node_id new_child)
+proposal_replace_child (crpx_tree_proposal_workspace *workspace, crpx_node_id parent, crpx_node_id old_child,
+                        crpx_node_id new_child)
 {
   crpx_node_id child = workspace->links[parent].first_child;
   if (child == old_child) workspace->links[parent].first_child = new_child;
@@ -536,8 +578,8 @@ proposal_replace_child (crpx_tree_proposal_workspace *workspace, crpx_node_id pa
   }
 }
 
-/*! Rooted topology-only SPR reuses the cut parent, as in tree_spr(), without
- * continuous parameters. The inverse regraft ID is the old sister. */
+/*! Rooted topology-only SPR reuses the cut parent, as in tree_spr(), without continuous parameters. The inverse regraft ID is the old
+   sister. */
 static void
 proposal_rooted_spr (crpx_tree_proposal_workspace *workspace, crpx_node_id prune, crpx_node_id regraft,
                      crpx_node_id *inverse)
@@ -588,8 +630,8 @@ proposal_rooted_nni (crpx_tree_proposal_workspace *workspace, crpx_node_id node,
   workspace->links[child].next_sibling = sister_next;
 }
 
-/*! Orient the edited graph at the anchor, preserving surviving child order.
- * Child ordering is ancillary to these topology-only proposal laws. */
+/*! Orient the edited graph at the anchor, preserving surviving child order. Child ordering is ancillary to these topology-only proposal
+   laws. */
 static void
 proposal_unrooted_links (crpx_tree_proposal_workspace *workspace)
 {
@@ -616,24 +658,22 @@ proposal_unrooted_links (crpx_tree_proposal_workspace *workspace)
         children[count++] = child;
       }
     }
-    for (j = 0; j < count; ++j) for (k = j + 1; k < count; ++k)
-      if (children[k] < children[j]) { swap = children[j]; children[j] = children[k]; children[k] = swap; }
+    for (j = 0; j < count; ++j)
+      for (k = j + 1; k < count; ++k)
+        if (children[k] < children[j]) { swap = children[j]; children[j] = children[k]; children[k] = swap; }
     k = 0;
     for (j = 0; j < 3; ++j) {
       child = workspace->nodes[i].old_children[j];
-      for (size_t q = k; q < count; ++q) if (children[q] == child) {
-        swap = children[k]; children[k++] = child; children[q] = swap;
-        break;
-      }
+      for (size_t q = k; q < count; ++q)
+        if (children[q] == child) { swap = children[k]; children[k++] = child; children[q] = swap; break; }
     }
     if (count) workspace->links[i].first_child = children[0];
     for (j = 1; j < count; ++j) workspace->links[children[j - 1]].next_sibling = children[j];
   }
 }
 
-/*! Suppress the cut endpoint on the target side and insert that same vertex
- * into the target edge. A target below the cut moves the complementary side,
- * which rooted SPR alone cannot express. */
+/*! Suppress the cut endpoint on the target side and insert that same vertex into the target edge. A target below the cut moves the
+   complementary side, which rooted SPR alone cannot express. */
 static crpx_status
 proposal_unrooted_move (crpx_tree_proposal_workspace *workspace, crpx_node_id first, crpx_node_id second,
                         crpx_node_id *inverse)
@@ -663,12 +703,11 @@ proposal_unrooted_move (crpx_tree_proposal_workspace *workspace, crpx_node_id fi
   return CRPX_OK;
 }
 
-/*! Compute both description probabilities before publishing through the edit
- * API. A failed final rewire leaves tree and scalar outputs unchanged. */
+/*! Compute both description probabilities before publishing through the edit API. A failed final rewire leaves tree and scalar outputs
+   unchanged. */
 crpx_status
-crpx_tree_proposal_apply (crpx_tree_edit *edit, crpx_tree_proposal_kind kind,
-                           crpx_node_id anchor, crpx_node_id first, crpx_node_id second,
-                           crpx_tree_proposal_workspace *workspace, crpx_tree_proposal_info *info)
+crpx_tree_proposal_apply (crpx_tree_edit *edit, crpx_tree_proposal_kind kind, crpx_node_id anchor, crpx_node_id first,
+                          crpx_node_id second, crpx_tree_proposal_workspace *workspace, crpx_tree_proposal_info *info)
 {
   crpx_tree_proposal_info result;
   crpx_tree *tree;
@@ -684,7 +723,8 @@ crpx_tree_proposal_apply (crpx_tree_edit *edit, crpx_tree_proposal_kind kind,
   result.source_count = proposal_source_count (workspace, kind);
   result.target_count = proposal_target_count (workspace, kind, first);
   if (kind == CRPX_TREE_PROPOSAL_ROOTED_SPR) proposal_rooted_spr (workspace, first, second, &result.inverse_second);
-  else if (kind == CRPX_TREE_PROPOSAL_ROOTED_NNI) proposal_rooted_nni (workspace, first, second, &result.inverse_second);
+  else if (kind == CRPX_TREE_PROPOSAL_ROOTED_NNI)
+    proposal_rooted_nni (workspace, first, second, &result.inverse_second);
   else {
     status = proposal_unrooted_move (workspace, first, second, &result.inverse_second);
     if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
@@ -704,9 +744,9 @@ crpx_tree_proposal_apply (crpx_tree_edit *edit, crpx_tree_proposal_kind kind,
 
 /*! Draw the explicit two-stage law using bounded uniform-word sampling. */
 crpx_status
-crpx_tree_proposal_random (crpx_tree_edit *edit, crpx_tree_proposal_kind kind,
-                            crpx_node_id anchor, crpx_tree_random_function random_word, void *state,
-                            crpx_tree_proposal_workspace *workspace, crpx_tree_proposal_info *info)
+crpx_tree_proposal_random (crpx_tree_edit *edit, crpx_tree_proposal_kind kind, crpx_node_id anchor,
+                           crpx_tree_random_function random_word, void *state, crpx_tree_proposal_workspace *workspace,
+                           crpx_tree_proposal_info *info)
 {
   const crpx_node_id *candidates;
   crpx_node_id first, second;
@@ -714,13 +754,13 @@ crpx_tree_proposal_random (crpx_tree_edit *edit, crpx_tree_proposal_kind kind,
   crpx_status status;
   if (!edit || !crpx_tree_edit_is_active (edit) || !random_word || !info)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  status = crpx_tree_proposal_candidates (crpx_tree_edit_tree (edit), kind, anchor, CRPX_NODE_NONE,
-                                           workspace, &candidates, &count);
+  status = crpx_tree_proposal_candidates (crpx_tree_edit_tree (edit), kind, anchor, CRPX_NODE_NONE, workspace,
+                                          &candidates, &count);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   if (!count) return CRPX_REPORT_STATUS (CRPX_ERROR_NOT_FOUND);
   first = candidates[random_bounded (random_word, state, count)];
-  status = crpx_tree_proposal_candidates (crpx_tree_edit_tree (edit), kind, anchor, first,
-                                           workspace, &candidates, &count);
+  status =
+      crpx_tree_proposal_candidates (crpx_tree_edit_tree (edit), kind, anchor, first, workspace, &candidates, &count);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   second = candidates[random_bounded (random_word, state, count)];
   return CRPX_REPORT_STATUS (crpx_tree_proposal_apply (edit, kind, anchor, first, second, workspace, info));

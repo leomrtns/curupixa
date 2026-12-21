@@ -291,6 +291,8 @@ crpx_parsimony_reconstruct (const crpx_tree *tree, const crpx_character_data *da
       if (!isfinite (costs[i]) || costs[i] < 0 || (i / k == i % k && costs[i] != 0))
         return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   } else if (costs || cost_count) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!crpx_tree_is_rooted (tree) && mode == CRPX_PARSIMONY_CUSTOM && !crpx_private_parsimony_metric (costs, k))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
   crpx_status status = prepare (tree, data, w, false);
   crpx_parsimony_reconstruction *r = NULL;
   if (status != CRPX_OK) goto done;

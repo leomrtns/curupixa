@@ -21,6 +21,7 @@ struct crpx_tree {
   char **labels;
   size_t count, capacity;
   crpx_node_id root;
+  bool rooted; /* Biological interpretation; calloc leaves ordinary trees unrooted. */
   uint64_t revision, topology_revision;
   crpx_tree_edit *active_edit;
 };
@@ -55,6 +56,7 @@ struct crpx_tree_edit {
   bool had_lengths, had_labels;
   size_t before_count, count, capacity, slot_capacity;
   crpx_node_id before_root;
+  bool before_rooted;
   uint64_t before_revision, after_revision;
   uint32_t categories;
   tree_undo_node *undo;
@@ -101,22 +103,28 @@ crpx_tree_edit_reserve (crpx_tree_edit *edit, size_t nodes)
   crpx_tree_node_change *changes = malloc (capacity * sizeof *changes);
   size_t *slots = calloc (capacity * 2, sizeof *slots);
   if (!undo || !changes || !slots) {
-    free (undo); free (changes); free (slots);
+    free (undo);
+    free (changes);
+    free (slots);
     return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   }
   if (edit->count) {
     memcpy (undo, edit->undo, edit->count * sizeof *undo);
     memcpy (changes, edit->changes, edit->count * sizeof *changes);
   }
-  free (edit->undo); free (edit->changes); free (edit->slots);
-  edit->undo = undo; edit->changes = changes; edit->slots = slots;
-  edit->capacity = capacity; edit->slot_capacity = capacity * 2;
+  free (edit->undo);
+  free (edit->changes);
+  free (edit->slots);
+  edit->undo = undo;
+  edit->changes = changes;
+  edit->slots = slots;
+  edit->capacity = capacity;
+  edit->slot_capacity = capacity * 2;
   for (size_t i = 0; i < edit->count; i++) edit->slots[edit_slot (edit, changes[i].node)] = i + 1;
   return CRPX_OK;
 }
 
-/* An explicit handle authorizes mutation. Legacy calls pass NULL, so callbacks
-   cannot acquire mutation access through ambient state. */
+/* An explicit handle authorizes mutation. Legacy calls pass NULL, so callbacks cannot acquire mutation access through ambient state. */
 static crpx_status
 edit_permission (const crpx_tree *tree, const crpx_tree_edit *edit)
 {
@@ -134,7 +142,8 @@ edit_prepare (crpx_tree *tree, crpx_tree_edit *edit, size_t additional, uint32_t
   if (!edit || !edit->enabled) return CRPX_OK;
   if (tree->revision >= UINT64_MAX - 1 ||
       ((categories & (CRPX_TREE_CHANGE_TOPOLOGY | CRPX_TREE_CHANGE_NODE_COUNT | CRPX_TREE_CHANGE_ROOT)) &&
-       tree->topology_revision >= UINT64_MAX - 1)) return CRPX_ERROR_OVERFLOW;
+       tree->topology_revision >= UINT64_MAX - 1))
+    return CRPX_ERROR_OVERFLOW;
   if (additional > SIZE_MAX - edit->count) return CRPX_ERROR_OVERFLOW;
   return crpx_tree_edit_reserve (edit, edit->count + additional);
 }
@@ -151,7 +160,8 @@ edit_save (crpx_tree *tree, crpx_tree_edit *edit, crpx_node_id node, uint32_t ca
     edit->slots[slot] = index + 1;
     tree_undo_node *undo = &edit->undo[index];
     undo->existed = node < edit->before_count;
-    undo->links = node < tree->count ? tree->nodes[node] : (crpx_tree_node){CRPX_NODE_NONE, CRPX_NODE_NONE, CRPX_NODE_NONE};
+    undo->links =
+        node < tree->count ? tree->nodes[node] : (crpx_tree_node){CRPX_NODE_NONE, CRPX_NODE_NONE, CRPX_NODE_NONE};
     undo->length = node < tree->count && tree->lengths ? tree->lengths[node] : NAN;
     undo->label = undo->existed && tree->labels ? tree->labels[node] : NULL;
     edit->changes[index] = (crpx_tree_node_change){node, 0};
@@ -174,7 +184,8 @@ child_predecessor (const crpx_tree *tree, crpx_node_id parent, crpx_node_id chil
   if (parent == CRPX_NODE_NONE) return CRPX_NODE_NONE;
   crpx_node_id previous = CRPX_NODE_NONE;
   for (crpx_node_id node = tree->nodes[parent].first_child; node != CRPX_NODE_NONE && node != child;
-       node = tree->nodes[node].next_sibling) previous = node;
+       node = tree->nodes[node].next_sibling)
+    previous = node;
   return previous;
 }
 
@@ -289,8 +300,9 @@ add_node_at_tail (crpx_tree *tree, crpx_node_id parent, crpx_node_id tail, crpx_
   node = (crpx_node_id)tree->count;
   edit_save (tree, edit, parent, CRPX_TREE_CHANGE_TOPOLOGY);
   edit_save (tree, edit, tail, CRPX_TREE_CHANGE_TOPOLOGY);
-  edit_save (tree, edit, node, CRPX_TREE_CHANGE_TOPOLOGY | CRPX_TREE_CHANGE_NODE_COUNT |
-             (parent == CRPX_NODE_NONE ? CRPX_TREE_CHANGE_ROOT : 0));
+  edit_save (tree, edit, node,
+             CRPX_TREE_CHANGE_TOPOLOGY | CRPX_TREE_CHANGE_NODE_COUNT |
+                 (parent == CRPX_NODE_NONE ? CRPX_TREE_CHANGE_ROOT : 0));
   tree->nodes[node].parent = parent;
   tree->nodes[node].first_child = CRPX_NODE_NONE;
   tree->nodes[node].next_sibling = CRPX_NODE_NONE;
@@ -396,6 +408,35 @@ crpx_tree_root (const crpx_tree *tree)
 {
   return tree ? tree->root : CRPX_NODE_NONE;
 }
+bool
+crpx_tree_is_rooted (const crpx_tree *tree)
+{
+  return tree && tree->rooted;
+}
+
+crpx_status
+crpx_tree_set_rooted (crpx_tree *tree, bool rooted)
+{
+  if (!tree || tree->active_edit) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (tree->rooted == rooted) return CRPX_OK;
+  if (tree->revision == UINT64_MAX || tree->topology_revision == UINT64_MAX)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  tree->rooted = rooted;
+  ++tree->revision;
+  ++tree->topology_revision;
+  return CRPX_OK;
+}
+
+crpx_status
+crpx_tree_require_rooted (const crpx_tree *tree)
+{
+  if (!tree) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (tree->rooted) return CRPX_OK;
+  crpx_diagnostic_message (CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__,
+                           "This operation requires a logically rooted tree; establish an explicit root first");
+  return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
+}
+
 uint64_t
 crpx_tree_revision (const crpx_tree *tree)
 {
@@ -486,9 +527,10 @@ compare_label_pointers (const void *a, const void *b)
 crpx_status
 crpx_tree_validate_policy (const crpx_tree *tree, uint32_t requirements)
 {
-  if (requirements & ~UINT32_C (127)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (requirements & ~UINT32_C (255)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_status status = crpx_tree_validate (tree);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
+  if ((requirements & CRPX_TREE_REQUIRE_ROOTED) && !tree->rooted) return crpx_tree_require_rooted (tree);
   const char **names = NULL;
   size_t named = 0;
   if (requirements & CRPX_TREE_REQUIRE_UNIQUE_TIPS) {
@@ -633,6 +675,7 @@ crpx_tree_clone (const crpx_tree *tree, crpx_tree **result)
   if (status != CRPX_OK) { crpx_tree_free (copy); return CRPX_REPORT_STATUS (status); }
   copy->count = tree->count;
   copy->root = tree->root;
+  copy->rooted = tree->rooted;
   if (tree->count) memcpy (copy->nodes, tree->nodes, tree->count * sizeof (*tree->nodes));
   for (i = 0; i < tree->count; ++i) {
     if (tree->labels && tree->labels[i]) {
@@ -708,8 +751,12 @@ crpx_tree_swap_subtrees_impl (crpx_tree *tree, crpx_node_id first, crpx_node_id 
   crpx_status prepared = edit_prepare (tree, edit, 6, CRPX_TREE_CHANGE_TOPOLOGY);
   if (prepared != CRPX_OK) return CRPX_REPORT_STATUS (prepared);
   if (edit && edit->enabled) {
-    crpx_node_id affected[] = {first, second, first_parent, second_parent,
-      child_predecessor (tree, first_parent, first), child_predecessor (tree, second_parent, second)};
+    crpx_node_id affected[] = {first,
+                               second,
+                               first_parent,
+                               second_parent,
+                               child_predecessor (tree, first_parent, first),
+                               child_predecessor (tree, second_parent, second)};
     for (size_t i = 0; i < 6; i++) edit_save (tree, edit, affected[i], CRPX_TREE_CHANGE_TOPOLOGY);
   }
   first_next = tree->nodes[first].next_sibling;
@@ -726,7 +773,8 @@ crpx_tree_swap_subtrees_impl (crpx_tree *tree, crpx_node_id first, crpx_node_id 
 }
 
 static crpx_status
-crpx_tree_spr_impl (crpx_tree *tree, crpx_node_id prune, crpx_node_id regraft, double graft_fraction, crpx_tree_edit *edit)
+crpx_tree_spr_impl (crpx_tree *tree, crpx_node_id prune, crpx_node_id regraft, double graft_fraction,
+                    crpx_tree_edit *edit)
 {
   if (edit_permission (tree, edit) != CRPX_OK) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_node_id parent, grandparent, sister, first, second, ancestor, target_parent, target_next;
@@ -757,8 +805,14 @@ crpx_tree_spr_impl (crpx_tree *tree, crpx_node_id prune, crpx_node_id regraft, d
   crpx_status prepared = edit_prepare (tree, edit, 8, categories);
   if (prepared != CRPX_OK) return CRPX_REPORT_STATUS (prepared);
   if (edit && edit->enabled) {
-    crpx_node_id affected[] = {parent, grandparent, sister, prune, regraft, tree->nodes[regraft].parent,
-      child_predecessor (tree, grandparent, parent), child_predecessor (tree, tree->nodes[regraft].parent, regraft)};
+    crpx_node_id affected[] = {parent,
+                               grandparent,
+                               sister,
+                               prune,
+                               regraft,
+                               tree->nodes[regraft].parent,
+                               child_predecessor (tree, grandparent, parent),
+                               child_predecessor (tree, tree->nodes[regraft].parent, regraft)};
     for (size_t i = 0; i < 8; i++) edit_save (tree, edit, affected[i], categories);
   }
   if (grandparent == CRPX_NODE_NONE) {
@@ -815,7 +869,7 @@ crpx_tree_reparent_impl (crpx_tree *tree, crpx_node_id node, crpx_node_id parent
   crpx_node_id old_parent = tree->nodes[node].parent;
   if (edit && edit->enabled) {
     crpx_node_id affected[] = {node, old_parent, parent, child_predecessor (tree, old_parent, node),
-      child_predecessor (tree, parent, CRPX_NODE_NONE)};
+                               child_predecessor (tree, parent, CRPX_NODE_NONE)};
     for (size_t i = 0; i < 5; i++) edit_save (tree, edit, affected[i], CRPX_TREE_CHANGE_TOPOLOGY);
   }
   detach_child (tree, tree->nodes[node].parent, node);
@@ -838,8 +892,8 @@ crpx_tree_reroot_impl (crpx_tree *tree, crpx_node_id node, crpx_tree_edit *edit)
       tree->nodes[tree->nodes[tree->root].first_child].next_sibling == CRPX_NODE_NONE)
     return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
   if (tree->revision == UINT64_MAX) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
-  uint32_t categories = CRPX_TREE_CHANGE_TOPOLOGY | CRPX_TREE_CHANGE_ROOT |
-                        (tree->lengths ? CRPX_TREE_CHANGE_LENGTH : 0);
+  uint32_t categories =
+      CRPX_TREE_CHANGE_TOPOLOGY | CRPX_TREE_CHANGE_ROOT | (tree->lengths ? CRPX_TREE_CHANGE_LENGTH : 0);
   if (edit && edit->enabled) {
     size_t budget = 0;
     for (crpx_node_id path = node; path != CRPX_NODE_NONE; path = tree->nodes[path].parent) {
@@ -856,7 +910,8 @@ crpx_tree_reroot_impl (crpx_tree *tree, crpx_node_id node, crpx_tree_edit *edit)
     for (crpx_node_id path = node; path != CRPX_NODE_NONE; path = tree->nodes[path].parent) {
       edit_save (tree, edit, path, categories);
       for (crpx_node_id child = tree->nodes[path].first_child; child != CRPX_NODE_NONE;
-           child = tree->nodes[child].next_sibling) edit_save (tree, edit, child, CRPX_TREE_CHANGE_TOPOLOGY);
+           child = tree->nodes[child].next_sibling)
+        edit_save (tree, edit, child, CRPX_TREE_CHANGE_TOPOLOGY);
     }
   }
   if (tree->lengths) { edge_length = tree->lengths[node]; stem_length = tree->lengths[tree->root]; }
@@ -885,7 +940,7 @@ crpx_tree_reroot_impl (crpx_tree *tree, crpx_node_id node, crpx_tree_edit *edit)
 
 static crpx_status
 crpx_tree_reroot_edge_impl (crpx_tree *tree, crpx_node_id child, double fraction, crpx_tree_edge_root_policy policy,
-                       crpx_node_id *result, crpx_tree_edit *edit)
+                            crpx_node_id *result, crpx_tree_edit *edit)
 {
   if (edit_permission (tree, edit) != CRPX_OK) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (!tree || !result || !isfinite (fraction) || fraction < 0 || fraction > 1 ||
@@ -964,8 +1019,8 @@ crpx_tree_reroot_edge_impl (crpx_tree *tree, crpx_node_id child, double fraction
   copy.count = count;
   if (copy.lengths) { copy.lengths[root] = stem; copy.lengths[parent] = to_parent; copy.lengths[child] = to_child; }
   uint32_t categories = CRPX_TREE_CHANGE_TOPOLOGY | CRPX_TREE_CHANGE_ROOT |
-    (tree->lengths ? CRPX_TREE_CHANGE_LENGTH : 0) |
-    (count != tree->count ? CRPX_TREE_CHANGE_NODE_COUNT : 0);
+                        (tree->lengths ? CRPX_TREE_CHANGE_LENGTH : 0) |
+                        (count != tree->count ? CRPX_TREE_CHANGE_NODE_COUNT : 0);
   status = edit_prepare (tree, edit, count, categories);
   if (status != CRPX_OK) goto failed;
   edit_save_all (tree, edit, categories);
@@ -1158,6 +1213,21 @@ crpx_tree_from_newick (const char *newick, crpx_tree **result, size_t *error_off
   if (!newick) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   status = crpx_tree_new (&tree);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
+  size_t annotation = 0;
+  for (;;) {
+    while (newick_space ((unsigned char)newick[annotation])) ++annotation;
+    if (newick[annotation] != '[') break;
+    if (!strncmp (newick + annotation, "[&R]", 4) || !strncmp (newick + annotation, "[&r]", 4)) tree->rooted = true;
+    if (!strncmp (newick + annotation, "[&U]", 4) || !strncmp (newick + annotation, "[&u]", 4)) tree->rooted = false;
+    size_t depth = 1;
+    ++annotation;
+    while (newick[annotation] && depth) {
+      if (newick[annotation] == '[') ++depth;
+      if (newick[annotation] == ']') --depth;
+      ++annotation;
+    }
+    if (depth) break; /* The ordinary parser supplies the precise malformed-comment error. */
+  }
   for (;;) {
     status = skip_newick_space (newick, &position);
     if (status != CRPX_OK) break;
@@ -1277,6 +1347,8 @@ crpx_tree_to_newick (const crpx_tree *tree, char **result)
   if (!tree->count) return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
   status = crpx_tree_validate (tree);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
+  status = string_append (&string, tree->rooted ? "[&R] " : "[&U] ", 5);
+  if (status != CRPX_OK) { free (string.data); return CRPX_REPORT_STATUS (status); }
   node = tree->root;
   for (;;) {
     if (tree->nodes[node].first_child != CRPX_NODE_NONE) {
@@ -1506,8 +1578,8 @@ crpx_tree_workspace_get_updated (const crpx_tree_workspace *workspace, const crp
   return CRPX_OK;
 }
 
-/* Optional reversible editing. The canonical tree owns current strings; the
-   journal temporarily retains replaced baseline strings until commit/rollback. */
+/* Optional reversible editing. The canonical tree owns current strings; the journal temporarily retains replaced baseline strings until
+   commit/rollback. */
 crpx_status
 crpx_tree_edit_new (bool enabled, crpx_tree_edit **out)
 {
@@ -1518,9 +1590,21 @@ crpx_tree_edit_new (bool enabled, crpx_tree_edit **out)
   return CRPX_OK;
 }
 
-bool crpx_tree_edit_enabled (const crpx_tree_edit *edit) { return edit && edit->enabled; }
-bool crpx_tree_edit_is_active (const crpx_tree_edit *edit) { return edit && edit->active; }
-crpx_tree *crpx_tree_edit_tree (const crpx_tree_edit *edit) { return edit ? edit->tree : NULL; }
+bool
+crpx_tree_edit_enabled (const crpx_tree_edit *edit)
+{
+  return edit && edit->enabled;
+}
+bool
+crpx_tree_edit_is_active (const crpx_tree_edit *edit)
+{
+  return edit && edit->active;
+}
+crpx_tree *
+crpx_tree_edit_tree (const crpx_tree_edit *edit)
+{
+  return edit ? edit->tree : NULL;
+}
 
 size_t
 crpx_tree_edit_storage_size (const crpx_tree_edit *edit)
@@ -1533,7 +1617,8 @@ crpx_tree_edit_storage_size (const crpx_tree_edit *edit)
       char *label = edit->undo[i].label;
       crpx_node_id node = edit->changes[i].node;
       if ((edit->changes[i].categories & CRPX_TREE_CHANGE_LABEL) && label &&
-          (!edit->tree->labels || edit->tree->labels[node] != label)) size += strlen (label) + 1;
+          (!edit->tree->labels || edit->tree->labels[node] != label))
+        size += strlen (label) + 1;
     }
   return size;
 }
@@ -1541,14 +1626,14 @@ crpx_tree_edit_storage_size (const crpx_tree_edit *edit)
 crpx_status
 crpx_tree_edit_begin (crpx_tree_edit *edit, crpx_tree *tree)
 {
-  if (!edit || !tree || edit->active || tree->active_edit)
-    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!edit || !tree || edit->active || tree->active_edit) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   edit->tree = tree;
   edit->active = true;
   edit->has_record = true;
   edit->rolled_back = false;
   edit->before_count = tree->count;
   edit->before_root = tree->root;
+  edit->before_rooted = tree->rooted;
   edit->before_revision = tree->revision;
   edit->had_lengths = tree->lengths != NULL;
   edit->had_labels = tree->labels != NULL;
@@ -1569,7 +1654,8 @@ crpx_tree_edit_commit (crpx_tree_edit *edit)
       crpx_node_id node = edit->changes[i].node;
       char *original = edit->undo[i].label;
       if ((edit->changes[i].categories & CRPX_TREE_CHANGE_LABEL) && original &&
-          (!edit->tree->labels || edit->tree->labels[node] != original)) free (original);
+          (!edit->tree->labels || edit->tree->labels[node] != original))
+        free (original);
     }
   edit->after_revision = edit->tree->revision;
   edit->tree->active_edit = NULL;
@@ -1590,8 +1676,8 @@ crpx_tree_edit_rollback (crpx_tree_edit *edit)
   for (size_t i = 0; i < edit->count; i++) {
     crpx_node_id node = edit->changes[i].node;
     tree_undo_node *undo = &edit->undo[i];
-    if ((edit->changes[i].categories & CRPX_TREE_CHANGE_LABEL) && tree->labels &&
-        tree->labels[node] != undo->label) free (tree->labels[node]);
+    if ((edit->changes[i].categories & CRPX_TREE_CHANGE_LABEL) && tree->labels && tree->labels[node] != undo->label)
+      free (tree->labels[node]);
     if (tree->labels) tree->labels[node] = undo->label;
     if (tree->lengths) tree->lengths[node] = undo->length;
     if (undo->existed) tree->nodes[node] = undo->links;
@@ -1602,6 +1688,7 @@ crpx_tree_edit_rollback (crpx_tree_edit *edit)
   }
   tree->count = edit->before_count;
   tree->root = edit->before_root;
+  tree->rooted = edit->before_rooted;
   if (!edit->had_lengths) { free (tree->lengths); tree->lengths = NULL; }
   if (!edit->had_labels) { free (tree->labels); tree->labels = NULL; }
   if (changed) {
@@ -1624,67 +1711,159 @@ crpx_tree_edit_free (crpx_tree_edit *edit)
     if (edit->enabled) crpx_tree_edit_rollback (edit);
     else crpx_tree_edit_commit (edit);
   }
-  free (edit->undo); free (edit->changes); free (edit->slots); free (edit);
+  free (edit->undo);
+  free (edit->changes);
+  free (edit->slots);
+  free (edit);
 }
 
 crpx_status
 crpx_tree_edit_changes (const crpx_tree_edit *edit, crpx_tree_edit_record *record)
 {
-  if (!edit || !record || !edit->has_record || !edit->tree)
-    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!edit || !record || !edit->has_record || !edit->tree) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (!edit->enabled) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
   if (!edit->active && edit->tree->revision != edit->after_revision)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  *record = (crpx_tree_edit_record){edit->tree, edit->before_revision, edit->tree->revision,
-    edit->categories, edit->changes, edit->count, edit->rolled_back};
+  *record = (crpx_tree_edit_record){edit->tree,    edit->before_revision, edit->tree->revision, edit->categories,
+                                    edit->changes, edit->count,           edit->rolled_back};
   return CRPX_OK;
 }
 
-/* Existing entry points pass no authorization token and retain their behavior
-   whenever the caller has not opted into an active edit. */
-crpx_status crpx_tree_reserve (crpx_tree *tree, size_t capacity)
-{ return crpx_tree_reserve_impl (tree, capacity, NULL); }
-crpx_status crpx_tree_add_node (crpx_tree *tree, crpx_node_id parent, crpx_node_id *node)
-{ return crpx_tree_add_node_impl (tree, parent, node, NULL); }
-crpx_status crpx_tree_set_label (crpx_tree *tree, crpx_node_id node, const char *label)
-{ return crpx_tree_set_label_impl (tree, node, label, NULL); }
-crpx_status crpx_tree_set_branch_length (crpx_tree *tree, crpx_node_id node, double length)
-{ return crpx_tree_set_branch_length_impl (tree, node, length, NULL); }
-crpx_status crpx_tree_clear_branch_length (crpx_tree *tree, crpx_node_id node)
-{ return crpx_tree_clear_branch_length_impl (tree, node, NULL); }
-crpx_status crpx_tree_reparent (crpx_tree *tree, crpx_node_id node, crpx_node_id parent)
-{ return crpx_tree_reparent_impl (tree, node, parent, NULL); }
-crpx_status crpx_tree_reroot (crpx_tree *tree, crpx_node_id node)
-{ return crpx_tree_reroot_impl (tree, node, NULL); }
-crpx_status crpx_tree_reroot_edge (crpx_tree *tree, crpx_node_id child, double fraction,
-                                 crpx_tree_edge_root_policy policy, crpx_node_id *root)
-{ return crpx_tree_reroot_edge_impl (tree, child, fraction, policy, root, NULL); }
-crpx_status crpx_tree_swap_subtrees (crpx_tree *tree, crpx_node_id first, crpx_node_id second)
-{ return crpx_tree_swap_subtrees_impl (tree, first, second, NULL); }
-crpx_status crpx_tree_spr (crpx_tree *tree, crpx_node_id prune, crpx_node_id regraft, double fraction)
-{ return crpx_tree_spr_impl (tree, prune, regraft, fraction, NULL); }
+/* Existing entry points pass no authorization token and retain their behavior whenever the caller has not opted into an active edit. */
+crpx_status
+crpx_tree_reserve (crpx_tree *tree, size_t capacity)
+{
+  return crpx_tree_reserve_impl (tree, capacity, NULL);
+}
+crpx_status
+crpx_tree_add_node (crpx_tree *tree, crpx_node_id parent, crpx_node_id *node)
+{
+  return crpx_tree_add_node_impl (tree, parent, node, NULL);
+}
+crpx_status
+crpx_tree_set_label (crpx_tree *tree, crpx_node_id node, const char *label)
+{
+  return crpx_tree_set_label_impl (tree, node, label, NULL);
+}
+crpx_status
+crpx_tree_set_branch_length (crpx_tree *tree, crpx_node_id node, double length)
+{
+  return crpx_tree_set_branch_length_impl (tree, node, length, NULL);
+}
+crpx_status
+crpx_tree_clear_branch_length (crpx_tree *tree, crpx_node_id node)
+{
+  return crpx_tree_clear_branch_length_impl (tree, node, NULL);
+}
+crpx_status
+crpx_tree_reparent (crpx_tree *tree, crpx_node_id node, crpx_node_id parent)
+{
+  return crpx_tree_reparent_impl (tree, node, parent, NULL);
+}
+crpx_status
+crpx_tree_reroot (crpx_tree *tree, crpx_node_id node)
+{
+  if (tree && tree->rooted)
+    crpx_diagnostic_message (CRPX_DIAGNOSTIC_WARNING, __FILE__, __LINE__, __func__,
+                             "Replacing the root of an already rooted tree");
+  uint64_t before = tree ? tree->revision : 0;
+  crpx_status status = crpx_tree_reroot_impl (tree, node, NULL);
+  if (status == CRPX_OK && !tree->rooted) {
+    /* Even an unchanged storage root can acquire biological meaning; invalidate cached interpretations. */
+    if (tree->revision == before) status = crpx_tree_set_rooted (tree, true);
+    else tree->rooted = true;
+  }
+  return status;
+}
+crpx_status
+crpx_tree_reroot_edge (crpx_tree *tree, crpx_node_id child, double fraction, crpx_tree_edge_root_policy policy,
+                       crpx_node_id *root)
+{
+  if (tree && tree->rooted)
+    crpx_diagnostic_message (CRPX_DIAGNOSTIC_WARNING, __FILE__, __LINE__, __func__,
+                             "Replacing the root of an already rooted tree");
+  uint64_t before = tree ? tree->revision : 0;
+  crpx_status status = crpx_tree_reroot_edge_impl (tree, child, fraction, policy, root, NULL);
+  if (status == CRPX_OK && !tree->rooted) {
+    /* Even an unchanged storage root can acquire biological meaning; invalidate cached interpretations. */
+    if (tree->revision == before) status = crpx_tree_set_rooted (tree, true);
+    else tree->rooted = true;
+  }
+  return status;
+}
+crpx_status
+crpx_tree_swap_subtrees (crpx_tree *tree, crpx_node_id first, crpx_node_id second)
+{
+  return crpx_tree_swap_subtrees_impl (tree, first, second, NULL);
+}
+crpx_status
+crpx_tree_spr (crpx_tree *tree, crpx_node_id prune, crpx_node_id regraft, double fraction)
+{
+  return crpx_tree_spr_impl (tree, prune, regraft, fraction, NULL);
+}
 
-/* Every journaled operation carries its handle explicitly into the same
-   canonical implementation, including nested internal reserve operations. */
-crpx_status crpx_tree_edit_add_node (crpx_tree_edit *edit, crpx_node_id parent, crpx_node_id *node)
-{ return crpx_tree_add_node_impl (edit ? edit->tree : NULL, parent, node, edit); }
-crpx_status crpx_tree_edit_set_label (crpx_tree_edit *edit, crpx_node_id node, const char *label)
-{ return crpx_tree_set_label_impl (edit ? edit->tree : NULL, node, label, edit); }
-crpx_status crpx_tree_edit_set_branch_length (crpx_tree_edit *edit, crpx_node_id node, double length)
-{ return crpx_tree_set_branch_length_impl (edit ? edit->tree : NULL, node, length, edit); }
-crpx_status crpx_tree_edit_clear_branch_length (crpx_tree_edit *edit, crpx_node_id node)
-{ return crpx_tree_clear_branch_length_impl (edit ? edit->tree : NULL, node, edit); }
-crpx_status crpx_tree_edit_reparent (crpx_tree_edit *edit, crpx_node_id node, crpx_node_id parent)
-{ return crpx_tree_reparent_impl (edit ? edit->tree : NULL, node, parent, edit); }
-crpx_status crpx_tree_edit_reroot (crpx_tree_edit *edit, crpx_node_id node)
-{ return crpx_tree_reroot_impl (edit ? edit->tree : NULL, node, edit); }
-crpx_status crpx_tree_edit_reroot_edge (crpx_tree_edit *edit, crpx_node_id child, double fraction,
-                                      crpx_tree_edge_root_policy policy, crpx_node_id *root)
-{ return crpx_tree_reroot_edge_impl (edit ? edit->tree : NULL, child, fraction, policy, root, edit); }
-crpx_status crpx_tree_edit_swap_subtrees (crpx_tree_edit *edit, crpx_node_id first, crpx_node_id second)
-{ return crpx_tree_swap_subtrees_impl (edit ? edit->tree : NULL, first, second, edit); }
-crpx_status crpx_tree_edit_spr (crpx_tree_edit *edit, crpx_node_id prune, crpx_node_id regraft, double fraction)
-{ return crpx_tree_spr_impl (edit ? edit->tree : NULL, prune, regraft, fraction, edit); }
+/* Every journaled operation carries its handle explicitly into the same canonical implementation, including nested internal reserve
+   operations. */
+crpx_status
+crpx_tree_edit_add_node (crpx_tree_edit *edit, crpx_node_id parent, crpx_node_id *node)
+{
+  return crpx_tree_add_node_impl (edit ? edit->tree : NULL, parent, node, edit);
+}
+crpx_status
+crpx_tree_edit_set_label (crpx_tree_edit *edit, crpx_node_id node, const char *label)
+{
+  return crpx_tree_set_label_impl (edit ? edit->tree : NULL, node, label, edit);
+}
+crpx_status
+crpx_tree_edit_set_branch_length (crpx_tree_edit *edit, crpx_node_id node, double length)
+{
+  return crpx_tree_set_branch_length_impl (edit ? edit->tree : NULL, node, length, edit);
+}
+crpx_status
+crpx_tree_edit_clear_branch_length (crpx_tree_edit *edit, crpx_node_id node)
+{
+  return crpx_tree_clear_branch_length_impl (edit ? edit->tree : NULL, node, edit);
+}
+crpx_status
+crpx_tree_edit_reparent (crpx_tree_edit *edit, crpx_node_id node, crpx_node_id parent)
+{
+  return crpx_tree_reparent_impl (edit ? edit->tree : NULL, node, parent, edit);
+}
+crpx_status
+crpx_tree_edit_reroot (crpx_tree_edit *edit, crpx_node_id node)
+{
+  bool was_rooted = edit && edit->tree && edit->tree->rooted;
+  uint64_t before = edit && edit->tree ? edit->tree->revision : 0;
+  crpx_status status = crpx_tree_reroot_impl (edit ? edit->tree : NULL, node, edit);
+  if (status == CRPX_OK && !was_rooted) {
+    if (edit->tree->revision == before) {
+      if (before == UINT64_MAX || edit->tree->topology_revision == UINT64_MAX)
+        return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+      ++edit->tree->revision;
+      ++edit->tree->topology_revision;
+    }
+    edit->tree->rooted = true;
+  }
+  return status;
+}
+crpx_status
+crpx_tree_edit_reroot_edge (crpx_tree_edit *edit, crpx_node_id child, double fraction,
+                            crpx_tree_edge_root_policy policy, crpx_node_id *root)
+{
+  crpx_status status = crpx_tree_reroot_edge_impl (edit ? edit->tree : NULL, child, fraction, policy, root, edit);
+  if (status == CRPX_OK) edit->tree->rooted = true;
+  return status;
+}
+crpx_status
+crpx_tree_edit_swap_subtrees (crpx_tree_edit *edit, crpx_node_id first, crpx_node_id second)
+{
+  return crpx_tree_swap_subtrees_impl (edit ? edit->tree : NULL, first, second, edit);
+}
+crpx_status
+crpx_tree_edit_spr (crpx_tree_edit *edit, crpx_node_id prune, crpx_node_id regraft, double fraction)
+{
+  return crpx_tree_spr_impl (edit ? edit->tree : NULL, prune, regraft, fraction, edit);
+}
 
 bool
 crpx_tree_has_branch_lengths (const crpx_tree *tree)
@@ -1694,9 +1873,8 @@ crpx_tree_has_branch_lengths (const crpx_tree *tree)
   return false;
 }
 
-/*! Validate a fixed-ID graph before publishing any changed relationship.
- * Leaf identity, labels and branch values stay attached to the same nodes.
- * Undo records cover only differing triples; validation scratch is transient. */
+/*! Validate a fixed-ID graph before publishing any changed relationship. Leaf identity, labels and branch values stay attached to the same
+   nodes. Undo records cover only differing triples; validation scratch is transient. */
 crpx_status
 crpx_tree_edit_rewire (crpx_tree_edit *edit, const crpx_tree_links *links, size_t count, crpx_node_id root)
 {
@@ -1722,11 +1900,10 @@ crpx_tree_edit_rewire (crpx_tree_edit *edit, const crpx_tree_links *links, size_
   uint32_t categories = CRPX_TREE_CHANGE_TOPOLOGY | (root != tree->root ? CRPX_TREE_CHANGE_ROOT : 0);
   status = edit_prepare (tree, edit, changed, categories);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
-  for (size_t i = 0; i < count; i++)
-    if (memcmp (&tree->nodes[i], &links[i], sizeof *links)) {
-      edit_save (tree, edit, (crpx_node_id)i, categories);
-      tree->nodes[i] = links[i];
-    }
+  for (size_t i = 0; i < count; i++) if (memcmp (&tree->nodes[i], &links[i], sizeof *links)) {
+    edit_save (tree, edit, (crpx_node_id)i, categories);
+    tree->nodes[i] = links[i];
+  }
   tree->root = root;
   tree->revision++;
   tree->topology_revision++;
@@ -1738,7 +1915,8 @@ crpx_tree_edit_replace_topology (crpx_tree_edit *edit, crpx_node_id root, const 
                                  const crpx_node_id *first_children, const crpx_node_id *next_siblings, size_t count)
 {
   if (!edit || (!parents && count) || (!first_children && count) || (!next_siblings && count) ||
-      count > SIZE_MAX / sizeof (crpx_tree_links)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+      count > SIZE_MAX / sizeof (crpx_tree_links))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_tree_links *links = count ? malloc (count * sizeof *links) : NULL;
   if (count && !links) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   for (size_t i = 0; i < count; i++) links[i] = (crpx_tree_links){parents[i], first_children[i], next_siblings[i]};

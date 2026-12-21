@@ -40,7 +40,9 @@ main (void)
 
   crpx_tree *gene, *species;
   OK (crpx_tree_from_newick ("(A,B);", &gene, NULL));
+  OK (crpx_tree_set_rooted (gene, true));
   OK (crpx_tree_from_newick ("(A,B);", &species, NULL));
+  OK (crpx_tree_set_rooted (species, true));
   size_t nodes = crpx_tree_node_count (gene);
   crpx_node_id *map = malloc (nodes * sizeof (*map));
   assert (map);

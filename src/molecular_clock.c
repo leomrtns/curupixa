@@ -76,7 +76,9 @@ prepare (const crpx_clock_model *model, const crpx_tree *tree, const double *age
       ((model->kind == CRPX_CLOCK_LOGNORMAL || model->kind == CRPX_CLOCK_AUTOCORRELATED) &&
        (!isfinite (model->dispersion) || model->dispersion <= 0)))
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  crpx_status status = crpx_tree_workspace_refresh (workspace, tree);
+  /* Clock durations and autocorrelation use biological parentage. */
+  crpx_status status = crpx_tree_validate_policy (tree, CRPX_TREE_REQUIRE_ROOTED);
+  if (status == CRPX_OK) status = crpx_tree_workspace_refresh (workspace, tree);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   if (!crpx_tree_workspace_preorder (workspace)) {
     crpx_tree_workspace_reset (workspace);

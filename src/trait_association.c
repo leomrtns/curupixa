@@ -98,6 +98,8 @@ crpx_trait_binary_dispersion (const crpx_tree *tree, const crpx_node_id *tips, s
 {
   /* Propagate Gaussian nodal means, accumulating the binary-trait dispersion at each merger. */
   if (!values || !score) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  /* Unlike edge-disjoint contrasting pairs, nodal dispersion depends on the direction of its mergers. */
+  if (!crpx_tree_is_rooted (tree)) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
   crpx_status status = prepare (tree, tips, count, workspace);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   size_t nodes = crpx_tree_node_count (tree);

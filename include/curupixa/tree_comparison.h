@@ -11,6 +11,7 @@
 #ifndef CURUPIXA_TREE_COMPARISON_H
 #define CURUPIXA_TREE_COMPARISON_H
 #include "tree.h"
+/* A rooted=true preparation requires explicitly rooted input. Unrooted split/path comparisons remain available for either logical interpretation; rooted Kendall-Colijn coordinates require rooted preparations. */
 #ifdef __cplusplus
 extern "C" {
 #endif

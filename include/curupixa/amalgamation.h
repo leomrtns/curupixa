@@ -29,6 +29,20 @@ typedef crpx_uniform_function crpx_amalgamation_uniform;
 crpx_status crpx_amalgamation_new (const crpx_tree *const *trees, const crpx_node_id *const *tip_nodes,
                                    size_t tree_count, size_t taxa, const char *const *labels, const uint64_t *weights,
                                    crpx_amalgamation **out);
+/*! Real-weight version of the empirical CCP model. Zero-weight entries are ignored; other weights must be finite and nonnegative, with
+   positive total. Integer sample counts are unavailable (samples() returns zero); total_weight() returns the supplied mass. Counts
+   accumulate in long double; the precision of probabilities remains bounded by the platform floating-point representation. */
+crpx_status crpx_amalgamation_new_weighted (const crpx_tree *const *trees, const crpx_node_id *const *tip_nodes,
+                                            size_t tree_count, size_t taxa, const char *const *labels,
+                                            const double *weights, crpx_amalgamation **out);
+/*! Public read-only access to the fitted model. Taxon bit positions follow the constructor's labels. Borrowed words remain valid until model
+   destruction. A tip clade has no splits. Invalid indices report an error and yield NULL, NAN or zero as appropriate. */
+double crpx_amalgamation_total_weight (const crpx_amalgamation *model);
+const uint64_t *crpx_amalgamation_clade_words (const crpx_amalgamation *model, size_t clade, size_t *words);
+double crpx_amalgamation_clade_weight (const crpx_amalgamation *model, size_t clade);
+size_t crpx_amalgamation_split_count (const crpx_amalgamation *model, size_t clade);
+crpx_status crpx_amalgamation_split (const crpx_amalgamation *model, size_t clade, size_t split, size_t *left,
+                                     size_t *right, double *probability);
 void crpx_amalgamation_free (crpx_amalgamation *model);
 size_t crpx_amalgamation_taxa (const crpx_amalgamation *model);
 size_t crpx_amalgamation_clades (const crpx_amalgamation *model);
@@ -39,8 +53,8 @@ crpx_status crpx_amalgamation_workspace_new (crpx_amalgamation_workspace **out);
 void crpx_amalgamation_workspace_free (crpx_amalgamation_workspace *workspace);
 void crpx_amalgamation_workspace_clear (crpx_amalgamation_workspace *workspace);
 /* Product of conditional split probabilities, returned in log space. Unsupported clades or splits give OK and -INFINITY. Branch lengths are
-   ignored. Binary topology is required; outputs stay unchanged on error. Preparation uses linear clade-table searches: O(nodes * clades *
-   ceil(taxa/64)), rather than a hashed large-data implementation. Masks use O(nodes * ceil(taxa/64)) worker storage. */
+   ignored. Binary topology is required; outputs stay unchanged on error. Clade lookup uses open-addressed hashing with full-mask collision
+   checks, taking expected O(nodes * ceil(taxa/64)) work plus split-list lookup. Masks use O(nodes * ceil(taxa/64)) worker storage. */
 crpx_status crpx_amalgamation_log_probability (const crpx_amalgamation *model, const crpx_tree *tree,
                                                const crpx_node_id *tips, crpx_amalgamation_workspace *workspace,
                                                double *log_probability);

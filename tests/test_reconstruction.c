@@ -53,6 +53,7 @@ likelihood_case (crpx_reconstruction_workspace *w, const char *newick, const crp
 {
   crpx_tree *t;
   OK (crpx_tree_from_newick (newick, &t, NULL));
+  OK (crpx_tree_set_rooted (t, true));
   size_t n = crpx_tree_node_count (t), k = crpx_substitution_model_states (model), taxa = crpx_tree_leaf_count (t);
   assert (n <= 8 && k <= 4);
   crpx_character_data *data = data_for (t, k);
@@ -136,6 +137,7 @@ parsimony_case (crpx_reconstruction_workspace *w, const char *newick, size_t k, 
 {
   crpx_tree *t;
   OK (crpx_tree_from_newick (newick, &t, NULL));
+  OK (crpx_tree_set_rooted (t, true));
   size_t n = crpx_tree_node_count (t), taxa = crpx_tree_leaf_count (t), assignment[8];
   assert (n <= 8);
   crpx_character_data *data = data_for (t, k);
@@ -199,6 +201,7 @@ test_errors_and_tiny (crpx_reconstruction_workspace *w)
 {
   crpx_tree *t;
   OK (crpx_tree_from_newick ("(A:0,B:5e-324);", &t, NULL));
+  OK (crpx_tree_set_rooted (t, true));
   const char *names[] = {"A", "B"};
   size_t observations[] = {0, 1};
   crpx_character_data *data;
@@ -227,6 +230,7 @@ test_arbitrary_states (crpx_reconstruction_workspace *w, size_t k)
 {
   crpx_tree *t;
   OK (crpx_tree_from_newick ("(A:.2,B:.8);", &t, NULL));
+  OK (crpx_tree_set_rooted (t, true));
   const char *names[] = {"A", "B"};
   size_t observations[] = {0, k - 1};
   crpx_character_data *data;

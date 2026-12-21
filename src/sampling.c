@@ -132,6 +132,7 @@ crpx_tree_from_binary_history (size_t leaves, const size_t *children, size_t roo
 done:
   free (stack);
   free (seen);
+  if (status == CRPX_OK && ages) status = crpx_tree_set_rooted (tree, true);
   if (status == CRPX_OK) *out = tree;
   else crpx_tree_free (tree);
   return CRPX_REPORT_STATUS (status);
@@ -198,6 +199,7 @@ crpx_tree_resolve_random (const crpx_tree *source, crpx_uniform_function uniform
     }
   }
   status = crpx_tree_from_parents (parents, used_nodes, labels, lengths, out);
+  if (status == CRPX_OK) status = crpx_tree_set_rooted (*out, crpx_tree_is_rooted (source));
 done:
   free (parents);
   free (children);
@@ -290,6 +292,8 @@ crpx_tree_insert_tip (const crpx_tree *source, crpx_node_id child, double fracti
   if (!source || child >= nodes || !label || !*label || !isfinite (fraction) || fraction <= 0 || fraction >= 1 ||
       !isfinite (pendant_length) || pendant_length < 0 || !isfinite (stem_length) || stem_length < 0)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  /* An unrooted tree has no above-root stem edge to insert on. */
+  if (child == crpx_tree_root (source) && !crpx_tree_is_rooted (source)) return crpx_tree_require_rooted (source);
   if (nodes > UINT32_MAX - 2 || nodes > SIZE_MAX / sizeof (const char *) - 2 || nodes > SIZE_MAX / sizeof (double) - 2)
     return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   crpx_status status =
@@ -312,6 +316,7 @@ crpx_tree_insert_tip (const crpx_tree *source, crpx_node_id child, double fracti
   if (parents[nodes] == CRPX_NODE_NONE) lengths[child] = stem_length;
   else { lengths[nodes] = lengths[child] * fraction; lengths[child] *= 1 - fraction; }
   status = crpx_tree_from_parents (parents, nodes + 2, labels, lengths, out);
+  if (status == CRPX_OK) status = crpx_tree_set_rooted (*out, crpx_tree_is_rooted (source));
 done:
   free (parents);
   free (labels);

@@ -44,6 +44,7 @@ check_distribution (void)
   crpx_node_id tips[5][6];
   for (size_t i = 0; i < 5; i++) {
     OK (crpx_tree_from_newick (newick[i], trees + i, NULL));
+    OK (crpx_tree_set_rooted (trees[i], true));
     map_tips (trees[i], names, 6, tips[i]);
   }
   const crpx_tree *sample[] = {trees[0], trees[1]};
@@ -90,9 +91,35 @@ check_distribution (void)
   OK (crpx_amalgamation_log_probability (model, trees[0], tips[0], workspace, &probability));
   assert (fabs (probability - log (0.75 * 0.75)) < 1e-12);
   crpx_amalgamation_free (model);
+  /* Real masses are not rounded to integer counts, and the public split queries expose a normalised model. */
+  const double real_weights[] = {.3, .1};
+  OK (crpx_amalgamation_new_weighted (sample, sample_tips, 2, 6, names, real_weights, &model));
+  assert (!crpx_amalgamation_samples (model));
+  assert (fabs (crpx_amalgamation_total_weight (model) - .4) < 1e-14);
+  OK (crpx_amalgamation_log_probability (model, trees[0], tips[0], workspace, &probability));
+  assert (fabs (probability - log (.75 * .75)) < 1e-12);
+  for (size_t clade = 0; clade < crpx_amalgamation_clades (model); clade++) {
+    size_t words, splits = crpx_amalgamation_split_count (model, clade);
+    assert (crpx_amalgamation_clade_words (model, clade, &words) && words == 1);
+    assert (crpx_amalgamation_clade_weight (model, clade) > 0);
+    double total = 0;
+    for (size_t split = 0; split < splits; split++) {
+      size_t left, right;
+      double value;
+      OK (crpx_amalgamation_split (model, clade, split, &left, &right, &value));
+      assert (left < crpx_amalgamation_clades (model) && right < crpx_amalgamation_clades (model));
+      total += value;
+    }
+    assert (!splits || fabs (total - 1) < 1e-14);
+  }
+  crpx_amalgamation_free (model);
+  OK (crpx_tree_set_rooted (trees[0], false));
+  assert (crpx_amalgamation_new (sample, sample_tips, 2, 6, names, NULL, &model) == CRPX_ERROR_UNSUPPORTED && !model);
+  OK (crpx_tree_set_rooted (trees[0], true));
   crpx_tree *star;
   OK (crpx_tree_from_newick ("(A,B,C,D,E,F);", &star, NULL));
   crpx_node_id star_tips[6];
+  OK (crpx_tree_set_rooted (star, true));
   map_tips (star, names, 6, star_tips);
   const crpx_tree *bad_sample[] = {star};
   const crpx_node_id *bad_tips[] = {star_tips};
@@ -119,6 +146,7 @@ check_large_clade (void)
     OK (crpx_tree_set_label (tree, tips[i], names[i]));
     if (i + 2 < taxa) { OK (crpx_tree_add_node (tree, parent, &next)); parent = next; }
   }
+  OK (crpx_tree_set_rooted (tree, true));
   const crpx_tree *sample[] = {tree};
   const crpx_node_id *maps[] = {tips};
   crpx_amalgamation *model;

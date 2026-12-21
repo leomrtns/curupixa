@@ -11,6 +11,9 @@
 #ifndef CURUPIXA_TREE_PRIOR_H
 #define CURUPIXA_TREE_PRIOR_H
 #include "sampling.h"
+/* These biological prior distributions describe rooted trees. Samples are marked logically rooted, including rooted PDA. Density evaluation
+   requires an explicitly rooted input and returns UNSUPPORTED otherwise. Random constraint resolution separately supports rooted clades or
+   unrooted splits and preserves the constraint's interpretation. */
 #ifdef __cplusplus
 extern "C" {
 #endif

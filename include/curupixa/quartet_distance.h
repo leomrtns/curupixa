@@ -10,6 +10,7 @@
 #ifndef CURUPIXA_QUARTET_DISTANCE_H
 #define CURUPIXA_QUARTET_DISTANCE_H
 #include "tree.h"
+/* Quartet topology depends on unrooted splits and ignores biological rootedness. The ancestry index is used solely as a computational path index. */
 #ifdef __cplusplus
 extern "C" {
 #endif

@@ -49,6 +49,7 @@ exhaustive_case (const char *newick, size_t states, bool hky, crpx_branch_mode m
   crpx_substitution_model *model;
   crpx_likelihood_workspace *w;
   OK (crpx_tree_from_newick (newick, &tree, NULL));
+  OK (crpx_tree_set_rooted (tree, true));
   const char *names[] = {"A", "B", "C"};
   size_t nodes = crpx_tree_node_count (tree), observations[27], weight[] = {1, 2, 3, 4, 5, 6, 7, 8, 9};
   for (size_t site = 0; site < 9; ++site)
@@ -119,6 +120,7 @@ test_reference_semantics (void)
   const char *names[] = {"A", "B"};
   uint8_t observations[] = {0, 0, 0, 0};
   OK (crpx_tree_from_newick ("(A,B);", &tree, NULL));
+  OK (crpx_tree_set_rooted (tree, true));
   OK (crpx_character_data_from_binary (names, 2, 2, observations, NULL, true, &data));
   OK (crpx_substitution_model_poisson (2, &model));
   OK (crpx_likelihood_workspace_new (&w));

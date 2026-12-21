@@ -73,7 +73,7 @@ test_construction (void)
   CHECK (crpx_tree_reserve (tree, SIZE_MAX) == CRPX_ERROR_OVERFLOW);
   OK (crpx_tree_validate (tree));
   OK (crpx_tree_to_newick (tree, &text));
-  CHECK (!strcmp (text, "(('A label':0.125),'');"));
+  CHECK (!strcmp (text, "[&U] (('A label':0.125),'');"));
   crpx_tree_string_free (text);
   OK (crpx_tree_clone (tree, &clone));
   OK (crpx_tree_set_label (tree, child, "changed"));
@@ -286,7 +286,8 @@ test_large_trees (void)
   OK (crpx_tree_workspace_refresh (workspace, tree));
   CHECK (crpx_tree_workspace_depth (workspace)[depth] == depth);
   OK (crpx_tree_to_newick (tree, &text));
-  CHECK (!strcmp (input, text));
+  CHECK (!strncmp (text, crpx_tree_is_rooted (tree) ? "[&R] " : "[&U] ", 5));
+  CHECK (!strcmp (input, text + 5));
   crpx_tree_string_free (text);
   crpx_tree_workspace_free (workspace);
   crpx_tree_free (tree);
@@ -300,7 +301,8 @@ test_large_trees (void)
   OK (crpx_tree_from_newick (input, &tree, NULL));
   CHECK (crpx_tree_leaf_count (tree) == leaves);
   OK (crpx_tree_to_newick (tree, &text));
-  CHECK (!strcmp (input, text));
+  CHECK (!strncmp (text, crpx_tree_is_rooted (tree) ? "[&R] " : "[&U] ", 5));
+  CHECK (!strcmp (input, text + 5));
   crpx_tree_string_free (text);
   crpx_tree_free (tree);
   free (input);

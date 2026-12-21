@@ -200,6 +200,7 @@ main (void)
   const size_t observations[] = {0, 1, 2, 2, 2, 1, 3, 0, 3};
   const double rates[] = {1, 2, 3, 1, .5, 1.5, 2, 1}, root[] = {.1, .2, .3, .4};
   OK (crpx_tree_from_newick ("((A:.2,B:.3):.1,C:.5);", &tree, NULL));
+  OK (crpx_tree_set_rooted (tree, true));
   OK (crpx_character_data_from_states (names, 3, 3, 4, observations, NULL, false, &data));
   OK (crpx_substitution_model_binary_pair (rates, root, &model));
   OK (crpx_likelihood_binding_new (tree, data, &binding));

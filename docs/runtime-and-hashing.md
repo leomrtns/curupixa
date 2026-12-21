@@ -13,21 +13,23 @@ Raw state-transform primitives retain their documented valid-buffer precondition
 
 Failures in status-returning APIs and numerical or legacy error paths pass through `CRPX_REPORT_STATUS`. The macro records a thread-local diagnostic and invokes any installed callback with the status, source file, line and function. Use `crpx_status_report_completion()` to report the final status of a higher-level operation, including success. A successful completion preserves the previous thread-local error. Without a callback, reporting is quiet and needs only the portable core.
 
-Bind the runtime logger once in each worker to send diagnostics from all components to the same context.
+Bind both handlers once in each worker to send status reports and explanatory ERROR/WARNING/INFO messages from all components to the same logging context. Warning and information messages do not overwrite the last failure status. The configured logger level still controls which severities are printed.
 
 ```c
-#include <curupixa/global/global_variable.h>
-#include <curupixa/tree.h>
+#include <curupixa/phylogenetics.h>
 
-crpx_global_t context = crpx_global_init (123, "error");
-if (!context) return CRPX_ERROR_ALLOCATION;
+crpx_global_t context = crpx_global_init (123, "info");
+if (!context) return crpx_status_last_error ();
 crpx_status_handler previous =
   crpx_status_set_handler (crpx_logger_status_callback, context);
+crpx_diagnostic_handler previous_message =
+  crpx_diagnostic_set_handler (crpx_logger_diagnostic_callback, context);
 crpx_tree *tree = NULL;
 crpx_status status = crpx_tree_from_newick ("(A,B);", &tree, NULL);
 /* Inspect status before using tree. Failures are logged automatically. */
 crpx_tree_free (tree);
 crpx_status_set_handler (previous.callback, previous.user_data);
+crpx_diagnostic_set_handler (previous_message.callback, previous_message.user_data);
 crpx_global_finalise (context);
 return status;
 ```

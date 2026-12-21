@@ -10,7 +10,7 @@ check_PROGRAMS = test_numerics test_empirical_statistics
 test_numerics_LDADD = ../src/libcurupixa_core.la
 test_empirical_statistics_LDADD = ../src/libcurupixa_core.la
 if BUILD_PHYLOGENETICS
-check_PROGRAMS += test_rooting test_core test_tree test_runtime test_concurrency test_statistics test_probability test_hashing test_rng_hash test_graph test_assignment test_kmedoids test_density_clustering test_sequence_hash \
+check_PROGRAMS += test_rootedness test_tree_summary test_tree_representatives test_agreement_reference test_rootedness_phylo test_rooting test_core test_tree test_runtime test_concurrency test_statistics test_probability test_hashing test_rng_hash test_graph test_assignment test_kmedoids test_density_clustering test_sequence_hash \
   test_suffix_index test_topology test_topology_proposal test_alignment test_compression test_gff3 \
   test_minimiser test_svd test_clustering test_character_analysis \
   test_substitution_model test_likelihood test_likelihood_prepared test_likelihood_session test_continuous_traits test_reconstruction test_tree_extensions test_tree_allocation test_tree_edit
@@ -25,7 +25,7 @@ test_spr_LDADD = ../src/libcurupixa_gene_species.la $(LDADD)
 test_reconciliation_roots_LDADD = ../src/libcurupixa_gene_species.la $(LDADD)
 endif
 if BUILD_INFERENCE
-check_PROGRAMS += test_amalgamation test_inference test_tree_search test_tree_priors test_clocks
+check_PROGRAMS += test_summary_review test_treespace_sampling test_amalgamation test_inference test_tree_search test_tree_priors test_clocks
 test_clocks_LDADD = ../src/libcurupixa_inference.la $(LDADD)
 test_tree_priors_LDADD = ../src/libcurupixa_inference.la $(LDADD)
 test_tree_search_LDADD = ../src/libcurupixa_inference.la $(LDADD)
@@ -34,3 +34,6 @@ test_inference_LDADD = ../src/libcurupixa_inference.la $(LDADD)
 endif
 endif
 TESTS = $(check_PROGRAMS)
+
+test_treespace_sampling_LDADD = ../src/libcurupixa_inference.la $(LDADD)
+test_summary_review_LDADD = ../src/libcurupixa_inference.la $(LDADD)

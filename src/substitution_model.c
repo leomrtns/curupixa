@@ -469,15 +469,18 @@ crpx_substitution_model_gtr (const double frequencies[4], const double exchangea
   return CRPX_REPORT_STATUS (crpx_substitution_model_rates4 (q, pi, out));
 }
 
+/* Detailed balance includes stationarity of the actual root frequencies, not merely symmetry of selected rates. */
 bool
 crpx_substitution_model_is_reversible (const crpx_substitution_model *model)
-{ /* Detailed balance with the actual root distribution is necessary for root-invariant likelihoods. */
+{
   if (!model) return false;
   if (!model->rates) return true;
-  for (size_t i = 0; i < 4; i++)
-    for (size_t j = i + 1; j < 4; j++) {
-      double a = model->pi[i] * model->rates[4 * i + j], b = model->pi[j] * model->rates[4 * j + i];
-      if (fabs (a - b) > 1e-12 * fmax (a, b)) return false;
+  for (size_t i = 0; i < model->states; ++i)
+    for (size_t j = 0; j < i; ++j) {
+      double forward = model->pi[i] * model->rates[i * model->states + j];
+      double backward = model->pi[j] * model->rates[j * model->states + i];
+      if (fabs (forward - backward) > 64 * DBL_EPSILON * fmax (DBL_MIN, fmax (fabs (forward), fabs (backward))))
+        return false;
     }
   return true;
 }

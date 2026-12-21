@@ -10,6 +10,8 @@
 #ifndef CURUPIXA_TANGLEGRAM_H
 #define CURUPIXA_TANGLEGRAM_H
 #include "tree.h"
+/* Both trees must be explicitly rooted: this interface preserves rooted subtree blocks. An unrooted embedding search is not implemented and
+   returns UNSUPPORTED rather than assigning biological meaning to a storage root. */
 #ifdef __cplusplus
 extern "C" {
 #endif

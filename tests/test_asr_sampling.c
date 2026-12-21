@@ -15,6 +15,7 @@ main (void)
 {
   crpx_tree *tree;
   OK (crpx_tree_from_newick ("(A:.4,B:.7);", &tree, NULL));
+  OK (crpx_tree_set_rooted (tree, true));
   const char *names[] = {"A", "B"};
   double observations[] = {1, .2, .3, 0, .1, .4, 0, 1};
   crpx_character_data *data;

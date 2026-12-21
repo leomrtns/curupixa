@@ -11,6 +11,7 @@
 #ifndef CURUPIXA_SPR_DISTANCE_H
 #define CURUPIXA_SPR_DISTANCE_H
 #include "splitset_distances.h"
+/* Tree/splitset adapters compare canonical unrooted splits, independently of the biological rootedness flag. Packed interfaces have no tree/root metadata. */
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -25,18 +26,15 @@ crpx_status crpx_spr_workspace_new (crpx_spr_workspace **out);
 void crpx_spr_workspace_free (crpx_spr_workspace *workspace);
 void crpx_spr_workspace_clear (crpx_spr_workspace *workspace);
 size_t crpx_spr_workspace_storage_size (const crpx_spr_workspace *workspace);
-/* Recording is disabled by default. Enabling it lazily allocates O(taxa)
-   storage on the next comparison; disabling releases that storage. Clearing
-   a workspace releases storage but preserves the setting. */
+/* Recording is disabled by default. Enabling it lazily allocates O(taxa) storage on the next comparison; disabling releases that storage.
+   Clearing a workspace releases storage but preserves the setting. */
 void crpx_spr_workspace_set_record_pruned_taxa (crpx_spr_workspace *workspace, bool record_pruned_taxa);
-/* Number of rounds that removed taxa in the most recent comparison. Zero
-   after failure, clear or a setting change, or while recording is disabled. */
+/* Number of rounds that removed taxa in the most recent comparison. Zero after failure, clear or a setting change, or while recording is
+   disabled. */
 size_t crpx_spr_workspace_prune_count (const crpx_spr_workspace *workspace);
-/* Borrow original taxon indices for a zero-based pruning round, including all
-   descendants of collapsed groups. Each index occurs at most once per trace.
-   Indices use the input splitset bit order or the first tree's leaf-node order.
-   The result lasts until the next comparison, clear, setting change or free.
-   An unavailable round returns NULL and sets *count to zero when supplied. */
+/* Borrow original taxon indices for a zero-based pruning round, including all descendants of collapsed groups. Each index occurs at most
+   once per trace. Indices use the input splitset bit order or the first tree's leaf-node order. The result lasts until the next comparison,
+   clear, setting change or free. An unavailable round returns NULL and sets *count to zero when supplied. */
 const size_t *crpx_spr_workspace_pruned_taxa (const crpx_spr_workspace *workspace, size_t round, size_t *count);
 /* Historical greedy dSPR heuristic, NOT exact SPR or a guaranteed bound/metric. rf is exact unrooted split symmetric difference.
    hdist/reduced_hdist use the historical zero dummy-edge assignment penalty; crpx_splitset_compare() instead uses a positive unmatched
@@ -56,21 +54,16 @@ typedef enum {
   CRPX_SPR_COMPARE_DSPR,
   CRPX_SPR_COMPARE_DSPR_BIOMC2
 } crpx_spr_measure;
-/* Compare packed split rows with identical taxon bit order. Each row contains
-   ceil(taxa/64) words, with bit i at i%64 in word i/64. The workspace copies
-   the rows, masks padding, and removes trivial and duplicate splits. RF is
-   always returned. Only the selected distance and its dSPR diagnostics, when
-   applicable, are computed. Hdist uses historical zero-cost padding.
-   CRPX_SPR_COMPARE_DSPR_BIOMC2 explicitly uses the biomc2 sampler's original
-   cherry collapse order, split restriction and Jonker–Volgenant assignment.
-   A compatibility round that removes no taxa still counts toward its dSPR.
-   CRPX_SPR_COMPARE_DSPR uses the same policy as the tree and splitset adapters.
-   For dSPR, return max_spr+1 if the limit is exceeded, without recording the
-   excess pruning round. Use SIZE_MAX for no cutoff. The trace, if enabled,
+/* Compare packed split rows with identical taxon bit order. Each row contains ceil(taxa/64) words, with bit i at i%64 in word i/64. The
+   workspace copies the rows, masks padding, and removes trivial and duplicate splits. RF is always returned. Only the selected distance and
+   its dSPR diagnostics, when applicable, are computed. Hdist uses historical zero-cost padding. CRPX_SPR_COMPARE_DSPR_BIOMC2 explicitly
+   uses the biomc2 sampler's original cherry collapse order, split restriction and Jonker–Volgenant assignment. A compatibility round that
+   removes no taxa still counts toward its dSPR. CRPX_SPR_COMPARE_DSPR uses the same policy as the tree and splitset adapters. For dSPR,
+   return max_spr+1 if the limit is exceeded, without recording the excess pruning round. Use SIZE_MAX for no cutoff. The trace, if enabled,
    uses the input bit indices. The result is unchanged on failure. */
 crpx_status crpx_spr_compare_packed (const uint64_t *const *a, size_t a_count, const uint64_t *const *b, size_t b_count,
-                                    size_t taxa, crpx_spr_workspace *workspace, crpx_spr_measure measure,
-                                    size_t max_spr, crpx_spr_result *result);
+                                     size_t taxa, crpx_spr_workspace *workspace, crpx_spr_measure measure,
+                                     size_t max_spr, crpx_spr_result *result);
 #ifdef __cplusplus
 }
 #endif

@@ -42,3 +42,7 @@ dist_pkgdata_DATA = LICENSE LICENSES/Assignment-SciPy-BSD-3-Clause.txt \
   LICENSES/SciPy-BSD-3-Clause.txt \
   LICENSES/SipHash-CC0.txt \
   LICENSES/SuperFastHash-BSD-3-Clause.txt
+
+# The public-header catalogue and include diagrams are generated maintainer documentation.
+EXTRA_DIST += AGENTS.md cmake/umbrella.h.in tools/dependency_graph.py $(wildcard docs/*.md) \
+  $(wildcard docs/headers/*.md) $(wildcard docs/dependencies/*.dot) $(wildcard docs/dependencies/*.svg) $(wildcard docs/dependencies/*.json)

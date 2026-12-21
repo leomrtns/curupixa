@@ -39,10 +39,11 @@ crpx_status crpx_substitution_model_binary_pair (const double rates[8], const do
 /* GTR, exchangeabilities ordered AC,AG,AT,CG,CT,GT. Positive weights and frequencies are normalised; stationary mean exit rate is one. */
 crpx_status crpx_substitution_model_gtr (const double frequencies[4], const double exchangeabilities[6],
                                          crpx_substitution_model **out);
-/* True only for a stationary reversible process (including a checked rates4 model). */
-bool crpx_substitution_model_is_reversible (const crpx_substitution_model *model);
 void crpx_substitution_model_free (crpx_substitution_model *model);
 size_t crpx_substitution_model_states (const crpx_substitution_model *model);
+/* True when the supplied root frequencies satisfy detailed balance with Q. This is the pulley-principle condition for root-independent
+   marginal likelihood (Felsenstein, 1981). Numerical tolerance is 64*DBL_EPSILON. */
+bool crpx_substitution_model_is_reversible (const crpx_substitution_model *model);
 const double *crpx_substitution_model_frequencies (const crpx_substitution_model *model);
 /* Row-major P[parent_state][child_state]. parameter is a fixed length or the mean of an independent exponential prior; zero is the identity
    in both modes. In exponential mode this averages a transition for one site, not a complete alignment with one shared random edge length.

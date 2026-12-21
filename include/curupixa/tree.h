@@ -29,9 +29,8 @@ typedef struct crpx_tree_builder crpx_tree_builder;
 
 /* An empty tree has no root. Node indices remain stable for the lifetime of a tree. All allocation failures return a status; destruction
    accepts NULL. Trees own their labels and branch lengths. No global context is required. A read-only tree may be shared by threads;
-   mutation and destruction require caller synchronisation. An active optional
-   tree_edit handle requires its explicit mutation wrappers. Close that edit before
-   destruction; free() reports INVALID_ARGUMENT and retains an actively edited tree. */
+   mutation and destruction require caller synchronisation. An active optional tree_edit handle requires its explicit mutation wrappers.
+   Close that edit before destruction; free() reports INVALID_ARGUMENT and retains an actively edited tree. */
 crpx_status crpx_tree_new (crpx_tree **result);
 void crpx_tree_free (crpx_tree *tree);
 crpx_status crpx_tree_clone (const crpx_tree *tree, crpx_tree **result);
@@ -52,6 +51,12 @@ crpx_status crpx_tree_builder_append (crpx_tree_builder *builder, crpx_tree *tre
 size_t crpx_tree_node_count (const crpx_tree *tree);
 size_t crpx_tree_leaf_count (const crpx_tree *tree);
 crpx_node_id crpx_tree_root (const crpx_tree *tree);
+/* Logical biological rootedness defaults to false, independently of the storage root. Mark true only when external information or an
+   explicit rooting operation establishes that interpretation. Changing the flag invalidates prepared analyses through revision(). */
+bool crpx_tree_is_rooted (const crpx_tree *tree);
+crpx_status crpx_tree_set_rooted (crpx_tree *tree, bool rooted);
+/* Return UNSUPPORTED and emit an explanatory error diagnostic unless explicitly logically rooted. */
+crpx_status crpx_tree_require_rooted (const crpx_tree *tree);
 /* The relationship queries return CRPX_NODE_NONE for an absent relationship or invalid node. */
 crpx_node_id crpx_tree_parent (const crpx_tree *tree, crpx_node_id node);
 crpx_node_id crpx_tree_first_child (const crpx_tree *tree, crpx_node_id node);
@@ -67,7 +72,8 @@ enum {
   CRPX_TREE_REQUIRE_NONNEGATIVE_LENGTHS = 8u,
   CRPX_TREE_REQUIRE_POSITIVE_LENGTHS = 16u,
   CRPX_TREE_INCLUDE_ROOT_STEM = 32u,
-  CRPX_TREE_REQUIRE_BINARY = 64u
+  CRPX_TREE_REQUIRE_BINARY = 64u,
+  CRPX_TREE_REQUIRE_ROOTED = 128u
 };
 /* Operation-specific policy layered over structural validation. Unique tips also require nonempty names. Sign checks inspect present
    lengths; COMPLETE separately requires lengths. The root stem is excluded unless INCLUDE_ROOT_STEM is set. BINARY permits a one-tip tree

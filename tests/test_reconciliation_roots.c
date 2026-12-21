@@ -93,6 +93,7 @@ case_roots (const char *newick, const char *species_newick)
   crpx_tree *gene, *species, *reduced;
   OK (crpx_tree_from_newick (newick, &gene, NULL));
   OK (crpx_tree_from_newick (species_newick, &species, NULL));
+  OK (crpx_tree_set_rooted (species, true));
   size_t n = crpx_tree_node_count (gene);
   assert (n < 32);
   crpx_node_id map[32];
@@ -106,6 +107,7 @@ case_roots (const char *newick, const char *species_newick)
   assert (terminated);
   sprintf (terminated, "%s;", text);
   OK (crpx_tree_from_newick (terminated, &reduced, NULL));
+  OK (crpx_tree_set_rooted (reduced, true));
   free (text);
   free (terminated);
   crpx_ancestry_index *index;
@@ -131,6 +133,7 @@ case_roots (const char *newick, const char *species_newick)
       crpx_tree *oriented;
       crpx_node_id newroot;
       OK (crpx_tree_new (&oriented));
+      OK (crpx_tree_set_rooted (oriented, true));
       OK (crpx_tree_add_node (oriented, CRPX_NODE_NONE, &newroot));
       crpx_node_id old_to_new[32];
       old_to_new[root] = newroot;
@@ -183,6 +186,7 @@ test_map (void)
   crpx_tree *g, *s;
   OK (crpx_tree_from_newick ("(copy|A,copy|B);", &g, NULL));
   OK (crpx_tree_from_newick ("(A,B);", &s, NULL));
+  OK (crpx_tree_set_rooted (s, true));
   crpx_node_id map[3];
   OK (crpx_gene_species_map_labels (g, s, '|', 1, map, 3));
   assert (map[1] == leaf (s, "A"));
@@ -201,6 +205,7 @@ test_single_and_polytomy (void)
   crpx_root_reconciliations *r;
   OK (crpx_tree_from_newick ("A;", &g, NULL));
   OK (crpx_tree_from_newick ("((A,B),C);", &s, NULL));
+  OK (crpx_tree_set_rooted (s, true));
   OK (crpx_ancestry_index_new (s, &index));
   crpx_node_id map[1];
   OK (crpx_gene_species_map_labels (g, s, 0, 0, map, 1));
@@ -215,6 +220,7 @@ test_single_and_polytomy (void)
   crpx_root_reconciliations_free (r);
   OK (crpx_tree_from_newick ("(A,B,C);", &g, NULL));
   OK (crpx_tree_from_newick ("((A,B),C);", &s, NULL));
+  OK (crpx_tree_set_rooted (s, true));
   OK (crpx_ancestry_index_new (s, &index));
   crpx_node_id many[4];
   OK (crpx_gene_species_map_labels (g, s, 0, 0, many, 4));
@@ -232,6 +238,7 @@ test_workspace (void)
   crpx_tree *species;
   crpx_ancestry_index *index;
   OK (crpx_tree_from_newick ("((A,B),(C,D));", &species, NULL));
+  OK (crpx_tree_set_rooted (species, true));
   OK (crpx_ancestry_index_new (species, &index));
   for (size_t example = 0; example < sizeof (genes) / sizeof (*genes); example++) {
     crpx_tree *gene;
@@ -256,6 +263,7 @@ test_workspace (void)
     crpx_node_id second = first == CRPX_NODE_NONE ? CRPX_NODE_NONE : crpx_tree_next_sibling (gene, first);
     OK (crpx_reconciliation_root_mapping (workspace, first, second, mapping, 32));
     crpx_reconciliation *rooted;
+    OK (crpx_tree_set_rooted (gene, true));
     OK (crpx_reconcile_lca (gene, species, tip_map, &rooted));
     assert (!memcmp (mapping, crpx_reconciliation_mapping (rooted), nodes * sizeof (*mapping)));
     crpx_reconciliation_free (rooted);
@@ -279,9 +287,38 @@ test_workspace (void)
   crpx_ancestry_index_free (index);
   crpx_tree_free (species);
 }
+/* Fixed-root event interpretation needs both roots; two-pass gene rooting does not. */
+static void
+test_root_contract (void)
+{
+  crpx_tree *gene, *species;
+  crpx_ancestry_index *index;
+  crpx_root_reconciliations *all = NULL;
+  crpx_reconciliation *fixed = NULL;
+  OK (crpx_tree_from_newick ("(A,B);", &gene, NULL));
+  OK (crpx_tree_from_newick ("(A,B);", &species, NULL));
+  crpx_node_id mapping[3] = {CRPX_NODE_NONE, 1, 2};
+  OK (crpx_ancestry_index_new (species, &index));
+  assert (crpx_reconcile_all_roots (gene, index, mapping, CRPX_RECONCILE_ALL_SPECIES, &all) == CRPX_ERROR_UNSUPPORTED);
+  crpx_ancestry_index_free (index);
+  OK (crpx_tree_set_rooted (species, true));
+  OK (crpx_ancestry_index_new (species, &index));
+  OK (crpx_reconcile_all_roots (gene, index, mapping, CRPX_RECONCILE_ALL_SPECIES, &all));
+  assert (!crpx_tree_is_rooted (gene) && all->count == 1);
+  assert (crpx_reconcile_lca (gene, species, mapping, &fixed) == CRPX_ERROR_UNSUPPORTED && !fixed);
+  OK (crpx_tree_set_rooted (gene, true));
+  OK (crpx_reconcile_lca (gene, species, mapping, &fixed));
+  crpx_reconciliation_free (fixed);
+  crpx_root_reconciliations_free (all);
+  crpx_ancestry_index_free (index);
+  crpx_tree_free (gene);
+  crpx_tree_free (species);
+}
+
 int
 main (void)
 {
+  test_root_contract ();
   test_index ();
   test_map ();
   test_single_and_polytomy ();

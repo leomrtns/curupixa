@@ -26,16 +26,19 @@ crpx_status crpx_tree_from_parents (const crpx_node_id *parents, size_t nodes, c
                                     const double *lengths, crpx_tree **out);
 /* Leaves are [0,leaves), internal vertices [leaves,2*leaves-1). children has two entries per internal vertex. Every non-root vertex must
    occur exactly once. ages=NULL omits lengths, otherwise ages are finite and parent>=child. labels is leaf-indexed and may be NULL. Node
-   IDs in the resulting tree are independent of these input indices. No input pointers survive construction. */
+   IDs in the resulting tree are independent of these input indices. Explicit ages mark the result logically rooted; without ages the result
+   is unrooted. No input pointers survive construction. */
 crpx_status crpx_tree_from_binary_history (size_t leaves, const size_t *children, size_t root, const double *ages,
                                            const char *const *labels, crpx_tree **out);
-/* Uniformly resolve each multifurcation over labelled rooted binary resolutions. Preserve each existing incoming length/label; inserted
-   edges have length zero. Unary nodes are retained. Uniformity is conditional on the supplied clades. */
+/* Uniformly resolve each multifurcation, preserving logical rootedness and each existing incoming length/label; inserted edges have length
+   zero. Unary nodes are retained. Rooted inputs condition on their clades; unrooted inputs condition on their splits. Local rooted
+   resolutions at a degree-d unrooted storage root have equal 2d-3 root multiplicity, so projection gives uniform unrooted resolutions. */
 crpx_status crpx_tree_resolve_random (const crpx_tree *tree, crpx_uniform_function uniform, void *state,
                                       crpx_tree **out);
-/* Insert a new labelled tip on edge child's incoming edge; child=root inserts above the root. Non-root edge length is split by fraction
-   measured from parent. At a root insertion stem_length supplies the new edge to the old root. The pendant length is supplied separately.
-   Input is unchanged; output node IDs may differ. All existing non-root lengths must be finite and nonnegative. */
+/* Insert a new labelled tip on edge child's incoming edge; child=root inserts above the biological root and requires rooted input. Non-root
+   edge length is split by fraction measured from parent. At a root insertion stem_length supplies the new edge to the old root. The pendant
+   length is supplied separately. Input is unchanged; output retains logical rootedness and node IDs may differ. All existing non-root
+   lengths must be finite and nonnegative. */
 crpx_status crpx_tree_insert_tip (const crpx_tree *tree, crpx_node_id child, double fraction, double pendant_length,
                                   double stem_length, const char *label, crpx_tree **out);
 #ifdef __cplusplus

@@ -41,6 +41,8 @@ crpx_paralog_quartets_new (const crpx_tree *gene, const size_t *species_of_node,
   *out = NULL;
   if (!gene || !species_of_node || !duplication_nodes || !species_taxa)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  /* Duplication/speciation tags are directed ancestral events. */
+  if (!crpx_tree_is_rooted (gene)) return crpx_tree_require_rooted (gene);
   if (tip_count > SIZE_MAX / sizeof (*tips)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   status = crpx_ancestry_index_new (gene, &ancestry);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);

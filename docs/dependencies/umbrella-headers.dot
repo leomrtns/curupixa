@@ -1,0 +1,14 @@
+digraph dependencies {
+  graph [rankdir=LR, bgcolor="white", label="Umbrella Headers", labelloc=t, fontsize=20];
+  node [shape=box, style="rounded,filled", fontname="sans-serif", fontsize=10];
+  edge [color="#637283", arrowsize=0.6];
+  "include/curupixa/core.h" [label="include/curupixa/core.h", fillcolor="#dceeff", URL="https://github.com/leomrtns/curupixa/blob/main/include/curupixa/core.h"];
+  "include/curupixa/curupixa.h" [label="include/curupixa/curupixa.h", fillcolor="#dceeff", URL="https://github.com/leomrtns/curupixa/blob/main/include/curupixa/curupixa.h"];
+  "include/curupixa/gene_species.h" [label="include/curupixa/gene_species.h", fillcolor="#dceeff", URL="https://github.com/leomrtns/curupixa/blob/main/include/curupixa/gene_species.h"];
+  "include/curupixa/inference.h" [label="include/curupixa/inference.h", fillcolor="#dceeff", URL="https://github.com/leomrtns/curupixa/blob/main/include/curupixa/inference.h"];
+  "include/curupixa/phylogenetics.h" [label="include/curupixa/phylogenetics.h", fillcolor="#dceeff", URL="https://github.com/leomrtns/curupixa/blob/main/include/curupixa/phylogenetics.h"];
+  "include/curupixa/curupixa.h" -> "include/curupixa/inference.h";
+  "include/curupixa/gene_species.h" -> "include/curupixa/phylogenetics.h";
+  "include/curupixa/inference.h" -> "include/curupixa/gene_species.h";
+  "include/curupixa/phylogenetics.h" -> "include/curupixa/core.h";
+}

@@ -17,6 +17,7 @@
 static CRPX_THREAD_LOCAL crpx_status_handler error_handler;
 static CRPX_THREAD_LOCAL crpx_status last_error;
 static CRPX_THREAD_LOCAL int reporting;
+static CRPX_THREAD_LOCAL crpx_diagnostic_handler diagnostic_handler;
 
 crpx_status_handler
 crpx_status_set_handler (crpx_status_callback callback, void *user_data)
@@ -60,6 +61,29 @@ crpx_status_report_completion (crpx_status status, const char *file, int line, c
     errno = saved_errno;
   }
   return status;
+}
+
+crpx_diagnostic_handler
+crpx_diagnostic_set_handler (crpx_diagnostic_callback callback, void *user_data)
+{
+  crpx_diagnostic_handler previous = diagnostic_handler;
+  diagnostic_handler.callback = callback;
+  diagnostic_handler.user_data = user_data;
+  return previous;
+}
+
+void
+crpx_diagnostic_message (crpx_diagnostic_level level, const char *file, int line, const char *function,
+                         const char *message)
+{
+  if (reporting || !message || level < CRPX_DIAGNOSTIC_ERROR || level > CRPX_DIAGNOSTIC_INFO) return;
+  if (diagnostic_handler.callback) {
+    int saved_errno = errno;
+    reporting = 1;
+    diagnostic_handler.callback (diagnostic_handler.user_data, level, file, line, function, message);
+    reporting = 0;
+    errno = saved_errno;
+  }
 }
 
 /* Return a borrowed immutable description without global error storage. */

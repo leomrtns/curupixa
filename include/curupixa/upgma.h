@@ -13,6 +13,8 @@
 #include "tree.h"
 #include "distance_matrix.h"
 
+/* UPGMA and single-linkage outputs declare their inferred hierarchy rooted. NJ/BioNJ outputs remain logically unrooted even though their
+   storage has a traversal root. */
 #ifdef __cplusplus
 extern "C" {
 #endif

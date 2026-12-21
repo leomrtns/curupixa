@@ -38,7 +38,9 @@ main (void)
   crpx_tanglegram_workspace *workspace;
   crpx_tanglegram_result result;
   OK (crpx_tree_from_newick ("((A,B),(C,D));", &first, NULL));
+  OK (crpx_tree_set_rooted (first, true));
   OK (crpx_tree_from_newick ("((A,C),(B,D));", &second, NULL));
+  OK (crpx_tree_set_rooted (second, true));
   crpx_tanglegram_link links[5];
   const char *names[] = {"A", "B", "C", "D"};
   for (size_t i = 0; i < 4; i++) links[i] = (crpx_tanglegram_link){tip (first, names[i]), tip (second, names[i])};
@@ -57,7 +59,9 @@ main (void)
   /* Five tips versus three, including a polytomy and several copies per species. */
   crpx_tree_free (first);
   OK (crpx_tree_from_newick ("((A1,A2),(B,C,X));", &first, NULL));
+  OK (crpx_tree_set_rooted (first, true));
   OK (crpx_tree_from_newick ("(C,B,A);", &second, NULL));
+  OK (crpx_tree_set_rooted (second, true));
   links[0] = (crpx_tanglegram_link){tip (first, "A1"), tip (second, "A")};
   links[1] = (crpx_tanglegram_link){tip (first, "A2"), tip (second, "A")};
   links[2] = (crpx_tanglegram_link){tip (first, "B"), tip (second, "B")};
@@ -73,7 +77,9 @@ main (void)
 
   /* Complete bipartite links force one crossing per pair of tips on each side. */
   OK (crpx_tree_from_newick ("(A,B);", &first, NULL));
+  OK (crpx_tree_set_rooted (first, true));
   OK (crpx_tree_from_newick ("(X,Y,Z);", &second, NULL));
+  OK (crpx_tree_set_rooted (second, true));
   crpx_tanglegram_link complete[6];
   for (size_t i = 0; i < 2; i++)
     for (size_t j = 0; j < 3; j++)

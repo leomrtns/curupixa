@@ -12,6 +12,7 @@
 #define CURUPIXA_STOCHASTIC_MAPPING_H
 #include "sampling.h"
 #include "substitution_model.h"
+/* The branch bridge conditions on two explicitly ordered endpoint states and a length; no tree is accepted and no biological root is inferred. */
 #ifdef __cplusplus
 extern "C" {
 #endif

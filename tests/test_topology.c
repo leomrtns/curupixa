@@ -49,7 +49,9 @@ check_rf (const char *first, const char *second, size_t rooted, size_t unrooted)
   crpx_tree *a, *b;
   size_t distance;
   OK (crpx_tree_from_newick (first, &a, NULL));
+  OK (crpx_tree_set_rooted (a, true));
   OK (crpx_tree_from_newick (second, &b, NULL));
+  OK (crpx_tree_set_rooted (b, true));
   OK (crpx_tree_rf_distance (a, b, true, &distance));
   CHECK (distance == rooted);
   OK (crpx_tree_rf_distance (b, a, true, &distance));
@@ -75,10 +77,13 @@ test_rf (void)
   check_rf ("((A,B),C);", "(A,(B,C));", 2, 0);
   check_rf ("A;", "A;", 0, 0);
   OK (crpx_tree_from_newick ("(A,A);", &a, NULL));
+  OK (crpx_tree_set_rooted (a, true));
   OK (crpx_tree_from_newick ("(A,B);", &b, NULL));
+  OK (crpx_tree_set_rooted (b, true));
   CHECK (crpx_tree_rf_distance (a, b, false, &distance) == CRPX_ERROR_INVALID_ARGUMENT && distance == 19);
   crpx_tree_free (a);
   OK (crpx_tree_from_newick ("(A,C);", &a, NULL));
+  OK (crpx_tree_set_rooted (a, true));
   CHECK (crpx_tree_rf_distance (a, b, true, &distance) == CRPX_ERROR_INVALID_ARGUMENT);
   crpx_tree_free (a);
   crpx_tree_free (b);
@@ -94,6 +99,8 @@ test_rf (void)
   OK (crpx_tree_random_binary (71, NULL, random_word, &seed, &other));
   OK (crpx_tree_rf_distance (a, other, false, &distance));
   CHECK (distance <= 2 * (71 - 3));
+  OK (crpx_tree_set_rooted (a, true));
+  OK (crpx_tree_set_rooted (other, true));
   OK (crpx_tree_rf_distance (a, other, true, &distance));
   CHECK (distance <= 2 * (71 - 2));
   crpx_tree_free (a);
@@ -111,6 +118,7 @@ test_distances (void)
   double distance, value;
   bool ancestor;
   OK (crpx_tree_from_newick ("((A:1,B:2)X:3,C:4)R:100;", &tree, NULL));
+  OK (crpx_tree_set_rooted (tree, true));
   a = find_label (tree, "A");
   b = find_label (tree, "B");
   c = find_label (tree, "C");
@@ -170,6 +178,7 @@ test_spr_exhaustive (void)
   double before, after;
   char *old_text, *text;
   OK (crpx_tree_from_newick ("(((A:1,B:2)X:3,C:4)Y:5,(D:6,E:7)Z:8)R:9;", &original, NULL));
+  OK (crpx_tree_set_rooted (original, true));
   count = crpx_tree_node_count (original);
   OK (crpx_tree_to_newick (original, &old_text));
   for (prune = 0; prune < count; ++prune)
@@ -218,7 +227,9 @@ test_randomisation (void)
   char *first, *second;
   const char *labels[] = {"alpha", "beta", "gamma"};
   OK (crpx_tree_random_binary (64, NULL, random_word, &seed, &tree));
+  OK (crpx_tree_set_rooted (tree, true));
   OK (crpx_tree_random_binary (64, NULL, random_word, &same_seed, &copy));
+  OK (crpx_tree_set_rooted (copy, true));
   OK (crpx_tree_to_newick (tree, &first));
   OK (crpx_tree_to_newick (copy, &second));
   CHECK (!strcmp (first, second));
@@ -247,6 +258,7 @@ test_randomisation (void)
   CHECK (find_label (tree, "alpha") != CRPX_NODE_NONE && find_label (tree, "gamma") != CRPX_NODE_NONE);
   crpx_tree_free (tree);
   OK (crpx_tree_random_binary (1, NULL, random_word, &seed, &single));
+  OK (crpx_tree_set_rooted (single, true));
   CHECK (crpx_tree_random_nni (single, random_word, &seed) == CRPX_ERROR_NOT_FOUND);
   CHECK (crpx_tree_random_spr (single, 0.5, random_word, &seed) == CRPX_ERROR_NOT_FOUND);
   crpx_tree_free (single);
@@ -282,9 +294,11 @@ test_distance_construction (void)
   double length;
   bool negative;
   OK (crpx_tree_from_newick ("((A:1,B:1):2,(C:2,D:2):1);", &source, NULL));
+  OK (crpx_tree_set_rooted (source, true));
   OK (crpx_tree_patristic_matrix (source, NAN, &distances, &order));
   for (i = 0; i < 4; ++i) labels[i] = crpx_tree_label (source, order[i]);
   OK (crpx_tree_upgma (distances, labels, &tree));
+  CHECK (crpx_tree_is_rooted (tree));
   OK (crpx_tree_validate (tree));
   compare_tree_matrix (tree, distances, labels, 4);
   OK (crpx_tree_rf_distance (tree, source, true, &distance));
@@ -297,9 +311,11 @@ test_distance_construction (void)
   crpx_tree_free (source);
   crpx_distance_matrix_free (distances);
   OK (crpx_tree_from_newick ("((A:1,B:2):3,(C:4,(D:5,E:6):7):8);", &source, NULL));
+  OK (crpx_tree_set_rooted (source, true));
   OK (crpx_tree_patristic_matrix (source, NAN, &distances, &order));
   for (i = 0; i < 5; ++i) labels[i] = crpx_tree_label (source, order[i]);
   OK (crpx_tree_neighbour_joining (distances, labels, true, &tree));
+  CHECK (!crpx_tree_is_rooted (tree));
   OK (crpx_tree_bionj (distances, labels, true, &other));
   compare_tree_matrix (tree, distances, labels, 5);
   compare_tree_matrix (other, distances, labels, 5);
@@ -386,7 +402,7 @@ test_collections (void)
 {
   const char *nexus = "[comment] #NEXUS\nBEGIN TAXA; DIMENSIONS NTAX=3; TAXLABELS A B C; END;\n"
                       "Begin Trees; Translate 1 'A semicolon;O''Brien', 2 B, 3 C;\n"
-                      "TREE * first = [&R] (1,(2,3));\nUTREE second = ((3,2),1); END;";
+                      "TREE * first = [&R] (1,(2,3));\nTREE second = [&R] ((3,2),1); END;";
   const char *bad_nexus[] = {"#NEXUS BEGIN TREES; TREE x = (A,B);", "#NEXUS BEGIN TREES; TRANSLATE 1 A, 1 B; END;",
                              "#NEXUS BEGIN TREES; TRANSLATE 1 A, 2 B; TREE x = (1,3); END;",
                              "#NEXUS BEGIN TREES; TREE = (A,B); END;", "#NEXUS BEGIN TREES; TREE x (A,B); END;"};
@@ -402,6 +418,7 @@ test_collections (void)
   OK (crpx_tree_space_add_trees (space, nexus, &offset));
   CHECK (offset == strlen (nexus) && crpx_tree_space_size (space) == 2);
   CHECK (find_label (crpx_tree_space_get (space, 0), "A semicolon;O'Brien") != CRPX_NODE_NONE);
+  OK (crpx_tree_space_set_rooted (space, true));
   OK (crpx_tree_space_compact (space, true));
   CHECK (crpx_tree_space_size (space) == 1 && crpx_tree_space_total_weight (space) == 2);
   OK (crpx_tree_space_weight (space, 0, &weight));
@@ -436,6 +453,7 @@ test_collections (void)
   crpx_tree_space_free (selected);
   OK (crpx_tree_space_merge (space, space, 2));
   CHECK (crpx_tree_space_size (space) == 10 && crpx_tree_space_total_weight (space) == 15);
+  OK (crpx_tree_space_set_rooted (space, true));
   OK (crpx_tree_space_compact (space, true));
   CHECK (crpx_tree_space_size (space) == 3);
   sum = 0;
@@ -445,6 +463,7 @@ test_collections (void)
   crpx_tree_space_free (copy);
   OK (crpx_tree_space_new (&space));
   OK (crpx_tree_from_newick ("A;", &tree, NULL));
+  OK (crpx_tree_set_rooted (tree, true));
   OK (crpx_tree_space_add (space, tree, UINT64_MAX));
   CHECK (crpx_tree_space_add (space, tree, 1) == CRPX_ERROR_OVERFLOW);
   CHECK (crpx_tree_space_merge (space, space, 1) == CRPX_ERROR_OVERFLOW);
