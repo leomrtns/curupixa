@@ -1,15 +1,13 @@
 # Working on Curupixa
-Keep this as the only agent-instruction file. Be concise and improve existing files before adding guides, audits or checklists. The user has repeatedly requested fewer files, simple paths and documentation organised by public headers and build targets. Do not copy personal instructions into the repository.
+Keep this as the only agent-instruction file. Be concise and improve existing files before adding guides, audits or checklists. The user has repeatedly requested fewer files, simple paths and documentation organised by public headers and build targets. Do not copy personal information or copyrighted material into the repository.
 
 Read relevant headers and code before editing. Keep unfinished ideas in `docs/developer.md` and read its roadmap when resuming work. Preserve surrounding conventions; C uses two-space indentation and roughly 120 columns.
-
 ## Documentation and comments
 Document the public API both in headers and in `docs`. Headers must support correct calls; component guides must explain API use, prerequisites, ownership, errors and examples, alongside the scientific methods. Keep documentation organised by public headers and build targets, with clear links between these complementary explanations.
 
 All implemented methods require technical and academic documentation: purpose, assumptions, mathematical definitions, algorithm, complexity, exactness and limitations, with appropriate references and figures where necessary. Comment code to explain its operation and reasoning, especially non-obvious implementation choices and departures from published algorithms. Keep implementation-specific contracts beside the code and in its API documentation; keep this file focused on durable principles. Lead with the recommended current API and give alternatives prominence according to their real use cases. Itemise references with a short account of what each supports.
 
 Simplifying documentation means consolidating information while preserving scientific substance. Before deleting or merging documentation, compare it with the replacement and verify that important API contracts, algorithm descriptions, references and figures survive in clearly identified locations. Do not claim complete coverage without checking implemented methods against their documentation.
-
 ### Technical and academic writing
 Use UK English and natural, plain, precise academic prose in documentation and comments. Explain mechanisms and relationships with concrete verbs and consistent technical terms. Prefer readability to compressed information density. Develop one main idea per paragraph; retain explanatory connections and examples that help readers understand. Preserve the author's terminology, structure and voice unless a change is necessary.
 
@@ -18,16 +16,27 @@ Avoid formulaic prose, promotional claims, unnecessary contrasts, noun stacking,
 Keep Markdown paragraphs on one source line and use real, compact headings rather than bold section labels. Use `$...$` for inline maths and `$$` on separate lines for display equations; prefer inline maths for short expressions and avoid unnecessary boxed equations. Preserve paragraph breaks and the surrounding layout conventions.
 
 Do not add generated header copies, mandatory navigation annotations, freshness gates or regeneration duties. Entry READMEs must link actual headers and component guides and visibly show the small dependency hierarchy. Detailed include graphs are optional output in `build/`.
-
 ## API naming
-Use consistent, interpretable names across the whole library: the same operation gets the same verb and matching constructor, workspace, result and mapping names. Distinguish scoring fixed inputs from searching alternatives; name what varies and explain any dispatch from input metadata. Use `*_new()` / `*_free()` for owned object lifetimes and `*_init()` for in-place initialisation. Avoid interchangeable evaluate/optimise labels, inconsistent model prefixes and new/old or fast/slow names. Retain an alternative implementation only for a documented capability or trade-off. When renaming/removing an API, update callers, examples, tests and guides together and document downstream migration; preserve frozen experiment records.
-
+Use consistent, interpretable names across the whole library: the same operation gets the same verb and matching
+constructor, workspace, result and mapping names. Distinguish scoring fixed inputs from searching alternatives; name
+what varies and explain any dispatch from input metadata. Use `*_new()` / `*_free()` for owned object lifetimes and
+`*_init()` for in-place initialisation. Avoid inconsistent model prefixes and new/old or fast/slow names. 
+When renaming/removing an API, update callers, examples, tests and guides together and document downstream migration;
+preserve frozen experiment records.
 ## Scientific and API invariants
 For every tree operation, explicitly consider logical rootedness, branch-length meaning and availability, and multifurcations. Never infer biological rootedness from storage orientation. Honour declarations, document and validate each method's requirements, preserve relevant properties in derived outputs, and report contradictions or unsupported cases through recoverable errors and logging. Do not silently invent roots or lengths or resolve polytomies. Recheck these concerns and applicable root invariance when adding or changing algorithms; record method-specific conventions in the relevant headers and component guide.
 
-Keep compact connectivity, shared uint64_t split operations and optional workspaces. Each worker owns mutable scratch and its random stream; share immutable preparations only as documented. Public scientific capabilities need public APIs; scratch/layouts stay private. Report errors/warnings through statuses and diagnostics/logger; never exit or abort inside the library. Validate binary-only assumptions without silently resolving polytomies.
+Prefer compact phylogenetic tree data structures, reusable bitset operations and separate, reusable workspaces; let benchmarks guide implementation choices.
+Each worker owns mutable scratch and its random stream; share immutable preparations only as documented.
+Expose scientific capabilities through public APIs; keep implementation details private. Report errors and warnings through statuses and diagnostics/logger; never exit or abort inside the library. Validate binary-tree requirements without silently resolving polytomies.
 
 Distinguish heuristics, bounds and exact results. Document unsupported cases and downstream compatibility changes in the component guide. Keep uploaded papers outside the repo, with paper-specific figure prefixes for reading copies.
+
+Treat scoring/optimisation and statistical significance as separate capabilities, even when a paper combines them.
+Expose the calculation independently; do not assume its implementation requires the paper’s randomisation or testing
+procedure. Keep statistical tests optional and composable with different scores. Expect scoring/optimisation to run
+repeatedly: prioritise efficient evaluation, reusable preparation and workspaces, independently of any statistical
+testing.
 
 ## Verification
 Measure against saved inputs and baseline outputs. Retain significant gains with readable code and acceptable memory; save timings, allocations, correctness checks and limitations beside the experiment. Preserve baselines and keep benchmark dependencies optional.
