@@ -1133,6 +1133,7 @@ The repository is now offered under MIT, with retained third-party notices. The 
 | [Jenkins](https://burtleburtle.net/bob/hash/doobs.html), [FNV](http://www.isthe.com/chongo/tech/comp/fnv/) | Jenkins lookup2 and one-at-a-time: public domain. FNV reference: CC0; Curupixa's functions implement FNV-1. Jenkins' small-state RNGs are also [public domain](https://burtleburtle.net/bob/rand/smallprng.html). |
 | [SMHasher](https://github.com/aappleby/smhasher), [SipHash](https://github.com/veorq/SipHash) | SMHasher `07bb4de10a63e8cc2e1724865454eba635742383`, Austin Appleby's public-domain MurmurHash3. SipHash `32d067603b93b47828700880649198e0bfbbcffa`, CC0. Their existing adaptations were checked and alignment assumptions removed. |
 | [Hash-prospector](https://github.com/skeeto/hash-prospector), [Sarong](https://github.com/tommyettinger/sarong) | Hash-prospector `ddb158c3ca12e00baf0fb25b719bf29f236a3c1d`, Unlicense, for the Wellons/Degski permutations and inverses. Sarong `13d64f73d8fd5a6638e7ce4bb31c39e60e837898`, Apache-2.0, for Pelican. Curupixa's existing offsets are retained. |
+
 The [historical provenance audit](history.md#mit-relicensing-feasibility-audit) records the earlier portable-lib, Mailund, Xorgens and mixer permission questions. The following section identifies excluded variants and the retained source notices; a grant for one algorithm does not establish a grant for unrelated helpers.
 ### Validation
 The dependency-free `test_rng_hash` suite uses upstream hash and jump fixtures, exact-size allocations over input lengths 0..257 and alignment offsets 0..7, checksum identities and bounded-draw checks. Runtime tests exercise every retained context selector and concurrent drawing. Static, shared and sanitizer builds exercise the same tests.
@@ -1153,7 +1154,9 @@ The following implementations have been removed because their original permissio
 | NASAM | Combine two rotated input copies, then alternate multiplication with a combination of two right-XOR shifts. Curupixa formerly added a fixed XOR offset before that pipeline. [Evensen, January 2020](https://mostlymangling.blogspot.com/2020/01/nasam-not-another-strange-acronym-mixer.html). |
 | Moremur | Alternate two odd multiplications with right-XOR shifts, with a final right-XOR shift. [Evensen, December 2019](https://mostlymangling.blogspot.com/2019/12/stronger-better-morer-moremur-better.html). |
 | Curupixa's `entropy` variant | A historical offset followed by a Stafford multiply/XOR-shift variant distinct from retained SplitMix/Mix13. [Stafford, September 2011](https://zimbry.blogspot.com/2011/09/better-bit-mixing-improving-on.html). |
+
 The following pseudocode describes the class of transformations, without reproducing any removed implementation or its exact parameter schedule:
+
 ```text
 mix_word(word, stages, word_width):
   for stage in stages:
@@ -1186,6 +1189,7 @@ These interfaces belong to `curupixa_phylogenetics`. Include the header for the 
 | `clustering_goptics.h` | OPTICS ordering and DBSCAN extraction, from a distance generator or radius-query callback | One ordering kernel for both interfaces, with an indexed minimum heap and the existing selection primitive. |
 | `hdbscan.h` | HDBSCAN* labels, membership strengths, selected-cluster stabilities and condensed hierarchy | Core-distance selection, dense Prim on mutual reachability, hierarchy condensation and excess-of-mass/leaf selection. An external MST can enter at the condensation step. |
 | `kmedoids.h` | PAM BUILD and FastPAM1 optimisation | The distance generator and cached nearest/second-nearest medoid distances. No coordinate representation is required. |
+
 All constructors initialise their output pointer to `NULL`; release successful results with the corresponding `free` function. Workspaces and iterators belong to one calculation at a time. Graphs and completed results can be read concurrently. The distance generator serialises its callback; different generators can run concurrently when their callback data permits it. An uncached generator now retains one component buffer and performs no allocation for each distance query.
 ### Assignment
 `crpx_assignment_jv` has the same matrix parameters and output convention as `crpx_assignment_solve`: a finite non-negative row-major cost matrix with rows no greater than columns, one selected column per row, and the minimum total. Neither function modifies the matrix. Equal-cost optima can produce different assignments. Both take worst-case $O(r^2c)$ time and $O(r+c)$ scratch space.
