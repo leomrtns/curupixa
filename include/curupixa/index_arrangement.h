@@ -25,10 +25,10 @@ typedef struct {
 /* permutations (size=3) : {0 1 2} {0 2 1} {1 0 2} {1 2 0} {2 0 1} {2 1 0} */
 
 crpx_index_permutation_t crpx_index_permutation_new (crpx_global_t cglob, size_t n);
-void del_crpx_index_permutation (crpx_index_permutation_t p);
+void crpx_index_permutation_free (crpx_index_permutation_t p);
 void crpx_index_permutation_reset (crpx_index_permutation_t p);
 bool crpx_index_permutation_swap (crpx_index_permutation_t p, const size_t i, const size_t j);
-void crpx_index_permutation_swap_no_checks (crpx_index_permutation_t p, const size_t i, const size_t j);
+void crpx_index_permutation_swap_unchecked (crpx_index_permutation_t p, const size_t i, const size_t j);
 /* Validity predicates and normal iterator exhaustion are not errors. Constructors and operations report failures through the context logger
    and the thread-local status diagnostics. Each worker must own the arrangement it mutates. */
 bool crpx_index_permutation_is_valid (const crpx_index_permutation_t p);
@@ -42,7 +42,7 @@ bool crpx_index_permutation_combine (crpx_index_permutation_t p, const crpx_inde
 /* combination (k = 2, n = 4) : { 0 1 }{ 0 2 }{ 0 3 }{ 1 2 }{ 1 3 }{ 2 3 } notice that all are in increasing order */
 
 crpx_index_combination_t crpx_index_combination_new (crpx_global_t cglob, size_t n, size_t k);
-void del_crpx_index_combination (crpx_index_combination_t c);
+void crpx_index_combination_free (crpx_index_combination_t c);
 void crpx_index_combination_reset_first (crpx_index_combination_t c);
 void crpx_index_combination_reset_last (crpx_index_combination_t c);
 bool crpx_index_combination_is_valid (crpx_index_combination_t c);

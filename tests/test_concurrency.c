@@ -102,14 +102,14 @@ log_errors (void *argument)
     crpx_logger_set_level (context, CRPX_LOGLEVEL_FATAL);
   }
   crpx_status_set_handler (previous.callback, previous.user_data);
-  crpx_global_finalise (context);
+  crpx_global_free (context);
   return NULL;
 }
 
 static void
 test_shared_logger (void)
 {
-  crpx_global_t context = crpx_global_init (123, "fatal");
+  crpx_global_t context = crpx_global_new (123, "fatal");
   assert (context);
   char filename[] = "/tmp/curupixa-concurrency-XXXXXX";
   int descriptor = mkstemp (filename);
@@ -120,7 +120,7 @@ test_shared_logger (void)
     assert (!pthread_create (threads + i, NULL, log_errors, crpx_global_retain (context)));
   for (size_t i = 0; i < WORKERS; i++) assert (!pthread_join (threads[i], NULL));
   assert (crpx_logger_get_error (context) == 1);
-  crpx_global_finalise (context);
+  crpx_global_free (context);
   FILE *log = fopen (filename, "r");
   assert (log);
   char line[1024];

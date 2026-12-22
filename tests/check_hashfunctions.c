@@ -19,7 +19,7 @@ START_TEST (small_random_seeds)
   size_t i, j;
   uint64_t seed[16];
   uint8_t small[128];
-  crpx_global_t cglob = crpx_global_init (0, "debug");
+  crpx_global_t cglob = crpx_global_new (0, "debug");
 
   j = crpx_generate_bytesized_random_seeds_from_cpu (cglob, seed, 128);
   memcpy (small, seed, 128);
@@ -30,7 +30,7 @@ START_TEST (small_random_seeds)
   }
   printf ("\n");
   // if something goes wrong you can use: ck_abort_msg ("message");
-  crpx_global_finalise (cglob);
+  crpx_global_free (cglob);
 }
 END_TEST
 
@@ -40,7 +40,7 @@ START_TEST (big_random_seeds)
   uint64_t seed[10001];
   uint8_t small[80001];
   int count = 0;
-  crpx_global_t cglob = crpx_global_init (0, "debug");
+  crpx_global_t cglob = crpx_global_new (0, "debug");
 
   j = crpx_generate_bytesized_random_seeds_from_cpu (cglob, seed, 80001);
   memcpy (small, seed, 80001);
@@ -51,7 +51,7 @@ START_TEST (big_random_seeds)
   printf ("number of 64bit zeroes = %d out of %lu\n", count, j / 8);
   printf ("\n");
   // if something goes wrong you can use: ck_abort_msg ("message");
-  crpx_global_finalise (cglob);
+  crpx_global_free (cglob);
 }
 END_TEST
 

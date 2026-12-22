@@ -38,7 +38,7 @@ reconcile_graph_link (reconcile_graph *g, crpx_node_id a, crpx_node_id b)
 }
 /* Rooted input retains its root; unrooted degree-two storage roots are suppressed, and degree-three roots remain ordinary vertices. */
 static crpx_status
-reconcile_graph_prepare (reconcile_graph *g, const crpx_tree *tree)
+reconcile_graph_prepare (reconcile_graph *g, const crpx_tree *tree, bool rooted)
 {
   if (!tree || !crpx_tree_node_count (tree)) return CRPX_ERROR_INVALID_ARGUMENT;
   crpx_status status = crpx_tree_validate (tree);
@@ -58,7 +58,7 @@ reconcile_graph_prepare (reconcile_graph *g, const crpx_tree *tree)
   memset (g->v, 0, n * sizeof (*g->v));
   g->nodes = n;
   g->root = crpx_tree_root (tree);
-  g->rooted = crpx_tree_is_rooted (tree);
+  g->rooted = rooted;
   g->suppressed = CRPX_NODE_NONE;
   size_t root_children = 0;
   for (size_t i = 0; i < n; i++) {

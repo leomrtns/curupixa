@@ -1,6 +1,5 @@
 # phylogenetics.h — general phylogenetics
-Tree storage/rooting, distances, sequences, character models and optional logging support. This component includes core.h.
-Include `<curupixa/phylogenetics.h>` and link `curupixa::phylogenetics`. [Read the actual public header](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/phylogenetics.h). Function contracts live in the headers; the sections below explain methods and assumptions.
+Tree storage/rooting, distances, sequences, character models and optional logging support. This component includes core.h. Include `<curupixa/phylogenetics.h>` and link `curupixa::phylogenetics`. [Read the actual public header](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/phylogenetics.h). These guides document API use and methods alongside the linked headers, which provide declarations and detailed argument contracts.
 
 | Public headers | Explanation |
 | --- | --- |
@@ -15,12 +14,12 @@ Include `<curupixa/phylogenetics.h>` and link `curupixa::phylogenetics`. [Read t
 | [reconstruction.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/reconstruction.h), [continuous_traits.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/continuous_traits.h), [phylogenetic_regression.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/phylogenetic_regression.h) | [Reconstruction and comparative methods](#comparisons-ancestral-states-and-comparative-methods) |
 | [clock.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/clock.h), [particle_weights.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/particle_weights.h) | [Date conversion and numerical weights](#dates-rates-and-likelihood) |
 | [tree_edit.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_edit.h), [likelihood_session.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/likelihood_session.h) | [Repeated calculations and proposals](#optional-state-for-repeated-phylogenetic-analyses) |
-| [dtl.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/dtl.h) | [Dated and undated reconciliation kernel](#dated-and-undated-dtl-calculations) |
+| [dtl.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/dtl.h) | [Dated and undated reconciliation kernel](#dtl-reconciliation) |
 | [global/global_variable.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/global/global_variable.h), [global/hash_functions.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/global/hash_functions.h) | [Logging/context and hashing support](#runtime-and-hashing) |
 | [graph.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/graph.h), [assignment.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/assignment.h), [kmedoids.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/kmedoids.h) | [Graphs, assignment and clustering](#graphs-assignment-and-clustering) |
 
 ## Tree design
-The new tree API consolidates the core operations in biomcmc-lib's `topology_common`, `read_newick_trees`, `topology_distance`, `topology_randomise`, `newick_space`, `topology_space` and `upgma` modules. It uses stable node indices and independent analysis objects. All public constructors and operations return `crpx_status` values, and no operation terminates the calling program or requires an MPI runtime.
+The tree API consolidates the core operations in biomcmc-lib's `topology_common`, `read_newick_trees`, `topology_distance`, `topology_randomise`, `newick_space`, `topology_space` and `upgma` modules. It uses stable node indices and independent analysis objects. All public constructors and operations return `crpx_status` values, and no operation terminates the calling program or requires an MPI runtime.
 ### Compact backbone
 Each node stores three `uint32_t` indices: parent, first child and next sibling. This occupies 12 bytes on the tested ABI. `CRPX_NODE_NONE` denotes an absent index; a tree can contain at most `UINT32_MAX` nodes. The tree owns one contiguous node allocation. IDs remain stable through reparenting, rerooting, NNI and SPR. Leaves and internal nodes can occur at any ID, and the root can change ID.
 
@@ -59,9 +58,38 @@ UPGMA and single linkage use nearest-neighbour chains with `O(n²)` time and dis
 
 BioNJ follows the variance reduction in [Gascuel (1997)](https://academic.oup.com/mbe/article-pdf/14/7/685/11165731/1gasc.pdf), using the variance difference $V_{bk}-V_{ak}$ when weighting the $a$ distance by $\lambda$. This differs from the sign used in the local biomcmc-lib implementation. The final two-cluster distance is split equally over an artificial binary root, preserving the pair's path distance. These deliberate changes have focused regression examples in `tests/test_topology.c`.
 ### Remaining algorithms and likelihood support
-The current core covers construction, parsing/writing, traversal, clone/validation, reparenting/rerooting, subtree exchange, rooted binary NNI/SPR, random rearrangements, RF, patristic distances, tree collections, UPGMA, single linkage, NJ and BioNJ. The separate `splitset_distances` module also provides gene/species mapped split RF and assignment-based edge disagreement; its unmatched-edge penalty uses the smaller split-side cardinality. Specialised weighted/short/unrooted move proposals, branch-length fitting and correction routines, and tripartition-based comparisons remain separate algorithms. The optional `spr_distance` module now provides greedy approximate SPR, and `ancestry_index`/`reconciliation_roots` provide binary all-root reconciliation; see [cladistic distances](gene_species.md#cladistic-distances-and-reconciliation). Their precise status belongs in the migration inventory.
+The current core covers construction, parsing/writing, traversal, clone/validation, reparenting/rerooting, subtree exchange, rooted binary NNI/SPR, random rearrangements, RF, patristic distances, tree collections, UPGMA, single linkage, NJ and BioNJ. The separate `splitset_distances` module also provides gene/species mapped split RF and assignment-based edge disagreement; its unmatched-edge penalty uses the smaller split-side cardinality. Specialised weighted/short/unrooted move proposals, branch-length fitting and correction routines, and tripartition-based comparisons remain separate algorithms. The optional `spr_distance` module now provides greedy approximate SPR, and `reconciliation.h` provides prepared binary all-root DLI reconciliation; see [reconciliation](gene_species.md#dlils-reconciliation) and [cladistic distances](gene_species.md#mapped-tree-distances). Their precise status belongs in the migration inventory.
 
 The likelihood implementation keeps character data, substitution models and partial buffers in separate objects indexed by tree node ID. Their ownership and backend boundary are described in the [likelihood design](phylogenetics.md#likelihood-design). This permits a shared read-only backbone with separate partitions, workers and alternative likelihood engines.
+
+## Additional public phylogenetics headers
+These interfaces are included by `phylogenetics.h` and link through `curupixa::phylogenetics`. Names abbreviated after a constructor retain that header's function prefix; read the linked declarations for individual argument layouts. The main constructors/operations and their scientific or ownership contracts are documented here rather than delegated to generated header copies.
+
+| Header | Entry points | Contract and method |
+| --- | --- | --- |
+| [newick_space.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/newick_space.h) | `crpx_tree_space_new()`, `add_trees_with_rooting()`, `read_file_with_rooting()`, `select()`, `compact()` | Collections own copies with integer multiplicities. Reading is transactional and supports NEXUS TRANSLATE; names/posterior-weight annotations are not retained. Compaction keeps the first representative and uses exact RF comparisons; selection counts entries before compaction, not expanded multiplicities. |
+| [bipartition.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/bipartition.h) | `crpx_bipartition_new()`, `combine()`, `canonicalise()`, `words()` | Packed uint64_t sets, zero padding, alias-safe bit operations. An unrooted split equals its complement; compatibility requires one empty intersection. Canonicalisation chooses the smaller side and clears bit zero on ties. Borrowed words last until resize/free. |
+| [distance_matrix.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/distance_matrix.h) | `crpx_distance_matrix_new()`, `set()`, `get()`; `crpx_species_distances_add_genes()` | Packed off-diagonal nonnegative distances; diagonal zero and NaN missing. Species aggregation keeps means, minima and counts separately, skips NaNs and validates the complete map before mutation. SIZE_MAX excludes a gene. |
+| [upgma.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/upgma.h) | `crpx_tree_upgma()`, `crpx_tree_single_linkage()`, `crpx_tree_neighbour_joining()`, `crpx_tree_bionj()` | Read-only complete finite matrices and copied labels. UPGMA/single linkage return rooted hierarchies in quadratic time/storage; NJ/BioNJ return unrooted trees in cubic time/quadratic storage. Negative-limb preservation or clamping is explicit; clamping can change patristic distances. |
+| [tip_correspondence.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tip_correspondence.h) | `crpx_tip_correspondence_new()` / `free()` | Owned arrays match exactly the same unique named tips. Missing tips cause an error rather than automatic pruning; gene-copy identity uses explicit maps instead. |
+| [triplet_distance.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/triplet_distance.h) | `crpx_triplet_index_new()`, `crpx_triplet_topology()`, `crpx_triplet_compare()` | Rooted triples require rooted input and explicit distinct tips. Topology codes distinguish unresolved and the three resolutions. Comparison is allocation-free cubic work; preparation stores pairwise MRCA depths. Use quartets for unrooted topology. |
+| [parsimony.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/parsimony.h) | `crpx_parsimony_workspace_new()`, `crpx_parsimony_score()` and `score_alignment()` | Equal-cost unordered Sankoff scoring for 1–64 states, ambiguity masks and hard polytomies. Pattern-major masks and optional weights give checked weighted totals and optional unweighted pattern scores. One mutable worker buffer per concurrent call; unit costs are root invariant. |
+| [char_vector.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/char_vector.h) | `crpx_char_vector_new()`, `set()`, `select()`, `sort()`, `deduplicate()` | Owns strings; empty slots read as empty strings. Selection may repeat indices and copies them. Sort ties preserve input order and can return old indices. Borrowed strings require no mutation until the reader finishes. |
+| [empirical_frequency.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/empirical_frequency.h) | `crpx_empfreq_new()`, `merge()`, `mode()`; `crpx_rank_double()` | Owns weighted histograms, omits zero weights and permits empty input. Frequency ties choose the smaller value; ranks break ties by original index. Count overflow is reported; an empty mode has no result. |
+| [quickselect_quantile.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/quickselect_quantile.h) | `crpx_select_double()`, `crpx_quantile_double()`, `crpx_quantile_vector_double()` | Selection rearranges its input; quantiles copy it. Quantiles use rank min(floor(n*p),n-1), without interpolation. NaNs are rejected and infinities allowed. These are order statistics, not a fitted probability distribution. |
+| [index_arrangement.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/index_arrangement.h) | `crpx_index_permutation_new()` / `free()`; `crpx_index_combination_new()` / `free()` | Worker-owned mutable permutations and k-subsets retain their context. Reset/next/prev traverse deterministic orders; ordinary iterator exhaustion and validity predicates are not errors. Checked mutation functions validate bounds; the explicitly unchecked swap requires caller validation. |
+| [hashtable.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/hashtable.h) | `crpx_hashtable_new()`, `put()`, `get()`, `remove()`, `next()` | Open-addressed byte-key to uint64_t map with copied keys and an explicit seed. Embedded zeros are supported. Read-only sharing is safe between mutations; iterator keys are borrowed and order is unspecified. This is non-cryptographic scientific indexing. |
+| [rolling_hash.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/rolling_hash.h) | `crpx_rolling_hash_new()`, `reset()`, `next()` | A seeded polynomial byte-window hash has linear initialisation and constant-time updates. Input is borrowed, includes embedded zeros, and must remain unchanged. This interface differs from the separate split-rotation alternative described below. |
+| [kmerhash.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/kmerhash.h) | `crpx_kmer_iterator_new()`, `reset()`, `next()` | Exact two-bit DNA words for k=1–32, with forward/reverse-complement/canonical encodings and a seeded hash. A/C/G/T/U are case insensitive; other bytes break the window. Input is borrowed; NOT_FOUND means exhaustion. |
+| [suffix_tree.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/suffix_tree.h) | `crpx_suffix_index_new()`, `find()`, `position()`, `lcp()`, `longest_repeat()` | A copied-byte suffix-array/LCP index replaces the historical suffix tree. Construction uses linear memory and O(n log² n) time. Match positions follow suffix order, not coordinate order; overlapping repeats are allowed. Immutable queries can run concurrently. |
+| [file_compression.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/file_compression.h) | `crpx_file_open()`, `read()`, `write()`, `getline()`, `close()` | One stream per worker. AUTO reads magic bytes and writes by suffix. Unsupported codecs fail before output creation; compressed readers handle concatenated members and reject truncation/trailing garbage. Headers distinguish EOF, IO and allocation errors. |
+| [gff3_format.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/gff3_format.h) | `crpx_gff3_read()`, `from_text()`, `query()`, `set_sequences()`, `write()` | Owned GFF3 records use zero-based half-open coordinates internally. Percent escapes and comma-separated attribute values are distinct; comments/directives preserve order. FASTA association uses exact identifiers. Syntax is checked, not the ontology or Parent graph; query views live until free. |
+| [nexus_common.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/nexus_common.h) | `crpx_nexus_strip_comments()` | Strips nested comments while preserving newlines and quoted labels/doubled apostrophes. It returns an owned string; unmatched brackets or quotes report parse offsets. Tree readers interpret rooting annotations before discarding other comments. |
+| [quasi_random.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/quasi_random.h) | `crpx_quasi_random_new()` / `free()`; `crpx_quasi_random_next_reverse_halton()` | Context-based random-slope additive sequences and historical Halton coordinate ordering remain available for those contracts. Prefer quasi_sequence.h for deterministic reset/seek, explicit dimensions and Sobol points; these are distinct construction laws, not interchangeable speed versions. |
+| [global/random_number.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/global/random_number.h) | `crpx_random_64bits_checked()`, `crpx_random_range_checked()`, `crpx_set_random_generator_checked()` | Shared-context RNG calls serialise state; independent random_stream.h workers give scheduling-independent sequences. Checked forms return statuses; legacy scalar/void wrappers retain their documented fallback values and context logging. No claim of mathematically disjoint streams follows from different seeds. |
+| [global/hash_functions.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/global/hash_functions.h) | `crpx_generate_bytesized_random_seeds_from_seed()`, `crpx_get_time_128bits_checked()` | Deterministic byte-seed expansion is separate from OS entropy. Short entropy reads report IO. Checked time/elapsed queries preserve outputs on error; mutable timestamp arrays belong to the worker. |
+
+References for these interfaces are itemised in [source references](references.md): Gascuel for BioNJ, Sankoff for parsimony, the GFF3/NEXUS specifications for formats, and the retained algorithm/source attributions for selection, hashing and substring indexing. Header contracts and the sections below distinguish independent reimplementations from historical source influences.
 
 ## Tree rooting, builders and validation
 The tree remains one compact connectivity object: each node has three 32-bit indices (parent, first child, next sibling), or 12 bytes on the tested ABI. Labels, lengths, traversal/sister arrays and analysis caches remain optional separate allocations. There are no exposed node pointers or per-node reference counters.
@@ -69,6 +97,7 @@ The tree remains one compact connectivity object: each node has three 32-bit ind
 Every nonempty curupixa tree has one ordinary vertex selected as its implementation root, with no parent. The first-child/next-sibling orientation permits any degree, including a bifurcation, trifurcation or unary vertex. Parsing preserves the root and vertices represented by Newick; it adds no fake tip, artificial vertex or three-struct representation per biological node.
 
 Biological rootedness belongs to the analysis and the source interpretation. A binary rooted tree commonly has $2T-1$ vertices for $T$ tips, including its bifurcating root. The same unrooted binary topology can use an existing degree-three vertex as its implementation root, requiring $2T-2$ vertices. It can instead include an artificial binary root inserted along an edge. Each tree stores one boolean for logical rootedness, available through `crpx_tree_is_rooted()` and `crpx_tree_set_rooted()`. The default is rooted for all vertex degrees, so `(A,B,C)` is a rooted trifurcation unless explicitly declared unrooted. The flag does not change vertex counts or resolve polytomies. RF takes a rooted/unrooted comparison argument and checks the flag for rooted comparisons; likelihood has an explicit artificial-binary-root convention. Edge rerooting likewise requires an explicit structural policy.
+
 `crpx_tree_unroot()` clears logical rootedness while retaining the storage root, node IDs and all edge lengths. Unrooted algorithms ignore that orientation and suppress an artificial degree-two root in their calculations where required. This preserves references held by other software and avoids silently merging annotated vertices. The function emits an informational diagnostic when it changes interpretation.
 ### Changing size and retaining identities
 Trees own contiguous arrays with separate count and reserved capacity. `crpx_tree_reserve()` allocates replacement arrays only when capacity must grow, copies existing entries, and commits them together after all allocations succeed. Appending a node uses spare capacity when available and otherwise grows geometrically. Applications expecting fixed-size rearrangements can reserve once. Existing NNI and SPR rearrangements reuse vertices; they do not increase node count.
@@ -131,15 +160,18 @@ Every tree and collection defaults to logically rooted unless explicitly declare
 
 Plain Newick and NEXUS TREE default to rooted, at every root degree. Leading `[R]`/`[&R]` and `[U]`/`[&U]` comments and NEXUS UTREE declare interpretation explicitly. The `*_with_rooting()` readers accept a caller-known context without editing input. Contradictory declarations return an error. Unannotated default reads issue a warning; output records `[&R]` or `[&U]`. Collections reject mixed rootedness transactionally; their setter applies to all owned trees.
 
-Explicit rerooting marks its output rooted and warns when replacing an existing root. Node-indexed history constructors, UPGMA and single-linkage produce rooted hierarchies; NJ/BioNJ explicitly return unrooted trees. Clone, resolution and source-preserving transformations retain the source flag.
+Explicit rerooting marks its output rooted and warns when replacing an existing root. Node-indexed history constructors, UPGMA and single-linkage produce rooted hierarchies; NJ/BioNJ explicitly return unrooted trees. Clone, resolution and source-preserving transformations retain the source flag. Changing rootedness directly declares the meaning of the existing storage root; it does not infer a root or alter connectivity. `crpx_tree_unroot()` preserves IDs, labels, lengths and traversal orientation and emits INFO when interpretation changes. Root-location queries leave input unchanged; applying a root sets the flag and warns when replacing one. Tree-edit rollback restores the previous flag along with connectivity.
+
+`crpx_tree_space_is_rooted()` and `crpx_tree_space_set_rooted()` provide collection semantics. The first insertion establishes the interpretation of an empty undeclared collection; later entries must agree. Explicitly changing the collection flag applies to all owned trees. Mixed-rootedness appends and merges fail transactionally. Clone, selection and compaction preserve the interpretation, including for empty outputs. Leading rooting comments are supported Newick conventions, not mandatory Newick syntax; nested annotation-like text does not declare a root. NEXUS `UTREE` conflicts with `[&R]`, and declared reader contexts also reject contradictory annotations. Failed file reading returns no partial collection.
+
 ### Downstream compatibility
-Version 0.3.1 supersedes 0.3.0's unrooted default. Existing signatures and opaque pointers remain usable. Callers expecting unrooted bare input should use `CRPX_TREE_ROOTING_UNROOTED` or clear the flag before preparing analyses. Summaries, random moves, tree search and sampling dispatch from this interpretation. Explicit unrooted split/quartet comparisons and stationary reversible fixed-length marginal likelihoods ignore root location. Rebuild snapshots and fitted distributions after changing metadata.
+Version 0.3.1 supersedes 0.3.0's unrooted default while preserving the tree reader signatures and opaque pointers. Reconciliation API renames are separately listed in [public API migration](developer.md#public-api-naming-and-migration). Callers expecting unrooted bare input should use `CRPX_TREE_ROOTING_UNROOTED` or clear the flag before preparing analyses. Summaries, random moves, tree search and sampling dispatch from this interpretation. Explicit unrooted split/quartet comparisons and stationary reversible fixed-length marginal likelihoods ignore root location. Rebuild snapshots and fitted distributions after changing metadata.
 ### Directional algorithms and safe limitations
-Two-pass `crpx_reconcile_all_roots_into()` remains available for unrooted gene trees against an explicitly rooted species tree. It accumulates directional messages once and scores edge roots without rerooting the gene tree for each candidate. This algorithm was not removed. Its near-linear gene-tree work differs from optimising a summary over the graph of divisions gathered from many trees.
+Prepared `crpx_dli_reconcile()` uses two passes for an unrooted gene against a rooted species tree; `crpx_dli_reconcile_all_roots()` additionally returns the complete candidate vector. It accumulates directional messages once and scores edge roots without rerooting the gene tree for each candidate. The directional recurrence is preserved in the recommended prepared implementation. Its near-linear gene-tree work differs from optimising a summary over the graph of divisions gathered from many trees.
 
 Storage LCA, parent, depth and traversal queries can be used to implement root-independent paths and quartets. Their returned direction does not assert biological ancestry. Scientific calculations that interpret that direction must inspect the logical flag or receive a previously validated rooted snapshot. Root-invariant outputs must be checked under alternate storage roots.
 
-Rooted-only models reject unrooted input through a reported status. Rooting an unrooted tree to improve a numerical objective requires an explicit operation and diagnostic; it does not infer a biological root. Date models require explicit ancestry. A non-reversible root distribution cannot invoke the pulley principle. Stationary reversible marginal likelihoods can use either interpretation; integration over storage-root subdivisions can require additional restrictions. See the per-module audits for these cases and the public contracts for exact supported conditions.
+Rooted-only models reject unrooted input through a reported status. Rooting an unrooted tree to improve a numerical objective requires an explicit operation and diagnostic; it does not infer a biological root. Date models require explicit ancestry. A non-reversible root distribution cannot invoke the pulley principle. Stationary reversible marginal likelihoods can use either interpretation; integration over storage-root subdivisions can require additional restrictions. The module-specific sections below and their public headers give exact supported conditions.
 
 ### Common rooting of a treespace
 `crpx_tree_space_root_compact()` explicitly creates rooted copies at a common reference-tip edge. The alphabetical first taxon is the default reference, or the caller can supply one. For pendant anchors each unrooted split maps bijectively to its side excluding the anchor. All anchors therefore tie in the number of distinct non-trivial clades, with the same additional all-but-reference root clade. This is an exact compactness tie within the declared pendant-anchor family; it does not claim an unrestricted optimum over arbitrary internal rootings or biological evidence. The function reports that limitation. Inputs and their weights are preserved.
@@ -172,11 +204,15 @@ Rooted RF in `topology_distance.c` and rooted preparations in `tree_comparison.c
 
 ## Root selection from branch lengths
 `rooting.h` provides midpoint, minimum-variance and minimal ancestor deviation (MAD) root selection in `curupixa_phylogenetics`. Each function reads a tree and returns an edge, a position along that edge and the value of its objective. Root selection leaves the tree unchanged. A separate call to `crpx_tree_reroot_edge()` applies the selected location.
+
 The stored root supplies an orientation for traversal. These calculations search the entire metric tree, treating an existing binary root as a subdivision of an edge. The resulting location is an estimate of the biological root under the assumptions of the selected method. Applying that location preserves the topology and distances between tips; it does not impose a clock or make the branch lengths ultrametric.
 ### Input and output
 Supply a structurally valid tree with at least two tips and complete, finite, non-negative lengths on every edge. The root stem is ignored. Multifurcations and unary internal vertices are accepted. A unary storage root is rejected with `CRPX_ERROR_UNSUPPORTED`, because traversing its stem would add a terminal vertex without a taxon. Remove that stem or supply a different representation before selecting a root.
+
 A `crpx_root_location` contains `child`, `fraction` and `score`. The selected edge joins `child` to its parent in the input tree. If its length is $l$, the returned position is $x=l\,\mathtt{fraction}$ from the parent. Fractions zero and one denote existing vertices; a zero-length edge is represented with fraction zero. The location refers to the input node IDs and orientation, so calculate it again after editing the tree.
+
 The methods minimise different quantities. Midpoint returns the maximum distance from its root to a tip, in the input length units. Minimum variance returns the population variance of root-to-tip distances, in squared input units. MAD returns a dimensionless root-mean-square deviation between zero and one. These scores describe clock-likeness according to their respective definitions; they are not posterior root probabilities.
+
 Exactly equal calculated scores are resolved by the smallest child ID, with the smallest fraction on a constant edge. Floating-point rounding can resolve mathematically tied candidates differently after changing the representation. Several adjacent edges can represent the same optimal vertex, and a connected set of zero-length edges can represent the same metric point. The interface returns one representative rather than enumerating tied locations.
 ### Using a selected location
 ```c
@@ -191,6 +227,7 @@ if (status == CRPX_OK) {
 }
 ```
 `CRPX_TREE_KEEP_OLD_ROOT` preserves the old vertex and appends a new root; the old vertex can become unary. For an existing binary root in a tree with more than two tips, `CRPX_TREE_REUSE_BINARY_ROOT` instead suppresses that subdivision and reuses its node ID. Choose the policy according to how internal labels and external arrays should be handled. The existing rerooting operation moves the old root label when reusing it; reassess support annotations after rerooting.
+
 Passing `NULL` as the calculation workspace allocates temporary storage. For repeated calculations, construct a `crpx_rooting_workspace` with `crpx_rooting_workspace_new()`, pass it to any of the three methods, and release it with `crpx_rooting_workspace_free()`. Capacity is retained between calls, including calls on unrelated trees. No tree pointer is retained. Concurrent calculations may share a read-only tree when each uses a separate workspace. Outputs remain unchanged on failure, and no worker threads or global mutable state are introduced.
 ### Midpoint
 Let $d(u,v)$ be the sum of edge lengths on the path between two points. Find a pair of tips $a,b$ attaining the diameter
@@ -202,6 +239,7 @@ $$
 M(r)=\max_i d(r,i),\qquad M(r_*)=D/2.
 $$
 Two traversals identify diameter endpoints. Distances from both endpoints then locate the centre by examining the edges. This requires $O(v)$ time and storage for $v$ stored vertices, including multifurcations. An all-zero tree has score zero and an arbitrary representative root determined by the tie rule.
+
 Midpoint rooting uses equality of accumulated evolutionary distance as a guide to ancestry. Strong rate differences can displace the selected root even when the topology and branch lengths are known accurately. Mai, Sayyari and Mirarab give a linear-time treatment alongside their minimum-variance method [1].
 ### Minimum variance
 For $n$ tips, define
@@ -243,11 +281,13 @@ $$
 R(r)=\left[\frac{1}{|P|}\sum_{(i,j)\in P}\delta_{ij}(r)^2\right]^{1/2}.
 $$
 For strictly positive tip distances, $P$ contains all $\binom n2$ unordered pairs. On trees containing zero-length paths, Curupixa omits pairs with $d(i,j)=0$ from both the numerator and denominator. If no positive-distance pair remains, MAD returns `CRPX_ERROR_INVALID_ARGUMENT`. No small positive constant is substituted for a zero length. This convention makes the treatment of coincident tips explicit and need not match packages that regularise lengths before calculating MAD.
+
 On an edge, pairs on the same side have constant deviations. For a pair straddling the edge, the difference of root-to-tip distances changes linearly with root position, so its squared deviation is quadratic. Summing these contributions gives
 $$
 S(r(x))=S(p)+B_e x+A_e x^2,\qquad S(r)=|P|R(r)^2.
 $$
 We minimise this quadratic on each edge, including endpoints. Its constant term includes same-side pairs as well as straddling pairs. Omitting same-side contributions would compare different objectives between candidate edges.
+
 To accumulate coefficients efficiently, traverse from each tip $i$. For a directed edge away from $i$, let $u$ be its near endpoint, $q=d(i,u)$, and $J$ the tips beyond its far endpoint. Accumulate the subtree sums
 $$
 H_1=\sum_{j\in J,\ d(i,j)>0}\frac{1}{d(i,j)},\qquad
@@ -258,14 +298,17 @@ $$
 A_i=4H_2,\qquad B_i=4(2qH_2-H_1).
 $$
 If this direction reverses the stored edge, substitute $y=l-x$, giving coefficients $A_i$ and $-B_i-2A_i l$ in the stored direction. Each straddling pair is encountered from both tips; dividing accumulated coefficients by two counts it once. The initial value of $S$ is calculated at the stored root and propagated across edges. Each source-tip traversal takes $O(v)$ time and reuses the same arrays, giving $O(nv)$ time and $O(v)$ scratch. For ordinary phylogenetic trees, $v=O(n)$ and the time is quadratic in tip count.
+
 The original MAD formulation assumes contemporaneous taxa. It evaluates departures from equal ancestral distances without changing the supplied branch lengths. Applying it to serially sampled taxa would require a separate justification or an extension incorporating sampling times.
 ### Numerical calculations and validation
 Lengths are internally divided by the maximum edge length, and accumulated quantities use `long double`. Scores for midpoint and minimum variance are converted back to their original units. A score exceeding the finite `double` range returns `CRPX_ERROR_OVERFLOW`; conversion to `double` can underflow for extremely small variance. Long double precision and range depend on the platform, and nearly tied minima should be interpreted accordingly.
+
 `test_rooting` compares selected locations and scores with independent numerical minimisation on every edge. Its reference distances come from all-pairs shortest paths, and MAD is calculated directly from pairwise root-to-tip differences. Tests also apply the selected roots and check preservation of tip identities and pairwise distances. Fixtures cover ultrametric and non-ultrametric trees, two-tip trees, multifurcations, unary internal vertices, zero lengths and invalid inputs.
 ### References
-[1] Mai U, Sayyari E, Mirarab S (2017). Minimum variance rooting of phylogenetic trees and implications for species tree reconstruction. *PLOS ONE* 12: e0182238. [doi:10.1371/journal.pone.0182238](https://doi.org/10.1371/journal.pone.0182238).
 
-[2] Tria FDK, Landan G, Dagan T (2017). Phylogenetic rooting using minimal ancestor deviation. *Nature Ecology & Evolution* 1: 0193. [doi:10.1038/s41559-017-0193](https://doi.org/10.1038/s41559-017-0193). The [authors' manuscript](https://www.mikrobio.uni-kiel.de/de/ag-dagan/ressourcen/mad-preprint.pdf) includes the detailed algorithm and alternative definitions.
+- [1] Mai U, Sayyari E, Mirarab S (2017). Minimum variance rooting of phylogenetic trees and implications for species tree reconstruction. *PLOS ONE* 12: e0182238. [doi:10.1371/journal.pone.0182238](https://doi.org/10.1371/journal.pone.0182238).
+
+- [2] Tria FDK, Landan G, Dagan T (2017). Phylogenetic rooting using minimal ancestor deviation. *Nature Ecology & Evolution* 1: 0193. [doi:10.1038/s41559-017-0193](https://doi.org/10.1038/s41559-017-0193). The [authors' manuscript](https://www.mikrobio.uni-kiel.de/de/ag-dagan/ressourcen/mad-preprint.pdf) includes the detailed algorithm and alternative definitions.
 
 ## Choosing a distance
 | Entry point | Result and assumptions |
@@ -287,6 +330,7 @@ This greedy estimate has no guarantee of equalling, bounding or defining a metri
 The `hdist` and `reduced_hdist` fields preserve the historical **zero dummy-edge penalty** used within genefam-dist's dSPR algorithm. In contrast, `crpx_splitset_compare()` charges the smaller-side cardinality for an unmatched split. These agree when both trees have the same number of unique splits, including ordinary strictly binary trees with the same taxa. Use the positive-penalty interface when unequal resolution should incur a cost. Neither interface applies an implicit normalisation.
 
 Curupixa corrects the reference's skipped one-pair assignment: discordant quartets have RF 2, h-distance 2 and dSPR 1. Tests against 160 seeded random pairs of binary trees with 4–12 taxa matched every RF result and every non-degenerate h-distance; the reference returned zero in 18 one-pair cases. SPR counts matched in 134 pairs. The remaining counts and crossing-prune diagnostics can differ because the new assignment solver and split processing choose different ties. These comparisons establish a semantic successor, with the changes stated here.
+
 Tree-derived splitsets batch unmatched-row restriction across common-cherry collapse. The smallest canonical cherry is still selected at each step; sorting/deduplication happens once after a non-empty collapse sequence. When no cherry collapses, unmatched row order remains intact because it breaks assignment ties. The packed interface retains eager reduction for arbitrary, potentially incompatible rows. This improves repeated tree comparisons without changing their reported scores or pruning traces or allocating more workspace.
 
 ## Memory and parallel use
@@ -296,12 +340,16 @@ For $a,b$ input splits and $T$ taxon bits, scratch costs $O((a+b)\lceil T/64\rce
 
 ## Ordinary quartet comparisons
 `crpx_quartet_index_new()` prepares topological pairwise distances between selected, distinct tips. The arrays for two trees must list corresponding tips in the same order. Extra unselected tips are permitted; labels and branch lengths are ignored. `crpx_quartet_topology()` returns the induced topology of one quartet, including unresolved topology. `crpx_quartet_compare()` returns resolved agreement, resolved conflict, one-sided resolution and jointly unresolved counts. `crpx_quartet_disagreements()` counts unequal topologies, treating two unresolved quartets as agreement. The separate counts permit another weighting or normalisation without repeating enumeration.
+
 Preparation uses an ancestry index and costs $O(V\log V+N^2\log V)$ time and $O(N^2)$ retained storage for $V$ nodes and $N$ selected tips. Repeated comparison allocates no memory and enumerates all $\binom{N}{4}$ quartets. This is an exact reference implementation for modest taxon counts, not the subquartic counting machinery of large-scale quartet-distance packages.
 
 ## Tanglegrams with unequal sizes
 `crpx_tanglegram_workspace_new()` snapshots two rooted ordered trees and an array of explicit tip links. The trees may have different numbers of tips. Unlinked tips, multiple links sharing a tip and multifurcations are supported. Duplicate links retain their multiplicity. Links sharing either endpoint do not cross. These rules permit several gene copies to link to one species without expanding the species tree merely to draw or score those links.
+
 `crpx_gene_species_tanglegram_new()` in the gene/species library prepares one link per gene copy from the explicit species map and calls the same general constructor. Species without gene copies remain unlinked.
+
 `crpx_tanglegram_optimise()` changes child orders on both sides while preserving the supplied rooted subtrees. It first tries improving swaps, then enumerates child permutations while the caller's evaluation budget remains. A Fenwick counter counts crossings in $O(V+E\log L)$ per evaluation, where $V$ is the combined node count, $E$ the number of links and $L$ the second tree's leaf count. Repeated optimisation reuses all storage; input trees are neither retained nor changed.
+
 The search space is the product of child-degree factorials, so exhaustive minimisation is expensive. Set `max_evaluations=0` to request exhaustive search. A positive limit returns the best orders found within that budget. `result.exact` is true only after exhaustive completion or attainment of zero crossings. Otherwise the returned count is an upper bound on the minimum. The result arrays contain every tip, including unlinked ones, and remain valid until the next call or workspace destruction. The supplied storage roots determine the permitted embeddings; root selection is a separate problem.
 
 ## `tree_summary.h`
@@ -390,7 +438,10 @@ Binary preparation takes at most `O(samples * taxa² * height)` work per anchor;
 
 A work-limited MAST search can return candidates with `exact=false`; their maximality has not been proved. KAST instead returns `CRPX_ERROR_CONVERGENCE` before an incomplete kernel could be mistaken for the intersection of all optima.
 
-References: Finden and Gordon (1985), *Obtaining common pruned trees*, Journal of Classification 2:255–276; Swenson, Chen, Pattengale and Sankoff (2012), *The Kernel of Maximum Agreement Subtrees*, IEEE/ACM Transactions on Computational Biology and Bioinformatics 9:1023–1030. The latter paper explains why choosing one arbitrary MAST can conceal substantial ambiguity.
+References:
+
+- Finden and Gordon (1985), *Obtaining common pruned trees*, Journal of Classification 2:255–276: maximum agreement subtrees.
+- Swenson, Chen, Pattengale and Sankoff (2012), *The Kernel of Maximum Agreement Subtrees*, IEEE/ACM TCBB 9:1023–1030: kernels across tied MASTs and the ambiguity hidden by choosing one witness.
 
 ### MAPminer objective
 `crpx_tree_space_mapminer()` searches removal counts from zero to `maximum_removed`. For a retained taxon set, identical restricted topologies are grouped and their original masses are summed. The modal group mass is the projected MAP probability. The search stops at the first completely searched removal count whose best projected modal mass reaches `target`; it returns the highest-scoring retained sets at that removal count. Tied modal topologies on the same retained set are also eligible results.
@@ -401,7 +452,7 @@ The method preserves all original taxon data during initial phylogenetic inferen
 
 This implements the original posterior-supported pruning objective with a different search strategy from the paper's Metropolis–Hastings optimiser and threshold accepting. The public result distinguishes a proved optimum from a usable bounded or heuristic result.
 
-Reference: Cranston and Rannala (2007), *Summarizing a Posterior Distribution of Trees Using Agreement Subtrees*, Systematic Biology 56:578–590, doi:[10.1080/10635150701485091](https://doi.org/10.1080/10635150701485091).
+- Cranston and Rannala (2007), *Summarizing a Posterior Distribution of Trees Using Agreement Subtrees*, Systematic Biology 56:578–590, doi:[10.1080/10635150701485091](https://doi.org/10.1080/10635150701485091).
 
 ### Empirical credible sets
 `crpx_tree_space_credible_set()` groups exact topology duplicates using a hash index with exact bit-vector collision checks. It orders groups by decreasing mass and retains the smallest deterministic prefix reaching `target`. Equal masses use the earliest original source index. The last selected topology can cause the covered mass to exceed the target. This is an empirical ranked credible set, with a deterministic tie convention; it is not a CCD-based credible set over previously unseen topologies.
@@ -415,46 +466,69 @@ Compactness alone cannot distinguish pendant reference tips. Every unrooted non-
 
 ## A common random source
 All new samplers take a `crpx_uniform_function` callback and its `void *state`. The callback must return a finite value in [0,1). You can pass a Curupixa random stream or your own generator; its state determines reproducibility. Each mutable stream belongs to one concurrent calculation. Invalid draws return an error. A failed operation may have consumed draws, so retrying does not restore the random stream.
+
 `crpx_sample_log_weights()` samples a categorical outcome from log weights without underflowing their common scale. `crpx_sample_permutation()` fills an index permutation for shuffling observations. Both are available without linking inference. Constructors copy labels and return an owned tree through `out`; free it with `crpx_tree_free()`.
 
 ## Constructing trees and resolving constraints
 `crpx_tree_from_parents()` constructs a tree in linear time from a parent array, optional labels and optional lengths. Input node indices can be in any order. `crpx_tree_from_binary_history()` accepts a merge history and optional node ages; it derives each incoming length from the age difference. Neither constructor assigns a biological model. Returned node IDs need not match input indices.
+
 `crpx_tree_resolve_random()` resolves every multifurcation uniformly over its labelled rooted binary resolutions. It retains each original clade, label and incoming length; new edges have length zero. Each resolution is uniform conditional on the supplied clades. The implementation inserts edges in arrays, then constructs the tree once, avoiding repeated edits to a wide polytomy. Unary vertices survive in the lower interface.
+
 The inference interface `crpx_tree_resolution_sample()` uses this constructor and rejects unary constraints. Its matching `crpx_tree_resolution_log_density()` evaluates the topology probability: a node with d children contributes `-log((2d-3)!!)`. A candidate violating a constraint has log probability minus infinity. Explicit tip arrays identify the correspondence. These probabilities assign no prior to new branch lengths.
+
+For a degree-$d$ unrooted storage-root polytomy there are $(2d-5)!!$ distinct binary resolutions. Local rooted resolution generates each with the same $2d-3$ artificial-root multiplicity. The matching construction density uses that unrooted count at the storage root and the rooted $(2d-3)!!$ count at other polytomies. Rooted constraints use the rooted count everywhere; compatibility is checked as clades or splits according to logical rootedness. The explicit count explains why an implementation can resolve storage children without treating its root as a biological ancestor.
+
+Unrooted random NNI/SPR convenience functions use the transactional directed-edge kernels and require topology-only inputs: a general branch-length transport law for unrooted SPR is not silently supplied. Unsupported lengths return a diagnostic and leave the tree unchanged. `crpx_tree_nni()` is a specific local node exchange; it does not enumerate a complete unrooted neighbourhood by itself.
 
 ## Sampling from an existing collection
 The [treespace sampling header](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/treespace_sampling.h) adds weighted empirical resampling, rooted or unrooted CCP models and explicit compatible-split/quartet heuristics. See [their probability contracts and limitations](inference.md#treespace_samplingh). The lower-level `amalgamation.h` interface below accepts logically rooted binary trees.
 
 Use `crpx_amalgamation_new()` to prepare a collection of rooted binary trees with a common explicit tip order and optional tree weights. `crpx_amalgamation_sample()` draws a tree and `crpx_amalgamation_log_probability()` evaluates a candidate under that model. Compatible clade splits are sampled conditional on their parent clade, so a sample may be an amalgamation absent from the input collection. This is the existing empirical conditional-clade distribution, not a DTL-conditioned ALE inference procedure.
+
 Independent bipartition frequencies do not generally define a distribution over compatible trees. The conditional-clade representation retains the needed conditioning instead. A maximum-clade-credibility tree is a point summary; drawing from this distribution is a separate operation. Constraints expressed as a multifurcating tree use the resolution interface above.
 
 ## Low-discrepancy numbers
 `quasi_sequence.h` provides deterministic, seekable Halton, reverse Halton and Sobol sequences in the lower library. No random context is required. `crpx_quasi_sequence_new()` chooses the kind and dimension; `crpx_quasi_sequence_seek()` sets the next point index; `crpx_quasi_sequence_next()` writes one point into a supplied array. The default first point has index 1; seek to 0 to include the origin. Indices run through 2^53-1.
+
 Halton uses distinct prime bases for up to 2048 dimensions; Sobol uses the Bratley–Fox direction numbers for up to eight dimensions. Unsupported dimensions return an error rather than repeating coordinates. These are unscrambled sequences: high-dimensional Halton projections can correlate, and there is no scrambled-QMC error estimate. Sobol support can later be extended with a documented direction-number table. The older `quasi_random.h` API remains available, but new code should use this interface rather than its randomly initialised additive sequence. No quasi-random tree generator is implemented.
+
+The context-based sequence API uses `crpx_quasi_random_next_additive()` for independent random slopes, `crpx_quasi_random_next_reverse_halton()` for the reversed-digit construction, and `crpx_quasi_random_next_halton_reversed_coordinates()` for standard Halton with reversed coordinate order. These names replace the misleading Korobov/original labels without changing point laws. `crpx_quasi_random_randomise()` draws new slopes and resets the point/iteration; it is not the deterministic rewind available through `quasi_sequence.h`. Operations return `crpx_status` and preserve context logging; callers should check that status. The context RNG's `crpx_random_normal_polar32()` names its 32-bit uniform coordinates explicitly; the default `crpx_random_normal()` uses 53-bit coordinates. Both use the polar method and can return a second draw through the optional output pointer.
 
 ## Likelihood and parsimony
 `crpx_character_data` gives likelihood and parsimony one immutable input representation. `crpx_character_analysis` owns reusable numerical workspaces and exposes both calculations with the same tree/data arguments and status convention. The [binary example](https://github.com/leomrtns/curupixa/blob/main/examples/discrete_characters.c) constructs a three-taxon data set, evaluates fixed-length likelihood and calculates unordered parsimony with the same objects.
 ### Constructing data
 Names are unique, nonempty taxon names. Tree leaves must match these names exactly, independently of their node IDs or ordering. Constructors copy input arrays and return an opaque owned object; constructor failure sets its output pointer to `NULL`. The tree, data, model and analysis workspace have separate destructors.
+
 Use `crpx_character_data_from_states()` for arbitrary discrete state indices `0..states-1`, with `SIZE_MAX` for an unknown observation. `from_binary()` accepts `0`, `1` and `UINT8_MAX` for unknown. `from_masks()` accepts nonzero sets of allowed states for up to 64 states; the low bit denotes state zero. `from_tip_likelihoods()` accepts nonnegative finite observation weights for any positive state count, including counts above 64. At least one state per taxon/site must have positive weight. `from_alignment_dna()` converts an existing DNA alignment and preserves IUPAC ambiguities.
+
 State and mask inputs have site-major layout `[site][taxon]`. General observation-weight inputs have layout `[site][taxon][state]`. An unknown observation has weight one for every state. These are likelihood weights for the observation conditional on the true state; normalising an ambiguous observation to sum to one changes its likelihood by a constant and is unnecessary.
+
 Optional compaction combines exactly equal columns and sums their nonnegative integer site weights with overflow checks. Pattern values use `[pattern][taxon][state]` layout. The data object exposes borrowed read-only pattern values, pattern weights and original-site-to-pattern indices. Their lifetimes end when the object is freed. Zero site weights are permitted. Empty alignments with zero sites evaluate to zero total log likelihood or parsimony score after taxon/model validation.
+
 Dense pattern storage costs $O(PNS)$ doubles for $P$ patterns, $N$ taxa and $S$ states. Construction can temporarily reserve space for every input column before shrinking to the distinct patterns. Large alphabets therefore have an explicit data-memory cost; the tree backbone remains independent of the alphabet.
 ### One analysis workspace per worker
 Create an unbound `crpx_character_analysis`, then call `crpx_character_analysis_likelihood()` or `crpx_character_analysis_parsimony()`. Each call validates the taxon mapping. No input ownership transfers to the workspace, and it retains no borrowed input references between calls. Immutable data/models and a read-only tree can be shared across workers with separate analysis workspaces. Mutating or freeing a shared tree requires application-level synchronisation.
+
 The likelihood method accepts an immutable substitution model and branch options. NULL branch options use each non-root node's stored incoming-edge length. The numerical likelihood workspace is available through a borrowed accessor for per-pattern log likelihoods and scaled partial-vector inspection. Refreshing an evaluation invalidates previous borrowed numerical views.
+
 The branch options also support analytically averaging individual transition matrices under exponential length priors. This is a sitewise model: it averages each transition independently for each site. It differs from integrating the complete alignment likelihood with one random branch length shared across all sites. A sitewise calculation has the form
 $$
 \sum_p w_p\log\left[\sum_{\text{ancestral states}}\pi_{\text{root}}\prod_e\mathbb E_{t_e}\{P_e(t_e)\}\right].
 $$
 The model/likelihood headers specify parameter units, root treatment and explicit per-edge options. A caller should choose that statistical interpretation deliberately before using the exponential mode as a score for a tree without fixed lengths.
+
 `crpx_likelihood_options_init()` sets fixed-length defaults. Set `branch_mode=CRPX_BRANCH_SITEWISE_EXPONENTIAL` and `mean_branch_length` to average each supplied edge with the same exponential mean. Alternatively, `edge_values` gives one nonnegative value per node: fixed lengths or exponential means according to the selected mode. The root entry is ignored.
+
 An artificial binary root splits one unrooted edge into two supplied edges. For fixed lengths their sum determines the transition along that edge. With independent exponential priors, those two edge lengths instead sum to a different prior from one exponential length. Set `collapse_binary_root=true` and provide `root_edge_value` to treat the two root-child edges as one kernel with the supplied length or prior mean; this requires exactly two root children. Their original two edge parameters are then ignored. Other degree-two vertices remain explicit edges. The example shows both prior choices so the score's statistical meaning is visible in downstream code.
+
 Likelihood work uses logs and per-node scales. `crpx_likelihood_workspace_log_partial()` provides normalised log partials and a log scale; adding that scale recovers their unnormalised logs. The ordinary partial accessor exponentiates into a borrowed scratch vector and can underflow very small state contributions. Workspaces retain their largest allocated capacity for reuse; free and recreate a workspace to release earlier large allocations. Retaining every partial costs $O(PVS)$ doubles for $V$ nodes; `retain_partials=false` reuses $O(VS)$ working storage and disables partial queries, while retaining per-pattern log likelihoods.
 ### Parsimony models
 NULL change costs with a zero cost count selects unordered, equal-cost Sankoff parsimony. A change costs one and an unchanged state costs zero. Hard polytomies and unary nodes are handled directly. The implementation takes $O(EPS)$ work for $E$ edges and $P$ patterns, with $S$ states; it uses the minimum child cost to avoid an extra state loop.
+
 For general Sankoff costs, provide a row-major matrix `cost[parent_state][child_state]` containing finite nonnegative entries and a zero diagonal. Directed/asymmetric costs are supported, so changing the root can change the result. This mode takes $O(EPS^2)$ work. Parsimony treats each positive observation weight as an allowed state and ignores its magnitude; use an explicit cost matrix to represent unequal change costs.
+
 The returned total uses pattern weights; the per-pattern score accessor returns unweighted scores. Unit-cost totals are checked exactly up to $2^{53}$, the range of consecutive integers in `double`; larger totals return `CRPX_ERROR_OVERFLOW`. General floating-point costs use checked floating-point accumulation. Scalar outputs remain unchanged on failure, and a failed parsimony call clears the pattern-score view.
+
 `parsimony.h` remains available for the existing compact 64-state-mask API. The new wrapper shares the arbitrary-state data representation with likelihood and provides the additional cost-matrix interface.
 ### Example and concurrency validation
 The example includes the public `curupixa.h` umbrella. It was compiled with strict C17 warnings and run from a separate consumer of a freshly installed package through the exported target:
@@ -464,6 +538,7 @@ add_executable(discrete_example /path/to/curupixa/examples/discrete_characters.c
 target_link_libraries(discrete_example PRIVATE curupixa::curupixa)
 ```
 The example reports fixed-length log likelihood `-5.39209264`, sitewise exponential log likelihood `-6.49189976`, collapsed-root sitewise log likelihood `-7.68647685` and parsimony `3`. Its three likelihood scores use different explicit branch assumptions.
+
 The character-analysis regression suite also runs four POSIX workers against the same read-only tree, data and model, with one analysis workspace per worker. Each worker repeats fixed-length likelihood, streaming sitewise likelihood and parsimony 100 times and compares the results with independently calculated serial scores. This passes under AddressSanitizer and UndefinedBehaviourSanitizer; those tools check memory/undefined behaviour, rather than proving the absence of every possible thread race.
 
 ### Repeated evaluation and reconstruction
@@ -475,17 +550,23 @@ The separate [reconstruction module](phylogenetics.md#discrete-ancestral-reconst
 The current implementation uses the mathematical models in biomcmc-recomb and guenomu with new ownership, arbitrary-state data and recoverable errors. The [reference audit](phylogenetics.md#likelihood-reference-audit) identifies the original formulas and assumptions; the [developer guide](phylogenetics.md#likelihood-and-parsimony) gives the public calling interface and a complete binary example.
 ### Models and statistical assumptions
 Poisson/equal-rates and F81 support arbitrary positive state counts; HKY supports DNA in A,C,G,T order. The stationary mean substitution rate is one, except for the constant one-state process. Frequency weights must be positive and finite. Constructors normalise them with checked arithmetic. Fixed transition matrices use analytic exponential decays; the sitewise exponential-prior mode replaces each decay by its analytic Laplace transform. No numerical eigensystem is used.
+
 The exponential parameter is a mean length in expected substitutions per site. Integration is independent per supplied edge and per site. Integer pattern weights remain exact repetitions of that sitewise model. An alignment-wide integral with one length per edge shared by all sites defines a different statistical model and is not implemented by averaging transition matrices.
+
 Fixed mode uses each edge's own tree length or an explicit per-node override. Sitewise mode accepts distinct edge means or a common mean without adding branch lengths to the tree. The stem above the root is ignored. An explicit binary-root collapse parameter chooses one process for the edge divided by an artificial root; otherwise both supplied child edges retain their own processes. Other degree-two vertices remain explicit. No topology is modified during scoring.
 ### Workspaces and partials
 Character data and substitution models are immutable and separately owned. A numerical workspace borrows no tree, data or model after returning. Re-evaluating validates the leaf-name mapping and rebuilds analytic edge kernels, traversal and downward partials. This conservative full refresh prevents stale model/length/topology caches. Independent workers can share read-only inputs while retaining separate workspaces; MPI communication and work partitioning belong to the application.
+
 Likelihood calculation uses log-space conditional vectors. Every child is incorporated with log-sum-exp; per-node normalisation and scales bound the stored vectors. Impossible data return negative infinity with a successful status. Zero-weight patterns contribute nothing. Scalar outputs remain unchanged on error, and failed calls invalidate cached views. Getters expose per-pattern logs, normalised downward log partials and corresponding scales. Ordinary partials use a separate exponentiated scratch vector whose tiny components can underflow; the log accessor preserves those contributions.
+
 Retaining all partials uses $O(PVS)$ doubles for patterns $P$, nodes $V$ and states $S$. Streaming reuses $O(VS)$ working storage, retains $O(P)$ pattern logs and disables node-partial getters. Input pattern storage separately uses $O(PNS)$ doubles for taxa $N$. The current data representation prioritises an explicit common interface; sparse-tip encodings can be added later without changing the tree backbone.
+
 Poisson/F81 projection uses a stationary weighted sum and one state-wise combination, giving $O(PES)$ work for $E$ edges. HKY uses a cached four-state log transition per edge. Kernels are prepared once per evaluation, rather than per pattern. Tiny-time HKY series avoid cancellation at low transition rates; the integrated kernel uses positive algebra. Extended-range intermediates retain sub-double transitions on the tested Linux platform. Extremely ill-conditioned HKY inputs on platforms without a wider `long double` range can return a recoverable overflow status; no such runtime was tested here.
 ### Parsimony through the same interface
 The common analysis wrapper consumes the same names, patterns, ambiguity and site weights for likelihood and Sankoff parsimony. Equal change costs use $O(PES)$ work; a general directed state-cost matrix uses $O(PES^2)$. Parsimony interprets positive tip observation weights as allowed states, ignoring their magnitude. Branch lengths and likelihood models do not affect parsimony. The existing compact mask-based parsimony API remains available independently.
 ### Validation and remaining extensions
 Tests compare pruning with complete state enumeration, model matrices with independent generator uniformisation and resolvent inversion, and compressed with expanded weights. They cover binary and larger alphabets, polytomies, zero/short/long branches, single root-edge semantics, huge state-likelihood ratios, concurrent worker-local workspaces and failure outputs. The [validation report](history.md#local-validation) records build and codec checks.
+
 GTR, numerical matrix backends, site-rate mixtures, upward/outside partials, derivatives, incremental invalidation, proposal rollback buffers and joint shared-edge integration remain separate extensions. GTR would need a cached numerical factorisation or another matrix-exponential implementation; it does not enter the simple models' hot paths. A future optional [libPLL adapter](https://github.com/xflouris/libpll-2) can map stable node IDs and traversal operations into backend buffers without changing the backbone. Select and pin that backend only when its scaling, error, threading and licence requirements can be validated.
 
 ### General four-state generators
@@ -511,24 +592,24 @@ Use A,C,G,T state order, stationary frequencies $\pi$, $\pi_R=\pi_A+\pi_G$ and $
 $$
 D=2\left[\kappa(\pi_A\pi_G+\pi_C\pi_T)+\pi_R\pi_Y\right]
 $$
-and set each diagonal to the negative row sum. This gives stationary mean substitution rate one, so fixed lengths and exponential means use expected substitutions per site. The positive analytic decay rates are $0$, $1/D$, $(\kappa\pi_R+\pi_Y)/D$ and $(\kappa\pi_Y+\pi_R)/D$.
-Writing the associated projectors as $\Pi_k$, the fixed and averaged transitions are
+and set each diagonal to the negative row sum. This gives stationary mean substitution rate one, so fixed lengths and exponential means use expected substitutions per site. The positive analytic decay rates are $0$, $1/D$, $(\kappa\pi_R+\pi_Y)/D$ and $(\kappa\pi_Y+\pi_R)/D$. Writing the associated projectors as $\Pi_k$, the fixed and averaged transitions are
 $$
 P(t)=\sum_k\Pi_k e^{-a_k t},\qquad
 \bar P(\mu)=\int_0^\infty P(t)\mu^{-1}e^{-t/\mu}\,dt
 =\sum_k\frac{\Pi_k}{1+a_k\mu}=(I-\mu Q)^{-1}.
 $$
 Here $\mu$ is an exponential **mean**, rather than its reciprocal rate. The zero-mean boundary is the identity. The reference documentation has an erroneous positive sign in the exponential density; the executable denominator uses the proper negative-density integral.
+
 For arbitrary-state F81, $Q_{ij}=\pi_j/(1-\sum_s\pi_s^2)$ for $i\ne j$. Uniform frequencies give the equal-rates/Poisson model; with $K>1$ states its decay rate is $K/(K-1)$. The binary equal-rates case therefore has $P_{00}(t)=(1+e^{-2t})/2$. Curupixa handles the one-state constant process separately.
 ### Sitewise and shared-edge marginal likelihoods
-Curupixa's `CRPX_BRANCH_SITEWISE_EXPONENTIAL` matches the reference's independent-edge, independent-site integration. Pattern compression remains valid: each pattern's averaged likelihood can be raised to its integer weight. Each supplied edge may have a distinct exponential mean.
-An alignment-wide shared-edge integral defines a different model:
+Curupixa's `CRPX_BRANCH_SITEWISE_EXPONENTIAL` matches the reference's independent-edge, independent-site integration. Pattern compression remains valid: each pattern's averaged likelihood can be raised to its integer weight. Each supplied edge may have a distinct exponential mean. An alignment-wide shared-edge integral defines a different model:
 $$
 \prod_h\int L_h(\mathbf t)p(\mathbf t)\,d\mathbf t
 \quad\hbox{versus}\quad
 \int\prod_h L_h(\mathbf t)p(\mathbf t)\,d\mathbf t.
 $$
 The first expression is the implemented sitewise model. The second uses one random length per edge shared by all positions and requires a separate integration method; averaged edge matrices alone do not compute it.
+
 For a binary process with a stationary root and two observed zero states joined by one edge, one site's joint likelihood is $f(T)=(1+e^{-2T})/4$. With two repeated sites and $T\sim\mathrm{Exp}(\text{mean }\mu)$,
 $$
 \mathbb E[f(T)^2]=\frac{1+2/(1+2\mu)+1/(1+4\mu)}{16},\qquad
@@ -537,6 +618,7 @@ $$
 At $\mu=0.5$, these equal $7/48$ and $9/64$ respectively. The distinction concerns the model, rather than a numerical approximation.
 ### Root-edge convention
 The references treat an artificial binary root as superfluous. Guenomu directly connects its two root children with one transition matrix. A fixed process satisfies $P(t_1)P(t_2)=P(t_1+t_2)$, so splitting an edge preserves its path likelihood. Independently averaged exponential edges generally satisfy $\bar P(\mu_1)\bar P(\mu_2)\ne\bar P(\mu_1+\mu_2)$.
+
 The default curupixa convention attaches one process to each supplied non-root edge. The explicit binary-root collapse option instead uses one specified effective root-edge parameter and an identity process on the other half. This preserves the reference's single root-edge interpretation without silently inferring an exponential prior from two supplied half-edges. A root at a degree-three internal node avoids artificial edge splitting naturally. The root stem never contributes an additional transition.
 ### Implementation hazards avoided
 - Biomcmc-recomb stores loop indices and partial-vector pointers at file scope (`likelihood.c:29–32`), so concurrent evaluations share mutable scratch state. Its pruning lacks scaling and can underflow on large trees.
@@ -613,27 +695,39 @@ Dense PGLS, stationary-root OU, Pagel lambda, relative measurement error and con
 These interfaces belong to `curupixa_phylogenetics`, except the mapping adapter in `gene_species_distances.h`. They accept ordinary trees, including gene trees whose copies have distinct tip IDs. A species map is needed only when comparing gene copies with a species tree.
 ### Shared calculations
 Likelihood marginal reconstruction in `reconstruction.h` uses the evaluator in `likelihood.h`, including its prepared transition kernels and downward partials. Joint maximum-probability reconstruction uses the same traversal with maximisation in place of summation. Conditional ancestral sampling uses the summed partials and samples states from the root towards the tips. It therefore returns one coherent assignment; independently sampling each marginal would give a different distribution.
+
 Parsimony scoring in `character_analysis.h`, reconstruction in `reconstruction.h` and the integer scoring interface in `parsimony.h` share the private state-cost transformations in `parsimony_internal.h`. Unit costs and ordered costs have linear state transforms; custom costs retain the quadratic transform. The integer interface preserves its exact integer arithmetic. Brownian fitting and binary-trait dispersion share the Gaussian message calculation in `gaussian_internal.h`.
+
 Create a mutable workspace once for repeated evaluations. Its temporary arrays grow when necessary and are reused. Returned reconstruction, history and regression objects own their result arrays; release them with their matching destructor. Each concurrent calculation needs its own mutable workspace.
 ### Tree comparisons
 `tree_comparison.h` prepares a tree with an explicit array of distinct tip IDs. The same position must identify the same taxon in the other tree's array. The object copies the numerical representation, so changes to the original tree require a new preparation. `crpx_tree_comparison_distance()` returns RF, weighted RF and branch score together. RF counts nontrivial split differences; weighted RF sums absolute edge-length differences; branch score takes their Euclidean norm. The length measures include pendant edges. Sorted split rows are prepared once; repeated comparisons merge them in linear work in the number of stored words, without allocation. Repeated splits from unary vertices have their lengths added; an unrooted binary storage root contributes a single combined edge. Root stems are ignored.
+
 The result reports the number of taxa, the original tip counts and the split counts. You can divide RF by the sum of the two split counts, weighted RF by `length_scale`, or branch score by `branch_scale` when the denominator is positive. The library does not choose a normalisation. Branch score's denominator is the square root of the sum of squared edge lengths from both trees. These denominators describe the chosen comparison coordinates; they do not penalise missing species automatically.
+
 Kendall–Colijn comparison interpolates each pair's root-to-MRCA edge count and root-to-MRCA length, with pendant coordinates, before taking a Euclidean distance. Its `lambda` lies in [0,1]. It cannot be obtained by adding RF and path difference. Path difference compares pairwise tip distances directly, using lengths or edge counts; in unrooted comparisons a degree-two storage root is suppressed. Other unary vertices contribute to edge counts. The one-off wrappers match complete, unique label sets through `tip_correspondence.h`; mismatched sets return an error.
+
 `triplet_distance.h` follows the prepared-index and result conventions of `quartet_distance.h`. Triplets use the supplied root, quartets are unrooted. Both return agreement, disagreement and unresolved counts without picking a treatment of unresolved cases. Exact enumeration costs O(n³) for triplets and O(n⁴) for quartets. Neither routine searches for a species tree.
 ### Missing species and repeated copies
 There is no automatic intersection of tip labels. For example, trees on {A,B,C,D} and {A,B,C,E} fail complete-label matching rather than silently becoming two three-tip trees. If your analysis deliberately compares A,B,C, supply those three tip IDs to the prepared interface; the original tip counts remain available. Splits with no selected tips disappear from the representation and repeated induced splits combine. KC and path coordinates retain distances through the supplied root and unary vertices rather than rerooting or silently contracting the input.
+
 For gene/species comparisons, `crpx_gene_species_comparison_new()` uses every gene copy. Several copies mapped to one species expand that species tip into a zero-length polytomy once during preparation. All scores then call the lower comparison implementation. The object reports `gene_copies`, `represented_species` and `total_species`. An absent gene supplies no observation for its species; it cannot supply a split coordinate. Keep these coverage counts alongside a normalised score when comparing gene families. This explicit copy-expansion distance has different semantics from the ASTRAL-Pro quartet objective.
 ### Discrete ancestral states and histories
 `crpx_likelihood_joint_states()` returns one state per node and pattern. Set `sample=false` for a joint maximum-probability assignment, or `true` for a conditional draw given the observations. A sampled assignment uses the same observation weights and root distribution as the likelihood. Pattern weights describe repeated observations of that pattern; the result contains one assignment per distinct pattern, so call again for independent histories of repeated sites.
+
 `crpx_substitution_model_rates4()` accepts a four-state rate generator and a root distribution. Rows of the generator must sum to zero; off-diagonal rates are nonnegative. It need not be reversible. `crpx_substitution_model_binary_pair()` builds the four states 00,01,10,11 with eight conditional single-bit transition rates. Equal rates for a character across the other character's states give an independent model. Evaluating such models uses the ordinary likelihood interface; fitting parameters or comparing models belongs to your program.
+
 For stochastic histories, first sample ancestral endpoints, then call `crpx_substitution_bridge_sample()` for each branch and pattern. It returns real change times and visited states, omitting virtual self transitions. With likelihood overrides or a collapsed root, use the effective branch parameters from that likelihood rather than the original stored lengths. Uniformisation truncation has an explicit conditional error bound. Choose a tolerance and a virtual-event limit; insufficient capacity or numerical accuracy returns `CRPX_ERROR_CONVERGENCE`, without a history. Rare endpoints can require a larger limit or looser tolerance. This routine conditions on a fixed length; it does not sample a branch length integrated out by another likelihood calculation. See [Hobolth and Stone (2009)](https://doi.org/10.1214/09-AOAS247).
 ### Continuous traits and regression
 The existing `continuous_traits.h` retains its linear-time Brownian fitting, flat-root ancestral reconstruction and independent contrasts. General regression in `gaussian.h` works with any supplied positive-definite covariance. `crpx_phylogenetic_covariance()` constructs one from a tree under Brownian motion or a stationary-root OU process, with optional Pagel lambda and tip error variances. It uses the tree's supplied root and ignores its stem. OU needs positive alpha. Error variances are relative to the diffusion scale subsequently fitted by Gaussian regression.
+
 Prepare the covariance factor once, then use `crpx_gaussian_regression()` for responses or design matrices. Supply an intercept column when wanted. The function fits coefficients, residual variance and their covariance by whitening and Householder QR. Choose ML or REML explicitly. A rank-deficient design is rejected; an exact zero-residual fit has variance zero and an infinite boundary log likelihood. This is a dense calculation: factoring the covariance costs O(n³), and a factor stores O(n²) numbers. The specialised Brownian messages remain preferable when their narrower model is sufficient.
+
 `crpx_phylogenetic_prediction()` prepares conditional ancestral means and marginal variances using the same covariance constructor, then `crpx_gaussian_predict()` evaluates responses with supplied mean vectors without allocation. Brownian prediction here conditions on a fixed root mean; it therefore has different assumptions from the flat-root Brownian fitter. Supply covariance and means at the intended diffusion scale; this predictor does not estimate them.
+
 `crpx_logistic_mixed_fit()` fits a binary response with a supplied Gaussian random-effect covariance, using penalised quasi-likelihood (PQL). A phylogenetic covariance gives a phylogenetic logistic regression. Its covariance scale is supplied rather than estimated. The working regressions call the general Gaussian fitter. Following [Breslow and Clayton (1993)](https://doi.org/10.2307/2290687), PQL is an approximation, and the reported penalised log likelihood is not an integrated marginal likelihood. Non-convergence or separation returns an error. Parameter optimisation and significance testing remain separate operations.
 ### Bacterial trait association
 `crpx_trait_contrasting_pairs()` finds the maximum number of edge-disjoint tip pairs differing in both binary traits. It reports the minimum and maximum number supporting association among all maximum pairings, as used in [Scoary](https://doi.org/10.1186/s13059-016-1108-8). The exact dynamic programme takes O(nodes) time on a rooted binary tree and ignores branch lengths. Supply every leaf; `UINT8_MAX` explicitly excludes an observation. No association model is imposed on the result, and p-values or corrections for multiple testing are separate calculations.
+
 `crpx_trait_binary_dispersion()` computes the raw sum of changes with inverse adjusted-branch-length nodal means, following the `caper::phylo.d` convention. It needs complete binary observations and strictly positive lengths. `crpx_trait_d_statistic()` scales this score with supplied Brownian-threshold and randomly shuffled reference means to obtain [Fritz and Purvis D](https://doi.org/10.1111/j.1523-1739.2010.01455.x). Those reference means are necessary to define D; permutations are not hidden inside the function. Your program can reuse the workspace while shuffling tip values and simulating Brownian-threshold traits, and can reuse the reference means for the same tree and prevalence.
 
 ## Downstream trait API improvements
@@ -668,6 +762,7 @@ Other modules already follow the same principle: no reconciliation, splitset, li
 The broad tree representation remains consistent: finite signed or missing lengths and arbitrary labels are useful during construction, distance fitting and transformations. Each algorithm validates the properties it actually consumes. Name-based likelihood mapping requires unique matching tips; fixed-edge likelihoods reject missing/negative lengths unless valid overrides supply the actual model edges. Parsimony ignores lengths. Brownian/PIC require positive edges and explicit observations. Root stems are excluded from these trait calculations.
 
 The reusable `crpx_tree_validate_policy()` adds opt-in checks for nonempty/unique tip names, complete/nonnegative/positive lengths, binary degree, and inclusion of the root stem. It makes application preflight checks convenient while algorithm entry points retain responsibility for their own requirements. A successful general tree validation alone never promises suitability for every statistical model.
+
 The [complete C/C++ example](https://github.com/leomrtns/curupixa/blob/main/examples/trait_analysis.c) composes prepared likelihood, marginal ASR, parsimony, Brownian fitting and PIC using only public headers.
 ### Validation and downstream migration
 The regression suites include allocation-free repeated likelihood evaluation (100 warmed calls: zero allocations/maps/validations, versus 1,000/100/100 for the ordinary interface in the instrumented static test), snapshot destruction/interleaving/thread tests, exhaustive discrete-state enumeration, independent Gaussian covariance/precision checks, pairwise-distance invariance under root changes, allocator failures and wide-tree construction. Installed headers are checked separately as C17 and C++17. Existing branchtraits regressions run against the updated library without changing branchtraits source.
@@ -676,12 +771,16 @@ Branchtraits can progressively replace its edge reconstruction, discrete outside
 
 ## Dates, rates and likelihood
 `crpx_clock_lengths()` accepts node ages increasing into the past, plus either absolute branch rates or a single positive rate. It returns `(parent_age-child_age)*rate` for every incoming edge. Supply the resulting array through `crpx_likelihood_options.edge_values`; the tree can keep its time lengths. The root stem has no substitution length. Arrays use node IDs, and the conversion supports multifurcations, unary nodes and dated tips. Zero durations give zero substitution lengths. No rate is estimated or rescaled implicitly.
+
 `crpx_tree_ages()` reconstructs ages from time lengths and supplied leaf ages. Omit leaf ages for contemporary tips at zero. Every path to the tips must imply a consistent age for an internal node, within the supplied tolerance. Supply a traversal workspace once and reuse it. The function resets its borrowed tree identity after each call, allowing the input tree to be freed safely.
+
 Likelihood uses substitution lengths, whereas a dated tree prior uses time lengths. Retain the distinction when preparing data or proposals. A rate has substitutions/site/time units; changing the time unit requires a corresponding change in rates and prior parameters. Rate–time confounding is a property of the model, and the converter does not resolve it. A downstream analysis must provide suitable scale information or assumptions.
 
 ## Numerical SMC primitives
 `crpx_particle_normalise()` converts log importance weights to ordinary probabilities, returning the log normaliser and effective sample size. It supports zero weights represented by minus infinity. All-zero mass returns `CRPX_ERROR_NOT_FOUND`. `crpx_particle_temperature()` chooses a likelihood-power increment by conditional ESS using bisection, with explicit current weights and finite scores. Neither function owns a particle population or decides when to resample.
+
 `crpx_particle_resample()` returns ancestor indices under systematic or stratified resampling. Your program owns the particle states and decides how to copy them. The functions allocate no memory. Random callbacks follow the existing checked `crpx_uniform_function` convention.
+
 `crpx_tree_insert_tip()` inserts a tip into a supplied edge or above the root, retaining old path lengths when splitting an edge. It is a deterministic operation, and therefore defines no proposal distribution. The input tree is unchanged, but returned node IDs can differ. Root stem metadata is omitted. Online algorithms must include the chosen edge, new lengths and split-coordinate Jacobian in their proposal probability; phyloSMC provides one such implementation.
 
 ## Optional state for repeated phylogenetic analyses
@@ -804,7 +903,7 @@ The biomc2 integration applies this correction to its inner NNI Metropolis step 
 
 ### Original taxa in approximate SPR pruning
 
-Enable `crpx_spr_workspace_set_record_pruned_taxa(workspace, true)` before a comparison to retain its history. Traces follow original taxa through collapsed groups and reduced bit positions. Returned indices use the input splitset bit order or the first tree's leaf-node order. [SPR interface](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/spr_distance.h) · [Distance conventions](gene_species.md#cladistic-distances-and-reconciliation)
+Enable `crpx_spr_workspace_set_record_pruned_taxa(workspace, true)` before a comparison to retain its history. Traces follow original taxa through collapsed groups and reduced bit positions. Returned indices use the input splitset bit order or the first tree's leaf-node order. [SPR interface](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/spr_distance.h) · [Distance conventions](gene_species.md#mapped-tree-distances)
 
 | Functions | Contract |
 | --- | --- |
@@ -850,22 +949,57 @@ int main(void)
 
 The example retains `first` with `[0,2)`, corresponding to NEXUS's inclusive one-based sites 1–2. Coordinates index original sites even when equal columns share a compact pattern. Names and intervals last until the alignment is freed. Capture preserves sequence data, pattern ordering and DNA ambiguity masks. [NEXUS, Maddison, Swofford and Maddison (1997)](https://doi.org/10.1093/sysbio/46.4.590)
 
-## Dated and undated DTL calculations
-`crpx_dtl_species_new()` prepares a rooted binary host/species tree. NULL ages select undated branches. An explicit age for every node selects dated segments; leaves are contemporary at age zero, parents must be strictly older and an origin age defines the top of the root stem. Dated branches are sliced at every species divergence time. Transfers occur only between segments in the same open interval. Gene events within an interval can be ordered consistently with the gene tree. Undated transfers join incomparable branches without imposing global temporal consistency.
-`crpx_dtl_evaluate()` accepts a rooted binary gene tree, explicit leaf correspondence and nonnegative finite duplication, transfer and loss costs. Several gene copies may map to the same species. Names and branch lengths play no role. Ordinary phylogenetic callers can use the same kernel with any explicitly supplied correspondence; a biological label does not change its implementation.
-The origin is fixed at the top of the species root stem. Species descent either divides the two gene children at a speciation or retains one lineage and pays for the other lineage's loss. Duplication and transfer consume a branching in the observed gene tree. `CRPX_DTL_MINIMUM_COST` minimises total event cost; `crpx_dtl_traceback()` returns one selected history's events, branch mappings and event counts. Traceback is allocation-free after evaluation. Mutable DP and traversal capacity is retained, while structural validation still allocates temporary arrays.
-The implemented model enumerates finite observed-tree histories. It excludes hidden extinct duplication subtrees and transfer-loss chains. `CRPX_DTL_LOG_PARTITION` uses the same recurrence to return
+
+## DTL reconciliation
+Include `<curupixa/dtl.h>` or `<curupixa/phylogenetics.h>` and link `curupixa::phylogenetics`. `crpx_dtl_workspace_new()` creates worker storage for the recommended `crpx_dtl_reconcile()` evaluator, using the same immutable `crpx_dtl_species` preparation and nonnegative finite event costs. Every gene copy is distinct; several copies may map to one species. There is no likelihood or probability interpretation in this API.
+
+The logical gene flag controls the search: rooted genes retain their supplied root; unrooted genes examine all edges using shared directional component rows. A binary unrooted topology can have a degree-two or degree-three storage root. Singleton genes are supported; other multifurcations and unary nodes return `UNSUPPORTED`. Species must be logically rooted and binary. Branch lengths are ignored. Optional explicit species ages enable the existing dated preparation; they must be strictly consistent with ancestry and contemporaneous extant tips.
+
+### Event space and optimisation
+For a gene component $g$ entering species state $s$, the dynamic programme minimises the costs of speciation, duplication, transfer and descent with loss. A transfer combines one child continuing in $s$ and the other entering an admissible recipient. Undated recipients are incomparable species branches. Dated recipients lie in the same open time interval; species branches are sliced at species divergence ages. Each duplication/transfer consumes an observed gene branching. Hidden duplication subtrees and transfer-loss chains along an unsplit gene edge are excluded. The answer is exact within this specified finite event space, not a claim about every possible DTL convention. Undated solutions need not admit one globally consistent chronology. The finite-history log-partition calculation below uses exactly the same event restrictions.
+
+For undated inputs, a recipient incomparable to $s$ lies in a sibling subtree of one of its ancestors. One subtree-minimum pass followed by one outside-minimum pass therefore gives the best recipient for every donor in linear work. For dated inputs, the two lowest values per interval give the best recipient other than the donor itself. This replaces a scan of all recipients at every cell. Two directional gene passes share the component calculations across all candidate roots. With $K$ prepared species states, work and storage are $O(GK)$; dated slicing can make $K$ substantially greater than the number of species nodes. Score cells retain doubles, with $O(G+K)$ auxiliary storage, rather than a traceback record at every cell.
+
+The origin remains the top of the species root stem. Losses between that origin and the gene root are included, unlike LCA DL scores that start at the family's MRCA. Thus disabling transfers does not automatically make scores from these differently conditioned interfaces identical. Equal-cost histories retain a deterministic first-encountered tie; several optimal histories can have different event counts.
+
+`crpx_dtl_result` returns one optimum's `cost`, `counts`, edge endpoints and candidate-root count together. The counts satisfy `cost = duplication_cost*D + transfer_cost*T + loss_cost*L`; they do not combine separate event-count minima. The original supplied/storage root is unchanged. Prepared species may be shared; every simultaneous evaluation requires its own workspace. Errors leave the caller's result unchanged and invalidate old traceback information.
+
+### Optional best mappings
+Only allocate a mapping array if needed: query `crpx_dtl_mapping_size()` after success, then call `crpx_dtl_get_mapping()` with an optional counts output (or `NULL`). Entries use original gene IDs and identify event, species branch and transfer recipient. The virtual-root convention matches the [DL/ILS alternative](gene_species.md#ownership-mappings-and-cost): reuse the suppressed degree-two root ID, or append one entry for a degree-three storage root. Choices are recomputed from the retained score rows in $O(GK)$ work, avoiding permanent per-cell traceback storage. Keep the prepared species snapshot alive until mapping extraction or the next evaluation/free; gene trees and tip-map arrays are not retained. One mutable workspace per worker is required.
+
+```c
+crpx_dtl_species *prepared = NULL;
+crpx_dtl_workspace *worker = NULL;
+crpx_dtl_result result;
+crpx_dtl_costs costs = {2.0, 3.0, 1.0}; /* duplication, transfer, loss */
+crpx_status status = crpx_dtl_species_new(species, NULL, 0, &prepared); /* undated */
+if (status == CRPX_OK) status = crpx_dtl_workspace_new(&worker);
+if (status == CRPX_OK)
+  status = crpx_dtl_reconcile(gene, prepared, tip_map, &costs, worker, &result);
+/* Inspect result, or optionally extract mappings, only on success. */
+crpx_dtl_workspace_free(worker);
+crpx_dtl_species_free(prepared);
+```
+
+- Doyon, Scornavacca, Gorbunov, Szöllősi, Ranwez and Berry (2010), *An Efficient Algorithm for Gene/Species Trees Parsimonious Reconciliation with Losses, Duplications and Transfers*, WABI, describe dated DTL dynamic programming. This implementation's directional sharing, recipient minima, event restrictions and origin convention are specified above. The [saved benchmark](../benchmarks/reconciliation-alternatives/README.md) compares minimum costs with explicit rerooting and the original recipient-enumerating recurrence, including paralogs and missing species. The duplicated slower minimum-cost recurrence has been removed; the current workspace serves reconciliation, mapping and a separately named partition calculation.
+
+### Fixed-root log partition
+`crpx_dtl_log_partition()` returns $\log Z$, where
 $$
-\log Z=\log\sum_{h\in\mathcal H(G,S)}\exp[-C(h)].
+Z = \sum_h \exp(-C(h)).
 $$
-Costs are event penalties, not continuous-time birth/death rates. Dated histories distinguish event segments rather than integrating continuous event times; the partition depends on the slicing convention. This is not the continuous-time ALE/GeneRax reconciliation likelihood. A full extinction-aware birth–death model and integration of ALE clade uncertainty with DTL remain unimplemented.
+The sum ranges over the finite histories described above. This API requires a rooted gene, evaluates that fixed input, and does not search root positions. It shares `crpx_dtl_workspace` capacity with reconciliation and invalidates its preceding mapping preparation. It retains double-valued cells without a per-cell traceback table. Its recipient-enumerating sum recurrence has worst-case $O(GK^2)$ work and $O(GK)$ storage. Dated histories distinguish event segments, rather than continuous event times; changing species slicing can change the partition. The finite partition is not a continuous-time birth–death likelihood. Call `crpx_dtl_reconcile()` again if you need minimum-cost mappings after computing a partition.
+
 
 ## Rolling sequence hashes
 The polynomial byte iterator in `rolling_hash.h` remains available, with unchanged hash values (26,740 windows were compared before and after the shared seed-helper change). The current implementation uses a seeded symbol table and a polynomial recurrence modulo $2^{64}$. Its first window takes linear time and each subsequent window constant time. The MMseqs2/linclust reference in the bibliography describes earlier work; the current source contains no MMseqs2 implementation. Its seed-table setup now calls the existing integer mixer instead of maintaining another copy of it.
 ### Split-rotation alternative
 `sequence_hash.h` adds `crpx_sequence_hash_*`, using the 33/31-bit split rotation of [ntHash2 (Kazemi et al., 2022)](https://doi.org/10.1093/bioinformatics/btac564). Rotating the two subwords separately increases the rotation period from 64 to 1023. The initial window costs $O(k)$ and later valid windows $O(1)$, with fixed-size tables rather than a window-sized buffer. These remain finite 64-bit hashes with possible collisions; applications requiring exact identities should compare the underlying words when hashes match.
+
 Choose `CRPX_HASH_DNA`, `CRPX_HASH_PROTEIN` or `CRPX_HASH_BYTES` at construction. DNA accepts A/C/G/T/U in either case, treats U as T and breaks a window at any other byte. It updates forward and reverse-complement hashes together; their sum is invariant to strand orientation. The returned orientation flag records which strand hash is smaller, with ties assigned to forward. DNA windows can exceed 32 bases, whereas `kmerhash.h` retains its exact two-bit encoding for $k\leq32$.
+
 Protein mode maps ASCII letters to 26 case-insensitive codes. Other bytes, including gaps and stops, break the window. Byte mode accepts all 256 values literally, including zero. `crpx_sequence_hash_set_map` can define a reduced alphabet: equal codes share a symbol-table entry, and code 256 breaks the window. This allows protein grouping without embedding a particular biological scoring scheme. DNA maps retain the four complementary codes `0..3`; the complement is `3-code`.
+
 Like the existing rolling and k-mer iterators, the new iterator borrows the input. Keep it unchanged until reset or destruction and give each worker its own iterator. `next` returns `CRPX_ERROR_NOT_FOUND` at exhaustion and leaves the supplied result unchanged. All positions refer to the original byte sequence, including positions after an invalid character.
 ```c
 #include <curupixa/sequence_hash.h>
@@ -883,20 +1017,19 @@ crpx_sequence_hash_free (iterator);
 With DNA seed zero, the new iterator uses ntHash 2.4.0's original base constants and canonical sums. Other seeds and alphabets use Curupixa's reproducible SplitMix-derived symbol tables; those outputs have their own format. Protein mode uses the generic split-rotation recurrence and a supplied alphabet map; it does not claim aaHash's particular hash values or reduced-alphabet tables. [aaHash (Wong et al., 2023)](https://doi.org/10.1093/bioadv/vbad162) is a related protein-specific method.
 ### Provenance and checks
 The one-step rotations and DNA constants follow the MIT-licensed [ntHash source](https://github.com/bcgsc/ntHash), commit `c26bd4572a19de81e30d55042dbd33c1fd21d4b6`. Its notice is retained in `LICENSES/ntHash-MIT.txt` and installed with the library. The arbitrary-distance rotation, iterator, maps and protein/byte interfaces were written for Curupixa. No MMseqs2 source or GPL rolling-hash implementation was imported.
+
 Tests compare incremental updates with freshly initialised windows for all three alphabets, reverse-complement invariance, invalid-character gaps and reduced alphabets. Window lengths include 1, 2, 31–33, 64–65 and 1023–1024. A separate local comparison compiled the original ntHash implementation and checked 75,591 DNA hash values for tested lengths 3..2050. The ntHash API crashed at length one in that comparison; lengths one and two were checked from the recurrence and Curupixa's direct-window tests instead. This limitation of the external check does not restrict the Curupixa constructor.
 
 ## Runtime and hashing
 ### Ownership and parallel execution
 New data containers return `crpx_status`, hold their own storage and expose opaque types. Their constructors initialise the output pointer to `NULL` and publish an object only after successful allocation. A mutable object belongs to one worker at a time; callers may share immutable objects and give each worker a separate iterator or analysis workspace. Curupixa does not initialise MPI or select a process/thread scheduling policy.
-The legacy `crpx_global_t` remains available for the existing random, logging and combinatorial interfaces. Its RNG and logger use C11 atomics internally, including callers from POSIX threads and nested OpenMP regions. Context construction returns `NULL` on failure. Each context holds one serialised RNG state rather than allocating a vector sized from OpenMP's current thread count. Holding a shared context reference keeps it alive; use `crpx_global_retain()` before publishing that reference and `crpx_global_finalise()` once for each owner. Direct context field access requires caller synchronisation. Logger calls record an error even when its message is filtered out.
+
+The legacy `crpx_global_t` remains available for the existing random, logging and combinatorial interfaces. Its RNG and logger use C11 atomics internally, including callers from POSIX threads and nested OpenMP regions. Context construction returns `NULL` on failure. Each context holds one serialised RNG state rather than allocating a vector sized from OpenMP's current thread count. Holding a shared context reference keeps it alive; use `crpx_global_retain()` before publishing that reference and `crpx_global_free()` once for each owner. Direct context field access requires caller synchronisation. Logger calls record an error even when its message is filtered out.
+
 The context layout and corrected RNG algorithms differ from the old experimental version. Recompile downstream code against this version. Corrected seeding and algorithm defects also change historical random sequences.
 ### Recoverable errors and logging
 
-No library API calls `exit()` or `abort()`. Calculation APIs return `crpx_status`;
-check it before using their outputs. Scalar compatibility APIs keep their documented
-sentinels (`NULL`, `NAN`, or false). Predicate results, iterator exhaustion, absent
-optional values, and ordinary distribution support boundaries are not failures.
-Raw state-transform primitives retain their documented valid-buffer preconditions.
+No library API calls `exit()` or `abort()`. Calculation APIs return `crpx_status`; check it before using their outputs. Scalar compatibility APIs keep their documented sentinels (`NULL`, `NAN`, or false). Predicate results, iterator exhaustion, absent optional values, and ordinary distribution support boundaries are not failures. Raw state-transform primitives retain their documented valid-buffer preconditions.
 
 Failures in status-returning APIs and numerical or legacy error paths pass through `CRPX_REPORT_STATUS`. The macro records a thread-local diagnostic and invokes any installed callback with the status, source file, line and function. Use `crpx_status_report_completion()` to report the final status of a higher-level operation, including success. A successful completion preserves the previous thread-local error. Without a callback, reporting is quiet and needs only the portable core.
 
@@ -905,7 +1038,7 @@ Bind both handlers once in each worker to send status reports and explanatory ER
 ```c
 #include <curupixa/phylogenetics.h>
 
-crpx_global_t context = crpx_global_init (123, "info");
+crpx_global_t context = crpx_global_new (123, "info");
 if (!context) return crpx_status_last_error ();
 crpx_status_handler previous =
   crpx_status_set_handler (crpx_logger_status_callback, context);
@@ -917,42 +1050,20 @@ crpx_status status = crpx_tree_from_newick ("(A,B);", &tree, NULL);
 crpx_tree_free (tree);
 crpx_status_set_handler (previous.callback, previous.user_data);
 crpx_diagnostic_set_handler (previous_message.callback, previous_message.user_data);
-crpx_global_finalise (context);
+crpx_global_free (context);
 return status;
 ```
 
-Each thread installs its own handler; bindings do not propagate to newly created
-threads. A handler borrows its user data. Retain a live context reference for each
-worker and restore or disable its handler before releasing that reference. A
-callback may call other library routines on independent objects; recursive
-reporting is suppressed and cannot replace the original failure. It must not
-throw, `longjmp`, or mutate objects involved in the interrupted calculation.
-Reporting preserves `errno` across the callback. These are synchronous diagnostics,
-not async-signal-safe handlers.
+Each thread installs its own handler; bindings do not propagate to newly created threads. A handler borrows its user data. Retain a live context reference for each worker and restore or disable its handler before releasing that reference. A callback may call other library routines on independent objects; recursive reporting is suppressed and cannot replace the original failure. It must not throw, `longjmp`, or mutate objects involved in the interrupted calculation. Reporting preserves `errno` across the callback. These are synchronous diagnostics, not async-signal-safe handlers.
 
-Propagation may produce several diagnostics for one failed operation. Algorithms
-may also report failed internal attempts that they subsequently recover from.
-Use the returned status as the authoritative outcome. For a legacy sentinel call,
-`crpx_status_clear_error()` followed by `crpx_status_last_error()` distinguishes a
-reported failure on the current thread; success does not clear earlier failures.
-This diagnostic state is separate from the logger's context-wide sticky flag.
-Use `crpx_logger_get_error()` / `crpx_logger_clear_error()` to access that flag
-safely while workers share a context. ERROR and FATAL record it even when output
-is filtered, and FATAL never terminates the host application.
+Propagation may produce several diagnostics for one failed operation. Algorithms may also report failed internal attempts that they subsequently recover from. Use the returned status as the authoritative outcome. For a legacy sentinel call, `crpx_status_clear_error()` followed by `crpx_status_last_error()` distinguishes a reported failure on the current thread; success does not clear earlier failures. This diagnostic state is separate from the logger's context-wide sticky flag. Use `crpx_logger_get_error()` / `crpx_logger_clear_error()` to access that flag safely while workers share a context. ERROR and FATAL record it even when output is filtered, and FATAL never terminates the host application.
 
 The runtime status adapter uses INFO for success, WARNING for iteration limits or objective increases, and ERROR for other failures. Its severity thresholds apply to these records in the same way as direct logger calls.
 
-`crpx_logger_set_file_checked()` returns an I/O status and keeps the old destination
-when opening a replacement fails. The historical void setter remains a wrapper. Checked timestamp helpers return
-I/O statuses instead of reading a failed clock result. A zero-seed RNG request
-now fails recoverably if OS entropy is unavailable; it no longer silently uses
-a fixed seed. Use an explicit nonzero seed for reproducible work.
-Compatibility allocation and context operations can also log directly to their
-explicit context; registering the same context as a status handler may therefore
-produce an additional diagnostic.
+`crpx_logger_set_file_checked()` returns an I/O status and keeps the old destination when opening a replacement fails. The historical void setter remains a wrapper. Checked timestamp helpers return I/O statuses instead of reading a failed clock result. A zero-seed RNG request now fails recoverably if OS entropy is unavailable; it no longer silently uses a fixed seed. Use an explicit nonzero seed for reproducible work. Compatibility allocation and context operations can also log directly to their explicit context; registering the same context as a status handler may therefore produce an additional diagnostic.
 
 ### Reproducible worker and MPI streams
-`crpx_rng_stream` stores a xoshiro256++ state in four 64-bit words. Give each worker its own stream and initialise it with a user seed and a stable worker/rank identifier. Seed zero is deterministic in this API. The legacy `crpx_global_init(0, ...)` instead requests OS entropy. Distinct stream identifiers yield distinct starting states for a fixed seed, while the same seed/identifier reproduces the same sequence. These initialisations do not guarantee non-overlapping substreams. The [random-generator guide](phylogenetics.md#random-generators-and-hashes) describes how to assign disjoint blocks with `crpx_rng_stream_jump()` and records the changed sequences and retired generators.
+`crpx_rng_stream` stores a xoshiro256++ state in four 64-bit words. Give each worker its own stream and initialise it with a user seed and a stable worker/rank identifier. Seed zero is deterministic in this API. The legacy `crpx_global_new(0, ...)` instead requests OS entropy. Distinct stream identifiers yield distinct starting states for a fixed seed, while the same seed/identifier reproduces the same sequence. These initialisations do not guarantee non-overlapping substreams. The [random-generator guide](phylogenetics.md#random-generators-and-hashes) describes how to assign disjoint blocks with `crpx_rng_stream_jump()` and records the changed sequences and retired generators.
 ```c
 crpx_rng_stream stream;
 uint64_t stream_id = ((uint64_t)rank << 32) | (uint32_t)worker;
@@ -965,20 +1076,28 @@ double uniform = crpx_rng_stream_double(&stream); /* [0, 1) */
 The example reserves 32 bits each for rank and worker. Assign identifiers independently of execution order. Shared-context RNG draws are safe, but their assignment to workers depends on scheduling. Separate worker-owned streams avoid that scheduling dependency and shared RNG lock contention.
 ### Hashing and indexes
 `sequence_hash.h` adds split-rotation DNA, protein and byte windows, including custom reduced alphabets; see [sequence hashing](phylogenetics.md#rolling-sequence-hashes) for conventions and compatibility.
+
 `kmerhash.h` provides an exact two-bit canonical DNA iterator for `k=1..32`. Each step returns the original sequence position, forward and reverse-complement encodings, the canonical encoding, orientation and a seeded final hash. A/C/G/T/U are case-insensitive; other bytes break the contiguous window. The iterator borrows the input sequence and never joins bases across an ambiguous character or gap. Spaced seeds, longer k-mers and the legacy one-bit/four-bit encodings remain future work.
+
 `rolling_hash.h` provides a seeded polynomial hash for arbitrary byte windows, including embedded zero bytes. It computes the first window in linear time and updates successive windows in constant time. It borrows the input; keep the bytes unchanged until reset or destruction. Hashes are non-cryptographic.
+
 `hll.h` provides classic HyperLogLog with 64-bit hashes, precision 4..18, reset/clone, checked merging and a stable little-endian serialisation. Build separate sketches per worker/rank and merge them after synchronisation. Merge requires identical precision and seed. `crpx_hll_add_hash()` accepts an already uniform hash; all participating callers must use the same hashing convention. Estimates follow the [original HyperLogLog estimator](https://algo.inria.fr/flajolet/Publications/FlFuGaMe07.pdf), including linear counting for small cardinalities; theoretical relative standard error is approximately $1.04/\sqrt{m}$ for $m$ registers. HLL++ bias corrections and sparse representations remain future work.
+
 `suffix_tree.h` provides an immutable suffix-array/LCP index through `crpx_suffix_index_*`. It copies arbitrary input bytes and supports exact substring ranges, suffix coordinates, longest common prefixes and longest repeated substrings. Construction uses linear memory and $O(n\log^2 n)$ time; matching returns positions in suffix order. This API replaces the older pointer-heavy suffix-tree representation. General tree-node enumeration and specialised suffix-tree algorithms remain future work.
 ### GFF3 annotations and compressed input
 `gff3_format.h` owns parsed annotations and returns read-only feature views. It converts GFF3 one-based closed coordinates to zero-based half-open intervals, so a feature written as `1..10` has `start=0,end=10`. All overlap queries use that convention and include nested and overlapping features. Comma-separated attribute values remain distinct from percent-escaped commas within one value. The writer preserves comments and unknown directives in the annotation section; embedded FASTA is normalised by the alignment parser. External FASTA attachment copies data and links the exact first identifier in each description to the decoded sequence identifier. Duplicate first identifiers fail without replacing the existing sequences.
+
 The parser follows the [Sequence Ontology GFF3 format specification](https://github.com/The-Sequence-Ontology/Specifications/blob/master/gff3.md) for field syntax, escaping, strands, phases and sequence regions. It requires `##gff-version 3` and a phase for `CDS`. Ontology validation, Parent-graph validation and specialised alignment interpretation of `Target`/`Gap` remain future work; their attribute values are retained. `%00` returns `UNSUPPORTED` because public strings are NUL-terminated. Features crossing a circular origin may extend beyond a declared sequence region, as permitted by GFF3. Overlap queries currently scan the feature array and do not assume non-overlapping intervals.
+
 `file_compression.h` gives each worker an independent file handle. Raw files need no extra dependency; gzip, bzip2 and XZ support are optional build features. Compressed readers detect the format from magic bytes, process concatenated members, and report errors for truncation or trailing garbage when read to EOF. XZ permits standard stream padding. Opening an explicit compressed format requires valid compressed headers. Early close does not validate unread compressed input; callers requiring whole-file integrity should read to EOF and check every read and close status. A failed backend remains failed, so a later close cannot hide an earlier read/write error.
 
 ## Random generators and hashes
 Include `curupixa/global/random_number.h` for worker streams, or `curupixa/global/global_variable.h` for context-based draws. These functions belong to `curupixa_phylogenetics`; the higher libraries use the same implementation. Sampling accepts explicit random state and does not start threads.
 ### Random streams
 The default context generator and `crpx_rng_stream` now use Blackman and Vigna's xoshiro256++ 1.0. SplitMix64 expands the seed into four 64-bit words. Worker streams occupy 32 bytes, require no allocation or lock, and reproduce the same sequence for the same seed, stream identifier and calls. Seed zero is a reproducible worker-stream seed; the context constructor retains its convention that zero requests operating-system entropy. Context draws are locked when several threads share a context; the assignment of those draws to threads depends on scheduling.
+
 The stream structure has grown, so rebuild downstream applications. Existing drawing functions retain their parameters, but sequences have changed. The context's explicit generator selectors retain IDs 0..20 except 2, 13 and 19. IDs 2 and 13 were retired during the MIT transition (see [integer mixers](phylogenetics.md#integer-mixers-and-small-state-generators)); ID 19, the GPL-derived Xorgens implementation, is retired and returns `CRPX_ERROR_INVALID_ARGUMENT` from the checked selector. The default is now ID 17. The low-level Abyssinian generator and its seeding helper have also been removed because their permissive provenance was unresolved. No retired name or identifier silently selects another algorithm.
+
 Different stream identifiers give different starting states for a fixed seed, without guaranteeing disjoint sequences. For disjoint blocks, initialise one stream, copy it for a worker, then jump the original before making each further copy:
 ```c
 crpx_rng_stream next_worker;
@@ -989,11 +1108,15 @@ for (size_t i = 0; i < worker_count; i++) {
 }
 ```
 Each jump advances by $2^{128}$ draws. Each worker must consume fewer than that many raw draws; distribution samplers can consume several draws per result. Jumping does not allocate or draw entropy. The historical `crpx_xoroshiro_pp_seed256` and `crpx_xoroshiro_star_seed256` names refer to `xoshiro256++` and `xoshiro256**` respectively; their names predate this distinction in Curupixa.
+
 Bounded integers now use multiply-high reduction with rejection, following [Lemire (2019)](https://doi.org/10.1145/3230636). Both context and worker APIs call the same reduction helper. The 32-bit context draw now takes the high 32 bits directly. These are generators for simulation and numerical algorithms; use an operating-system cryptographic generator for secrets.
 ### Byte hashes and integer mixers
 The public declarations remain in `curupixa/global/hash_functions_generators.h`. Integer mixers are implemented in `hash_functions_generators.c`, ordinary byte hashes in `hash_bytes.c`, and MetroHash in `hash_metro.c`. The private byte-reading helpers accept unaligned keys and define little-endian key words. Seeds are native integers at the supplied addresses; they may also be unaligned. For 128-bit hashes, the optional output contains two native `uint64_t` words. Serialise those words explicitly if a persistent file format needs a fixed byte order.
+
 FastHash, the MetroHash variants and SuperFastHash have been replaced from verified permissive sources rather than their previous GPL intermediary. FNV-1 is implemented from its multiply-then-XOR definition. The historical Mailund-named functions now call the original public-domain Jenkins one-at-a-time and lookup2 algorithms. The unused rotating hash has been removed; no verified permissive source was established for that adaptation.
+
 Several corrections change outputs. FastHash now reads `length / 8` complete words rather than `length * 8`. Fletcher treats its argument as a byte count, sums little-endian 16-bit words modulo 65535 and zero-pads an odd final byte. Jenkins lookup2 uses the correct word offsets and total length. Pearson handles an empty key and shifts 64-bit lanes without integer-promotion errors. The two multiplication mixers now fold the full 128-bit product by addition or XOR; this also changes the convenience 64-bit returns from the 128-bit hashes. The underlying MurmurHash, MetroHash and SipHash 128-bit output words retain their specified values on little-endian hosts. Rebuild stored hashes produced by affected functions.
+
 For ordinary table keys, FastHash or MurmurHash3 are available without adding a dependency. SipHash-2-4 accepts a 128-bit key when a keyed hash is required. FNV is retained for compatibility. Checksums, integer permutations and statistical RNGs serve different purposes; the old comments about passing randomness tests should not be interpreted as collision-resistance claims.
 ### Original sources and licence notices
 The repository is now offered under MIT, with retained third-party notices. The replacements below import no third-party GPL implementation. Their notices are shipped in `LICENSES/` and installed with the library; an original algorithm appearing in a GPL repository was not treated as evidence that every implementation is GPL.
@@ -1010,15 +1133,17 @@ The repository is now offered under MIT, with retained third-party notices. The 
 | [Jenkins](https://burtleburtle.net/bob/hash/doobs.html), [FNV](http://www.isthe.com/chongo/tech/comp/fnv/) | Jenkins lookup2 and one-at-a-time: public domain. FNV reference: CC0; Curupixa's functions implement FNV-1. Jenkins' small-state RNGs are also [public domain](https://burtleburtle.net/bob/rand/smallprng.html). |
 | [SMHasher](https://github.com/aappleby/smhasher), [SipHash](https://github.com/veorq/SipHash) | SMHasher `07bb4de10a63e8cc2e1724865454eba635742383`, Austin Appleby's public-domain MurmurHash3. SipHash `32d067603b93b47828700880649198e0bfbbcffa`, CC0. Their existing adaptations were checked and alignment assumptions removed. |
 | [Hash-prospector](https://github.com/skeeto/hash-prospector), [Sarong](https://github.com/tommyettinger/sarong) | Hash-prospector `ddb158c3ca12e00baf0fb25b719bf29f236a3c1d`, Unlicense, for the Wellons/Degski permutations and inverses. Sarong `13d64f73d8fd5a6638e7ce4bb31c39e60e837898`, Apache-2.0, for Pelican. Curupixa's existing offsets are retained. |
-This pass resolves the known portable-lib, Mailund and Xorgens code paths discussed above. It does not certify the entire project for relicensing. The small Evensen/Stafford mixers copied from blog posts still need their original permission records checked, and the broader audit includes unrelated helpers in `maths_and_bits.c`. Their current attributions remain in the code. See the [historical provenance audit](history.md#mit-relicensing-feasibility-audit) for the wider inventory.
+The [historical provenance audit](history.md#mit-relicensing-feasibility-audit) records the earlier portable-lib, Mailund, Xorgens and mixer permission questions. The following section identifies excluded variants and the retained source notices; a grant for one algorithm does not establish a grant for unrelated helpers.
 ### Validation
 The dependency-free `test_rng_hash` suite uses upstream hash and jump fixtures, exact-size allocations over input lengths 0..257 and alignment offsets 0..7, checksum identities and bounded-draw checks. Runtime tests exercise every retained context selector and concurrent drawing. Static, shared and sanitizer builds exercise the same tests.
+
 A separate local comparison compiled the original sources and checked 31,440 hash results across lengths, seeds and alignments, plus 30,000 xoshiro, jumped-xoshiro and Mersenne Twister outputs. These comparisons establish agreement with those algorithms; they are not a new statistical certification of any RNG family.
 
 Repeated local shared-library runs of ten million draws per case put worker-stream draws around 2.5–3.0 ns and direct xoshiro kernel calls around 2.2–2.6 ns, compared with 2.5–4.2 ns for direct SplitMix calls. Context timings varied substantially (roughly 9–27 ns), and neither the former default nor its replacement was consistently faster. These measurements support no blanket context-speedup claim.
 
 ## Integer mixers and small-state generators
 Integer mixers permute the bits of a fixed-width word. Multiplication by an odd number and XOR with a shifted copy are individually invertible modulo $2^w$. Composing these operations can disperse changes in the input across the output. A mixer used after incrementing a counter gives a small-state pseudo-random generator; this construction does not establish cryptographic security.
+
 Curupixa retains SplitMix/Stafford Mix13, Murmur finalisers, Wellons/hash-prospector permutations and Pelican among its integer transformations. Their public-domain, Unlicense or Apache grants are recorded in `LICENSES/` and [the RNG/hash guide](phylogenetics.md#random-generators-and-hashes). The default worker generator remains xoshiro256++; no default generator changed in the MIT transition.
 ### Variants removed pending permission
 The following implementations have been removed because their original permission could not be established from the cited publications. No third-party GPL derivation was established for these snippets; absence of an explicit grant was sufficient to exclude them from the permissive release.
@@ -1064,63 +1189,43 @@ These interfaces belong to `curupixa_phylogenetics`. Include the header for the 
 All constructors initialise their output pointer to `NULL`; release successful results with the corresponding `free` function. Workspaces and iterators belong to one calculation at a time. Graphs and completed results can be read concurrently. The distance generator serialises its callback; different generators can run concurrently when their callback data permits it. An uncached generator now retains one component buffer and performs no allocation for each distance query.
 ### Assignment
 `crpx_assignment_jv` has the same matrix parameters and output convention as `crpx_assignment_solve`: a finite non-negative row-major cost matrix with rows no greater than columns, one selected column per row, and the minimum total. Neither function modifies the matrix. Equal-cost optima can produce different assignments. Both take worst-case $O(r^2c)$ time and $O(r+c)$ scratch space.
+
 For repeated calculations, create a `crpx_assignment_workspace` with the largest required dimensions, then call `crpx_assignment_jv_with_workspace`. Each call resets the matching and potentials, so it can accept unrelated matrices and smaller dimensions without reallocating. The workspace is not a warm-start approximation; the returned matching is solved for the new costs. Invalid input or an unrepresentable total leaves the supplied outputs unchanged.
+
 The implementation adapts PM Larsen's BSD-licensed SciPy `rectangular_lsap.cpp`, commit `2dd345a7824adb2af902d939a7ba9385c4de4351`, to C17 and reusable storage. It follows [Crouse (2016)](https://doi.org/10.1109/TAES.2016.140952). The retained notice is `LICENSES/Assignment-SciPy-BSD-3-Clause.txt`.
 ### Shortest paths and spanning forests
 Construct a graph with `crpx_graph_new` from edges whose endpoints are integer IDs. The constructor copies the edges into compressed adjacency arrays. Directed and undirected graphs, parallel edges, loops and zero weights are accepted. Weights are finite; Dijkstra additionally requires non-negative values.
+
 Dijkstra minimises the distance from one source to every reachable vertex. `distances` and `predecessors` are supplied by your program; unreachable distances are `INFINITY`, and missing predecessors are `SIZE_MAX`. A predecessor chain gives the path. The source has no predecessor. Negative weights return an error, including in disconnected components.
+
 Prim and Kruskal minimise the **total edge weight** of an undirected spanning forest. Negative weights are valid here. A connected graph produces a tree; a disconnected graph produces one tree per component. The returned `crpx_spanning_forest` exposes its edges, component count and total weight. Graph storage does not change during either calculation. Heap-based Prim takes $O((V+E)\log V)$ time; Kruskal sorts edges in $O(E\log E)$ time.
+
 `crpx_prim_dense` accepts a symmetric pair-weight callback, without constructing graph adjacency or a distance matrix. It takes $O(V^2)$ time and $O(V)$ extra memory. Return `INFINITY` for an absent edge; finite negative weights are accepted. This interface also builds HDBSCAN's mutual-reachability MST. If your distances are expensive, retain them in the existing distance generator or compute/cache suitable graph edges upstream.
+
 The mathematical references are [Dijkstra (1959)](https://doi.org/10.1007/BF01386390), [Prim (1957)](https://doi.org/10.1002/j.1538-7305.1957.tb01515.x) and [Kruskal (1956)](https://doi.org/10.1090/S0002-9939-1956-0078686-7). These graph kernels were written for Curupixa; no third-party implementation was imported.
 ### OPTICS
 The original `crpx_optics_run` still accepts a distance generator. It now uses a heap for reachability updates and reuses distance-query storage. Its full scan makes $O(n^2)$ distance queries and uses $O(n)$ scratch space. Heap updates add $O(M\log n)$ work, where $M$ is the number of reported neighbourhood links; this does not remove the quadratic distance cost of an unindexed search.
+
 `crpx_optics_run_neighbours` accepts a radius-query callback instead. Supply all other samples within the inclusive radius, once each, as sample IDs and distances. The query point itself is implicit and counts towards `min_points`. This permits a downstream k-d tree, metric index or precomputed neighbourhood graph to avoid the full scan. The callback need not sort its output. Equal reachability values use sample ID, so callback output order does not change the ordering. Both entry points return the same result type and use the same DBSCAN extraction function.
+
 The existing leading-border-point correction remains: extraction can attach a point that appeared before its first adjacent core point. Neighbour-query failure propagates to the calling program. The reference is [Ankerst et al. (1999)](https://doi.org/10.1145/304182.304187).
 ### HDBSCAN*
 `crpx_hdbscan_run` takes the density parameter `min_points`, a minimum cluster size, the selection method and `allow_single_cluster`. As in OPTICS, `min_points` **includes the query itself**. Core distance is the corresponding neighbour distance. Mutual reachability between two samples is the maximum of their ordinary distance and both core distances. The implementation obtains an MST of those weights using `crpx_prim_dense`, then constructs and condenses its hierarchy. Generic distance input needs $O(n^2)$ queries and $O(n)$ extra memory; optional distance-generator caching has a separate quadratic storage cost.
+
 `crpx_hdbscan_from_mst` accepts a connected mutual-reachability MST computed elsewhere. This permits external nearest-neighbour indexes or a previously stored MST to be reused. The function checks the tree's structure and weights; the supplied MST and core-distance convention must describe the intended calculation. An ordinary distance MST generally gives a different hierarchy.
+
 Excess-of-mass selection (`CRPX_HDBSCAN_EOM`) chooses non-overlapping clusters that maximise their summed stability. Leaf selection (`CRPX_HDBSCAN_LEAF`) chooses non-root leaves of the condensed hierarchy. EOM can select the root only when `allow_single_cluster` is true; then points that left before its last density level remain noise. Labels index the returned `selected_clusters` and `stabilities` arrays. Noise is `SIZE_MAX` with membership zero. Membership strength is survival density relative to the selected cluster's maximum density, capped at one; it is not a calibrated posterior probability.
-Condensed edges identify parent cluster, child cluster or point, child size and density $\lambda=1/d$. Point IDs use `0..n-1`; cluster IDs start at `n`. Zero distances can produce infinite densities and stabilities. Membership strengths remain finite, including for identical observations. Internal density arithmetic uses `long double`; returned density/stability doubles may overflow to infinity when the corresponding mathematical value exceeds their range.
-**Tied merges occur simultaneously.** All equal-weight edges are processed as one split before the minimum-size rule is applied. A point leaving at that split belongs to the parent history, rather than being attached arbitrarily to one child. This avoids zero-lifetime clusters and makes results independent of edge ordering at ties. Implementations that process tied merges one at a time can return different boundary labels or membership normalisations, even on otherwise continuous data because mutual-reachability weights repeat core distances. Curupixa does not promise identical outputs to every package's tie convention.
-The mathematical reference is [Campello et al. (2015)](https://doi.org/10.1145/2733381). The implementation was written from the hierarchy and stability definitions; it imports no HDBSCAN package source.
+
+Condensed edges identify parent cluster, child cluster or point, child size and density $\lambda=1/d$. Point IDs use `0..n-1`; cluster IDs start at `n`. Zero distances can produce infinite densities and stabilities. Membership strengths remain finite, including for identical observations. Internal density arithmetic uses `long double`; returned density/stability doubles may overflow to infinity when the corresponding mathematical value exceeds their range. **Tied merges occur simultaneously.** All equal-weight edges are processed as one split before the minimum-size rule is applied. A point leaving at that split belongs to the parent history, rather than being attached arbitrarily to one child. This avoids zero-lifetime clusters and makes results independent of edge ordering at ties. Implementations that process tied merges one at a time can return different boundary labels or membership normalisations, even on otherwise continuous data because mutual-reachability weights repeat core distances. Curupixa does not promise identical outputs to every package's tie convention. The mathematical reference is [Campello et al. (2015)](https://doi.org/10.1145/2733381). The implementation was written from the hierarchy and stability definitions; it imports no HDBSCAN package source.
 ### K-medoids
 `crpx_kmedoids_run` accepts a distance generator, $k$, optional initial medoid sample IDs and a maximum number of accepted swaps. With no initial IDs it uses deterministic PAM BUILD. Each cluster representative is an observed sample, and the objective is the sum of distances to the nearest representative. The result exposes medoids, labels, distances, objective cost, swap count and convergence flag. Representatives label themselves, including when observations coincide.
+
 FastPAM1 evaluates a candidate against every possible removal using shared sums and each point's nearest two distances. Each swap search takes $O(n^2+nk)$ work and $O(n+k)$ scratch memory; deterministic BUILD takes $O(kn^2)$ work. Accepted swaps decrease the objective. Changes below a scale-dependent bound for summation round-off are ignored. A result with `converged=false` is usable, but the supplied swap limit was reached before a local optimum was established. A limit of zero evaluates the initial medoids. Multiple starts or a different search strategy can call this function with different initial IDs; no stochastic search is imposed by the library.
+
 This is an implementation of [Schubert and Rousseeuw's FastPAM1 equations (2021)](https://doi.org/10.1016/j.is.2021.101804), written for Curupixa. It shares no code with GPL R clustering packages.
 ### Validation and measured costs
 The C tests compare rectangular assignment with exhaustive enumeration and the retained Hungarian solver, Dijkstra with Floyd–Warshall on directed and undirected random graphs, and FastPAM1 with brute-force PAM swap searches. They also exercise negative MST weights, zero edges, disconnected graphs, callback failures, duplicate observations, indexed/full-scan OPTICS equivalence and a 10,000-point hierarchy without recursion.
+
 The optional `tests/check_graph_clustering_reference.py` needs NumPy, SciPy and scikit-learn in its Python environment. It checks 500 assignments against SciPy and 480 HDBSCAN configurations against a separate calculation that repeatedly cuts a SciPy MST and finds connected components. In the recorded run all 480 agreed with the simultaneous-cut calculation; 401 also agreed exactly with scikit-learn's labels and membership strengths. Differences occurred at tied splits. All tested configurations without tied core-distance merges agreed, including both selection methods. The reference packages used were SciPy 1.18.1 and scikit-learn 1.9.1.
+
 Local release-build timings, after warm-up, put 256-by-256 integer-cost assignments at about 4.5–4.6 ms for the retained Hungarian solver and 2.7 ms for JV with a retained workspace. On 2,500 evenly spaced one-dimensional points, radius two and `min_points=3`, the previous uncached OPTICS implementation took about 172–179 ms and the revised full scan 88–91 ms. A direct indexed radius callback took about 0.14–0.29 ms. These timings describe those inputs and this machine; index construction and other distance functions can change the comparison.
-
-## Minimum-cost DTL alternative
-Include `<curupixa/dtl.h>` or `<curupixa/phylogenetics.h>` and link `curupixa::phylogenetics`. The original `crpx_dtl_evaluate()` remains available. `crpx_dtl_optimiser_new()` creates worker storage for the alternative `crpx_dtl_optimise()` evaluator, using the same immutable `crpx_dtl_species` preparation and nonnegative finite event costs. Every gene copy is distinct; several copies may map to one species. There is no likelihood or probability interpretation in this API.
-
-The logical gene flag controls the search: rooted genes retain their supplied root; unrooted genes examine all edges using shared directional component rows. A binary unrooted topology can have a degree-two or degree-three storage root. Singleton genes are supported; other multifurcations and unary nodes return `UNSUPPORTED`. Species must be logically rooted and binary. Branch lengths are ignored. Optional explicit species ages enable the existing dated preparation; they must be strictly consistent with ancestry and contemporaneous extant tips.
-
-### Event space and optimisation
-For a gene component $g$ entering species state $s$, the dynamic programme minimises the costs of speciation, duplication, transfer and descent with loss. A transfer combines one child continuing in $s$ and the other entering an admissible recipient. Undated recipients are incomparable species branches. Dated recipients lie in the same open time interval; species branches are sliced at species divergence ages. Each duplication/transfer consumes an observed gene branching. Hidden duplication subtrees and transfer-loss chains along an unsplit gene edge are excluded. The answer is exact within this specified finite event space, not a claim about every possible DTL convention. Undated solutions need not admit one globally consistent chronology. These restrictions also apply to the preserved reference evaluator.
-
-For undated inputs, a recipient incomparable to $s$ lies in a sibling subtree of one of its ancestors. One subtree-minimum pass followed by one outside-minimum pass therefore gives the best recipient for every donor in linear work. For dated inputs, the two lowest values per interval give the best recipient other than the donor itself. This replaces a scan of all recipients at every cell. Two directional gene passes share the component calculations across all candidate roots. With $K$ prepared species states, work and storage are $O(GK)$; dated slicing can make $K$ substantially greater than the number of species nodes. Score cells retain doubles, with $O(G+K)$ auxiliary storage, rather than a traceback record at every cell.
-
-The origin remains the top of the species root stem. Losses between that origin and the gene root are included, unlike LCA DL scores that start at the family's MRCA. Thus disabling transfers does not automatically make scores from these differently conditioned interfaces identical. Equal-cost histories retain a deterministic first-encountered tie; several optimal histories can have different event counts.
-
-`crpx_dtl_optimum` returns one optimum's `cost`, `counts`, edge endpoints and candidate-root count together. The counts satisfy `cost = duplication_cost*D + transfer_cost*T + loss_cost*L`; they do not combine separate event-count minima. The original supplied/storage root is unchanged. Prepared species may be shared; every simultaneous evaluation requires its own optimiser. Errors leave the caller's result unchanged and invalidate old traceback information.
-
-### Optional best mappings
-Only allocate a mapping array if needed: query `crpx_dtl_optimum_mapping_size()` after success, then call `crpx_dtl_optimum_mapping()`. Entries use original gene IDs and identify event, species branch and transfer recipient. The virtual-root convention matches the [DL/ILS alternative](gene_species.md#ownership-mappings-and-cost): reuse the suppressed degree-two root ID, or append one entry for a degree-three storage root. Choices are recomputed from the retained score rows in $O(GK)$ work, avoiding permanent per-cell traceback storage. Keep the prepared species snapshot alive until mapping extraction or the next evaluation/free; gene trees and tip-map arrays are not retained. One mutable optimiser per worker is required.
-
-```c
-crpx_dtl_species *prepared = NULL;
-crpx_dtl_optimiser *worker = NULL;
-crpx_dtl_optimum result;
-crpx_dtl_costs costs = {2.0, 3.0, 1.0}; /* duplication, transfer, loss */
-crpx_status status = crpx_dtl_species_new(species, NULL, 0, &prepared); /* undated */
-if (status == CRPX_OK) status = crpx_dtl_optimiser_new(&worker);
-if (status == CRPX_OK)
-  status = crpx_dtl_optimise(gene, prepared, tip_map, &costs, worker, &result);
-/* Inspect result, or optionally extract mappings, only on success. */
-crpx_dtl_optimiser_free(worker);
-crpx_dtl_species_free(prepared);
-```
-
-Doyon, Scornavacca, Gorbunov, Szöllősi, Ranwez and Berry (2010), *An Efficient Algorithm for Gene/Species Trees Parsimonious Reconciliation with Losses, Duplications and Transfers*, WABI, describe dated DTL dynamic programming. This implementation's directional sharing, recipient minima, event restrictions and origin convention are specified above. The [saved benchmark](../benchmarks/reconciliation-alternatives/README.md) compares minimum costs with explicit rerooting and the original recipient-enumerating recurrence, including paralogs and missing species.

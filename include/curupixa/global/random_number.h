@@ -35,9 +35,11 @@ extern double crpx_random_double_positive (crpx_global_t cglob);             // 
 extern double crpx_random_double_positive_include_one (crpx_global_t cglob); // (0,1]
 extern double crpx_random_normal (crpx_global_t cglob,
                                   double *extra_result); // generates _2_ random numbers, one is stored in extra_result
-extern double
-crpx_random_normal_fast (crpx_global_t cglob,
-                         double *extra_result); // generates _2_ random numbers, one is stored in extra_result
+extern /* Marsaglia polar draws using two 32-bit uniform coordinates from one 64-bit word; precision and draw consumption differ from the
+   default 53-bit coordinate sampler. The name promises this law, not a platform-independent speed advantage. */
+    double
+    crpx_random_normal_polar32 (crpx_global_t cglob,
+                                double *extra_result); // generates _2_ random numbers, one is stored in extra_result
 
 #ifdef __cplusplus
 }

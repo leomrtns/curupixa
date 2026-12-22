@@ -64,7 +64,7 @@ static void
 reconcile_case (const char *newick, uint64_t duplications, uint64_t losses, uint64_t extra)
 {
   crpx_tree *gene, *species;
-  crpx_reconciliation *r;
+  crpx_dli_details *r;
   OK (crpx_tree_from_newick (newick, &gene, NULL));
   OK (crpx_tree_set_rooted (gene, true));
   OK (crpx_tree_from_newick ("((A,B),C);", &species, NULL));
@@ -77,11 +77,11 @@ reconcile_case (const char *newick, uint64_t duplications, uint64_t losses, uint
     char species_name[2] = {label && *label ? *label : '?', 0};
     mapping[i] = find_leaf (species, species_name);
   }
-  OK (crpx_reconcile_lca (gene, species, mapping, &r));
-  assert (crpx_reconciliation_duplications (r) == duplications);
-  assert (crpx_reconciliation_losses (r) == losses);
-  assert (crpx_reconciliation_extra_lineages (r) == extra);
-  crpx_reconciliation_free (r);
+  OK (crpx_dli_reconcile_detailed (gene, species, mapping, &r));
+  assert (crpx_dli_details_duplications (r) == duplications);
+  assert (crpx_dli_details_losses (r) == losses);
+  assert (crpx_dli_details_extra_lineages (r) == extra);
+  crpx_dli_details_free (r);
   free (mapping);
   crpx_tree_free (gene);
   crpx_tree_free (species);

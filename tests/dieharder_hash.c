@@ -18,7 +18,7 @@ main (int argc, char **argv)
   uint8_t algo;
 
   if (argc == 1) return TEST_SKIPPED;
-  crpx_global_t cglob = crpx_global_init (0, 0, "debug");
+  crpx_global_t cglob = crpx_global_new (0, "debug");
 
   sscanf (argv[1], " %hhd ", &algo);
 
@@ -87,6 +87,6 @@ main (int argc, char **argv)
     }
   }
 
-  crpx_global_finalise (cglob);
+  crpx_global_free (cglob);
   return TEST_SKIPPED;
 }

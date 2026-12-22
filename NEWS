@@ -1,3 +1,24 @@
+Version 0.4.0 — consistent reconciliation APIs and scientific documentation
+
+Prepared crpx_dli_reconcile() and crpx_dtl_reconcile() are the primary calls,
+with the same logical-rootedness dispatch. The fast DLI core now exposes complete
+root-score vectors and arbitrary-root mappings, replacing reconciliation_roots.c
+and its separate header. Shared ancestry-index preparation remains available.
+Detailed one-off DLI retains its lower-memory/full-species-lineage use case.
+DTL uses one workspace; crpx_dtl_log_partition() is a separate fixed-root query.
+The redundant slower minimum-cost DTL recurrence has been removed.
+
+Public names, types and complete-vector ownership change; see the migration
+table in docs/developer.md. Domain-library shared ABI versions advance to 1.
+Core ABI remains 0; runtime also advances to 1. Runtime constructors/destructors now follow
+the object_new/object_free order. Existing frozen benchmark records are unchanged;
+the historical reconciliation experiment replays its pinned source revision.
+
+Scientific guides were compared with the pre-consolidation documentation.
+Technical definitions and citations remain; missing polytomy/collection details
+were restored and incorrect NNI limitations corrected. Recommended APIs lead
+their guides, and references are itemised by source/method.
+
 Fast combinatorial reconciliation alternatives
 
 Added prepared DL/ILS evaluation in reconciliation.h, preserving the original

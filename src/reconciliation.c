@@ -5,7 +5,7 @@
 #include "reconciliation.h"
 #include <stdlib.h>
 
-struct crpx_reconciliation {
+struct crpx_dli_details {
   size_t gene_nodes, species_nodes;
   uint64_t duplications, losses, extra_lineages;
   crpx_node_id *mapping;
@@ -35,11 +35,11 @@ local_lca (const crpx_tree *species, const uint32_t *depth, crpx_node_id a, crpx
 }
 
 crpx_status
-crpx_reconcile_lca (const crpx_tree *gene, const crpx_tree *species, const crpx_node_id *leaf_map,
-                    crpx_reconciliation **out)
+crpx_dli_reconcile_detailed (const crpx_tree *gene, const crpx_tree *species, const crpx_node_id *leaf_map,
+                             crpx_dli_details **out)
 { /* Map each gene branching to its species ancestor, then count event costs and lineage crossings. */
   crpx_tree_workspace *gw = NULL, *sw = NULL;
-  crpx_reconciliation *r = NULL;
+  crpx_dli_details *r = NULL;
   crpx_status status;
   size_t gn = crpx_tree_node_count (gene), sn = crpx_tree_node_count (species);
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
@@ -47,8 +47,8 @@ crpx_reconcile_lca (const crpx_tree *gene, const crpx_tree *species, const crpx_
   if (!gene || !species || !gn || !sn || !leaf_map) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (gn > SIZE_MAX / sizeof (uint64_t) || sn > SIZE_MAX / sizeof (uint64_t))
     return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
-  /* Fixed-root reconciliation has no biological meaning without both supplied roots. For an unrooted gene use the two-pass
-     crpx_reconcile_all_roots_into API. */
+  /* Fixed-root reconciliation has no biological meaning without both supplied roots. For an unrooted gene use the prepared, two-pass
+     crpx_dli_reconcile API. */
   status = crpx_tree_validate_policy (gene, CRPX_TREE_REQUIRE_ROOTED);
   if (status == CRPX_OK) status = crpx_tree_validate_policy (species, CRPX_TREE_REQUIRE_ROOTED);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
@@ -107,13 +107,13 @@ crpx_reconcile_lca (const crpx_tree *gene, const crpx_tree *species, const crpx_
 done:
   crpx_tree_workspace_free (gw);
   crpx_tree_workspace_free (sw);
-  if (status != CRPX_OK) crpx_reconciliation_free (r);
+  if (status != CRPX_OK) crpx_dli_details_free (r);
   else *out = r;
   return CRPX_REPORT_STATUS (status);
 }
 
 void
-crpx_reconciliation_free (crpx_reconciliation *r)
+crpx_dli_details_free (crpx_dli_details *r)
 {
   if (r) {
     free (r->mapping);
@@ -124,42 +124,42 @@ crpx_reconciliation_free (crpx_reconciliation *r)
   }
 }
 uint64_t
-crpx_reconciliation_duplications (const crpx_reconciliation *r)
+crpx_dli_details_duplications (const crpx_dli_details *r)
 {
   return r ? r->duplications : 0;
 }
 uint64_t
-crpx_reconciliation_losses (const crpx_reconciliation *r)
+crpx_dli_details_losses (const crpx_dli_details *r)
 {
   return r ? r->losses : 0;
 }
 uint64_t
-crpx_reconciliation_extra_lineages (const crpx_reconciliation *r)
+crpx_dli_details_extra_lineages (const crpx_dli_details *r)
 {
   return r ? r->extra_lineages : 0;
 }
 size_t
-crpx_reconciliation_gene_nodes (const crpx_reconciliation *r)
+crpx_dli_details_gene_nodes (const crpx_dli_details *r)
 {
   return r ? r->gene_nodes : 0;
 }
 const crpx_node_id *
-crpx_reconciliation_mapping (const crpx_reconciliation *r)
+crpx_dli_details_mapping (const crpx_dli_details *r)
 {
   return r ? r->mapping : NULL;
 }
 const uint8_t *
-crpx_reconciliation_duplication_nodes (const crpx_reconciliation *r)
+crpx_dli_details_duplication_nodes (const crpx_dli_details *r)
 {
   return r ? r->duplication_nodes : NULL;
 }
 const uint64_t *
-crpx_reconciliation_node_losses (const crpx_reconciliation *r)
+crpx_dli_details_node_losses (const crpx_dli_details *r)
 {
   return r ? r->node_losses : NULL;
 }
 const uint64_t *
-crpx_reconciliation_species_lineages (const crpx_reconciliation *r, size_t *nodes)
+crpx_dli_details_species_lineages (const crpx_dli_details *r, size_t *nodes)
 {
   if (nodes) *nodes = r ? r->species_nodes : 0;
   return r ? r->lineages : NULL;

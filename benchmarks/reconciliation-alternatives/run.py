@@ -1,78 +1,28 @@
 #!/usr/bin/env python3
 # Copyright (C) 2026 Leonardo de Oliveira Martins; SPDX-License-Identifier: MIT
 """Optional static-library reconciliation experiment; run from any directory. Saved inputs/results never enter ordinary library builds."""
-import argparse,csv,gzip,hashlib,json,os,platform,random,shutil,statistics,subprocess,time,tarfile
+import argparse,csv,json,os,shutil,statistics,subprocess
 from pathlib import Path
 HERE=Path(__file__).resolve().parent
 ROOT=HERE.parents[1]
-BUILD=ROOT/'build/reconciliation-reference'
 def invoke(args,**kwargs):return subprocess.run(list(map(str,args)),check=True,text=True,**kwargs)
-def build():
-    BUILD.mkdir(parents=True,exist_ok=True)
-    directory=ROOT/'build/reconciliation-fast'
-    with (BUILD/'benchmark-build.log').open('w') as log:
-        invoke(['cmake','-S',ROOT,'-B',directory,'-DCMAKE_BUILD_TYPE=Release','-DBUILD_SHARED_LIBS=OFF'],stdout=log,stderr=log)
-        invoke(['cmake','--build',directory,'--parallel','4'],stdout=log,stderr=log)
-    flags=['-O3','-DNDEBUG','-std=c17','-I'+str(ROOT/'include'),'-I'+str(ROOT/'benchmarks/tree-pairs-2026-12-21/native-library-comparison')]
-    libs=['-L'+str(directory),'-lcurupixa_gene_species','-lcurupixa_phylogenetics','-lcurupixa_runtime','-lcurupixa_core','-lm','-pthread']
-    invoke(['cc',*flags,HERE/'benchmark.c',*libs,'-o',BUILD/'benchmark'])
-    invoke(['cc',*flags,'-DBENCH_MEMORY',HERE/'benchmark.c',ROOT/'benchmarks/tree-pairs-2026-12-21/native-library-comparison/memory.c',*libs,'-Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free','-o',BUILD/'benchmark-memory'])
-    return flags,libs
-
-def command(model,impl,rooted,tips,shape,seed,dated,repeats,memory=False,save='-'):
-    args=[str(BUILD/('benchmark-memory' if memory else 'benchmark')),model,impl,str(rooted),str(tips),shape,str(seed),str(dated),str(repeats),str(save)]
-    cpu=min(os.sched_getaffinity(0));return ['taskset','-c',str(cpu),*args]
-def execute(args,timeout=12):return json.loads(invoke(args,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=timeout).stdout)
-def validate():
-    checked=0
-    for seed in range(100,150):
-        for rooted in [0,1]:
-            for model,dated in [('dli',0),('dtl',0),('dtl',1)]:
-                args=(rooted,8+2*(seed%4),'random',seed,dated,1)
-                a=execute(command(model,'old',*args));b=execute(command(model,'new',*args))
-                keys=['cost','rootings']+(['duplications','losses','ils'] if model=='dli' else [])
-                assert all(a[k]==b[k] for k in keys),(model,args,a,b)
-                checked+=1
-    (HERE/'verification.json').write_text(json.dumps({'paired_random_cases':checked,'seed_range':[100,149],'checks':'Rooted DLI reference counts lineage crossings explicitly on an independently pruned species tree. DLI independent D/L/I minima and root count; DTL optimum cost/root count; each DTL result checks event counts against its cost. Small C tests additionally check mappings, dated restrictions, degree-three roots and explicit lineage crossings.'},indent=2)+'\n')
-def run():
-    flags,libs=build();validate();rows=[];events=[];blocked=set();jobs=[]
-    datasets=[(n,s,seed) for n in [50,500] for s in ['random','balanced','caterpillar'] for seed in ([123,124] if s=='random' else [123])]
-    for n,shape,seed in datasets:
-        for rooted in [0,1]:
-            folder=HERE/'inputs'/f'{n}-{shape}-{seed}-{rooted}';folder.mkdir(parents=True,exist_ok=True)
-            execute(command('dli','new',rooted,n,shape,seed,0,1,save=folder))
-            for model,dated in [('dli',0),('dtl',0),*([('dtl',1)] if n==50 or shape=='balanced' else [])]:
-                for impl in ['old','new']:
-                    for memory,repetition in [(False,i) for i in range(5)]+[(True,0)]:
-                        repeats=1000 if model=='dli' else (1 if impl=='old' and n==500 else 5)
-                        jobs.append((model,impl,rooted,n,shape,seed,dated,repeats,memory,repetition))
-    random.Random(202612).shuffle(jobs)
-    with (HERE/'commands.jsonl').open('w') as log:
-      for model,impl,rooted,n,shape,seed,dated,repeats,memory,repetition in jobs:
-        key=(model,impl,rooted,n,shape,seed,dated)
-        if key in blocked:continue
-        args=command(model,impl,rooted,n,shape,seed,dated,repeats,memory)
-        event={'model':model,'implementation':impl,'rooted':rooted,'tips':n,'shape':shape,'seed':seed,'dated':dated,'memory':int(memory),'repetition':repetition,'command':args}
-        try:
-            result=execute(args);rows.append({**{k:v for k,v in event.items() if k!='command'},**result});event['status']='completed'
-        except subprocess.TimeoutExpired:
-            event['status']='timeout';event['budget_seconds']=12;blocked.add(key);events.append(event)
-        log.write(json.dumps(event)+'\n');log.flush()
-        if len(rows)%30==0:print(f'{len(rows)} completed runs; {len(events)} censored configurations',flush=True)
-    with (HERE/'raw.csv').open('w',newline='') as f:
-        writer=csv.DictWriter(f,rows[0].keys(),lineterminator='\n');writer.writeheader();writer.writerows(rows)
-    (HERE/'timeouts.json').write_text(json.dumps(events,indent=2)+'\n')
-    files=sorted((HERE/'inputs').glob('*/*'))
-    metadata={'revision_before_changes':invoke(['git','rev-parse','HEAD'],cwd=ROOT,stdout=subprocess.PIPE).stdout.strip(),'platform':platform.platform(),'cpu_affinity':sorted(os.sched_getaffinity(0)),'compiler':invoke(['cc','--version'],stdout=subprocess.PIPE).stdout.splitlines()[0],'flags':flags,'libraries':libs,'process_budget_seconds':12,'warmup':1,'repetitions':5,'input_sha256':{str(f.relative_to(HERE)):hashlib.sha256(f.read_bytes()).hexdigest() for f in files}}
-    (HERE/'metadata.json').write_text(json.dumps(metadata,indent=2)+'\n');archive_inputs();summarise()
-def archive_inputs():
-    with tarfile.open(HERE/'inputs.tar.gz','w:gz') as archive:archive.add(HERE/'inputs',arcname='inputs')
-    shutil.rmtree(HERE/'inputs')
+def replay_historical():
+    """The saved comparison intentionally names the pre-cleanup APIs; replay its pinned code, not today's replacements."""
+    revision='8bae9082853defea514aee0db235567831d1ba7b'
+    checkout=ROOT/'build/reconciliation-replay-8bae908'
+    if not checkout.exists():invoke(['git','worktree','add','--detach',checkout,revision],cwd=ROOT)
+    actual=invoke(['git','rev-parse','HEAD'],cwd=checkout,stdout=subprocess.PIPE).stdout.strip()
+    if actual!=revision:raise RuntimeError('Historical replay checkout has a different revision')
+    invoke(['python3',checkout/'benchmarks/reconciliation-alternatives/run.py'],cwd=checkout)
+    output=checkout/'benchmarks/reconciliation-alternatives'
+    for name in ['raw.csv','summary.csv','metadata.json','commands.jsonl','verification.json','timeouts.json','inputs.tar.gz']:
+        shutil.copy2(output/name,HERE/name)
 
 def plot():
-    (BUILD/'plot-cache').mkdir(parents=True,exist_ok=True)
-    os.environ.setdefault('XDG_CACHE_HOME',str(BUILD/'plot-cache'))
-    os.environ.setdefault('MPLCONFIGDIR',str(BUILD/'plot-cache'))
+    cache=ROOT/'build/reconciliation-reference/plot-cache'
+    cache.mkdir(parents=True,exist_ok=True)
+    os.environ.setdefault('XDG_CACHE_HOME',str(cache))
+    os.environ.setdefault('MPLCONFIGDIR',str(cache))
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
@@ -119,4 +69,4 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--summary',action='store_true');parser.add_argument('--plot',action='store_true');args=parser.parse_args()
     if args.plot:plot()
     elif args.summary:summarise()
-    else:run()
+    else:replay_historical()

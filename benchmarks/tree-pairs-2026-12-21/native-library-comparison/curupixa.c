@@ -3,7 +3,7 @@
 #include <curupixa/gene_species.h>
 #include <curupixa/sampling.h>
 #include <curupixa/spr_distance.h>
-#include <curupixa/reconciliation_roots.h>
+#include <curupixa/reconciliation.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,8 +22,8 @@ typedef struct {
 typedef struct {
   crpx_spr_workspace *spr;
   crpx_splitset *species_splits;
-  crpx_ancestry_index *species;
-  crpx_reconciliation_workspace *rec;
+  crpx_dli_species *species;
+  crpx_dli_workspace *rec;
   crpx_node_id *mapping;
   tree *target;
 } pair;
@@ -120,8 +120,8 @@ pair_new (void *g, void *s, int mode)
   p->target = sp;
   if (mode == 3) {
     OK (crpx_tree_set_rooted (sp->t, 1));
-    OK (crpx_ancestry_index_new (sp->t, &p->species));
-    OK (crpx_reconciliation_workspace_new (&p->rec));
+    OK (crpx_dli_species_new (sp->t, &p->species));
+    OK (crpx_dli_workspace_new (&p->rec));
     size_t n = crpx_tree_node_count (gene->t);
     p->mapping = malloc (n * sizeof (*p->mapping));
     for (size_t i = 0; i < n; i++) p->mapping[i] = CRPX_NODE_NONE;
@@ -138,8 +138,8 @@ pair_free (void *v)
   pair *p = v;
   crpx_spr_workspace_free (p->spr);
   crpx_splitset_free (p->species_splits);
-  crpx_ancestry_index_free (p->species);
-  crpx_reconciliation_workspace_free (p->rec);
+  crpx_dli_species_free (p->species);
+  crpx_dli_workspace_free (p->rec);
   free (p->mapping);
   free (p);
 }
@@ -154,13 +154,11 @@ compare (void *v, void *g, int mode)
     /* IDs are stable across the controlled move chains. Rebuild mapping for independent trees, whose preorder IDs differ. */
     for (size_t i = 0; i < crpx_tree_node_count (t->t); i++) p->mapping[i] = CRPX_NODE_NONE;
     for (size_t i = 0; i < crpx_tree_leaf_count (t->t); i++) p->mapping[t->tips[i]] = p->target->tips[i];
-    const crpx_root_reconciliations *r;
-    size_t d, l, c;
-    OK (crpx_reconcile_all_roots_into (t->t, p->species, p->mapping, CRPX_RECONCILE_REPRESENTED_SPECIES, p->rec, &r));
-    OK (crpx_root_reconciliations_minima (r, &d, &l, &c));
-    out.dup = r->scores[d].duplications;
-    out.loss = r->scores[l].losses;
-    out.coal = r->scores[c].extra_lineages;
+    const crpx_dli_root_scores *r;
+    OK (crpx_dli_reconcile_all_roots (t->t, p->species, p->mapping, CRPX_DLI_REPRESENTED_SPECIES, p->rec, &r));
+    out.dup = r->best.duplication.duplications;
+    out.loss = r->best.loss.losses;
+    out.coal = r->best.ils.extra_lineages;
   } else if (mode == 1) {
     size_t rf;
     OK (crpx_tree_rf_distance (t->t, p->target->t, 0, &rf));

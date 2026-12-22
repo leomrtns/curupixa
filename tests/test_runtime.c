@@ -26,7 +26,7 @@ shared_draws (void *argument)
   struct worker *worker = argument;
   worker->checksum = 0;
   for (int i = 0; i < DRAWS; i++) worker->checksum ^= crpx_random_64bits (worker->context);
-  crpx_global_finalise (worker->context);
+  crpx_global_free (worker->context);
   return NULL;
 }
 
@@ -47,8 +47,8 @@ test_random (void)
   uint64_t star_state[4] = {1, 2, 3, 4}, plus_state[4] = {1, 2, 3, 4};
   CHECK (crpx_xoroshiro_star_seed256 (star_state) == UINT64_C (11520));
   CHECK (crpx_xoroshiro_pp_seed256 (plus_state) == UINT64_C (41943041));
-  crpx_global_t a = crpx_global_init (123456789, NULL);
-  crpx_global_t b = crpx_global_init (123456789, "fatal");
+  crpx_global_t a = crpx_global_new (123456789, NULL);
+  crpx_global_t b = crpx_global_new (123456789, "fatal");
   CHECK (a && b);
   for (unsigned generator = 0; generator <= 20; generator++) {
     if (generator == 2 || generator == 13 || generator == 19) continue;
@@ -79,16 +79,16 @@ test_random (void)
   CHECK (a->error == 1);
   crpx_logger_message (255, __FILE__, __LINE__, a, "invalid level");
   CHECK (crpx_reallocarray (a, NULL, SIZE_MAX, 2) == NULL);
-  crpx_global_finalise (a);
-  crpx_global_finalise (b);
+  crpx_global_free (a);
+  crpx_global_free (b);
   return 0;
 }
 
 static int
 test_threads (void)
 {
-  crpx_global_t parallel = crpx_global_init (777, "fatal");
-  crpx_global_t serial = crpx_global_init (777, "fatal");
+  crpx_global_t parallel = crpx_global_new (777, "fatal");
+  crpx_global_t serial = crpx_global_new (777, "fatal");
   CHECK (parallel && serial);
   pthread_t threads[WORKERS];
   struct worker workers[WORKERS];
@@ -115,15 +115,15 @@ test_threads (void)
   uint64_t value = 99;
   CHECK (crpx_rng_stream_range (&a, 0, &value) == CRPX_ERROR_INVALID_ARGUMENT && value == 99);
   CHECK (crpx_rng_stream_range (&a, 1, &value) == CRPX_OK && value == 0);
-  crpx_global_finalise (parallel);
-  crpx_global_finalise (serial);
+  crpx_global_free (parallel);
+  crpx_global_free (serial);
   return 0;
 }
 
 static int
 test_error_reporting (void)
 {
-  crpx_global_t context = crpx_global_init (123, "fatal");
+  crpx_global_t context = crpx_global_new (123, "fatal");
   CHECK (context);
   char filename[] = "/tmp/curupixa-runtime-XXXXXX";
   int descriptor = mkstemp (filename);
@@ -133,7 +133,8 @@ test_error_reporting (void)
   crpx_status_handler previous = crpx_status_set_handler (crpx_logger_status_callback, context);
   crpx_status_clear_error ();
   CHECK (crpx_status_report_completion (CRPX_OK, __FILE__, __LINE__, "completed") == CRPX_OK);
-  CHECK (crpx_status_report_completion (CRPX_ERROR_CONVERGENCE, __FILE__, __LINE__, "limited") == CRPX_ERROR_CONVERGENCE);
+  CHECK (crpx_status_report_completion (CRPX_ERROR_CONVERGENCE, __FILE__, __LINE__, "limited") ==
+         CRPX_ERROR_CONVERGENCE);
   CHECK (crpx_status_report_completion (CRPX_ERROR_INCREASE, __FILE__, __LINE__, "increased") == CRPX_ERROR_INCREASE);
   CHECK (crpx_logger_get_error (context) == 0);
   uint64_t output = UINT64_MAX;
@@ -168,7 +169,7 @@ test_error_reporting (void)
   CHECK (strstr (messages, "[ERROR] crpx_rng_stream_range: invalid argument"));
   CHECK (strstr (messages, "previous destination remains active"));
   crpx_status_set_handler (previous.callback, previous.user_data);
-  crpx_global_finalise (context);
+  crpx_global_free (context);
   CHECK (remove (filename) == 0);
   return 0;
 }
@@ -176,7 +177,7 @@ test_error_reporting (void)
 static int
 test_legacy_failures (void)
 {
-  crpx_global_t context = crpx_global_init (123, "fatal");
+  crpx_global_t context = crpx_global_new (123, "fatal");
   CHECK (context);
   crpx_status_clear_error ();
   CHECK (!crpx_index_combination_new (context, 1, 2));
@@ -191,20 +192,20 @@ test_legacy_failures (void)
   CHECK (crpx_status_last_error () == CRPX_OK && !crpx_logger_get_error (context));
   CHECK (!crpx_index_permutation_swap (p, 0, 2));
   CHECK (crpx_status_last_error () == CRPX_ERROR_OUT_OF_RANGE && crpx_logger_get_error (context) == 1);
-  del_crpx_index_permutation (p);
+  crpx_index_permutation_free (p);
   crpx_logger_clear_error (context);
   crpx_status_clear_error ();
-  crpx_quasi_random_t q = new_crpx_quasi_random (context, 2);
+  crpx_quasi_random_t q = crpx_quasi_random_new (context, 2);
   CHECK (q);
   q->iteration = SIZE_MAX;
-  CHECK (crpx_quasi_random_next_halton_checked (q) == CRPX_ERROR_OVERFLOW);
+  CHECK (crpx_quasi_random_next_reverse_halton (q) == CRPX_ERROR_OVERFLOW);
   CHECK (q->iteration == SIZE_MAX && isnan (q->r[0]) && isnan (q->r[1]));
-  crpx_quasi_random_next_halton_original (q);
+  crpx_quasi_random_next_halton_reversed_coordinates (q);
   CHECK (crpx_logger_get_error (context) == 1);
-  CHECK (crpx_quasi_random_reset_checked (q) == CRPX_OK);
-  CHECK (crpx_quasi_random_next_halton_checked (q) == CRPX_OK);
+  CHECK (crpx_quasi_random_randomise (q) == CRPX_OK);
+  CHECK (crpx_quasi_random_next_reverse_halton (q) == CRPX_OK);
   CHECK (q->r[0] >= 0 && q->r[0] < 1);
-  del_crpx_quasi_random (q);
+  crpx_quasi_random_free (q);
   uint64_t value = 99;
   CHECK (crpx_random_64bits_checked (NULL, &value) == CRPX_ERROR_INVALID_ARGUMENT && value == 99);
   CHECK (isnan (crpx_random_double (NULL)));
@@ -212,17 +213,17 @@ test_legacy_failures (void)
   CHECK (isnan (crpx_random_double_positive (NULL)));
   CHECK (isnan (crpx_random_double_positive_include_one (NULL)));
   CHECK (isnan (crpx_random_normal (NULL, NULL)));
-  CHECK (isnan (crpx_random_normal_fast (NULL, NULL)));
+  CHECK (isnan (crpx_random_normal_polar32 (NULL, NULL)));
   /* A failed/unconfigured generator must fail rather than enter an infinite rejection loop. */
   uint64_t (*generator) (void *) = context->rng_get;
   context->rng_get = NULL;
   CHECK (crpx_random_range_checked (context, 7, &value) == CRPX_ERROR_INVALID_ARGUMENT && value == 99);
   CHECK (isnan (crpx_random_double_positive (context)));
   CHECK (isnan (crpx_random_normal (context, NULL)));
-  CHECK (isnan (crpx_random_normal_fast (context, NULL)));
+  CHECK (isnan (crpx_random_normal_polar32 (context, NULL)));
   context->rng_get = generator;
   CHECK (crpx_random_64bits_checked (context, &value) == CRPX_OK);
-  crpx_global_finalise (context);
+  crpx_global_free (context);
   crpx_status_clear_error ();
   return 0;
 }
@@ -264,14 +265,14 @@ test_time_and_entropy (void)
 static int
 test_arrangements (void)
 {
-  crpx_global_t context = crpx_global_init (123, "fatal");
+  crpx_global_t context = crpx_global_new (123, "fatal");
   CHECK (context);
   crpx_index_permutation_t permutation = crpx_index_permutation_new (context, 4);
   crpx_index_combination_t combination = crpx_index_combination_new (context, 5, 3);
   CHECK (permutation && combination);
   CHECK (crpx_index_combination_new (context, 2, 3) == NULL);
   CHECK (crpx_index_permutation_new (context, SIZE_MAX) == NULL);
-  crpx_global_finalise (context);
+  crpx_global_free (context);
   size_t count = 1;
   while (crpx_index_permutation_next (permutation)) { CHECK (crpx_index_permutation_is_valid (permutation)); count++; }
   CHECK (count == 24);
@@ -287,40 +288,40 @@ test_arrangements (void)
   CHECK (count == 10);
   while (crpx_index_combination_prev (combination)) count--;
   CHECK (count == 1);
-  del_crpx_index_combination (combination);
-  del_crpx_index_permutation (permutation);
+  crpx_index_combination_free (combination);
+  crpx_index_permutation_free (permutation);
   crpx_index_permutation_t empty = crpx_index_permutation_new (NULL, 0);
   crpx_index_combination_t empty_combination = crpx_index_combination_new (NULL, 0, 0);
   CHECK (empty && empty_combination);
   CHECK (crpx_index_permutation_is_valid (empty));
   CHECK (crpx_index_combination_is_valid (empty_combination));
-  del_crpx_index_permutation (empty);
-  del_crpx_index_combination (empty_combination);
+  crpx_index_permutation_free (empty);
+  crpx_index_combination_free (empty_combination);
   return 0;
 }
 
 static int
 test_quasi_and_bits (void)
 {
-  crpx_global_t context = crpx_global_init (321, "fatal");
+  crpx_global_t context = crpx_global_new (321, "fatal");
   CHECK (context);
-  CHECK (new_crpx_quasi_random (context, 0) == NULL);
+  CHECK (crpx_quasi_random_new (context, 0) == NULL);
   for (size_t dimension = 1; dimension <= 1230; dimension += dimension < 3 ? 1 : 1227) {
-    crpx_quasi_random_t q = new_crpx_quasi_random (context, dimension);
+    crpx_quasi_random_t q = crpx_quasi_random_new (context, dimension);
     CHECK (q);
     for (int i = 0; i < 20; i++) {
-      crpx_quasi_random_next_halton (q);
+      crpx_quasi_random_next_reverse_halton (q);
       for (size_t j = 0; j < dimension; j++) CHECK (q->r[j] >= 0 && q->r[j] < 1);
-      crpx_quasi_random_next_halton_original (q);
+      crpx_quasi_random_next_halton_reversed_coordinates (q);
       for (size_t j = 0; j < dimension; j++) CHECK (q->r[j] >= 0 && q->r[j] < 1);
     }
-    del_crpx_quasi_random (q);
+    crpx_quasi_random_free (q);
   }
-  crpx_quasi_random_t retained = new_crpx_quasi_random (context, 3);
+  crpx_quasi_random_t retained = crpx_quasi_random_new (context, 3);
   CHECK (retained);
-  crpx_global_finalise (context);
-  crpx_quasi_random_next_korobov (retained);
-  del_crpx_quasi_random (retained);
+  crpx_global_free (context);
+  crpx_quasi_random_next_additive (retained);
+  crpx_quasi_random_free (retained);
   const uint64_t values[] = {0, 1, UINT64_MAX, UINT64_C (0x12345678abcdef90)};
   for (size_t i = 0; i < sizeof (values) / sizeof (values[0]); i++)
     CHECK (crpx_deinterleave_64bits (crpx_interleave_64bits (values[i])) == values[i]);

@@ -50,14 +50,17 @@ uint64_t crpx_hash_pearson_seed2048 (const void *vkey, size_t len, const void *v
 uint32_t crpx_hash_pseudocrc32_seed8192 (const void *vkey, size_t len, const void *vseed,
                                          uint32_t crc);       // seed >= 1024 bytes (256 x 32bits)
 uint32_t crpx_hash_fletcher32 (const void *vkey, size_t len); // byte length; zero-pad an odd final byte
-uint32_t crpx_hash_jenkins (const void *vkey, size_t len);    /*!< \brief good dieharder propeties */
+uint32_t crpx_hash_jenkins (const void *vkey,
+                            size_t len); /*!< \brief FastHash byte hashing with an explicit 64-bit seed */
 
 uint32_t crpx_hash_jenkins_mailund_seed32 (const void *vkey, size_t len, void *vseed); /*!< \brief _not_for RNG */
-uint32_t crpx_hash_mailund_seed32 (const void *vkey, size_t len, void *vseed); /*!< \brief good dieharder propeties */
+uint32_t crpx_hash_mailund_seed32 (const void *vkey, size_t len,
+                                   void *vseed); /*!< \brief FastHash byte hashing with an explicit 64-bit seed */
 
-uint64_t crpx_fasthash64_seed64 (const void *vkey, size_t len, void *vseed); /*!< \brief good dieharder propeties */
-uint32_t crpx_fnv_hash32 (const void *vkey, size_t len);                     /*!< \brief _not_for RNG */
-uint64_t crpx_fnv_hash64 (const void *vkey, size_t len);                     /*!< \brief _not_for RNG */
+uint64_t crpx_fasthash64_seed64 (const void *vkey, size_t len,
+                                 void *vseed); /*!< \brief FastHash byte hashing with an explicit 64-bit seed */
+uint32_t crpx_fnv_hash32 (const void *vkey, size_t len); /*!< \brief _not_for RNG */
+uint64_t crpx_fnv_hash64 (const void *vkey, size_t len); /*!< \brief _not_for RNG */
 uint32_t crpx_hsieh_hash32_seed32 (const void *vkey, size_t len,
                                    void *vseed); /*!< \brief _not_for RNG (not terrible) */
 

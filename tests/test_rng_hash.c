@@ -147,12 +147,12 @@ test_streams (void)
   const uint64_t jumped[] = {UINT64_C (0x8c7a153956b5f3d1), UINT64_C (0x701f1a713401d85e),
                              UINT64_C (0x6527f66a65469085), UINT64_C (0x8386b786c4408050)};
   CHECK (!memcmp (stream.state, jumped, sizeof (jumped)));
-  crpx_global_t context = crpx_global_init (123, NULL), reference = crpx_global_init (456, NULL);
+  crpx_global_t context = crpx_global_new (123, NULL), reference = crpx_global_new (456, NULL);
   CHECK (context && reference && context->rng_size == 4);
   CHECK (crpx_set_random_generator_checked (reference, 17, 123) == CRPX_OK);
   for (size_t i = 0; i < 100; i++) CHECK (crpx_random_64bits (context) == crpx_random_64bits (reference));
-  crpx_global_finalise (context);
-  crpx_global_finalise (reference);
+  crpx_global_free (context);
+  crpx_global_free (reference);
   crpx_rng_stream_init (&stream, 0, 0);
   unsigned counts[7] = {0};
   for (size_t i = 0; i < 70000; i++) {

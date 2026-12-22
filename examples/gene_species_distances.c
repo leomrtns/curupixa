@@ -3,7 +3,7 @@
  * cc -std=c17 gene_species_distances.c $(pkg-config --cflags --libs --static curupixa)
  * SPDX-License-Identifier: MIT */
 #include <curupixa/spr_distance.h>
-#include <curupixa/reconciliation_roots.h>
+#include <curupixa/reconciliation.h>
 #include <curupixa/taxon_map.h>
 #include <inttypes.h>
 #include <stdio.h>
@@ -13,11 +13,11 @@ int
 main (void)
 {
   crpx_tree *gene = NULL, *species = NULL;
-  crpx_ancestry_index *index = NULL;
+  crpx_dli_species *index = NULL;
   crpx_spr_workspace *workspace = NULL;
-  crpx_root_reconciliations *roots = NULL;
+  crpx_dli_workspace *reconciliation = NULL;
   crpx_node_id *map = NULL;
-  crpx_status status = crpx_tree_from_newick ("[&R] (((A|1,A|2),C|1),(B|1,D|1));", &gene, NULL);
+  crpx_status status = crpx_tree_from_newick ("[&U] (((A|1,A|2),C|1),(B|1,D|1));", &gene, NULL);
   if (status != CRPX_OK) goto done;
   status = crpx_tree_from_newick ("[&R] ((A,B),(C,D));", &species, NULL);
   if (status != CRPX_OK) goto done;
@@ -36,23 +36,21 @@ main (void)
       printf ("RF=%zu dSPR=%zu crossing-prunes=%zu hdist=%" PRIu64 "\n", distances.rf, distances.spr,
               distances.spr_extra, distances.hdist);
   }
-  if (status == CRPX_OK) status = crpx_ancestry_index_new (species, &index);
-  if (status == CRPX_OK)
-    status = crpx_reconcile_all_roots (gene, index, map, CRPX_RECONCILE_REPRESENTED_SPECIES, &roots);
+  if (status == CRPX_OK) status = crpx_dli_species_new (species, &index);
+  if (status == CRPX_OK) status = crpx_dli_workspace_new (&reconciliation);
   if (status == CRPX_OK) {
-    size_t count, d, l, c;
-    const crpx_root_reconciliation_score *scores = crpx_root_reconciliations_scores (roots, &count);
-    status = crpx_root_reconciliations_minima (roots, &d, &l, &c);
+    crpx_dli_result result;
+    status = crpx_dli_reconcile (gene, index, map, CRPX_DLI_REPRESENTED_SPECIES, reconciliation, &result);
     if (status == CRPX_OK)
-      printf ("%zu candidate edges: min duplications=%" PRIu64 ", losses=%" PRIu64 ", extra lineages=%" PRIu64 "\n",
-              count, scores[d].duplications, scores[l].losses, scores[c].extra_lineages);
-    /* d, l and c can identify different edges. Inspect scores to choose a biologically appropriate joint criterion instead of combining
-       minima. */
+      printf ("%zu candidate roots: D=%" PRIu64 ", L=%" PRIu64 ", I=%" PRIu64 "\n", result.rootings,
+              result.duplication.duplications, result.loss.losses, result.ils.extra_lineages);
+    /* Each result record retains its own candidate edge and all its scores. Rooted genes use only their supplied root. */
   }
+
 done:
   if (status != CRPX_OK) fprintf (stderr, "curupixa: %s\n", crpx_status_string (status));
-  crpx_root_reconciliations_free (roots);
-  crpx_ancestry_index_free (index);
+  crpx_dli_workspace_free (reconciliation);
+  crpx_dli_species_free (index);
   crpx_spr_workspace_free (workspace);
   free (map);
   crpx_tree_free (gene);

@@ -1,11 +1,12 @@
 /* Copyright (C) 2009-2026 Leonardo de Oliveira Martins; SPDX-License-Identifier: MIT */
-/* DLI alternatives to reconciliation.c/reconciliation_roots.c. The downward/upward recurrence follows the author's topology_mrca.c in
-   biomcmc-lib and genefam-dist. Euler-tour RMQ replaces the quadratic lazy MRCA cache; no gene root is materialised during enumeration. */
+/* Prepared DL/ILS reconciliation. The downward/upward recurrence follows the author's topology_mrca.c in biomcmc-lib and genefam-dist.
+   Euler-tour RMQ replaces the quadratic lazy MRCA cache; no gene root is materialised during enumeration. */
 #include "reconciliation.h"
 #include "reconciliation_graph_internal.h"
 
 struct crpx_dli_species {
   size_t nodes, euler, levels;
+  const crpx_ancestry_index *shared_index;
   crpx_node_id root, *parent, *pre, *post, *first, *rmq, *left, *right;
   uint32_t *depth, *logs;
   uint8_t *leaf;
@@ -20,6 +21,11 @@ struct crpx_dli_workspace {
   uint32_t *presence, *depth;
   size_t gene_capacity, species_capacity;
   crpx_dli_result result;
+  crpx_dli_root_scores all_roots;
+  crpx_dli_root_score *root_scores;
+  crpx_node_id *candidate_maps;
+  size_t root_capacity;
+  bool store_roots;
   crpx_node_id root_maps[3];
   bool valid;
 };
@@ -42,9 +48,57 @@ crpx_dli_species_free (crpx_dli_species *s)
 size_t
 crpx_dli_species_storage_size (const crpx_dli_species *s)
 {
-  return s ? sizeof (*s) + s->nodes * (6 * sizeof (crpx_node_id) + sizeof (uint32_t) + 1) +
-                 s->euler * s->levels * sizeof (crpx_node_id) + (s->euler + 1) * sizeof (uint32_t)
-           : 0;
+  if (!s) return 0;
+  return sizeof (*s) + s->nodes * ((s->shared_index ? 5 : 6) * sizeof (crpx_node_id) + sizeof (uint32_t) + 1) +
+         s->euler * s->levels * sizeof (crpx_node_id) + (s->logs ? (s->euler + 1) * sizeof (uint32_t) : 0);
+}
+crpx_status
+crpx_dli_species_new_from_index (const crpx_ancestry_index *index, crpx_dli_species **out)
+{
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  *out = NULL;
+  if (!index) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!crpx_ancestry_index_is_rooted (index) || !crpx_ancestry_index_is_binary (index))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
+  size_t n = crpx_ancestry_index_nodes (index);
+  if (!n) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (n > SIZE_MAX / sizeof (crpx_node_id)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  crpx_dli_species *s = calloc (1, sizeof (*s));
+  if (!s) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+  s->nodes = n;
+  s->shared_index = index;
+  s->parent = malloc (n * sizeof (*s->parent));
+  s->pre = malloc (n * sizeof (*s->pre));
+  s->post = malloc (n * sizeof (*s->post));
+  s->left = malloc (n * sizeof (*s->left));
+  s->right = malloc (n * sizeof (*s->right));
+  s->depth = malloc (n * sizeof (*s->depth));
+  s->leaf = malloc (n);
+  if (!s->parent || !s->pre || !s->post || !s->left || !s->right || !s->depth || !s->leaf) {
+    crpx_dli_species_free (s);
+    return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+  }
+  for (size_t i = 0; i < n; i++) {
+    s->parent[i] = crpx_ancestry_index_parent (index, (crpx_node_id)i);
+    s->depth[i] = crpx_ancestry_index_depth (index, (crpx_node_id)i);
+    s->leaf[i] = crpx_ancestry_index_is_leaf (index, (crpx_node_id)i);
+    s->left[i] = s->right[i] = CRPX_NODE_NONE;
+    if (s->parent[i] == CRPX_NODE_NONE) s->root = (crpx_node_id)i;
+  }
+  for (size_t i = 0; i < n; i++) if (s->parent[i] != CRPX_NODE_NONE) {
+    crpx_node_id p = s->parent[i];
+    if (s->left[p] == CRPX_NODE_NONE) s->left[p] = (crpx_node_id)i;
+    else s->right[p] = (crpx_node_id)i;
+  }
+  s->pre[0] = s->root;
+  size_t used = 1;
+  for (size_t i = 0; i < used; i++) {
+    crpx_node_id x = s->pre[i];
+    if (!s->leaf[x]) { s->pre[used++] = s->left[x]; s->pre[used++] = s->right[x]; }
+  }
+  for (size_t i = 0; i < n; i++) s->post[i] = s->pre[n - i - 1];
+  *out = s;
+  return CRPX_OK;
 }
 crpx_status
 crpx_dli_species_new (const crpx_tree *tree, crpx_dli_species **out)
@@ -130,6 +184,12 @@ static crpx_node_id
 dli_lca (const crpx_dli_species *s, crpx_node_id a, crpx_node_id b)
 {
   if (a == b || a == s->root || b == s->root) return s->depth[a] <= s->depth[b] ? a : b;
+  if (s->shared_index) {
+    /* Node IDs are validated against this immutable index before any message is combined; the query is infallible for these inputs. */
+    crpx_node_id result = s->root;
+    (void)crpx_ancestry_index_lca (s->shared_index, a, b, &result);
+    return result;
+  }
   size_t x = s->first[a], y = s->first[b];
   if (x > y) { size_t t = x; x = y; y = t; }
   size_t k = s->logs[y - x + 1];
@@ -145,20 +205,28 @@ crpx_dli_workspace_new (crpx_dli_workspace **out)
   return CRPX_REPORT_STATUS (*out ? CRPX_OK : CRPX_ERROR_ALLOCATION);
 }
 void
-crpx_dli_workspace_free (crpx_dli_workspace *w)
+crpx_dli_workspace_clear (crpx_dli_workspace *w)
 {
   if (!w) return;
   reconcile_graph_clear (&w->graph);
+  free (w->root_scores);
+  free (w->candidate_maps);
   free (w->messages);
   free (w->presence);
   free (w->depth);
-  free (w);
+  memset (w, 0, sizeof (*w));
+}
+void
+crpx_dli_workspace_free (crpx_dli_workspace *w)
+{
+  if (w) { crpx_dli_workspace_clear (w); free (w); }
 }
 size_t
 crpx_dli_workspace_storage_size (const crpx_dli_workspace *w)
 {
   return w ? sizeof (*w) + w->graph.capacity * (sizeof (reconcile_vertex) + sizeof (crpx_node_id)) +
-                 w->gene_capacity * sizeof (dli_message) + 2 * w->species_capacity * sizeof (uint32_t)
+                 w->gene_capacity * sizeof (dli_message) + 2 * w->species_capacity * sizeof (uint32_t) +
+                 w->root_capacity * (sizeof (crpx_dli_root_score) + sizeof (crpx_node_id))
            : 0;
 }
 static crpx_status
@@ -205,12 +273,12 @@ dli_component (const crpx_dli_species *s, crpx_dli_workspace *w, const crpx_node
 }
 static void
 dli_candidate (crpx_dli_workspace *w, dli_message m, crpx_node_id a, crpx_node_id b, size_t copies, size_t represented,
-               crpx_reconciliation_scope scope)
+               crpx_dli_loss_scope scope)
 {
   if (b != CRPX_NODE_NONE && a > b) { crpx_node_id t = a; a = b; b = t; }
-  crpx_root_reconciliation_score r = {a, b, m.d, scope == CRPX_RECONCILE_ALL_SPECIES ? m.l : m.lr,
-                                      m.lr + 2 * (uint64_t)(copies - represented) - 2 * m.d};
-  crpx_root_reconciliation_score *best[3] = {&w->result.duplication, &w->result.loss, &w->result.ils};
+  crpx_dli_root_score r = {a, b, m.d, scope == CRPX_DLI_ALL_SPECIES ? m.l : m.lr,
+                           m.lr + 2 * (uint64_t)(copies - represented) - 2 * m.d};
+  crpx_dli_root_score *best[3] = {&w->result.duplication, &w->result.loss, &w->result.ils};
   uint64_t values[3] = {r.duplications, r.losses, r.extra_lineages};
   for (size_t k = 0; k < 3; k++) {
     uint64_t old = k == 0 ? best[k]->duplications : k == 1 ? best[k]->losses : best[k]->extra_lineages;
@@ -222,21 +290,40 @@ dli_candidate (crpx_dli_workspace *w, dli_message m, crpx_node_id a, crpx_node_i
       w->root_maps[k] = m.map;
     }
   }
+  if (w->store_roots) {
+    w->root_scores[w->result.rootings] = r;
+    w->candidate_maps[w->result.rootings] = m.map;
+    w->all_roots.count = w->result.rootings + 1;
+  }
   w->result.rootings++;
 }
-crpx_status
-crpx_dli_evaluate (const crpx_tree *gene, const crpx_dli_species *s, const crpx_node_id *map,
-                   crpx_reconciliation_scope scope, crpx_dli_workspace *w, crpx_dli_result *out)
+static crpx_status
+dli_reconcile (const crpx_tree *gene, const crpx_dli_species *s, const crpx_node_id *map, crpx_dli_loss_scope scope,
+               crpx_dli_workspace *w, crpx_dli_result *out, bool all_roots)
 {
-  if (w) w->valid = false;
-  if (!gene || !s || !map || !w || !out ||
-      (scope != CRPX_RECONCILE_ALL_SPECIES && scope != CRPX_RECONCILE_REPRESENTED_SPECIES))
+  if (w) { w->valid = false; w->all_roots.count = 0; w->store_roots = all_roots; }
+  if (!gene || !s || !map || !w || !out || (scope != CRPX_DLI_ALL_SPECIES && scope != CRPX_DLI_REPRESENTED_SPECIES))
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  crpx_status status = reconcile_graph_prepare (&w->graph, gene);
+  crpx_status status = reconcile_graph_prepare (&w->graph, gene, !all_roots && crpx_tree_is_rooted (gene));
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   reconcile_graph *g = &w->graph;
   status = dli_reserve (w, g->rooted ? g->nodes : g->directions + 1, s->nodes);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
+  if (all_roots) {
+    size_t count = g->directions / 2 + 1;
+    if (count > SIZE_MAX / sizeof (crpx_dli_root_score)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+    if (count > w->root_capacity) {
+      crpx_dli_root_score *scores = malloc (count * sizeof (*scores));
+      crpx_node_id *maps = malloc (count * sizeof (*maps));
+      if (!scores || !maps) { free (scores); free (maps); return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION); }
+      free (w->root_scores);
+      free (w->candidate_maps);
+      w->root_scores = scores;
+      w->candidate_maps = maps;
+      w->root_capacity = count;
+    }
+    w->all_roots.scores = w->root_scores;
+  }
   size_t copies = 0, represented = 0;
   for (size_t i = 0; i < g->nodes; i++) if (crpx_tree_first_child (gene, (crpx_node_id)i) == CRPX_NODE_NONE) {
     if (map[i] >= s->nodes || !s->leaf[map[i]]) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
@@ -282,6 +369,7 @@ crpx_dli_evaluate (const crpx_tree *gene, const crpx_dli_species *s, const crpx_
       }
     }
   }
+  w->all_roots.best = w->result;
   w->valid = true;
   *out = w->result;
   return CRPX_OK;
@@ -293,27 +381,58 @@ crpx_dli_mapping_size (const crpx_dli_workspace *w)
              ? w->graph.nodes + (!w->graph.rooted && w->graph.suppressed == CRPX_NODE_NONE && w->graph.visited > 1)
              : 0;
 }
+
 crpx_status
-crpx_dli_mapping (crpx_dli_workspace *w, crpx_dli_objective objective, crpx_node_id *map, size_t capacity)
+crpx_dli_reconcile (const crpx_tree *gene, const crpx_dli_species *s, const crpx_node_id *map,
+                    crpx_dli_loss_scope scope, crpx_dli_workspace *w, crpx_dli_result *out)
 {
-  if (!w || !w->valid || !map || objective < CRPX_DLI_DUPLICATIONS || objective > CRPX_DLI_ILS)
-    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  return dli_reconcile (gene, s, map, scope, w, out, false);
+}
+crpx_status
+crpx_dli_reconcile_all_roots (const crpx_tree *gene, const crpx_dli_species *s, const crpx_node_id *map,
+                              crpx_dli_loss_scope scope, crpx_dli_workspace *w, const crpx_dli_root_scores **out)
+{
+  if (w) { w->valid = false; w->all_roots.count = 0; }
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  *out = NULL;
+  if (gene && crpx_tree_is_rooted (gene))
+    crpx_diagnostic_message (CRPX_DIAGNOSTIC_WARNING, __FILE__, __LINE__, __func__,
+                             "Explicit all-root reconciliation ignores the supplied gene root without changing it");
+  crpx_dli_result summary;
+  crpx_status status = dli_reconcile (gene, s, map, scope, w, &summary, true);
+  if (status == CRPX_OK) *out = &w->all_roots;
+  return status;
+}
+crpx_status
+crpx_dli_get_root_mapping (crpx_dli_workspace *w, crpx_node_id first, crpx_node_id second, crpx_node_id *map,
+                           size_t capacity)
+{
+  if (!w || !w->valid || !map) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (capacity < crpx_dli_mapping_size (w)) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   reconcile_graph *g = &w->graph;
-  if (g->rooted) {
-    for (size_t i = 0; i < g->nodes; i++) map[i] = w->messages[i].map;
+  if (g->rooted || g->visited == 1) {
+    if (first != g->root || second != CRPX_NODE_NONE) return CRPX_REPORT_STATUS (CRPX_ERROR_NOT_FOUND);
+    if (g->rooted) {
+      for (size_t i = 0; i < g->nodes; i++) map[i] = w->messages[i].map;
+    } else map[g->root] = w->messages[0].map;
     return CRPX_OK;
   }
-  if (g->visited == 1) { map[g->root] = w->messages[0].map; return CRPX_OK; }
-  crpx_root_reconciliation_score r = objective == CRPX_DLI_DUPLICATIONS ? w->result.duplication
-                                     : objective == CRPX_DLI_LOSSES     ? w->result.loss
-                                                                        : w->result.ils;
-  /* The existing order buffer is scratch: orient each component away from the selected edge and read its outgoing map. */
+  if (first > second) { crpx_node_id t = first; first = second; second = t; }
+  crpx_node_id root_map = CRPX_NODE_NONE;
+  for (size_t i = 0; i < w->all_roots.count; i++)
+    if (w->root_scores[i].first == first && w->root_scores[i].second == second) {
+      root_map = w->candidate_maps[i];
+      break;
+    }
+  crpx_dli_root_score best[3] = {w->result.duplication, w->result.loss, w->result.ils};
+  for (size_t i = 0; i < 3; i++) if (best[i].first == first && best[i].second == second) root_map = w->root_maps[i];
+  if (root_map == CRPX_NODE_NONE) return CRPX_REPORT_STATUS (CRPX_ERROR_NOT_FOUND);
+  /* Orient only the output walk, using the retained component maps; the input gene tree is never changed. */
   size_t used = 2;
-  g->order[0] = r.first;
-  g->order[1] = r.second;
-  g->v[r.first].parent = r.second;
-  g->v[r.second].parent = r.first;
+  g->order[0] = first;
+  g->order[1] = second;
+  g->v[first].parent = second;
+  g->v[second].parent = first;
   for (size_t i = 0; i < used; i++) {
     crpx_node_id x = g->order[i];
     reconcile_vertex *v = g->v + x;
@@ -322,7 +441,16 @@ crpx_dli_mapping (crpx_dli_workspace *w, crpx_dli_objective objective, crpx_node
     for (size_t k = 0; k < v->degree; k++)
       if (v->adjacent[k] != v->parent) { g->v[v->adjacent[k]].parent = x; g->order[used++] = v->adjacent[k]; }
   }
-  crpx_node_id root = g->suppressed != CRPX_NODE_NONE ? g->suppressed : (crpx_node_id)g->nodes;
-  map[root] = w->root_maps[objective];
+  map[g->suppressed != CRPX_NODE_NONE ? g->suppressed : g->nodes] = root_map;
   return CRPX_OK;
+}
+crpx_status
+crpx_dli_get_mapping (crpx_dli_workspace *w, crpx_dli_objective objective, crpx_node_id *map, size_t capacity)
+{
+  if (!w || !w->valid || objective < CRPX_DLI_DUPLICATIONS || objective > CRPX_DLI_ILS)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  crpx_dli_root_score r = objective == CRPX_DLI_DUPLICATIONS ? w->result.duplication
+                          : objective == CRPX_DLI_LOSSES     ? w->result.loss
+                                                             : w->result.ils;
+  return crpx_dli_get_root_mapping (w, r.first, r.second, map, capacity);
 }

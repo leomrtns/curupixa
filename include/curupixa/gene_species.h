@@ -5,7 +5,6 @@
 #define CURUPIXA_GENE_SPECIES_H
 #include "phylogenetics.h"
 #include "reconciliation.h"
-#include "reconciliation_roots.h"
 #include "taxon_map.h"
 #include "paralog_quartets.h"
 #include "gene_species_distances.h"

@@ -17,9 +17,11 @@ extern "C" {
 #include "hash_functions.h" // includes hash_functions_generators.h
 #include "random_number.h"  // includes random_number_generators.h
 
-/* Seed zero requests OS entropy; any other seed is reproducible. NULL level selects errors only. */
-crpx_global_t crpx_global_init (uint64_t seed, const char *level_string);
-void crpx_global_finalise (crpx_global_t cglob);
+/* Allocate a context with one owned reference; NULL reports construction failure. Seed zero requests OS entropy; any other seed is
+   reproducible. NULL level selects errors only. */
+crpx_global_t crpx_global_new (uint64_t seed, const char *level_string);
+/* Release one owned reference (NULL is accepted). The last release destroys the context. */
+void crpx_global_free (crpx_global_t cglob);
 
 #ifdef __cplusplus
 }

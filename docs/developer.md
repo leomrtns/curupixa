@@ -13,10 +13,13 @@ Curupixa builds a portable numerical foundation, an optional context runtime and
 Inference links gene/species methods, which link general phylogenetics. Phylogenetics links core and runtime; runtime links core. Core never links a higher layer. A general phylogenetics client therefore has no gene/species or inference link dependency. Public headers remain in `include/curupixa`. `phylogenetics.h` includes `core.h`; `gene_species.h` includes `phylogenetics.h`; `inference.h` includes `gene_species.h`; `curupixa.h` includes `inference.h` and therefore reaches every public header in a full build. The [documentation entry page](README.md) links each component guide and its actual headers. Headers declare interfaces; including them allocates no analysis state.
 ### Trees and biological interpretation
 A tree records connectivity, optional names and optional lengths. Gene copies are ordinary distinct tips, so likelihood, parsimony, ancestral-state reconstruction and phylogenetic comparative methods can be applied to gene trees directly. An analysis requiring species membership receives that correspondence separately. No function attempts to infer whether a tree represents paralogs by inspecting its labels.
+
 The storage root provides an orientation for traversal. Unrooted RF, split comparisons and quartet comparisons ignore that orientation. Rooted reconciliation and conditional-clade models assign meaning to the supplied root. Tanglegrams retain the supplied rooted subtrees when changing child order. General tree storage accepts multifurcations, unary vertices and absent lengths; each algorithm documents the narrower conditions required by its mathematics. DTL and the initial conditional-clade model require binary inputs. Likelihood requires branch parameters, whereas the topology comparisons ignore lengths.
 ### Shared distances without duplicate implementations
 `splitset_distances.c` and `spr_distance.c` belong to general phylogenetics. `gene_species_distances.c` prepares comparable splitsets and calls those implementations. `crpx_gene_species_splitsets()` creates one pair of owned splitsets with a common gene-copy bit order. Repeated species leaf IDs expand a species into its gene copies; absent species add no bits. Callers can retain the splitsets and use `crpx_splitset_compare()` or `crpx_splitset_spr_distance()` repeatedly without remapping the original trees. Rebuild the affected splitset after topology or correspondence changes.
+
 The ordinary entry points never prepare a species map. The mapped entry points add only the preparation needed by their input semantics; they do not copy the distance algorithm. A small function call between libraries does not repeat preparation. Dynamic libraries are linked directly, without a plugin dispatcher or runtime search for implementations.
+
 RF and quartet measures with optimised correspondence between repeated labels are separate mathematical problems. Expanding a specified map does not claim to solve that correspondence problem. Likewise, the paralogy-aware quartet objective has its own counting convention and cannot be replaced by ordinary quartet distance on relabelled tips.
 ### Existing functions by component
 | Functions or headers | Component | Shared dependencies |
@@ -31,11 +34,10 @@ RF and quartet measures with optimised correspondence between repeated labels ar
 | `molecular_clock.h` | Inference | Tree traversals and the existing lognormal probability functions; no particle population. |
 | `tree_prior.h` | Inference | General tree constructors, draws and comparison indices. |
 | `dtl.h` | General phylogenetics | Explicit correspondence and prepared host-tree states; no inference dependency. |
-| `reconciliation.h`, `reconciliation_roots.h` | Gene/species methods | Trees and ancestry indices from general phylogenetics. |
+| `reconciliation.h` | Gene/species methods | Trees and ancestry indices from general phylogenetics. |
 | `taxon_map.h`, `gene_species_distances.h`, `paralog_quartets.h` | Gene/species methods | Exact label matching or explicit maps; shared split and dSPR functions. |
 | `amalgamation.h`, `tree_search.h`, `inference.h` | Inference | General trees, caller-owned state and the lower-level reconciliation kernel. |
-The [comparative methods guide](phylogenetics.md#comparisons-ancestral-states-and-comparative-methods) describes the shared scoring and reconstruction primitives, regression and association. The [sampling guide](inference.md#tree-priors) describes prior conditioning and the lower-level constructors. The [comparison and inference guide](gene_species.md#comparison-and-inference-interfaces) describes the new function contracts and explicitly records the reference implementations and remaining algorithms.
-Portable numerical and probability interfaces now belong to core. Context/hash machinery belongs to runtime; compression, distance-matrix and clustering modules remain in general phylogenetics. Numerical minimisation in `minimiser_simplex.h` remains a general primitive. Species-tree search is a higher-level client of an explicit objective.
+The [comparative methods guide](phylogenetics.md#comparisons-ancestral-states-and-comparative-methods) describes the shared scoring and reconstruction primitives, regression and association. The [sampling guide](inference.md#tree-priors) describes prior conditioning and the lower-level constructors. The [comparison and inference guide](gene_species.md#paralogy-aware-quartet-objective) describes the new function contracts and explicitly records the reference implementations and remaining algorithms. Portable numerical and probability interfaces now belong to core. Context/hash machinery belongs to runtime; compression, distance-matrix and clustering modules remain in general phylogenetics. Numerical minimisation in `minimiser_simplex.h` remains a general primitive. Species-tree search is a higher-level client of an explicit objective.
 ### Repeated evaluations and ownership
 Prepare immutable data separately from mutable worker storage. Different workers may share a prepared ancestry index, quartet index or conditional-clade model; they need independent mutable workspaces. No calculation in this branch starts worker threads. OpenMP remains an optional compilation setting; concurrency is controlled by the downstream program.
 
@@ -47,8 +49,7 @@ Error handlers and the last reported status belong to the calling thread. Each w
 
 The concurrency regression compares serial and parallel likelihood evaluations and sampled branch histories using shared immutable inputs and separate workspaces. It also checks thread-local handler/error isolation and callback recursion. Stochastic mapping uses the library's local-sign log-gamma implementation so it does not write libc's process-global `signgam`.
 
-`crpx_reconcile_all_roots_into()` retains scratch and score capacities. Its result is a workspace-owned view, invalidated by the next evaluation, clear or destruction. `crpx_reconciliation_root_mapping()` extracts a mapping for a selected scored root without rerooting the input. `crpx_reconcile_all_roots()` remains a one-off convenience function using the same implementation and returning an owned result. Structural validation still allocates temporary arrays, so retained workspace capacity is not a blanket guarantee of zero allocations.
-The prepared likelihood interface retains tip mapping and traversal while recomputing downward partials on each evaluation. Optional incremental sessions in `likelihood_session.h` retain partials and support trial commit/rejection with `tree_edit.h`; see [repeated analyses](phylogenetics.md#optional-state-for-repeated-phylogenetic-analyses). Tree-search callbacks must refresh any topology-dependent snapshots when a trial changes the topology.
+`crpx_dli_reconcile()` is the prepared DL/ILS entry point. It returns independent optimum records and uses logical rootedness to select a supplied root or all edges. `crpx_dli_reconcile_all_roots()` uses the same recurrence and additionally retains every candidate in a borrowed `crpx_dli_root_scores` view; `best` contains the independent optima. `crpx_dli_get_root_mapping()` extracts any selected candidate's mapping. Structural validation still allocates temporary arrays, so retained capacity is not a blanket guarantee of zero allocations. The detailed fixed-root interface is retained for its lower-memory and per-node/full-species-lineage contracts. The prepared likelihood interface retains tip mapping and traversal while recomputing downward partials on each evaluation. Optional incremental sessions in `likelihood_session.h` retain partials and support trial commit/rejection with `tree_edit.h`; see [repeated analyses](phylogenetics.md#optional-state-for-repeated-phylogenetic-analyses). Tree-search callbacks must refresh any topology-dependent snapshots when a trial changes the topology.
 ### Building components
 ```sh
 cmake -S . -B build/shared -DBUILD_SHARED_LIBS=ON -DCMAKE_BUILD_TYPE=Release
@@ -66,11 +67,12 @@ General graph, assignment and clustering interfaces also belong to `curupixa_phy
 
 ## Headers and memory footprint
 The measurements below describe the earlier monolithic build. The current branch builds [three component libraries](developer.md#library-organisation); their file sizes and dependency mappings differ. Per-object storage descriptions still apply unless an individual interface states otherwise.
+
 Curupixa keeps algorithm buffers in explicitly constructed objects and separates algorithms into compiled source modules. Adding another header/function expands the API and library file; it does not add per-node fields or allocate its analysis buffers when a program loads the library.
 ### Public dependency structure
 Each public header has an include guard and declares its own required standard and curupixa types. Guards make repeated inclusion safe. The include graph is also acyclic: algorithm headers depend on primitive objects, while primitive objects do not include algorithm headers. The umbrella `curupixa.h` is a convenient top-level aggregate.
 
-For example, `reconciliation_roots.h` includes `ancestry_index.h`, which includes `tree.h`, which includes standard types and `status.h`. `spr_distance.h` includes `splitset_distances.h`, which includes `tree.h` and `bipartition.h`. None of these paths imports likelihood, SVD, file compression or the global runtime. `context_types.h` provides the context forward declaration for RNG/hash declarations. Raw RNG, hash-generator and bit-operation headers now use only their required standard headers; their source files include implementation dependencies explicitly.
+For example, `reconciliation.h` includes `ancestry_index.h`, which includes `tree.h`, which includes standard types and `status.h`. `spr_distance.h` includes `splitset_distances.h`, which includes `tree.h` and `bipartition.h`. None of these paths imports likelihood, SVD, file compression or the global runtime. `context_types.h` provides the context forward declaration for RNG/hash declarations. Raw RNG, hash-generator and bit-operation headers now use only their required standard headers; their source files include implementation dependencies explicitly.
 
 The installed API includes a generated configuration header. All compile independently, twice in succession, as C17 and C++17 with strict warnings. Combined tests use forward, reverse and seeded shuffled orders. The optional maintainer check also rejects missing local includes and cycles:
 ```sh
@@ -108,7 +110,7 @@ The mapping figures cover this shared object alone, excluding Python, libm and l
 | Tree connectivity | 12 bytes per allocated node on the tested ABI; optional labels and lengths have separate allocations. |
 | Tree traversal/sister/depth/update workspace | Only arrays requested by flags; capacity reused until freed. |
 | Ancestry snapshot | $O(S\log S)$ indices, immutable and shareable across gene-family workers. |
-| All-root reconciliation | $O(S+G)$ scratch/result storage beyond the ancestry snapshot; released at the end of the call except owned result scores. |
+| All-root DLI reconciliation | Prepared species arrays plus $O(G)$ worker capacity, retained for reuse. The optional complete candidate vector is borrowed from that workspace; no per-call owned result is allocated. |
 | Split extraction | $O(V\lceil T/64\rceil)$ descendant bitsets. |
 | RF-only split comparison | Hash matching of split words, without the assignment matrix. |
 | Assignment / greedy dSPR | Quadratic scalar cost matrix; dSPR additionally retains linear lists of split bitsets. No all-pairs disagreement bitsets. |
@@ -128,19 +130,24 @@ python3 examples/python_api.py build/shared
 The example loads all three libraries, constructs trees, maps two gene copies to one species and evaluates a conditional-clade tree probability. It declares every function signature before calling C. On Linux the files are named `libcurupixa_phylogenetics.so`, `libcurupixa_gene_species.so` and `libcurupixa_inference.so`; macOS shared-library names end in `.dylib`. The build records the libraries' dependencies so that the upper libraries can find the lower ones. For installed packages, the system loader must also be able to find their installation directory.
 ### Declare types and check errors
 With `ctypes`, use `c_void_p` for a pointer to an opaque object, `c_size_t` for `size_t`, and `c_uint32` for a node ID. A pointer returned through an output argument needs `byref()`. Set `argtypes` and `restype` before calling a function; Python's default integer return type cannot safely represent a pointer.
+
 Most calculation functions return `CRPX_OK` (zero) on success. Otherwise, `crpx_status_string()` gives an error description that your wrapper can turn into an exception. Some numerical results can legitimately be negative infinity, for example the log probability of an unsupported tree in the conditional-clade model. Follow the individual function's documented contract rather than interpreting every non-finite value as a failed call.
 ### Release memory and retain inputs
 An object created by `crpx_tree_new()` or `crpx_tree_from_newick()` must eventually be released with `crpx_tree_free()`. Use the corresponding destructor for each other object type. Do not release Curupixa memory through Python's allocator. Put destruction in `finally`, or write a wrapper class with an explicit `close()` method and context-manager support.
+
 Some accessors return a view of arrays that belong to a workspace. Copy these arrays into Python if they must survive another evaluation or destruction of that workspace. Keep Python arrays and callbacks alive for as long as C may use them. In particular, an amalgamation sampler's callback must remain alive throughout the sampling call. The individual headers state whether an input is copied or retained.
 ### Repeat calculations and use threads
 A workspace is an object storing temporary arrays for a calculation. Create it once, reuse it for successive evaluations and destroy it when finished. Prepared indices can similarly avoid repeating tree setup. These are separate from the input tree, so constructing a tree alone does not allocate reconciliation or likelihood arrays.
+
 Use a different mutable workspace for each simultaneous calculation. Share a read-only model or index only where its interface allows this. Python's `ctypes.CDLL` calls can release the interpreter lock, so the Python interpreter does not protect a shared C workspace from concurrent access. Curupixa does not start worker threads itself.
 
 ## Migration coverage
 This inventory compares the local biomcmc-lib checkout with the new curupixa interfaces. Curupixa changes ownership, types and error handling deliberately. It provides no compatibility aliases. An implemented module means the capabilities described below exist; it does not imply that every legacy helper has a one-to-one replacement. [The symbol inventory](api-migration.csv) lists every parsed function declaration from the legacy public headers and identifies direct name successors separately from interfaces that need manual migration.
+
 The [comparative methods](phylogenetics.md#comparisons-ancestral-states-and-comparative-methods) and [tree sampling](inference.md#tree-priors) guides describe additions beyond this legacy inventory.
 ### Object and error conventions
 Analysis objects use constructors returning `crpx_status`; their outputs become `NULL` on failure. Small results expose their fields directly, while larger prepared objects have dedicated interfaces. Each object owns its allocations. New code avoids implicit reference counts and process-global errors. Callers can inspect `crpx_status_string()` and choose whether to retry, propagate, log or stop. Pure numerical distribution functions return `NAN` for invalid parameters; IEEE infinity remains a valid mathematical endpoint.
+
 Read-only objects can be shared where the corresponding header permits it. Tree/alignment/hash mutations require exclusive access. Analysis workspaces and random streams belong to one worker at a time. The lazy distance generator serialises cache changes and callback execution explicitly; separate generators permit independent concurrent callbacks.
 ### Header coverage
 | biomcmc-lib header | Curupixa interface | Implemented capability and remaining difference |
@@ -156,7 +163,7 @@ Read-only objects can be shared where the corresponding header permits it. Tree/
 | `empirical_frequency.h` | `empirical_frequency.h` | Typed integer/double index rankings, weighted integer histograms, merging, modes and ranges. Frequencies use checked `uint64_t`; values use `int64_t`. |
 | `file_compression.h` | `file_compression.h` | Opaque raw/gzip/bzip2/XZ streams, magic detection, writes and dynamic lines. Optional compression backends remain separate build choices. No shell decompression or process termination. |
 | `fortune_cookies.h` | — | Random prose/printing helpers remain outside the phylogenetic API migration. |
-| `genetree.h` | `tree.h`, `reconciliation.h`, `reconciliation_roots.h`, `spr_distance.h`, `taxon_map.h` | Compose independently owned trees, fixed/all-root reconciliations and mapped RF/hdist/dSPR. Exact whole-name or delimited-field mapping replaces substring guessing. Per-objective root minima can identify different edges. |
+| `genetree.h` | `tree.h`, `reconciliation.h`, `spr_distance.h`, `taxon_map.h` | Compose independently owned trees, fixed/all-root reconciliations and mapped RF/hdist/dSPR. Exact whole-name or delimited-field mapping replaces substring guessing. Per-objective root minima can identify different edges. |
 | `gff3_format.h` | `gff3_format.h` | Owned GFF3 features, attributes, sequence regions, embedded FASTA and accessors. Coordinates use checked zero-based half-open intervals. See the header for semantic-validation limits. |
 | `hashfunctions.h` | `global/hash_functions.h`, `global/hash_functions_generators.h` | Curupixa's existing explicitly seeded hashing family remains available. Byte reads avoid unaligned typed dereferences. Algorithm variants and names differ from biomcmc; hash values are not a cross-library persistence format. |
 | `hashtable.h` | `hashtable.h` | Owned byte/string-key maps with deterministic explicit seeds and `uint64_t` values. General byte keys replace specialised legacy string/bipartition wrappers. |
@@ -174,7 +181,7 @@ Read-only objects can be shared where the corresponding header permits it. Tree/
 | `random_number.h` | `global/random_number.h` | Synchronised context draws plus reproducible caller-owned `(seed,stream_id)` streams. Stream assignment is explicit for MPI ranks and arbitrary threading systems. |
 | `random_number_gen.h` | `global/random_number_generators.h` | Existing curupixa generator family with object-carried state. Algorithm names/state layouts differ; sequences are not promised to match biomcmc. |
 | `read_newick_trees.h` | `tree.h`, `newick_space.h` | Iterative Newick parsing/writing with node IDs, polytomies, comments and quoted labels. No conversion through pointer-heavy intermediate node structs. |
-| `reconciliation.h` | `reconciliation.h` | Explicit-map, fixed-root binary LCA reconciliation with duplication/loss/extra-lineage results. The separate `ancestry_index.h` and `reconciliation_roots.h` now provide immutable LCA snapshots and all-edge root optimisation with explicit species scope. |
+| `reconciliation.h` | `reconciliation.h` | Explicit-map, fixed-root binary LCA reconciliation with duplication/loss/extra-lineage results. The same header now provides prepared fixed/all-root DL/ILS, complete root vectors and optional mappings. `ancestry_index.h` provides generic immutable LCA snapshots. |
 | `rolling_hash.h` | `rolling_hash.h` | Object-owned rolling hash state for arbitrary bytes. Explicit windows/seeds replace legacy implicit state and DNA-specific conventions. |
 | `splitset_distances.h` | `splitset_distances.h`, `lowlevel_algorithms.h` | Independent splitsets, exact RF and minimum-assignment h-distance with gene-copy-expanded species leaf mapping. Unmatched splits receive a positive smaller-side cost. `spr_distance.h` adds the historical greedy dSPR and zero-dummy hdist convention; exact SPR remains a gap. |
 | `suffix_tree.h` | `suffix_tree.h` | Owned suffix-array/LCP index with byte-oriented search, including embedded zeros. It replaces the suffix-tree node representation; construction/query complexity differs. |
@@ -195,17 +202,63 @@ Read-only objects can be shared where the corresponding header permits it. Tree/
 - Poisson CDF log output now computes the log of the upper gamma tail. Legacy code subtracted a log probability from one. Poisson quantile search uses ordinary CDF values consistently and has a bounded representable mean (`lambda <= 2^52`). Extreme log tails such as `P(X=0 | lambda=1000)` remain representable as `-1000`.
 - NaN argument checks use `isnan()`. The legacy `x == NaN` comparisons never detected NaNs. Standard C17 `log1p()`, `expm1()` and `tgamma()` replace redundant implementations; the log-gamma implementation avoids shared `signgam` state.
 - Gamma and Poisson samplers carry no writable static caches. The gamma sampler uses local Marsaglia–Tsang proposals. Explicit streams reproduce their own sequence; they do not promise biomcmc sequences or mathematically disjoint substreams.
-- General split assignment pads unequal split counts with the smaller-side bit count, giving unmatched splits a positive penalty. The separate `spr_distance.h` interface retains the legacy zero dummy penalty inside its heuristic and labels that convention explicitly. It corrects the skipped single-pair assignment; estimates can differ under equal-cost ties. See [cladistic distances](gene_species.md#cladistic-distances-and-reconciliation).
+- General split assignment pads unequal split counts with the smaller-side bit count, giving unmatched splits a positive penalty. The separate `spr_distance.h` interface retains the legacy zero dummy penalty inside its heuristic and labels that convention explicitly. It corrects the skipped single-pair assignment; estimates can differ under equal-cost ties. See [cladistic distances](gene_species.md#mapped-tree-distances).
 - The dense SVD backend reports `CONVERGENCE` when the sweep budget is exhausted, and `OVERFLOW` for unrepresentable singular values. It uses local workspaces and sorted thin factors. Its O(rows*columns) materialisation makes it a different scalability choice from legacy sparse LAS2.
 - Compression availability is checked before creating output. Unsupported codecs return `UNSUPPORTED`; raw I/O remains available without optional dependencies.
 ### Likelihood implementation
 The [common character-analysis guide](phylogenetics.md#likelihood-and-parsimony) describes fixed-edge and sitewise exponential likelihoods and matching parsimony calls. The [reference audit](phylogenetics.md#likelihood-reference-audit) distinguishes the implemented per-site prior from an alignment-wide shared-edge marginal. The [likelihood design](phylogenetics.md#likelihood-design) documents current complexity and future backend boundaries. Neither a GTR engine nor libPLL is required for the closed-form models.
 
 ### Guenomu and genefam-dist algorithms
-The [cladistic/reconciliation guide](gene_species.md#cladistic-distances-and-reconciliation) records the adapted dSPR heuristic, hdist conventions, explicit taxon mapping and binary all-root reconciliation. Each optimum has its own candidate index; loss scope is an explicit argument. LCA snapshots use binary lifting instead of attaching a quadratic MRCA cache to the species tree. These are semantic successors with redesigned ownership, rather than legacy structure/function aliases. Header dependencies and loading behaviour are described in the [footprint guide](developer.md#headers-and-memory-footprint).
+The [cladistic/reconciliation guide](gene_species.md#mapped-tree-distances) records the adapted dSPR heuristic, hdist conventions, explicit taxon mapping and binary all-root reconciliation. Each optimum has its own candidate index; loss scope is an explicit argument. Prepared DLI normally uses Euler-tour RMQ; an existing binary-lifting ancestry index can be shared explicitly. Neither attaches a quadratic MRCA cache to a species tree. These are semantic successors with redesigned ownership, rather than legacy structure/function aliases. Header dependencies and loading behaviour are described in the [footprint guide](developer.md#headers-and-memory-footprint).
 
 ### Trait-analysis additions
 The [downstream trait API response](phylogenetics.md#downstream-trait-api-improvements) covers stable-ID root insertion, optional tail-aware construction, full marginal likelihood ASR and Sankoff assignments/global state sets, explicit prepared likelihood snapshots and operation-specific validation. `continuous_traits.h` adds linear-memory PIC and Brownian ML, with ancestral marginals allocated only on request. These additions leave the score-only interfaces and compact node layout intact.
+
+## Public API naming and migration
+Version 0.4.0 makes the prepared reconciliation interfaces the primary APIs. Runtime, phylogenetics, gene/species and inference shared-library ABI versions advance to 1; core retains ABI 0. Recompile downstream consumers and update removed names/signatures below. CMake package-version compatibility follows the minor release while the project is below 1.0. The tree structs' opacity, rootedness flags and CMake target names are unchanged.
+
+| Operation | Naming rule and current examples |
+| --- | --- |
+| Create/destroy | Matching `*_new()` / `*_free()`; `*_clear()` releases reusable workspace capacity. Source conversions can name their input, such as `*_new_from_index()` or `tree_from_newick()`. |
+| Evaluate/score | Compute a value for the supplied tree/model parameters: likelihood evaluation or parsimony scoring. Model-defined latent-state optimisation can be part of that score; these calls do not search alternative input topologies. |
+| Search/optimise | State what changes: NNI topology search or tanglegram child-order optimisation. Budgets, local/global guarantees and tie rules are explicit. |
+| Reconcile | `crpx_dli_reconcile()` and `crpx_dtl_reconcile()` produce scenario/count results. The gene's logical flag selects fixed-root or root search; both use the same policy. The explicit DLI `*_all_roots()` operation deliberately overrides that choice with a warning. |
+| Retrieve mappings | `crpx_dli_get_mapping()` / `crpx_dtl_get_mapping()` copy the selected scenario into caller storage. Detailed-result noun accessors return borrowed arrays; their ownership differs explicitly. |
+| Partition/probability | `crpx_dtl_log_partition()` evaluates a fixed rooted gene; it never selects a new root. `crpx_dtl_minimum_cost_history_log_probability()` names exactly which history probability it reports. |
+
+The public-declaration review covered the numerical, runtime, phylogenetics, gene/species and inference headers. Existing `score`, `estimate`, `fit` and `search` families retain their domain meanings; there is no indiscriminate renaming of scientific estimators. The concrete inconsistencies below are removed, and current examples/tests use the primary APIs. Historical benchmark sources/archives preserve their measured names and revisions.
+
+| Removed/renamed interface | Replacement / caller change |
+| --- | --- |
+| `crpx_global_init()` / `crpx_global_finalise()` | `crpx_global_new()` / `crpx_global_free()`; these allocate a context and release an ownership reference. In-place initialisers elsewhere retain `*_init()`. |
+| `crpx_dli_evaluate()` | `crpx_dli_reconcile()`, same arguments/result contract. |
+| `crpx_dli_mapping()` | `crpx_dli_get_mapping()`. |
+| `crpx_reconcile_lca()` and `crpx_reconciliation_*` | `crpx_dli_reconcile_detailed()` and `crpx_dli_details_*`; result type `crpx_dli_details`. Retained for detailed arrays and lower one-off memory. |
+| `reconciliation_roots.h` | Include `reconciliation.h` or the gene/species umbrella. The separate slower all-root implementation is removed. |
+| `crpx_reconcile_all_roots()` / `crpx_reconcile_all_roots_into()` | `crpx_dli_reconcile_all_roots()`; prepare `crpx_dli_species` and `crpx_dli_workspace` once. The result is borrowed; never free it. |
+| A caller-owned ancestry index passed to all-root reconciliation | Create a DLI preparation with `crpx_dli_species_new_from_index()` if sharing that index is useful; the index must outlive the preparation. Otherwise use `crpx_dli_species_new()` for an independent RMQ snapshot. |
+| `crpx_reconciliation_workspace_*` | `crpx_dli_workspace_*`. |
+| `crpx_root_reconciliation_score` / `crpx_root_reconciliations` | `crpx_dli_root_score` / `crpx_dli_root_scores`; use `view->scores`, `view->count`, `view->best`. Candidate roots are identified by endpoints; do not rely on old row indices. |
+| `crpx_root_reconciliations_scores/minima/free()` | Read the borrowed view; optimum records are in `best`. Copy records if they must outlive the next call. There is no owned-result free operation for this view. Singleton endpoint convention is now `(tip,NONE)`. |
+| `crpx_reconciliation_root_mapping()` | `crpx_dli_get_root_mapping()` with the selected edge endpoints. |
+| `CRPX_RECONCILE_*` / `crpx_reconciliation_scope` | `CRPX_DLI_*` / `crpx_dli_loss_scope`. |
+| `crpx_dtl_optimise()` / `crpx_dtl_optimum` | `crpx_dtl_reconcile()` / `crpx_dtl_result`. |
+| `crpx_dtl_optimiser_*` | `crpx_dtl_workspace_*`; one workspace also supports the separate log-partition call. |
+| `crpx_dtl_evaluate(...MINIMUM_COST...)` | `crpx_dtl_reconcile()`; obtain cost and event counts from its result. The redundant slower minimum-cost recurrence has been deleted. |
+| `crpx_dtl_evaluate(...LOG_PARTITION...)` | `crpx_dtl_log_partition()` without a mode argument. The finite-history sum capability remains. |
+| `crpx_dtl_traceback()` / `crpx_dtl_optimum_mapping()` | `crpx_dtl_get_mapping(workspace, mapping, capacity, counts_or_NULL)`. |
+| `crpx_dtl_optimum_mapping_size()` | `crpx_dtl_mapping_size()`. |
+| `crpx_dtl_minimum_log_probability()` | `crpx_dtl_minimum_cost_history_log_probability()`; same fixed-root conditional-history calculation. |
+| `crpx_random_normal_fast()` | `crpx_random_normal_polar32()`; same 32-bit-coordinate polar law and random-word consumption, with an explicit precision name. The default `crpx_random_normal()` retains 53-bit uniform coordinates. |
+| `crpx_index_permutation_swap_no_checks()` | `crpx_index_permutation_swap_unchecked()`; caller still validates bounds first. |
+| `crpx_quasi_random_*_checked()` and void wrappers | One status-returning operation family, with context logging retained. |
+| `crpx_quasi_random_reset*()` | `crpx_quasi_random_randomise()` explicitly draws new slopes and resets the point/iteration; it is not a deterministic rewind. |
+| `crpx_quasi_random_next_korobov*()` | `crpx_quasi_random_next_additive()`; the implementation draws independent slopes, not structured Korobov generator powers. |
+| `crpx_quasi_random_next_halton*()` / `*_halton_original*()` | `crpx_quasi_random_next_reverse_halton()` / `crpx_quasi_random_next_halton_reversed_coordinates()` distinguish digit and coordinate reversal; sample laws are unchanged. Exposed `ko` field is now `slopes`. |
+| `new_crpx_quasi_random()` / `del_crpx_quasi_random()` | `crpx_quasi_random_new()` / `crpx_quasi_random_free()`. |
+| `del_crpx_index_permutation()` / `del_crpx_index_combination()` | `crpx_index_permutation_free()` / `crpx_index_combination_free()`. |
+
+A complete-vector result's storage/ownership changes along with its name. For a simple replacement of min-only root scoring, prefer `crpx_dli_reconcile()` rather than rebuilding scans over the returned vector. The [gene/species example](https://github.com/leomrtns/curupixa/blob/main/examples/gene_species_distances.c) demonstrates that path.
 
 ## Development roadmap
 ### Implemented interfaces

@@ -37,18 +37,6 @@ typedef struct {
   crpx_node_id gene;
   size_t species;
 } history_frame;
-struct crpx_dtl_workspace {
-  double *values;
-  history_step *steps;
-  crpx_node_id *first_child, *second_child;
-  history_frame *stack;
-  size_t cell_capacity, gene_capacity, gene_nodes;
-  crpx_node_id root;
-  const crpx_dtl_species *species;
-  crpx_tree_workspace *traversal;
-  crpx_dtl_mode mode;
-  bool valid;
-};
 
 static int
 compare_ages (const void *first, const void *second)
@@ -202,244 +190,10 @@ crpx_dtl_species_storage_size (const crpx_dtl_species *species)
          species->nodes * (2 * sizeof (size_t) + sizeof (uint8_t)) + 2 * intervals * sizeof (size_t);
 }
 
-crpx_status
-crpx_dtl_workspace_new (crpx_dtl_workspace **result)
-{
-  if (!result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  *result = calloc (1, sizeof (**result));
-  return CRPX_REPORT_STATUS (*result ? CRPX_OK : CRPX_ERROR_ALLOCATION);
-}
-
-void
-crpx_dtl_workspace_clear (crpx_dtl_workspace *workspace)
-{
-  if (!workspace) return;
-  free (workspace->values);
-  free (workspace->steps);
-  free (workspace->first_child);
-  free (workspace->second_child);
-  free (workspace->stack);
-  crpx_tree_workspace_free (workspace->traversal);
-  memset (workspace, 0, sizeof (*workspace));
-}
-
-void
-crpx_dtl_workspace_free (crpx_dtl_workspace *workspace)
-{
-  if (!workspace) return;
-  crpx_dtl_workspace_clear (workspace);
-  free (workspace);
-}
-
-size_t
-crpx_dtl_workspace_storage_size (const crpx_dtl_workspace *workspace)
-{
-  if (!workspace) return 0;
-  return sizeof (*workspace) + crpx_tree_workspace_storage_size (workspace->traversal) +
-         workspace->cell_capacity * (sizeof (double) + sizeof (history_step)) +
-         workspace->gene_capacity * (2 * sizeof (crpx_node_id) + sizeof (history_frame));
-}
-
-static crpx_status
-reserve_dtl (crpx_dtl_workspace *workspace, size_t gene_nodes, size_t species_states)
-{
-  if (gene_nodes > SIZE_MAX / species_states) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
-  size_t cells = gene_nodes * species_states;
-  if (cells > SIZE_MAX / sizeof (history_step) || cells > SIZE_MAX / sizeof (double) ||
-      gene_nodes > SIZE_MAX / sizeof (history_frame))
-    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
-  if (cells > workspace->cell_capacity) {
-    double *values = malloc (cells * sizeof (*values));
-    history_step *steps = malloc (cells * sizeof (*steps));
-    if (!values || !steps) { free (values); free (steps); return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION); }
-    free (workspace->values);
-    free (workspace->steps);
-    workspace->values = values;
-    workspace->steps = steps;
-    workspace->cell_capacity = cells;
-  }
-  if (gene_nodes > workspace->gene_capacity) {
-    crpx_node_id *first = malloc (gene_nodes * sizeof (*first));
-    crpx_node_id *second = malloc (gene_nodes * sizeof (*second));
-    history_frame *stack = malloc (gene_nodes * sizeof (*stack));
-    if (!first || !second || !stack) {
-      free (first);
-      free (second);
-      free (stack);
-      return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
-    }
-    free (workspace->first_child);
-    free (workspace->second_child);
-    free (workspace->stack);
-    workspace->first_child = first;
-    workspace->second_child = second;
-    workspace->stack = stack;
-    workspace->gene_capacity = gene_nodes;
-  }
-  return CRPX_OK;
-}
-
-/* Both modes enumerate exactly the same histories; only addition of alternative histories differs. Products are sums of costs, or sums of
-   log weights. */
-static void
-consider_history (crpx_dtl_mode mode, double candidate, history_step step, double *value, history_step *chosen)
-{
-  if (mode == CRPX_DTL_MINIMUM_COST) {
-    if (candidate < *value) { *value = candidate; *chosen = step; }
-  } else if (candidate != -INFINITY) {
-    if (*value == -INFINITY) *value = candidate;
-    else {
-      double larger = *value > candidate ? *value : candidate;
-      double smaller = *value > candidate ? candidate : *value;
-      *value = larger + log1p (exp (smaller - larger));
-    }
-  }
-}
-
-static bool
-transfer_allowed (const crpx_dtl_species *species, size_t donor, size_t recipient)
-{
-  if (donor == recipient) return false;
-  if (species->dated) return true;
-  crpx_node_id first = species->states[donor].species, second = species->states[recipient].species;
-  bool second_below_first = species->subtree_first[first] <= species->subtree_first[second] &&
-                            species->subtree_first[second] <= species->subtree_last[first];
-  bool first_below_second = species->subtree_first[second] <= species->subtree_first[first] &&
-                            species->subtree_first[first] <= species->subtree_last[second];
-  return !second_below_first && !first_below_second;
-}
-
-crpx_status
-crpx_dtl_evaluate (const crpx_tree *gene, const crpx_dtl_species *species, const crpx_node_id *tip_map,
-                   const crpx_dtl_costs *costs, crpx_dtl_mode mode, crpx_dtl_workspace *workspace, double *value)
-{ /* Score the same finite histories by minimisation or log-summation; gene copies keep distinct identities. */
-  if (workspace) workspace->valid = false;
-  if (!gene || !species || !tip_map || !costs || !workspace || !value ||
-      (mode != CRPX_DTL_MINIMUM_COST && mode != CRPX_DTL_LOG_PARTITION) || !isfinite (costs->duplication) ||
-      costs->duplication < 0 || !isfinite (costs->transfer) || costs->transfer < 0 || !isfinite (costs->loss) ||
-      costs->loss < 0)
-    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  crpx_status status = crpx_tree_validate_policy (gene, CRPX_TREE_REQUIRE_BINARY | CRPX_TREE_REQUIRE_ROOTED);
-  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
-  size_t gene_nodes = crpx_tree_node_count (gene), states = species->state_count;
-  if (!gene_nodes) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  status = reserve_dtl (workspace, gene_nodes, states);
-  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
-  if (!workspace->traversal) status = crpx_tree_workspace_new (CRPX_TREE_WORKSPACE_TRAVERSAL, &workspace->traversal);
-  if (status == CRPX_OK) status = crpx_tree_workspace_refresh (workspace->traversal, gene);
-  if (status != CRPX_OK) { crpx_tree_workspace_reset (workspace->traversal); return CRPX_REPORT_STATUS (status); }
-  const crpx_node_id *postorder = crpx_tree_workspace_postorder (workspace->traversal);
-  double duplication_weight = mode == CRPX_DTL_MINIMUM_COST ? costs->duplication : -costs->duplication;
-  double transfer_weight = mode == CRPX_DTL_MINIMUM_COST ? costs->transfer : -costs->transfer;
-  double loss_weight = mode == CRPX_DTL_MINIMUM_COST ? costs->loss : -costs->loss;
-  for (size_t position = 0; position < gene_nodes; position++) {
-    crpx_node_id node = postorder[position], first = crpx_tree_first_child (gene, node);
-    crpx_node_id second = first == CRPX_NODE_NONE ? CRPX_NODE_NONE : crpx_tree_next_sibling (gene, first);
-    workspace->first_child[node] = first;
-    workspace->second_child[node] = second;
-    if (first == CRPX_NODE_NONE && (tip_map[node] >= species->nodes || !species->leaves[tip_map[node]])) {
-      status = CRPX_ERROR_INVALID_ARGUMENT;
-      goto done;
-    }
-    double *row = workspace->values + node * states;
-    const double *left = first == CRPX_NODE_NONE ? NULL : workspace->values + first * states;
-    const double *right = second == CRPX_NODE_NONE ? NULL : workspace->values + second * states;
-    for (size_t state_id = 0; state_id < states; state_id++) {
-      species_state state = species->states[state_id];
-      double best = mode == CRPX_DTL_MINIMUM_COST ? INFINITY : -INFINITY;
-      history_step chosen = {SIZE_MAX, SIZE_MAX, HISTORY_TIP};
-      if (state.first == SIZE_MAX) {
-        if (first == CRPX_NODE_NONE && tip_map[node] == state.species) best = 0;
-      } else if (state.second == SIZE_MAX) {
-        consider_history (mode, row[state.first], (history_step){state.first, SIZE_MAX, HISTORY_DESCEND}, &best,
-                          &chosen);
-      } else {
-        consider_history (mode, loss_weight + row[state.first], (history_step){state.first, SIZE_MAX, HISTORY_LOSS},
-                          &best, &chosen);
-        consider_history (mode, loss_weight + row[state.second], (history_step){state.second, SIZE_MAX, HISTORY_LOSS},
-                          &best, &chosen);
-        if (first != CRPX_NODE_NONE) {
-          consider_history (mode, left[state.first] + right[state.second],
-                            (history_step){state.first, state.second, HISTORY_SPECIATION}, &best, &chosen);
-          consider_history (mode, left[state.second] + right[state.first],
-                            (history_step){state.second, state.first, HISTORY_SPECIATION}, &best, &chosen);
-        }
-      }
-      if (first != CRPX_NODE_NONE) {
-        consider_history (mode, duplication_weight + left[state_id] + right[state_id],
-                          (history_step){state_id, state_id, HISTORY_DUPLICATION}, &best, &chosen);
-        for (size_t recipient = species->interval_first[state.interval];
-             recipient < species->interval_end[state.interval]; recipient++) {
-          if (!transfer_allowed (species, state_id, recipient)) continue;
-          consider_history (mode, transfer_weight + left[state_id] + right[recipient],
-                            (history_step){state_id, recipient, HISTORY_TRANSFER}, &best, &chosen);
-          consider_history (mode, transfer_weight + left[recipient] + right[state_id],
-                            (history_step){recipient, state_id, HISTORY_TRANSFER}, &best, &chosen);
-        }
-      }
-      row[state_id] = best;
-      workspace->steps[node * states + state_id] = chosen;
-    }
-  }
-  {
-    crpx_node_id root = crpx_tree_root (gene);
-    double result = workspace->values[root * states + species->origin];
-    if (!isfinite (result)) { status = CRPX_ERROR_OVERFLOW; goto done; }
-    workspace->root = root;
-    workspace->gene_nodes = gene_nodes;
-    workspace->species = species;
-    workspace->mode = mode;
-    workspace->valid = true;
-    *value = result;
-  }
-done:
-  crpx_tree_workspace_reset (workspace->traversal);
-  return CRPX_REPORT_STATUS (status);
-}
-
-crpx_status
-crpx_dtl_traceback (crpx_dtl_workspace *workspace, crpx_dtl_mapping *mapping, size_t capacity, crpx_dtl_counts *counts)
-{ /* Recover one minimum-cost event history from the most recent evaluation. */
-  if (!workspace || !workspace->valid || workspace->mode != CRPX_DTL_MINIMUM_COST || !mapping || !counts)
-    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  if (capacity < workspace->gene_nodes) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
-  const crpx_dtl_species *species = workspace->species;
-  crpx_dtl_counts total = {0, 0, 0};
-  size_t used = 1;
-  workspace->stack[0] = (history_frame){workspace->root, species->origin};
-  while (used) {
-    history_frame frame = workspace->stack[--used];
-    history_step step = workspace->steps[frame.gene * species->state_count + frame.species];
-    while (step.action == HISTORY_DESCEND || step.action == HISTORY_LOSS) {
-      if (step.action == HISTORY_LOSS) total.losses++;
-      frame.species = step.first;
-      step = workspace->steps[frame.gene * species->state_count + frame.species];
-    }
-    crpx_dtl_mapping entry = {CRPX_DTL_TIP, species->states[frame.species].species, CRPX_NODE_NONE};
-    if (step.action != HISTORY_TIP) {
-      if (step.action == HISTORY_SPECIATION) entry.event = CRPX_DTL_SPECIATION;
-      else if (step.action == HISTORY_DUPLICATION) {
-        entry.event = CRPX_DTL_DUPLICATION;
-        total.duplications++;
-      } else {
-        entry.event = CRPX_DTL_TRANSFER;
-        total.transfers++;
-        size_t recipient = step.first == frame.species ? step.second : step.first;
-        entry.recipient = species->states[recipient].species;
-      }
-      workspace->stack[used++] = (history_frame){workspace->first_child[frame.gene], step.first};
-      workspace->stack[used++] = (history_frame){workspace->second_child[frame.gene], step.second};
-    }
-    mapping[frame.gene] = entry;
-  }
-  *counts = total;
-  return CRPX_OK;
-}
-
 /* Fast minimum-cost evaluator. Each gene component is calculated once per direction; choosing a root joins its two component vectors. The
    original evaluator above remains available for compatibility and as an independent exhaustive-recipient reference. */
 #include "reconciliation_graph_internal.h"
-struct crpx_dtl_optimiser {
+struct crpx_dtl_workspace {
   reconcile_graph graph;
   const crpx_dtl_species *species;
   crpx_dtl_costs costs;
@@ -449,18 +203,18 @@ struct crpx_dtl_optimiser {
   history_frame *stack;
   history_step *scratch;
   size_t cell_capacity, row_capacity, state_capacity, best_row;
-  crpx_dtl_optimum result;
+  crpx_dtl_result result;
   bool valid;
 };
 crpx_status
-crpx_dtl_optimiser_new (crpx_dtl_optimiser **out)
+crpx_dtl_workspace_new (crpx_dtl_workspace **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = calloc (1, sizeof (**out));
   return CRPX_REPORT_STATUS (*out ? CRPX_OK : CRPX_ERROR_ALLOCATION);
 }
 void
-crpx_dtl_optimiser_free (crpx_dtl_optimiser *w)
+crpx_dtl_workspace_clear (crpx_dtl_workspace *w)
 {
   if (!w) return;
   reconcile_graph_clear (&w->graph);
@@ -474,10 +228,15 @@ crpx_dtl_optimiser_free (crpx_dtl_optimiser *w)
   free (w->recipient_right);
   free (w->temporary);
   free (w->scratch);
-  free (w);
+  memset (w, 0, sizeof (*w));
+}
+void
+crpx_dtl_workspace_free (crpx_dtl_workspace *w)
+{
+  if (w) { crpx_dtl_workspace_clear (w); free (w); }
 }
 size_t
-crpx_dtl_optimiser_storage_size (const crpx_dtl_optimiser *w)
+crpx_dtl_workspace_storage_size (const crpx_dtl_workspace *w)
 {
   return w ? sizeof (*w) + w->graph.capacity * (sizeof (reconcile_vertex) + sizeof (crpx_node_id)) +
                  w->cell_capacity * sizeof (double) +
@@ -486,7 +245,7 @@ crpx_dtl_optimiser_storage_size (const crpx_dtl_optimiser *w)
            : 0;
 }
 static crpx_status
-optimise_reserve (crpx_dtl_optimiser *w, size_t rows, size_t states)
+dtl_reserve (crpx_dtl_workspace *w, size_t rows, size_t states)
 {
   if (rows > SIZE_MAX / states || rows * states > SIZE_MAX / sizeof (double) ||
       rows > SIZE_MAX / sizeof (history_frame) || states > SIZE_MAX / sizeof (history_step))
@@ -553,7 +312,7 @@ cheaper_state (const double *values, size_t a, size_t b)
   return values[a] < values[b] || (values[a] == values[b] && a < b) ? a : b;
 }
 static void
-optimise_recipients (crpx_dtl_optimiser *w, const double *values, size_t *out)
+dtl_best_recipients (crpx_dtl_workspace *w, const double *values, size_t *out)
 {
   const crpx_dtl_species *s = w->species;
   size_t n = s->state_count;
@@ -589,8 +348,15 @@ optimise_recipients (crpx_dtl_optimiser *w, const double *values, size_t *out)
     }
   }
 }
+/* Keep the first minimum on ties; alternative histories are not summed in reconciliation. */
 static void
-optimise_row (crpx_dtl_optimiser *w, size_t row_id, history_step *steps)
+consider_minimum (double candidate, history_step step, double *value, history_step *chosen)
+{
+  if (candidate < *value) { *value = candidate; *chosen = step; }
+}
+
+static void
+dtl_minimum_row (crpx_dtl_workspace *w, size_t row_id, history_step *steps)
 {
   const crpx_dtl_species *s = w->species;
   size_t k = s->state_count, a = w->left[row_id], b = w->right[row_id];
@@ -598,8 +364,8 @@ optimise_row (crpx_dtl_optimiser *w, size_t row_id, history_step *steps)
   double *row = w->values + row_id * k;
   const double *left = internal ? w->values + a * k : NULL, *right = internal ? w->values + b * k : NULL;
   if (internal) {
-    optimise_recipients (w, left, w->recipient_left);
-    optimise_recipients (w, right, w->recipient_right);
+    dtl_best_recipients (w, left, w->recipient_left);
+    dtl_best_recipients (w, right, w->recipient_right);
   }
   for (size_t i = 0; i < k; i++) {
     species_state st = s->states[i];
@@ -608,46 +374,45 @@ optimise_row (crpx_dtl_optimiser *w, size_t row_id, history_step *steps)
     if (st.first == SIZE_MAX) {
       if (!internal && w->tip_map[w->node[row_id]] == st.species) best = 0;
     } else if (st.second == SIZE_MAX)
-      consider_history (CRPX_DTL_MINIMUM_COST, row[st.first], (history_step){st.first, SIZE_MAX, HISTORY_DESCEND},
-                        &best, &choice);
+      consider_minimum (row[st.first], (history_step){st.first, SIZE_MAX, HISTORY_DESCEND}, &best, &choice);
     else {
-      consider_history (CRPX_DTL_MINIMUM_COST, w->costs.loss + row[st.first],
-                        (history_step){st.first, SIZE_MAX, HISTORY_LOSS}, &best, &choice);
-      consider_history (CRPX_DTL_MINIMUM_COST, w->costs.loss + row[st.second],
-                        (history_step){st.second, SIZE_MAX, HISTORY_LOSS}, &best, &choice);
+      consider_minimum (w->costs.loss + row[st.first], (history_step){st.first, SIZE_MAX, HISTORY_LOSS}, &best,
+                        &choice);
+      consider_minimum (w->costs.loss + row[st.second], (history_step){st.second, SIZE_MAX, HISTORY_LOSS}, &best,
+                        &choice);
       if (internal) {
-        consider_history (CRPX_DTL_MINIMUM_COST, left[st.first] + right[st.second],
-                          (history_step){st.first, st.second, HISTORY_SPECIATION}, &best, &choice);
-        consider_history (CRPX_DTL_MINIMUM_COST, left[st.second] + right[st.first],
-                          (history_step){st.second, st.first, HISTORY_SPECIATION}, &best, &choice);
+        consider_minimum (left[st.first] + right[st.second], (history_step){st.first, st.second, HISTORY_SPECIATION},
+                          &best, &choice);
+        consider_minimum (left[st.second] + right[st.first], (history_step){st.second, st.first, HISTORY_SPECIATION},
+                          &best, &choice);
       }
     }
     if (internal) {
-      consider_history (CRPX_DTL_MINIMUM_COST, w->costs.duplication + left[i] + right[i],
-                        (history_step){i, i, HISTORY_DUPLICATION}, &best, &choice);
+      consider_minimum (w->costs.duplication + left[i] + right[i], (history_step){i, i, HISTORY_DUPLICATION}, &best,
+                        &choice);
       size_t x = w->recipient_right[i], y = w->recipient_left[i];
       if (x != SIZE_MAX)
-        consider_history (CRPX_DTL_MINIMUM_COST, w->costs.transfer + left[i] + right[x],
-                          (history_step){i, x, HISTORY_TRANSFER}, &best, &choice);
+        consider_minimum (w->costs.transfer + left[i] + right[x], (history_step){i, x, HISTORY_TRANSFER}, &best,
+                          &choice);
       if (y != SIZE_MAX)
-        consider_history (CRPX_DTL_MINIMUM_COST, w->costs.transfer + left[y] + right[i],
-                          (history_step){y, i, HISTORY_TRANSFER}, &best, &choice);
+        consider_minimum (w->costs.transfer + left[y] + right[i], (history_step){y, i, HISTORY_TRANSFER}, &best,
+                          &choice);
     }
     row[i] = best;
     if (steps) steps[i] = choice;
   }
 }
 static void
-optimise_component (crpx_dtl_optimiser *w, crpx_node_id node, size_t excluded, size_t row)
+dtl_component (crpx_dtl_workspace *w, crpx_node_id node, size_t excluded, size_t row)
 {
   size_t children[2], count = reconcile_graph_inputs (&w->graph, node, excluded, children);
   w->node[row] = node;
   w->left[row] = count ? children[0] : SIZE_MAX;
   w->right[row] = count ? children[1] : SIZE_MAX;
-  optimise_row (w, row, NULL);
+  dtl_minimum_row (w, row, NULL);
 }
 static void
-optimise_trace (crpx_dtl_optimiser *w, crpx_dtl_mapping *mapping, crpx_dtl_counts *counts)
+dtl_trace_mapping (crpx_dtl_workspace *w, crpx_dtl_mapping *mapping, crpx_dtl_counts *counts)
 {
   size_t used = 1;
   w->stack[0] = (history_frame){(crpx_node_id)w->best_row, w->species->origin};
@@ -655,7 +420,7 @@ optimise_trace (crpx_dtl_optimiser *w, crpx_dtl_mapping *mapping, crpx_dtl_count
   while (used) {
     history_frame f = w->stack[--used];
     size_t row = f.gene;
-    optimise_row (w, row, w->scratch);
+    dtl_minimum_row (w, row, w->scratch);
     history_step step = w->scratch[f.species];
     while (step.action == HISTORY_DESCEND || step.action == HISTORY_LOSS) {
       counts->losses += step.action == HISTORY_LOSS;
@@ -681,20 +446,20 @@ optimise_trace (crpx_dtl_optimiser *w, crpx_dtl_mapping *mapping, crpx_dtl_count
   }
 }
 crpx_status
-crpx_dtl_optimise (const crpx_tree *gene, const crpx_dtl_species *s, const crpx_node_id *map,
-                   const crpx_dtl_costs *costs, crpx_dtl_optimiser *w, crpx_dtl_optimum *out)
+crpx_dtl_reconcile (const crpx_tree *gene, const crpx_dtl_species *s, const crpx_node_id *map,
+                    const crpx_dtl_costs *costs, crpx_dtl_workspace *w, crpx_dtl_result *out)
 {
   if (w) w->valid = false;
   if (!gene || !s || !map || !costs || !w || !out || !isfinite (costs->duplication) || costs->duplication < 0 ||
       !isfinite (costs->transfer) || costs->transfer < 0 || !isfinite (costs->loss) || costs->loss < 0)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  crpx_status status = reconcile_graph_prepare (&w->graph, gene);
+  crpx_status status = reconcile_graph_prepare (&w->graph, gene, crpx_tree_is_rooted (gene));
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   reconcile_graph *g = &w->graph;
   size_t rows = g->rooted ? g->nodes : g->directions + 1;
   /* Frame row IDs use the public fixed-width node type; reject sizes beyond its range rather than truncate. */
   if (rows >= CRPX_NODE_NONE) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
-  status = optimise_reserve (w, rows, s->state_count);
+  status = dtl_reserve (w, rows, s->state_count);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   w->species = s;
   w->costs = *costs;
@@ -706,12 +471,12 @@ crpx_dtl_optimise (const crpx_tree *gene, const crpx_dtl_species *s, const crpx_
   for (size_t i = g->visited; i > 0;) {
     crpx_node_id x = g->order[--i];
     size_t slot = reconcile_graph_slot (g, x, g->v[x].parent);
-    if (g->rooted) optimise_component (w, x, slot, x);
-    else if (slot != SIZE_MAX) optimise_component (w, x, slot, g->v[x].offset + slot);
+    if (g->rooted) dtl_component (w, x, slot, x);
+    else if (slot != SIZE_MAX) dtl_component (w, x, slot, g->v[x].offset + slot);
   }
-  w->result = (crpx_dtl_optimum){.cost = INFINITY};
+  w->result = (crpx_dtl_result){.cost = INFINITY};
   if (g->rooted || g->visited == 1) {
-    if (!g->rooted) optimise_component (w, g->root, SIZE_MAX, 0);
+    if (!g->rooted) dtl_component (w, g->root, SIZE_MAX, 0);
     w->best_row = g->rooted ? g->root : 0;
     w->result.cost = w->values[w->best_row * s->state_count + s->origin];
     w->result.first = g->root;
@@ -721,8 +486,7 @@ crpx_dtl_optimise (const crpx_tree *gene, const crpx_dtl_species *s, const crpx_
     for (size_t i = 0; i < g->visited; i++) {
       crpx_node_id x = g->order[i];
       reconcile_vertex *v = g->v + x;
-      for (size_t j = 0; j < v->degree; j++)
-        if (v->adjacent[j] != v->parent) optimise_component (w, x, j, v->offset + j);
+      for (size_t j = 0; j < v->degree; j++) if (v->adjacent[j] != v->parent) dtl_component (w, x, j, v->offset + j);
     }
     size_t virtual_row = g->directions, best_left = 0, best_right = 0;
     for (size_t i = 0; i < g->nodes; i++) {
@@ -731,7 +495,7 @@ crpx_dtl_optimise (const crpx_tree *gene, const crpx_dtl_species *s, const crpx_
         size_t left = v->offset + j, right = g->v[v->adjacent[j]].offset + v->reverse[j];
         w->left[virtual_row] = left;
         w->right[virtual_row] = right;
-        optimise_row (w, virtual_row, NULL);
+        dtl_minimum_row (w, virtual_row, NULL);
         double value = w->values[virtual_row * s->state_count + s->origin];
         w->result.rootings++;
         if (value < w->result.cost) {
@@ -747,27 +511,104 @@ crpx_dtl_optimise (const crpx_tree *gene, const crpx_dtl_species *s, const crpx_
     w->right[virtual_row] = best_right;
     w->node[virtual_row] = g->suppressed != CRPX_NODE_NONE ? g->suppressed : (crpx_node_id)g->nodes;
     w->best_row = virtual_row;
-    optimise_row (w, virtual_row, NULL);
+    dtl_minimum_row (w, virtual_row, NULL);
   }
   if (!isfinite (w->result.cost)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
-  optimise_trace (w, NULL, &w->result.counts);
+  dtl_trace_mapping (w, NULL, &w->result.counts);
   w->valid = true;
   *out = w->result;
   return CRPX_OK;
 }
 size_t
-crpx_dtl_optimum_mapping_size (const crpx_dtl_optimiser *w)
+crpx_dtl_mapping_size (const crpx_dtl_workspace *w)
 {
   return w && w->valid
              ? w->graph.nodes + (!w->graph.rooted && w->graph.suppressed == CRPX_NODE_NONE && w->graph.visited > 1)
              : 0;
 }
 crpx_status
-crpx_dtl_optimum_mapping (crpx_dtl_optimiser *w, crpx_dtl_mapping *map, size_t capacity)
+crpx_dtl_get_mapping (crpx_dtl_workspace *w, crpx_dtl_mapping *map, size_t capacity, crpx_dtl_counts *output_counts)
 {
   if (!w || !w->valid || !map) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  if (capacity < crpx_dtl_optimum_mapping_size (w)) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
+  if (capacity < crpx_dtl_mapping_size (w)) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   crpx_dtl_counts counts;
-  optimise_trace (w, map, &counts);
+  dtl_trace_mapping (w, map, &counts);
+  if (output_counts) *output_counts = counts;
+  return CRPX_OK;
+}
+
+/* Partition evaluation has a distinct name and fixed-root contract. It shares storage with reconciliation but never searches roots. Retain
+   the recipient-enumerating sum recurrence because its partition output is a separate capability from minimum-cost reconciliation. */
+static void
+partition_add (double candidate, double *total)
+{
+  if (candidate == -INFINITY) return;
+  if (*total == -INFINITY) *total = candidate;
+  else {
+    double high = fmax (*total, candidate), low = fmin (*total, candidate);
+    *total = high + log1p (exp (low - high));
+  }
+}
+static bool
+partition_transfer_allowed (const crpx_dtl_species *s, size_t donor, size_t recipient)
+{
+  if (donor == recipient) return false;
+  if (s->dated) return true;
+  crpx_node_id a = s->states[donor].species, b = s->states[recipient].species;
+  return !(s->subtree_first[a] <= s->subtree_first[b] && s->subtree_first[b] <= s->subtree_last[a]) &&
+         !(s->subtree_first[b] <= s->subtree_first[a] && s->subtree_first[a] <= s->subtree_last[b]);
+}
+crpx_status
+crpx_dtl_log_partition (const crpx_tree *gene, const crpx_dtl_species *s, const crpx_node_id *map,
+                        const crpx_dtl_costs *costs, crpx_dtl_workspace *w, double *out)
+{
+  if (w) w->valid = false;
+  if (!gene || !s || !map || !costs || !w || !out || !isfinite (costs->duplication) || costs->duplication < 0 ||
+      !isfinite (costs->transfer) || costs->transfer < 0 || !isfinite (costs->loss) || costs->loss < 0)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  crpx_status status = crpx_tree_validate_policy (gene, CRPX_TREE_REQUIRE_ROOTED);
+  if (status == CRPX_OK) status = reconcile_graph_prepare (&w->graph, gene, true);
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
+  reconcile_graph *g = &w->graph;
+  size_t k = s->state_count;
+  status = dtl_reserve (w, g->nodes, k);
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
+  for (size_t p = g->visited; p > 0;) {
+    crpx_node_id node = g->order[--p];
+    size_t children[2];
+    size_t count = reconcile_graph_inputs (g, node, reconcile_graph_slot (g, node, g->v[node].parent), children);
+    if (!count && (map[node] >= s->nodes || !s->leaves[map[node]]))
+      return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+    double *row = w->values + node * k;
+    const double *left = count ? w->values + children[0] * k : NULL,
+                 *right = count ? w->values + children[1] * k : NULL;
+    for (size_t i = 0; i < k; i++) {
+      species_state st = s->states[i];
+      double total = -INFINITY;
+      if (st.first == SIZE_MAX) {
+        if (!count && map[node] == st.species) total = 0;
+      } else if (st.second == SIZE_MAX) partition_add (row[st.first], &total);
+      else {
+        partition_add (-costs->loss + row[st.first], &total);
+        partition_add (-costs->loss + row[st.second], &total);
+        if (count) {
+          partition_add (left[st.first] + right[st.second], &total);
+          partition_add (left[st.second] + right[st.first], &total);
+        }
+      }
+      if (count) {
+        partition_add (-costs->duplication + left[i] + right[i], &total);
+        for (size_t j = s->interval_first[st.interval]; j < s->interval_end[st.interval]; j++)
+          if (partition_transfer_allowed (s, i, j)) {
+            partition_add (-costs->transfer + left[i] + right[j], &total);
+            partition_add (-costs->transfer + left[j] + right[i], &total);
+          }
+      }
+      row[i] = total;
+    }
+  }
+  double value = w->values[g->root * k + s->origin];
+  if (!isfinite (value)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  *out = value;
   return CRPX_OK;
 }

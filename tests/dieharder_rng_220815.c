@@ -24,7 +24,7 @@ main (int argc, char **argv)
   char algoname[16] = {'\0'};
 
   if (argc == 1) return TEST_SKIPPED;
-  crpx_global_t cglob = crpx_global_init (0, "debug");
+  crpx_global_t cglob = crpx_global_new (0, "debug");
   crpx_generate_bytesized_random_seeds_from_cpu (cglob, seed, 128);
   sscanf (argv[1], " %hhu ", &algo);
 
@@ -159,6 +159,6 @@ main (int argc, char **argv)
                ((double)ntries) / (t * 1.0e6));
     }
   }
-  crpx_global_finalise (cglob);
+  crpx_global_free (cglob);
   return TEST_SKIPPED;
 }

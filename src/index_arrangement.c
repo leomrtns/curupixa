@@ -33,9 +33,9 @@ crpx_index_permutation_new (crpx_global_t context, size_t count)
   return p;
 }
 void
-del_crpx_index_permutation (crpx_index_permutation_t p)
+crpx_index_permutation_free (crpx_index_permutation_t p)
 {
-  if (p) { free (p->idx); crpx_global_finalise (p->cglob); free (p); }
+  if (p) { free (p->idx); crpx_global_free (p->cglob); free (p); }
 }
 void
 crpx_index_permutation_reset (crpx_index_permutation_t p)
@@ -51,11 +51,11 @@ crpx_index_permutation_swap (crpx_index_permutation_t p, size_t i, size_t j)
                        "Permutation swap requires valid indices");
     return false;
   }
-  crpx_index_permutation_swap_no_checks (p, i, j);
+  crpx_index_permutation_swap_unchecked (p, i, j);
   return true;
 }
 void
-crpx_index_permutation_swap_no_checks (crpx_index_permutation_t p, size_t i, size_t j)
+crpx_index_permutation_swap_unchecked (crpx_index_permutation_t p, size_t i, size_t j)
 {
   size_t value = p->idx[i];
   p->idx[i] = p->idx[j];
@@ -65,7 +65,7 @@ void
 crpx_index_permutation_reverse (crpx_index_permutation_t p)
 {
   if (p)
-    for (size_t i = 0; i < p->size / 2; i++) crpx_index_permutation_swap_no_checks (p, i, p->size - 1 - i);
+    for (size_t i = 0; i < p->size / 2; i++) crpx_index_permutation_swap_unchecked (p, i, p->size - 1 - i);
 }
 bool
 crpx_index_permutation_inverse (crpx_index_permutation_t out, const crpx_index_permutation_t input)
@@ -133,9 +133,9 @@ crpx_index_combination_new (crpx_global_t context, size_t n, size_t k)
   return c;
 }
 void
-del_crpx_index_combination (crpx_index_combination_t c)
+crpx_index_combination_free (crpx_index_combination_t c)
 {
-  if (c) { free (c->idx); crpx_global_finalise (c->cglob); free (c); }
+  if (c) { free (c->idx); crpx_global_free (c->cglob); free (c); }
 }
 void
 crpx_index_combination_reset_first (crpx_index_combination_t c)
@@ -235,7 +235,7 @@ step_permutation (crpx_index_permutation_t p, bool forward)
   if (!pivot) return false;
   size_t successor = p->size - 1;
   while (forward ? p->idx[successor] <= p->idx[pivot - 1] : p->idx[successor] >= p->idx[pivot - 1]) successor--;
-  crpx_index_permutation_swap_no_checks (p, pivot - 1, successor);
-  for (size_t last = p->size - 1; pivot < last; pivot++, last--) crpx_index_permutation_swap_no_checks (p, pivot, last);
+  crpx_index_permutation_swap_unchecked (p, pivot - 1, successor);
+  for (size_t last = p->size - 1; pivot < last; pivot++, last--) crpx_index_permutation_swap_unchecked (p, pivot, last);
   return true;
 }

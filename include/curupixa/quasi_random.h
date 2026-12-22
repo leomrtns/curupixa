@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: MIT */
 
 /*! \file quasi_random.h
-   \brief Generate low-discrepancy sequences for numerical exploration. */
+   \brief Generate context-based additive sequences and Halton points. */
 #ifndef _curupixa_quasi_random_h_
 #define _curupixa_quasi_random_h_
 #ifdef __cplusplus
@@ -13,27 +13,26 @@ extern "C" {
 #include "global/global_variable.h"
 #include "quasi_sequence.h"
 
-/* Legacy context-based interface. Use quasi_sequence.h for deterministic reset, seek, checked dimensions and Sobol points. Legacy additive
-   slopes are initialised randomly. Dimensions are checked at 1..2048; Halton exhaustion fills the result with NAN. Checked operations
-   return a status; legacy void wrappers also log errors through the object's context. Each concurrent worker must own its sequence. */
+/* Context-based randomised sequence interface. Use quasi_sequence.h for deterministic reset, seek, checked dimensions and Sobol points. Additive
+   slopes are initialised randomly. Dimensions are checked at 1..2048; Halton exhaustion fills the result with NAN. Operations
+   return a status and log errors through the object's context. Each concurrent worker must own its sequence. */
 
 typedef struct {
   size_t size, leap, rem, iteration; /*!< leap and remainder are used by halton */
-  double *r, *ko; /*!< r = vector with quasi-random, ko = korobov aux vector with weights (random generators) */
+  double *r, *slopes;                /*!< r = vector with quasi-random, slopes = random additive-step vector */
   crpx_global_t cglob;
   crpx_quasi_sequence *halton, *reverse;
 } crpx_quasi_random_struct, *crpx_quasi_random_t;
 
-crpx_quasi_random_t new_crpx_quasi_random (crpx_global_t cglob, size_t size);
-void del_crpx_quasi_random (crpx_quasi_random_t q);
-crpx_status crpx_quasi_random_reset_checked (crpx_quasi_random_t q);
-crpx_status crpx_quasi_random_next_korobov_checked (crpx_quasi_random_t q);
-crpx_status crpx_quasi_random_next_halton_checked (crpx_quasi_random_t q);
-crpx_status crpx_quasi_random_next_halton_original_checked (crpx_quasi_random_t q);
-void crpx_quasi_random_reset (crpx_quasi_random_t q);
-void crpx_quasi_random_next_korobov (crpx_quasi_random_t q);
-void crpx_quasi_random_next_halton (crpx_quasi_random_t q);
-void crpx_quasi_random_next_halton_original (crpx_quasi_random_t q);
+crpx_quasi_random_t crpx_quasi_random_new (crpx_global_t cglob, size_t size);
+void crpx_quasi_random_free (crpx_quasi_random_t q);
+/* Randomise draws independent slopes in (0,1), rather than the structured generator powers of a Korobov lattice. It also resets the
+   point/iteration. Additive next advances r[i]=(r[i]+slopes[i]) mod 1. Halton names distinguish reversed digits from reversed coordinate
+   order; sample laws are preserved. */
+crpx_status crpx_quasi_random_randomise (crpx_quasi_random_t sequence);
+crpx_status crpx_quasi_random_next_additive (crpx_quasi_random_t sequence);
+crpx_status crpx_quasi_random_next_reverse_halton (crpx_quasi_random_t sequence);
+crpx_status crpx_quasi_random_next_halton_reversed_coordinates (crpx_quasi_random_t sequence);
 
 #ifdef __cplusplus
 }

@@ -257,10 +257,10 @@ crpx_random_normal (crpx_global_t cglob,
 }
 
 double
-crpx_random_normal_fast (crpx_global_t cglob,
-                         double *extra_result) // generates _2_ random numbers, one is stored in extra_result
-{                                              // from biomcmc (using 32 bits instead of 53)
-  double s, u, v;                              /* u and v are U(-1,1) = -1 + 2 * U(0,1) */
+crpx_random_normal_polar32 (crpx_global_t cglob,
+                            double *extra_result) // generates _2_ random numbers, one is stored in extra_result
+{                                                 // from biomcmc (using 32 bits instead of 53)
+  double s, u, v;                                 /* u and v are U(-1,1) = -1 + 2 * U(0,1) */
   uint32_t res2;
   do { /* Marsaglia's Polar method; runs, on average, 1.2732 times */
     /*    u and v are between -1 and +1 => -1 + 2 * U       */

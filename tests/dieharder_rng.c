@@ -21,7 +21,7 @@ main (int argc, char **argv)
   int j;
 
   if (argc == 1) return TEST_SKIPPED;
-  crpx_global_t cglob = crpx_global_init (0, "debug");
+  crpx_global_t cglob = crpx_global_new (0, "debug");
 
   sscanf (argv[1], " %hhu ", &algo);
   if (algo) crpx_set_random_generator (cglob, (uint8_t)(algo & 255), 0);
@@ -48,6 +48,6 @@ main (int argc, char **argv)
               ((double)ntries) / (t * 1.0e6));
     }
   }
-  crpx_global_finalise (cglob);
+  crpx_global_free (cglob);
   return TEST_SKIPPED;
 }

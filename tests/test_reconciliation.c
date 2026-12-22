@@ -2,7 +2,7 @@
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
-#include "reconciliation_roots.h"
+#include "ancestry_index.h"
 #include "reconciliation.h"
 #include "taxon_map.h"
 #include "topology_distance.h"
@@ -39,6 +39,17 @@ test_index (void)
   OK (crpx_ancestry_index_lca (idx, a, b, &result));
   assert (result == expected);
   crpx_ancestry_index_free (idx);
+}
+/* Independent scans compare optimum records with the complete candidate vector. */
+static void
+root_minima (const crpx_dli_root_scores *r, size_t *d, size_t *l, size_t *c)
+{
+  *d = *l = *c = 0;
+  for (size_t i = 1; i < r->count; i++) {
+    if (r->scores[i].duplications < r->scores[*d].duplications) *d = i;
+    if (r->scores[i].losses < r->scores[*l].losses) *l = i;
+    if (r->scores[i].extra_lineages < r->scores[*c].extra_lineages) *c = i;
+  }
 }
 /* Test-only independent re-rooting rebuilds a fresh tree for each edge. */
 typedef struct {
@@ -110,8 +121,8 @@ case_roots (const char *newick, const char *species_newick)
   OK (crpx_tree_set_rooted (reduced, true));
   free (text);
   free (terminated);
-  crpx_ancestry_index *index;
-  OK (crpx_ancestry_index_new (species, &index));
+  crpx_dli_species *index;
+  OK (crpx_dli_species_new (species, &index));
   crpx_node_id root = crpx_tree_root (gene), left = crpx_tree_first_child (gene, root);
   graph g = {0};
   for (size_t i = 0; i < n; ++i) if (i != root) {
@@ -120,14 +131,14 @@ case_roots (const char *newick, const char *species_newick)
   }
   link_nodes (&g, left, crpx_tree_next_sibling (gene, left));
   for (unsigned scope = 0; scope < 2; ++scope) {
-    crpx_root_reconciliations *r;
-    OK (crpx_reconcile_all_roots (gene, index, map, (crpx_reconciliation_scope)scope, &r));
-    crpx_reconciliation_workspace *workspace;
-    const crpx_root_reconciliations *view;
-    OK (crpx_reconciliation_workspace_new (&workspace));
-    OK (crpx_reconcile_all_roots_into (gene, index, map, (crpx_reconciliation_scope)scope, workspace, &view));
-    size_t count;
-    const crpx_root_reconciliation_score *scores = crpx_root_reconciliations_scores (r, &count);
+    const crpx_dli_root_scores *r;
+    crpx_dli_workspace *workspace;
+    const crpx_dli_root_scores *view;
+    OK (crpx_dli_workspace_new (&workspace));
+    OK (crpx_dli_reconcile_all_roots (gene, index, map, (crpx_dli_loss_scope)scope, workspace, &view));
+    r = view;
+    size_t count = r->count;
+    const crpx_dli_root_score *scores = r->scores;
     assert (count == 2 * crpx_tree_leaf_count (gene) - 3);
     for (size_t i = 0; i < count; ++i) {
       crpx_tree *oriented;
@@ -140,38 +151,52 @@ case_roots (const char *newick, const char *species_newick)
       copy_component (&g, gene, oriented, scores[i].first, scores[i].second, newroot, old_to_new);
       copy_component (&g, gene, oriented, scores[i].second, scores[i].first, newroot, old_to_new);
       crpx_node_id mapped[32];
-      crpx_reconciliation *expected, *coal;
+      crpx_dli_details *expected, *coal;
       const crpx_tree *loss_species = scope ? reduced : species;
       OK (crpx_gene_species_map_labels (oriented, loss_species, '|', 0, mapped, 32));
-      OK (crpx_reconcile_lca (oriented, loss_species, mapped, &expected));
-      assert (scores[i].duplications == crpx_reconciliation_duplications (expected));
-      assert (scores[i].losses == crpx_reconciliation_losses (expected));
+      OK (crpx_dli_reconcile_detailed (oriented, loss_species, mapped, &expected));
+      assert (scores[i].duplications == crpx_dli_details_duplications (expected));
+      assert (scores[i].losses == crpx_dli_details_losses (expected));
       OK (crpx_gene_species_map_labels (oriented, reduced, '|', 0, mapped, 32));
-      OK (crpx_reconcile_lca (oriented, reduced, mapped, &coal));
-      assert (scores[i].extra_lineages == crpx_reconciliation_extra_lineages (coal));
+      OK (crpx_dli_reconcile_detailed (oriented, reduced, mapped, &coal));
+      assert (scores[i].extra_lineages == crpx_dli_details_extra_lineages (coal));
       crpx_node_id selected_mapping[32];
-      crpx_reconciliation *full_mapping;
+      crpx_dli_details *full_mapping;
       OK (crpx_gene_species_map_labels (oriented, species, '|', 0, mapped, 32));
-      OK (crpx_reconcile_lca (oriented, species, mapped, &full_mapping));
-      OK (crpx_reconciliation_root_mapping (workspace, scores[i].first, scores[i].second, selected_mapping, 32));
+      OK (crpx_dli_reconcile_detailed (oriented, species, mapped, &full_mapping));
+      OK (crpx_dli_get_root_mapping (workspace, scores[i].first, scores[i].second, selected_mapping, 32));
       for (size_t node = 0; node < n; node++)
-        assert (selected_mapping[node] == crpx_reconciliation_mapping (full_mapping)[old_to_new[node]]);
-      crpx_reconciliation_free (full_mapping);
-      crpx_reconciliation_free (expected);
-      crpx_reconciliation_free (coal);
+        assert (selected_mapping[node] == crpx_dli_details_mapping (full_mapping)[old_to_new[node]]);
+      crpx_dli_details_free (full_mapping);
+      crpx_dli_details_free (expected);
+      crpx_dli_details_free (coal);
       crpx_tree_free (oriented);
     }
+    crpx_ancestry_index *shared_index;
+    crpx_dli_species *shared_species;
+    crpx_dli_workspace *shared_worker;
+    OK (crpx_ancestry_index_new (species, &shared_index));
+    OK (crpx_dli_species_new_from_index (shared_index, &shared_species));
+    OK (crpx_dli_workspace_new (&shared_worker));
+    const crpx_dli_root_scores *shared_scores;
+    OK (crpx_dli_reconcile_all_roots (gene, shared_species, map, (crpx_dli_loss_scope)scope, shared_worker,
+                                      &shared_scores));
+    assert (shared_scores->count == count);
+    for (size_t k = 0; k < count; k++) assert (!memcmp (&shared_scores->scores[k], &scores[k], sizeof (scores[k])));
+    crpx_dli_workspace_free (shared_worker);
+    crpx_dli_species_free (shared_species);
+    crpx_ancestry_index_free (shared_index);
     crpx_dli_species *fast_species;
     crpx_dli_workspace *fast;
     crpx_dli_result summary;
     OK (crpx_dli_species_new (species, &fast_species));
     OK (crpx_dli_workspace_new (&fast));
     OK (crpx_tree_set_rooted (gene, false));
-    OK (crpx_dli_evaluate (gene, fast_species, map, (crpx_reconciliation_scope)scope, fast, &summary));
+    OK (crpx_dli_reconcile (gene, fast_species, map, (crpx_dli_loss_scope)scope, fast, &summary));
     assert (summary.rootings == count);
-    crpx_root_reconciliation_score minima[3] = {summary.duplication, summary.loss, summary.ils};
+    crpx_dli_root_score minima[3] = {summary.duplication, summary.loss, summary.ils};
     for (size_t objective = 0; objective < 3; objective++) {
-      crpx_root_reconciliation_score best = minima[objective];
+      crpx_dli_root_score best = minima[objective];
       for (size_t k = 0; k < count; k++) {
         assert (objective == 0   ? best.duplications <= scores[k].duplications
                 : objective == 1 ? best.losses <= scores[k].losses
@@ -180,42 +205,45 @@ case_roots (const char *newick, const char *species_newick)
           assert (best.duplications == scores[k].duplications && best.losses == scores[k].losses &&
                   best.extra_lineages == scores[k].extra_lineages);
           crpx_node_id actual[32], expected_map[32];
-          OK (crpx_dli_mapping (fast, (crpx_dli_objective)objective, actual, 32));
-          OK (crpx_reconciliation_root_mapping (workspace, best.first, best.second, expected_map, 32));
+          OK (crpx_dli_get_mapping (fast, (crpx_dli_objective)objective, actual, 32));
+          OK (crpx_dli_get_root_mapping (workspace, best.first, best.second, expected_map, 32));
           assert (!memcmp (actual, expected_map, n * sizeof (*actual)));
         }
       }
     }
     OK (crpx_tree_set_rooted (gene, true));
-    crpx_reconciliation *fixed;
-    OK (crpx_reconcile_lca (gene, species, map, &fixed));
-    OK (crpx_dli_evaluate (gene, fast_species, map, CRPX_RECONCILE_ALL_SPECIES, fast, &summary));
-    assert (summary.rootings == 1 && summary.duplication.duplications == crpx_reconciliation_duplications (fixed));
-    assert (summary.loss.losses == crpx_reconciliation_losses (fixed));
+    crpx_dli_details *fixed;
+    OK (crpx_dli_reconcile_detailed (gene, species, map, &fixed));
+    OK (crpx_dli_reconcile (gene, fast_species, map, CRPX_DLI_ALL_SPECIES, fast, &summary));
+    assert (summary.rootings == 1 && summary.duplication.duplications == crpx_dli_details_duplications (fixed));
+    assert (summary.loss.losses == crpx_dli_details_losses (fixed));
     /* Explicit edge crossings are independent of the loss/duplication identity, including unequal copy and species counts. */
-    crpx_reconciliation_free (fixed);
+    crpx_dli_details_free (fixed);
     crpx_node_id reduced_map[32];
     OK (crpx_gene_species_map_labels (gene, reduced, '|', 0, reduced_map, 32));
-    OK (crpx_reconcile_lca (gene, reduced, reduced_map, &fixed));
-    assert (summary.ils.extra_lineages == crpx_reconciliation_extra_lineages (fixed));
-    crpx_reconciliation_free (fixed);
+    OK (crpx_dli_reconcile_detailed (gene, reduced, reduced_map, &fixed));
+    assert (summary.ils.extra_lineages == crpx_dli_details_extra_lineages (fixed));
+    crpx_dli_details_free (fixed);
     crpx_dli_workspace_free (fast);
     crpx_dli_species_free (fast_species);
     size_t d, l, c;
-    OK (crpx_root_reconciliations_minima (r, &d, &l, &c));
+    root_minima (r, &d, &l, &c);
     for (size_t i = 0; i < count; ++i)
       assert (scores[d].duplications <= scores[i].duplications && scores[l].losses <= scores[i].losses &&
               scores[c].extra_lineages <= scores[i].extra_lineages);
-    crpx_root_reconciliations_free (r);
-    crpx_reconciliation_workspace_free (workspace);
+    crpx_dli_workspace_free (workspace);
   }
   crpx_node_id bad[32];
   memcpy (bad, map, n * sizeof (*bad));
   bad[leaf (gene, "A|1")] = CRPX_NODE_NONE;
-  crpx_root_reconciliations *r = (void *)1;
-  assert (crpx_reconcile_all_roots (gene, index, bad, CRPX_RECONCILE_ALL_SPECIES, &r) == CRPX_ERROR_INVALID_ARGUMENT &&
+  const crpx_dli_root_scores *r = (void *)1;
+  crpx_dli_workspace *invalid_worker;
+  OK (crpx_dli_workspace_new (&invalid_worker));
+  assert (crpx_dli_reconcile_all_roots (gene, index, bad, CRPX_DLI_ALL_SPECIES, invalid_worker, &r) ==
+              CRPX_ERROR_INVALID_ARGUMENT &&
           !r);
-  crpx_ancestry_index_free (index);
+  crpx_dli_workspace_free (invalid_worker);
+  crpx_dli_species_free (index);
   crpx_tree_free (gene);
   crpx_tree_free (species);
   crpx_tree_free (reduced);
@@ -241,56 +269,60 @@ static void
 test_single_and_polytomy (void)
 {
   crpx_tree *g, *s;
-  crpx_ancestry_index *index;
-  crpx_root_reconciliations *r;
+  crpx_dli_species *prepared;
+  crpx_dli_workspace *w;
+  const crpx_dli_root_scores *r;
   OK (crpx_tree_from_newick ("A;", &g, NULL));
   OK (crpx_tree_from_newick ("((A,B),C);", &s, NULL));
-  OK (crpx_tree_set_rooted (s, true));
-  OK (crpx_ancestry_index_new (s, &index));
-  crpx_node_id map[1];
-  OK (crpx_gene_species_map_labels (g, s, 0, 0, map, 1));
-  OK (crpx_reconcile_all_roots (g, index, map, CRPX_RECONCILE_ALL_SPECIES, &r));
-  crpx_tree_free (g);
-  crpx_ancestry_index_free (index);
-  crpx_tree_free (s);
-  size_t n;
-  const crpx_root_reconciliation_score *scores = crpx_root_reconciliations_scores (r, &n);
-  assert (n == 1 && scores[0].first == CRPX_NODE_NONE && scores[0].second == CRPX_NODE_NONE);
-  assert (!scores[0].duplications && !scores[0].losses && !scores[0].extra_lineages);
-  crpx_root_reconciliations_free (r);
-  OK (crpx_tree_from_newick ("(A,B,C);", &g, NULL));
-  OK (crpx_tree_from_newick ("((A,B),C);", &s, NULL));
-  OK (crpx_tree_set_rooted (s, true));
-  OK (crpx_ancestry_index_new (s, &index));
-  crpx_node_id many[4];
-  OK (crpx_gene_species_map_labels (g, s, 0, 0, many, 4));
-  assert (crpx_reconcile_all_roots (g, index, many, CRPX_RECONCILE_ALL_SPECIES, &r) == CRPX_ERROR_UNSUPPORTED && !r);
+  OK (crpx_dli_species_new (s, &prepared));
+  OK (crpx_dli_workspace_new (&w));
+  crpx_node_id map[4];
+  OK (crpx_gene_species_map_labels (g, s, 0, 0, map, 4));
+  OK (crpx_dli_reconcile_all_roots (g, prepared, map, CRPX_DLI_ALL_SPECIES, w, &r));
+  crpx_node_id tip = crpx_tree_root (g);
   crpx_tree_free (g);
   crpx_tree_free (s);
-  crpx_ancestry_index_free (index);
+  crpx_dli_species_free (prepared);
+  assert (r->count == 1 && r->scores[0].first == tip && r->scores[0].second == CRPX_NODE_NONE);
+  assert (!r->scores[0].duplications && !r->scores[0].losses && !r->scores[0].extra_lineages);
+  crpx_dli_workspace_free (w);
+  OK (crpx_tree_from_newick ("(A,B,C,D);", &g, NULL));
+  OK (crpx_tree_from_newick ("((A,B),(C,D));", &s, NULL));
+  OK (crpx_dli_species_new (s, &prepared));
+  OK (crpx_dli_workspace_new (&w));
+  crpx_node_id many[5];
+  OK (crpx_gene_species_map_labels (g, s, 0, 0, many, 5));
+  assert (crpx_dli_reconcile_all_roots (g, prepared, many, CRPX_DLI_ALL_SPECIES, w, &r) == CRPX_ERROR_UNSUPPORTED &&
+          !r);
+  crpx_tree_free (g);
+  crpx_tree_free (s);
+  crpx_dli_species_free (prepared);
+  crpx_dli_workspace_free (w);
 }
 static void
 test_workspace (void)
 {
-  crpx_reconciliation_workspace *workspace;
-  OK (crpx_reconciliation_workspace_new (&workspace));
+  crpx_dli_workspace *workspace;
+  OK (crpx_dli_workspace_new (&workspace));
+  crpx_dli_workspace *second_worker;
+  OK (crpx_dli_workspace_new (&second_worker));
   const char *genes[] = {"((A|1,B|1),(A|2,C|1));", "(A|1,C|1);", "A|1;", "(((A|1,A|2),(B|1,C|1)),(B|2,C|2));"};
   crpx_tree *species;
-  crpx_ancestry_index *index;
+  crpx_dli_species *index;
   OK (crpx_tree_from_newick ("((A,B),(C,D));", &species, NULL));
   OK (crpx_tree_set_rooted (species, true));
-  OK (crpx_ancestry_index_new (species, &index));
+  OK (crpx_dli_species_new (species, &index));
   for (size_t example = 0; example < sizeof (genes) / sizeof (*genes); example++) {
     crpx_tree *gene;
     OK (crpx_tree_from_newick (genes[example], &gene, NULL));
     size_t nodes = crpx_tree_node_count (gene);
     crpx_node_id tip_map[32], mapping[32];
     OK (crpx_gene_species_map_labels (gene, species, '|', 0, tip_map, 32));
-    const crpx_root_reconciliations *view;
-    OK (crpx_reconcile_all_roots_into (gene, index, tip_map, CRPX_RECONCILE_ALL_SPECIES, workspace, &view));
-    size_t storage = crpx_reconciliation_workspace_storage_size (workspace);
-    crpx_root_reconciliations *owned;
-    OK (crpx_reconcile_all_roots (gene, index, tip_map, CRPX_RECONCILE_ALL_SPECIES, &owned));
+    const crpx_dli_root_scores *view;
+    OK (crpx_dli_reconcile_all_roots (gene, index, tip_map, CRPX_DLI_ALL_SPECIES, workspace, &view));
+    size_t storage = crpx_dli_workspace_storage_size (workspace);
+    const crpx_dli_root_scores *owned;
+    OK (crpx_dli_reconcile_all_roots (gene, index, tip_map, CRPX_DLI_ALL_SPECIES, second_worker, &owned));
     assert (view->count == owned->count);
     for (size_t candidate = 0; candidate < view->count; candidate++) {
       assert (view->scores[candidate].first == owned->scores[candidate].first);
@@ -301,58 +333,59 @@ test_workspace (void)
     }
     crpx_node_id root = crpx_tree_root (gene), first = crpx_tree_first_child (gene, root);
     crpx_node_id second = first == CRPX_NODE_NONE ? CRPX_NODE_NONE : crpx_tree_next_sibling (gene, first);
-    OK (crpx_reconciliation_root_mapping (workspace, first, second, mapping, 32));
-    crpx_reconciliation *rooted;
+    if (first == CRPX_NODE_NONE) first = root;
+    OK (crpx_dli_get_root_mapping (workspace, first, second, mapping, 32));
+    crpx_dli_details *rooted;
     OK (crpx_tree_set_rooted (gene, true));
-    OK (crpx_reconcile_lca (gene, species, tip_map, &rooted));
-    assert (!memcmp (mapping, crpx_reconciliation_mapping (rooted), nodes * sizeof (*mapping)));
-    crpx_reconciliation_free (rooted);
-    OK (crpx_reconcile_all_roots_into (gene, index, tip_map, CRPX_RECONCILE_REPRESENTED_SPECIES, workspace, &view));
-    assert (storage == crpx_reconciliation_workspace_storage_size (workspace));
+    OK (crpx_dli_reconcile_detailed (gene, species, tip_map, &rooted));
+    assert (!memcmp (mapping, crpx_dli_details_mapping (rooted), nodes * sizeof (*mapping)));
+    crpx_dli_details_free (rooted);
+    OK (crpx_dli_reconcile_all_roots (gene, index, tip_map, CRPX_DLI_REPRESENTED_SPECIES, workspace, &view));
+    assert (storage == crpx_dli_workspace_storage_size (workspace));
     crpx_node_id bad[32];
     memcpy (bad, tip_map, nodes * sizeof (*bad));
     for (size_t node = 0; node < nodes; node++)
       if (crpx_tree_first_child (gene, (crpx_node_id)node) == CRPX_NODE_NONE) { bad[node] = CRPX_NODE_NONE; break; }
-    assert (crpx_reconcile_all_roots_into (gene, index, bad, CRPX_RECONCILE_ALL_SPECIES, workspace, &view) ==
+    assert (crpx_dli_reconcile_all_roots (gene, index, bad, CRPX_DLI_ALL_SPECIES, workspace, &view) ==
                 CRPX_ERROR_INVALID_ARGUMENT &&
             !view);
-    assert (crpx_reconciliation_root_mapping (workspace, first, second, mapping, 32) == CRPX_ERROR_INVALID_ARGUMENT);
-    OK (crpx_reconcile_all_roots_into (gene, index, tip_map, CRPX_RECONCILE_ALL_SPECIES, workspace, &view));
-    assert (storage == crpx_reconciliation_workspace_storage_size (workspace));
-    crpx_root_reconciliations_free (owned);
+    assert (crpx_dli_get_root_mapping (workspace, first, second, mapping, 32) == CRPX_ERROR_INVALID_ARGUMENT);
+    OK (crpx_dli_reconcile_all_roots (gene, index, tip_map, CRPX_DLI_ALL_SPECIES, workspace, &view));
+    assert (storage == crpx_dli_workspace_storage_size (workspace));
     crpx_tree_free (gene);
   }
-  crpx_reconciliation_workspace_clear (workspace);
-  crpx_reconciliation_workspace_free (workspace);
-  crpx_ancestry_index_free (index);
+  crpx_dli_workspace_free (second_worker);
+  crpx_dli_workspace_clear (workspace);
+  crpx_dli_workspace_free (workspace);
+  crpx_dli_species_free (index);
   crpx_tree_free (species);
 }
 /* Fixed-root event interpretation needs both roots; two-pass gene rooting does not. */
 static void
 test_root_contract (void)
 {
-  crpx_tree *gene, *species;
-  crpx_ancestry_index *index;
-  crpx_root_reconciliations *all = NULL;
-  crpx_reconciliation *fixed = NULL;
-  OK (crpx_tree_from_newick ("[&U] (A,B);", &gene, NULL));
-  OK (crpx_tree_from_newick ("[&U] (A,B);", &species, NULL));
+  crpx_tree *g, *s;
+  crpx_dli_species *p = NULL;
+  crpx_dli_workspace *w;
+  const crpx_dli_root_scores *all;
+  crpx_dli_details *details = NULL;
+  OK (crpx_tree_from_newick ("[&U] (A,B);", &g, NULL));
+  OK (crpx_tree_from_newick ("[&U] (A,B);", &s, NULL));
+  assert (crpx_dli_species_new (s, &p) == CRPX_ERROR_UNSUPPORTED && !p);
+  OK (crpx_tree_set_rooted (s, true));
+  OK (crpx_dli_species_new (s, &p));
+  OK (crpx_dli_workspace_new (&w));
   crpx_node_id mapping[3] = {CRPX_NODE_NONE, 1, 2};
-  OK (crpx_ancestry_index_new (species, &index));
-  assert (crpx_reconcile_all_roots (gene, index, mapping, CRPX_RECONCILE_ALL_SPECIES, &all) == CRPX_ERROR_UNSUPPORTED);
-  crpx_ancestry_index_free (index);
-  OK (crpx_tree_set_rooted (species, true));
-  OK (crpx_ancestry_index_new (species, &index));
-  OK (crpx_reconcile_all_roots (gene, index, mapping, CRPX_RECONCILE_ALL_SPECIES, &all));
-  assert (!crpx_tree_is_rooted (gene) && all->count == 1);
-  assert (crpx_reconcile_lca (gene, species, mapping, &fixed) == CRPX_ERROR_UNSUPPORTED && !fixed);
-  OK (crpx_tree_set_rooted (gene, true));
-  OK (crpx_reconcile_lca (gene, species, mapping, &fixed));
-  crpx_reconciliation_free (fixed);
-  crpx_root_reconciliations_free (all);
-  crpx_ancestry_index_free (index);
-  crpx_tree_free (gene);
-  crpx_tree_free (species);
+  OK (crpx_dli_reconcile_all_roots (g, p, mapping, CRPX_DLI_ALL_SPECIES, w, &all));
+  assert (!crpx_tree_is_rooted (g) && all->count == 1);
+  assert (crpx_dli_reconcile_detailed (g, s, mapping, &details) == CRPX_ERROR_UNSUPPORTED && !details);
+  OK (crpx_tree_set_rooted (g, true));
+  OK (crpx_dli_reconcile_detailed (g, s, mapping, &details));
+  crpx_dli_details_free (details);
+  crpx_dli_species_free (p);
+  crpx_dli_workspace_free (w);
+  crpx_tree_free (g);
+  crpx_tree_free (s);
 }
 
 static void
@@ -368,37 +401,37 @@ test_fast_shapes (void)
   crpx_node_id map[32], actual[32];
   OK (crpx_gene_species_map_labels (g, s, '|', 0, map, 32));
   crpx_dli_result r;
-  OK (crpx_dli_evaluate (g, prepared, map, CRPX_RECONCILE_ALL_SPECIES, w, &r));
+  OK (crpx_dli_reconcile (g, prepared, map, CRPX_DLI_ALL_SPECIES, w, &r));
   assert (r.rootings == 5 && crpx_dli_mapping_size (w) == crpx_tree_node_count (g) + 1);
-  crpx_root_reconciliation_score best[3] = {r.duplication, r.loss, r.ils};
+  crpx_dli_root_score best[3] = {r.duplication, r.loss, r.ils};
   for (size_t k = 0; k < 3; k++) {
-    OK (crpx_dli_mapping (w, (crpx_dli_objective)k, actual, 32));
+    OK (crpx_dli_get_mapping (w, (crpx_dli_objective)k, actual, 32));
     crpx_tree *copy;
     OK (crpx_tree_clone (g, &copy));
     crpx_node_id child = crpx_tree_parent (g, best[k].first) == best[k].second ? best[k].first : best[k].second, root;
     OK (crpx_tree_reroot_edge (copy, child, .5, CRPX_TREE_KEEP_OLD_ROOT, &root));
     crpx_node_id copied_map[32];
     OK (crpx_gene_species_map_labels (copy, s, '|', 0, copied_map, 32));
-    crpx_reconciliation *reference;
-    OK (crpx_reconcile_lca (copy, s, copied_map, &reference));
-    assert (!memcmp (actual, crpx_reconciliation_mapping (reference), crpx_tree_node_count (copy) * sizeof (*actual)));
-    crpx_reconciliation_free (reference);
+    crpx_dli_details *reference;
+    OK (crpx_dli_reconcile_detailed (copy, s, copied_map, &reference));
+    assert (!memcmp (actual, crpx_dli_details_mapping (reference), crpx_tree_node_count (copy) * sizeof (*actual)));
+    crpx_dli_details_free (reference);
     crpx_tree_free (copy);
   }
   OK (crpx_tree_set_rooted (g, true));
   r.rootings = 123;
-  assert (crpx_dli_evaluate (g, prepared, map, CRPX_RECONCILE_ALL_SPECIES, w, &r) == CRPX_ERROR_UNSUPPORTED &&
+  assert (crpx_dli_reconcile (g, prepared, map, CRPX_DLI_ALL_SPECIES, w, &r) == CRPX_ERROR_UNSUPPORTED &&
           r.rootings == 123);
   assert (!crpx_dli_mapping_size (w));
   crpx_tree_free (g);
   OK (crpx_tree_from_newick ("[&U] A|1;", &g, NULL));
   OK (crpx_gene_species_map_labels (g, s, '|', 0, map, 32));
-  OK (crpx_dli_evaluate (g, prepared, map, CRPX_RECONCILE_ALL_SPECIES, w, &r));
+  OK (crpx_dli_reconcile (g, prepared, map, CRPX_DLI_ALL_SPECIES, w, &r));
   assert (r.rootings == 1 && !r.ils.extra_lineages && !r.loss.losses);
-  OK (crpx_dli_mapping (w, CRPX_DLI_ILS, actual, 32));
+  OK (crpx_dli_get_mapping (w, CRPX_DLI_ILS, actual, 32));
   assert (actual[0] == map[0]);
   map[0] = CRPX_NODE_NONE;
-  assert (crpx_dli_evaluate (g, prepared, map, CRPX_RECONCILE_ALL_SPECIES, w, &r) == CRPX_ERROR_INVALID_ARGUMENT);
+  assert (crpx_dli_reconcile (g, prepared, map, CRPX_DLI_ALL_SPECIES, w, &r) == CRPX_ERROR_INVALID_ARGUMENT);
   assert (!crpx_dli_mapping_size (w));
   crpx_tree_free (g);
   crpx_tree_free (s);
@@ -420,7 +453,7 @@ test_independent_optima (void)
   crpx_dli_result r;
   OK (crpx_dli_species_new (s, &p));
   OK (crpx_dli_workspace_new (&w));
-  OK (crpx_dli_evaluate (g, p, map, CRPX_RECONCILE_REPRESENTED_SPECIES, w, &r));
+  OK (crpx_dli_reconcile (g, p, map, CRPX_DLI_REPRESENTED_SPECIES, w, &r));
   assert (r.duplication.duplications == 5 && r.duplication.losses == 17 && r.duplication.extra_lineages == 11);
   assert (r.ils.duplications == 6 && r.ils.losses == 19 && r.ils.extra_lineages == 11);
   assert (r.duplication.first != r.ils.first || r.duplication.second != r.ils.second);

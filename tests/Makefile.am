@@ -16,13 +16,13 @@ check_PROGRAMS += test_rootedness test_tree_summary test_tree_representatives te
   test_substitution_model test_likelihood test_likelihood_prepared test_likelihood_session test_continuous_traits test_reconstruction test_tree_extensions test_tree_allocation test_tree_edit
 check_PROGRAMS += test_quartet test_tanglegram test_dtl test_comparative test_asr_sampling
 if BUILD_GENE_SPECIES
-check_PROGRAMS += test_phylogenetics test_algorithms test_spr test_reconciliation_roots test_paralog_quartets
+check_PROGRAMS += test_phylogenetics test_algorithms test_spr test_reconciliation test_paralog_quartets
 # These suites exercise both ordinary and explicitly mapped operations.
 test_paralog_quartets_LDADD = ../src/libcurupixa_gene_species.la $(LDADD)
 test_phylogenetics_LDADD = ../src/libcurupixa_gene_species.la $(LDADD)
 test_algorithms_LDADD = ../src/libcurupixa_gene_species.la $(LDADD)
 test_spr_LDADD = ../src/libcurupixa_gene_species.la $(LDADD)
-test_reconciliation_roots_LDADD = ../src/libcurupixa_gene_species.la $(LDADD)
+test_reconciliation_LDADD = ../src/libcurupixa_gene_species.la $(LDADD)
 endif
 if BUILD_INFERENCE
 check_PROGRAMS += test_summary_review test_treespace_sampling test_amalgamation test_inference test_tree_search test_tree_priors test_clocks

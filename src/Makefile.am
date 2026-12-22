@@ -31,8 +31,8 @@ phylogenetics_sources = rooting.c assignment.c graph.c kmedoids.c hdbscan.c inde
 phylogenetics_sources += tree_summary.c tree_representatives.c treespace_rooting.c
 phylogenetics_headers += $(top_srcdir)/include/curupixa/tree_summary.h $(top_srcdir)/include/curupixa/tree_representatives.h $(top_srcdir)/include/curupixa/treespace_rooting.h
 phylogenetics_headers += $(top_srcdir)/include/curupixa/tree_edit.h $(top_srcdir)/include/curupixa/likelihood_session.h
-gene_species_headers = $(top_srcdir)/include/curupixa/reconciliation.h $(top_srcdir)/include/curupixa/reconciliation_roots.h $(top_srcdir)/include/curupixa/taxon_map.h $(top_srcdir)/include/curupixa/gene_species_distances.h $(top_srcdir)/include/curupixa/paralog_quartets.h $(top_srcdir)/include/curupixa/gene_species.h
-gene_species_sources = reconciliation.c reconciliation_roots.c reconciliation_dli.c taxon_map.c gene_species_distances.c paralog_quartets.c
+gene_species_headers = $(top_srcdir)/include/curupixa/reconciliation.h $(top_srcdir)/include/curupixa/taxon_map.h $(top_srcdir)/include/curupixa/gene_species_distances.h $(top_srcdir)/include/curupixa/paralog_quartets.h $(top_srcdir)/include/curupixa/gene_species.h
+gene_species_sources = reconciliation.c reconciliation_dli.c taxon_map.c gene_species_distances.c paralog_quartets.c
 inference_headers = $(top_srcdir)/include/curupixa/inference.h $(top_srcdir)/include/curupixa/amalgamation.h $(top_srcdir)/include/curupixa/tree_search.h $(top_srcdir)/include/curupixa/tree_prior.h $(top_srcdir)/include/curupixa/molecular_clock.h
 inference_headers += $(top_srcdir)/include/curupixa/treespace_sampling.h
 inference_sources = treespace_sampling.c  inference.c amalgamation.c tree_search.c tree_prior.c molecular_clock.c
@@ -53,23 +53,23 @@ if BUILD_PHYLOGENETICS
 lib_LTLIBRARIES += libcurupixa_runtime.la libcurupixa_phylogenetics.la
 libcurupixa_runtime_la_SOURCES =
 libcurupixa_runtime_la_LIBADD = global/libcrpxglobal.la libcurupixa_core.la
-libcurupixa_runtime_la_LDFLAGS = -version-info 0:0:0
+libcurupixa_runtime_la_LDFLAGS = -version-info 1:0:0
 libcurupixa_phylogenetics_la_SOURCES = $(phylogenetics_sources) $(phylogenetics_headers)
 libcurupixa_phylogenetics_la_LIBADD = libcurupixa_core.la libcurupixa_runtime.la
-libcurupixa_phylogenetics_la_LDFLAGS = -version-info 0:0:0 @OPENMP_CFLAGS@
+libcurupixa_phylogenetics_la_LDFLAGS = -version-info 1:0:0 @OPENMP_CFLAGS@
 endif
 
 if BUILD_GENE_SPECIES
 lib_LTLIBRARIES += libcurupixa_gene_species.la
 libcurupixa_gene_species_la_SOURCES = $(gene_species_sources) $(gene_species_headers)
 libcurupixa_gene_species_la_LIBADD = libcurupixa_phylogenetics.la
-libcurupixa_gene_species_la_LDFLAGS = -version-info 0:0:0 @OPENMP_CFLAGS@
+libcurupixa_gene_species_la_LDFLAGS = -version-info 1:0:0 @OPENMP_CFLAGS@
 endif
 if BUILD_INFERENCE
 lib_LTLIBRARIES += libcurupixa_inference.la
 libcurupixa_inference_la_SOURCES = $(inference_sources) $(inference_headers)
 libcurupixa_inference_la_LIBADD = libcurupixa_gene_species.la
-libcurupixa_inference_la_LDFLAGS = -version-info 0:0:0 @OPENMP_CFLAGS@
+libcurupixa_inference_la_LDFLAGS = -version-info 1:0:0 @OPENMP_CFLAGS@
 endif
 
 # Install an all-available-components umbrella for full and component-limited builds.

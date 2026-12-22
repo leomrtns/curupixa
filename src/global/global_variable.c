@@ -11,7 +11,7 @@
 #include "runtime_internal.h"
 
 crpx_global_t
-crpx_global_init (uint64_t seed, const char *level_string)
+crpx_global_new (uint64_t seed, const char *level_string)
 {
   crpx_global_t cglob = calloc (1, sizeof (*cglob));
   if (!cglob) { (void)CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION); return NULL; }
@@ -33,7 +33,7 @@ crpx_global_init (uint64_t seed, const char *level_string)
   if (status == CRPX_OK) status = crpx_set_random_generator_checked (cglob, 17, seed);
   if (status != CRPX_OK) {
     crpx_logger_error (cglob, "Could not initialise context: %s", crpx_status_string (status));
-    crpx_global_finalise (cglob);
+    crpx_global_free (cglob);
     return NULL;
   }
   return cglob;
@@ -47,7 +47,7 @@ crpx_global_retain (crpx_global_t cglob)
 }
 
 void
-crpx_global_finalise (crpx_global_t cglob)
+crpx_global_free (crpx_global_t cglob)
 {
   if (!cglob) return;
   if (atomic_fetch_sub_explicit (&cglob->runtime_state->references, 1, memory_order_acq_rel) != 1) return;

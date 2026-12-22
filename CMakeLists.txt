@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Build, test and install Curupixa's independent library components.
 cmake_minimum_required(VERSION 3.16)
-project(curupixa VERSION 0.3.1 LANGUAGES C)
+project(curupixa VERSION 0.4.0 LANGUAGES C)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
@@ -97,7 +97,7 @@ set(curupixa_phylogenetics_sources
   src/global/random_number.c
   src/global/random_number_generators.c)
 set(curupixa_gene_species_sources
-  src/reconciliation.c src/reconciliation_roots.c src/reconciliation_dli.c src/taxon_map.c src/gene_species_distances.c src/paralog_quartets.c)
+  src/reconciliation.c src/reconciliation_dli.c src/taxon_map.c src/gene_species_distances.c src/paralog_quartets.c)
 set(curupixa_inference_sources src/inference.c src/amalgamation.c src/tree_search.c)
 set(curupixa_headers
   include/curupixa/curupixa.h include/curupixa/phylogenetics.h include/curupixa/gene_species.h include/curupixa/inference.h include/curupixa/amalgamation.h
@@ -109,7 +109,7 @@ set(curupixa_headers
   include/curupixa/gff3_format.h include/curupixa/parsimony.h include/curupixa/reconciliation.h include/curupixa/minimiser_simplex.h include/curupixa/svd.h
   include/curupixa/assignment.h include/curupixa/graph.h include/curupixa/kmedoids.h include/curupixa/hdbscan.h
   include/curupixa/distance_generator.h include/curupixa/clustering_goptics.h include/curupixa/upgma.h include/curupixa/newick_space.h include/curupixa/lowlevel_algorithms.h
-  include/curupixa/splitset_distances.h include/curupixa/spr_distance.h include/curupixa/ancestry_index.h include/curupixa/reconciliation_roots.h include/curupixa/taxon_map.h
+  include/curupixa/splitset_distances.h include/curupixa/spr_distance.h include/curupixa/ancestry_index.h include/curupixa/taxon_map.h
   include/curupixa/character_data.h include/curupixa/character_analysis.h
   include/curupixa/substitution_model.h include/curupixa/likelihood.h include/curupixa/continuous_traits.h include/curupixa/reconstruction.h)
 set(curupixa_global_headers
@@ -169,7 +169,7 @@ list(APPEND curupixa_headers "${PROJECT_BINARY_DIR}/include/curupixa/curupixa.h"
 
 if(NOT CURUPIXA_BUILD_GENE_SPECIES)
   list(REMOVE_ITEM curupixa_headers include/curupixa/gene_species.h include/curupixa/taxon_map.h
-    include/curupixa/reconciliation.h include/curupixa/reconciliation_roots.h
+    include/curupixa/reconciliation.h
     include/curupixa/gene_species_distances.h include/curupixa/paralog_quartets.h)
 endif()
 if(NOT CURUPIXA_BUILD_INFERENCE)
@@ -215,6 +215,9 @@ foreach(library IN LISTS curupixa_libraries)
   target_compile_features(${library} PUBLIC c_std_17)
   set_target_properties(${library} PROPERTIES C_EXTENSIONS OFF POSITION_INDEPENDENT_CODE ON
     VERSION ${PROJECT_VERSION} SOVERSION 0)
+  if(library MATCHES "^curupixa_(runtime|phylogenetics|gene_species|inference)$")
+    set_target_properties(${library} PROPERTIES SOVERSION 1)
+  endif()
   target_compile_definitions(${library} PRIVATE _DEFAULT_SOURCE)
   target_include_directories(${library} PRIVATE "${PROJECT_SOURCE_DIR}/src" "${PROJECT_SOURCE_DIR}/src/global")
   target_include_directories(${library} PUBLIC
@@ -312,8 +315,8 @@ if(CURUPIXA_BUILD_TESTS)
   foreach(test_name rooting core tree tree_edit rootedness tree_summary tree_representatives agreement_reference rootedness_phylo summary_review treespace_sampling runtime concurrency statistics probability hashing rng_hash graph assignment kmedoids density_clustering sequence_hash suffix_index topology topology_proposal alignment
       compression gff3 phylogenetics minimiser svd clustering algorithms
       character_analysis substitution_model likelihood likelihood_prepared likelihood_session continuous_traits reconstruction tree_extensions tree_allocation
-      spr reconciliation_roots quartet tanglegram dtl amalgamation inference tree_search paralog_quartets comparative tree_priors asr_sampling clocks)
-    if(NOT CURUPIXA_BUILD_GENE_SPECIES AND test_name MATCHES "^(algorithms|phylogenetics|spr|reconciliation_roots|paralog_quartets)$")
+      spr reconciliation quartet tanglegram dtl amalgamation inference tree_search paralog_quartets comparative tree_priors asr_sampling clocks)
+    if(NOT CURUPIXA_BUILD_GENE_SPECIES AND test_name MATCHES "^(algorithms|phylogenetics|spr|reconciliation|paralog_quartets)$")
       continue()
     endif()
     if(NOT CURUPIXA_BUILD_INFERENCE AND test_name MATCHES "^(amalgamation|inference|tree_search|tree_priors|clocks|treespace_sampling|summary_review)$")
@@ -322,7 +325,7 @@ if(CURUPIXA_BUILD_TESTS)
     add_executable(test_${test_name} tests/test_${test_name}.c)
     target_include_directories(test_${test_name} PRIVATE src src/global)
     set(test_library curupixa_phylogenetics)
-    if(test_name MATCHES "^(algorithms|phylogenetics|spr|reconciliation_roots|paralog_quartets)$")
+    if(test_name MATCHES "^(algorithms|phylogenetics|spr|reconciliation|paralog_quartets)$")
       set(test_library curupixa_gene_species)
     elseif(test_name MATCHES "^(amalgamation|inference|tree_search|tree_priors|clocks|treespace_sampling|summary_review)$")
       set(test_library curupixa_inference)
@@ -393,7 +396,7 @@ if(CURUPIXA_INSTALL)
     "${PROJECT_BINARY_DIR}/curupixaConfig.cmake"
     INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/curupixa)
   write_basic_package_version_file("${PROJECT_BINARY_DIR}/curupixaConfigVersion.cmake"
-    VERSION ${PROJECT_VERSION} COMPATIBILITY SameMajorVersion)
+    VERSION ${PROJECT_VERSION} COMPATIBILITY SameMinorVersion)
   install(FILES "${PROJECT_BINARY_DIR}/curupixaConfig.cmake"
     "${PROJECT_BINARY_DIR}/curupixaConfigVersion.cmake"
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/curupixa)

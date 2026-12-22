@@ -17,7 +17,7 @@ Public headers live in `include/curupixa/`; implementations and private headers 
 
 [Build/install options](build-systems.md) · [Implementation, compatibility and future work](developer.md) · [References](references.md) · [Historical validation/licence records](history.md) · [Saved benchmark](../benchmarks/tree-pairs-2026-12-21/REPORT.md)
 
-A complete source include graph is an optional diagnostic: run `python3 tools/dependency_graph.py` to write `build/dependencies.svg`. No documentation-generation command is required after editing a header or source file.
+A complete source include graph is an optional diagnostic: run `python3 tools/dependency_graph.py` to write `build/dependencies.svg`. No documentation-generation command is required after editing a header or source file. The recommended reconciliation calls are `crpx_dli_reconcile()` and `crpx_dtl_reconcile()`: rooted genes use the supplied root, unrooted genes search edges. The component guides lead with these calls and explain specialised detailed/vector outputs. Callers upgrading from 0.3.x should read [API migration](developer.md#public-api-naming-and-migration).
 ## First program
 A complete program can include one component header. This example reads and writes a topology using the rooted default. `(A,B,C)` would also be rooted, with its polytomy retained. Use `[&U]` or a reader policy for unrooted input.
 
@@ -53,6 +53,6 @@ target_link_libraries(first_curupixa PRIVATE curupixa::phylogenetics)
 With an installed library, replace `add_subdirectory(...)` with `find_package(curupixa CONFIG REQUIRED)`. Build with `cmake -S . -B build` and `cmake --build build`. The [build-system guide](build-systems.md) covers installation, package prefixes and optional codecs; these choices do not change the C declarations above.
 
 ## Ownership, errors and concurrent calculations
-Constructors return owned objects through output pointers; release each successful object with its matching destructor. Headers identify borrowed views and their lifetimes. Reuse analysis workspaces for repeated calculations, with one mutable workspace/random stream per worker. Immutable prepared objects can be shared where documented.
+Status-returning constructors return owned objects through output pointers; legacy context-based pointer-returning constructors report failures through diagnostics/logger bindings. Release each successful object with its matching destructor. Headers identify borrowed views and their lifetimes. Reuse analysis workspaces for repeated calculations, with one mutable workspace/random stream per worker. Immutable prepared objects can be shared where documented.
 
 Check each returned `crpx_status`. Register a per-thread diagnostic handler to route ERROR/WARNING/INFO messages through the logger or your application. Library errors never terminate the host process. See the [logging contracts and example](phylogenetics.md#recoverable-errors-and-logging).
