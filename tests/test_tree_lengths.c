@@ -57,7 +57,7 @@ main (void)
   crpx_tree_length_options o;
   crpx_tree_length_options_init (&o);
   o.normalise_inputs = false;
-  for (int method = 0; method < 2; method++) {
+  for (int method = 0; method <= CRPX_LENGTHS_NNLS; method++) {
     crpx_tree_length_model *model = NULL;
     errors = 0;
     crpx_status_handler old = crpx_status_set_handler (error, NULL);
@@ -86,7 +86,7 @@ main (void)
     OK (crpx_tree_set_branch_length (large, n, 10 * v));
   }
   OK (crpx_tree_space_add (space, large, 3));
-  for (int method = 0; method < 2; method++) {
+  for (int method = 0; method <= CRPX_LENGTHS_NNLS; method++) {
     crpx_tree_length_model *raw = NULL;
     OK (crpx_tree_length_model_new (space, NULL, (crpx_tree_length_method)method, &o, &raw));
     OK (crpx_tree_length_model_assign (raw, t, &fitted));
@@ -170,9 +170,48 @@ main (void)
   }
   assert (negative);
   crpx_tree_free (fitted);
+  crpx_tree_length_model_free (model);
+  /* Constraining the incompatible split to zero refits the pendant edges.
+     The fitted star has pair distances (2 + 4 + 4)/3, not the clipped OLS fit. */
+  OK (crpx_tree_length_model_new (space, NULL, CRPX_LENGTHS_NNLS, &o, &model));
+  OK (crpx_tree_length_model_assign (model, t, &fitted));
+  assert (!crpx_tree_is_rooted (fitted));
+  for (crpx_node_id n = 0; n < crpx_tree_node_count (fitted); ++n) if (n != crpx_tree_root (fitted)) {
+    OK (crpx_tree_branch_length (fitted, n, &v));
+    near (v, crpx_tree_first_child (fitted, n) == CRPX_NODE_NONE ? 5.0 / 3 : 0);
+  }
+  crpx_tree_free (fitted);
   crpx_tree_free (t);
   crpx_tree_length_model_free (model);
   crpx_tree_space_free (space);
+  /* A matrix carries no rooting information. Fit the labelled star in a
+     different order after releasing the distance matrix. */
+  crpx_distance_matrix_t d = NULL;
+  const char *labels[] = {"C", "A", "B"};
+  const char *bad[] = {"A", "B", "A"};
+  OK (crpx_distance_matrix_new (3, &d));
+  assert (crpx_tree_length_model_new_from_distances (d, labels, CRPX_LENGTHS_OLS, &model) != CRPX_OK && !model);
+  OK (crpx_distance_matrix_set (d, 1, 0, 4));
+  OK (crpx_distance_matrix_set (d, 2, 0, 5));
+  OK (crpx_distance_matrix_set (d, 2, 1, 3));
+  assert (crpx_tree_length_model_new_from_distances (d, bad, CRPX_LENGTHS_NNLS, &model) != CRPX_OK && !model);
+  OK (crpx_tree_length_model_new_from_distances (d, labels, CRPX_LENGTHS_OLS, &model));
+  crpx_distance_matrix_free (d);
+  OK (crpx_tree_from_newick ("[&R](A,B,C):7;", &t, NULL));
+  OK (crpx_tree_length_model_assign (model, t, &fitted));
+  assert (crpx_tree_is_rooted (fitted));
+  near (distance (fitted, "A", "B"), 3);
+  near (distance (fitted, "A", "C"), 4);
+  OK (crpx_tree_branch_length (fitted, crpx_tree_root (fitted), &v));
+  near (v, 7);
+  crpx_tree_free (fitted);
+  OK (crpx_tree_set_rooted (t, false));
+  OK (crpx_tree_length_model_assign (model, t, &fitted));
+  assert (!crpx_tree_is_rooted (fitted));
+  near (distance (fitted, "B", "C"), 5);
+  crpx_tree_free (fitted);
+  crpx_tree_free (t);
+  crpx_tree_length_model_free (model);
   /* The preparation owns statistics/names, so its input collection can be released before repeated assignment. */
   OK (crpx_tree_space_new (&space));
   OK (crpx_tree_space_add_newick (space, "((A:1,B:1):2,C:3);", NULL));

@@ -25,6 +25,8 @@ crpx_status crpx_distance_matrix_set (crpx_distance_matrix_t matrix, size_t row,
 crpx_status crpx_distance_matrix_get (const struct crpx_distance_matrix_struct *matrix, size_t row, size_t column,
                                       double *value);
 crpx_status crpx_distance_matrix_fill (crpx_distance_matrix_t matrix, double value);
+/* Borrow the strict lower triangle in row order (1,0), (2,0), (2,1), ...
+   until the matrix is freed. count is optional. */
 const double *crpx_distance_matrix_data (const struct crpx_distance_matrix_struct *matrix, size_t *count);
 
 /* Keep means, minima and counts separately; no overloaded matrix triangles. Each observed pair contributes once. NaN observations are

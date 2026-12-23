@@ -1,18 +1,23 @@
 # Copyright (C) 2026 Leonardo de Oliveira Martins
 # SPDX-License-Identifier: MIT
 # Build and run regression suites for the retained Autotools workflow.
-AM_CPPFLAGS = -I$(top_srcdir)/include/curupixa -I$(top_srcdir)/include/curupixa/global -I$(top_srcdir)/src -I$(top_builddir)/src/global
+AM_CPPFLAGS = -I$(top_srcdir)/include -I$(top_srcdir)/include/curupixa -I$(top_srcdir)/include/curupixa/global -I$(top_srcdir)/src -I$(top_builddir)/src/global
 AM_CFLAGS = @AM_CFLAGS@ @OPENMP_CFLAGS@ -UNDEBUG
 # Tests call foundation/runtime entry points directly as well as tree APIs;
 # shared ELF linking must name each directly used library, not rely on DT_NEEDED.
 LDADD = ../src/libcurupixa_phylogenetics.la ../src/libcurupixa_runtime.la ../src/libcurupixa_core.la @OPENMP_CFLAGS@
-check_PROGRAMS = test_numerics test_empirical_statistics
+check_PROGRAMS = test_numerics test_empirical_statistics test_dendrogram test_density_clustering test_suffix_index test_minimiser test_compression
+test_compression_LDADD = ../src/libcurupixa_core.la
+test_dendrogram_LDADD = ../src/libcurupixa_core.la
+test_density_clustering_LDADD = ../src/libcurupixa_core.la
+test_suffix_index_LDADD = ../src/libcurupixa_core.la
+test_minimiser_LDADD = ../src/libcurupixa_core.la
 test_numerics_LDADD = ../src/libcurupixa_core.la
 test_empirical_statistics_LDADD = ../src/libcurupixa_core.la
 if BUILD_PHYLOGENETICS
-check_PROGRAMS += test_tree_lengths test_rootedness test_tree_summary test_tree_representatives test_agreement_reference test_rootedness_phylo test_rooting test_core test_tree test_runtime test_concurrency test_statistics test_probability test_hashing test_rng_hash test_graph test_assignment test_kmedoids test_density_clustering test_sequence_hash \
-  test_suffix_index test_topology test_topology_proposal test_alignment test_compression test_gff3 \
-  test_minimiser test_svd test_clustering test_character_analysis \
+check_PROGRAMS += test_tree_lengths test_rootedness test_tree_summary test_tree_representatives test_agreement_reference test_rootedness_phylo test_rooting test_core test_tree test_runtime test_concurrency test_statistics test_probability test_hashing test_rng_hash test_graph test_assignment test_kmedoids test_sequence_hash \
+  test_topology test_topology_proposal test_alignment test_gff3 \
+  test_svd test_clustering test_character_analysis \
   test_substitution_model test_likelihood test_likelihood_prepared test_likelihood_session test_continuous_traits test_reconstruction test_tree_extensions test_tree_allocation test_tree_edit
 check_PROGRAMS += test_quartet test_tanglegram test_dtl test_comparative test_asr_sampling
 if BUILD_GENE_SPECIES

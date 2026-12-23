@@ -8,15 +8,15 @@ Include the header for the component you use and link its CMake target. For all 
 
 | Component guide | What it provides | Header and CMake target |
 | --- | --- | --- |
-| [Core](core.md) | Fit regressions, solve matrix problems, evaluate distributions and draw from independent random streams. | [core.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/core.h) · `curupixa::core` |
-| [Runtime](runtime.md) | Configure logging, select a pseudo-random number generator, hash bytes or manipulate individual bits. | [global/global_variable.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/global/global_variable.h) · `curupixa::runtime` |
-| [General phylogenetics](phylogenetics.md) | Read, compare and summarise trees, analyse sequences and reconstruct ancestral states. Includes hash tables, graphs and clustering. | [phylogenetics.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/phylogenetics.h) · `curupixa::phylogenetics` |
+| [Core](core.md) | Fit models, draw random samples, hash keys, read files, solve assignments and cluster observations. | [core.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/core.h) · `curupixa::core` |
+| [Runtime](runtime.md) | Configure logging, select a pseudo-random number generator, enumerate combinations or manipulate individual bits. | [global/global_variable.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/global/global_variable.h) · `curupixa::runtime` |
+| [General phylogenetics](phylogenetics.md) | Read, compare and summarise trees, analyse sequences and reconstruct ancestral states. Convert dendrograms into labelled trees. | [phylogenetics.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/phylogenetics.h) · `curupixa::phylogenetics` |
 | [Gene and species trees](gene_species.md) | Map gene copies to species, reconcile duplications, losses and incomplete lineage sorting, and compare trees with paralogs. | [gene_species.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/gene_species.h) · `curupixa::gene_species` |
 | [Inference](inference.md) | Fit and sample tree distributions, specify tree priors and molecular clocks, search topologies and evaluate Metropolis proposals. | [inference.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/inference.h) · `curupixa::inference` |
 
 ### Dependencies
 
-Arrows show which headers include others in a full installation. CMake links the prerequisites automatically. In a core-only build, `curupixa.h` exposes the numerical API.
+Arrows show which headers include others in a full installation. CMake links the prerequisites automatically. In a core-only build, `curupixa.h` exposes every Core interface.
 
 ![curupixa.h includes inference.h, then gene_species.h, then phylogenetics.h, which includes core.h and global/global_variable.h](dependencies.svg)
 

@@ -1,11 +1,9 @@
 /* Copyright (C) 2026 Leonardo de Oliveira Martins; SPDX-License-Identifier: MIT */
 /*! \file core.h
-   \brief Portable numerical foundation, independent of trees and runtime contexts.
+   \brief Portable general-purpose algorithms for C17 clients.
 
-   Include an individual header below when only one facility is needed. Link curupixa::core (pkg-config curupixa-core). The foundation owns
-   QR, SVD, covariance/regression, explicit streams and probability primitives shared with Itauba. global/global_variable.h adds optional
-   logging/runtime contexts; it requires curupixa::runtime and is not imported here. No API terminates the process. See docs/core.md
-   for dimensions, layering and examples. */
+   Link curupixa::core (pkg-config curupixa-core). The individual headers below
+   specify ownership and errors. See docs/core.md for usage and examples. */
 #ifndef CURUPIXA_CORE_H
 #define CURUPIXA_CORE_H
 #include "status.h"
@@ -15,4 +13,25 @@
 #include "svd.h"
 #include "gaussian.h"
 #include "empirical_statistics.h"
+#include "global/hash_functions_generators.h"
+#include "char_vector.h"
+#include "bipartition.h"
+#include "hashtable.h"
+#include "hll.h"
+#include "rolling_hash.h"
+#include "suffix_tree.h"
+#include "lowlevel_algorithms.h"
+#include "file_compression.h"
+#include "quickselect_quantile.h"
+#include "empirical_frequency.h"
+#include "minimiser_simplex.h"
+#include "quasi_sequence.h"
+#include "distance_matrix.h"
+#include "distance_generator.h"
+#include "assignment.h"
+#include "graph.h"
+#include "kmedoids.h"
+#include "hdbscan.h"
+#include "clustering_goptics.h"
+#include "dendrogram.h"
 #endif

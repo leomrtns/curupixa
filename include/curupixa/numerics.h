@@ -44,6 +44,15 @@ typedef struct {
     exceeding representable storage are rejected before input traversal. */
 crpx_status crpx_lstsq (const double *a, size_t m, size_t n, const double *y, double *x);
 
+/*! \brief Minimise ||a*x-y||_2 subject to x>=0, with the same dimensions,
+    rank requirements, finite inputs and output contract as crpx_lstsq.
+    Lawson-Hanson active set on pivoted QR. An inactive column enters when
+    its residual correlation divided by its norm exceeds 32*n*DBL_EPSILON
+    times the norm of the projected response. At most 3*n*n triangular
+    solves, then CRPX_ERROR_CONVERGENCE. O(m*n) scratch, O(m*n^2) QR
+    and O(n^2) per active-set update. See docs/numerics.md. */
+crpx_status crpx_nnls (const double *a, size_t m, size_t n, const double *y, double *x);
+
 /*! \brief Compute the thin decomposition a=U*diag(s)*Vt by bounded Jacobi sweeps.
     a supplies m*n finite values; r=min(m,n). Caller supplies u[m*r], s[r]
     and vt[r*n]. Singular values decrease and are nonnegative. All outputs are

@@ -1,7 +1,7 @@
 /* Copyright (C) 2022-2026 Leonardo de Oliveira Martins
  * SPDX-License-Identifier: MIT AND BSD-3-Clause AND CC0-1.0 */
 /*! \file hash_bytes.c
-   Byte-array hashes with explicit seeds. See docs/runtime.md for original sources, licences and changed outputs. Tan fast-hash: MIT;
+   Byte-array hashes with explicit seeds. See docs/containers.md for original sources, licences and changed outputs. Tan fast-hash: MIT;
    Hsieh SuperFastHash: BSD-3-Clause; Jenkins, FNV, MurmurHash and SipHash: public domain/CC0. */
 #include "hash_functions_generators.h"
 #include "hash_bytes_internal.h"
@@ -167,7 +167,7 @@ crpx_hsieh_hash32_seed32 (const void *key, size_t len, void *seed)
 
 uint64_t
 crpx_murmurhash3_128bits (const void *key, const size_t len, const uint32_t seed, void *out) // out[] is 128 bits
-{ // MurmurHash3 from Austin Appleby's public-domain SMHasher MurmurHash3_x64_128; see docs/runtime.md
+{ // MurmurHash3 from Austin Appleby's public-domain SMHasher MurmurHash3_x64_128; see docs/containers.md
   const uint8_t *data = key ? key : (const void *)"";
   const size_t nblocks = len / 16;
   size_t i;

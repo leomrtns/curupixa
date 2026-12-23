@@ -11,11 +11,12 @@
 
 struct crpx_tree_length_model {
   size_t taxa, words, features, capacity;
-  bool rooted;
+  bool rooted, from_matrix;
   crpx_tree_length_method method;
   char **names;
   crpx_hashtable_t table;
-  double *means, *mass, *distances;
+  double *means, *mass;
+  crpx_distance_matrix_t distances;
 };
 typedef struct {
   size_t nodes, groups;
@@ -199,7 +200,7 @@ crpx_tree_length_model_free (crpx_tree_length_model *m)
   free (m->names);
   free (m->means);
   free (m->mass);
-  free (m->distances);
+  crpx_distance_matrix_free (m->distances);
   crpx_hashtable_free (m->table);
   free (m);
 }
@@ -219,6 +220,81 @@ reserve (crpx_tree_length_model *m)
   m->capacity = cap;
   return CRPX_OK;
 }
+/* Translate row names once per matrix. The model stores just one triangle
+   in canonical label order, independently of the topology to be fitted. */
+static crpx_status
+add_distances (crpx_tree_length_model *m, const struct crpx_distance_matrix_struct *d,
+               const char *const *labels, const crpx_tree *tree, const crpx_node_id *order,
+               double fraction, double scale)
+{
+  size_t *id = malloc (m->taxa * sizeof (*id));
+  if (!id) return CRPX_ERROR_ALLOCATION;
+  crpx_status status = CRPX_OK;
+  for (size_t i = 0; i < m->taxa; ++i) {
+    id[i] = taxon (m, labels ? labels[i] : crpx_tree_label (tree, order[i]));
+    if (id[i] == SIZE_MAX) { status = CRPX_ERROR_INVALID_ARGUMENT; break; }
+    for (size_t j = 0; j < i; ++j) {
+      double value, previous;
+      status = crpx_distance_matrix_get (d, i, j, &value);
+      if (status != CRPX_OK) break;
+      if (!isfinite (value)) { status = CRPX_ERROR_INVALID_ARGUMENT; break; }
+      status = crpx_distance_matrix_get (m->distances, id[i], id[j], &previous);
+      if (status != CRPX_OK) break;
+      double mean = previous + fraction * (value / scale - previous);
+      if (!isfinite (mean)) { status = CRPX_ERROR_OVERFLOW; break; }
+      status = crpx_distance_matrix_set (m->distances, id[i], id[j], mean);
+      if (status != CRPX_OK) break;
+    }
+    if (status != CRPX_OK) break;
+  }
+  free (id);
+  return status;
+}
+
+static crpx_status
+prepare_distances (crpx_tree_length_model *m)
+{
+  crpx_status status = crpx_distance_matrix_new (m->taxa, &m->distances);
+  if (status == CRPX_OK) status = crpx_distance_matrix_fill (m->distances, 0);
+  return status;
+}
+
+crpx_status
+crpx_tree_length_model_new_from_distances (const struct crpx_distance_matrix_struct *d,
+                                           const char *const *labels, crpx_tree_length_method method,
+                                           crpx_tree_length_model **out)
+{
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  *out = NULL;
+  if (!d || !labels || crpx_distance_matrix_size (d) < 2 ||
+      (method != CRPX_LENGTHS_OLS && method != CRPX_LENGTHS_NNLS))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  crpx_tree_length_model *m = calloc (1, sizeof (*m));
+  if (!m) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+  m->method = method;
+  m->from_matrix = true;
+  m->taxa = crpx_distance_matrix_size (d);
+  m->words = (m->taxa + 63) / 64;
+  m->names = calloc (m->taxa, sizeof (*m->names));
+  crpx_status status = m->names ? CRPX_OK : CRPX_ERROR_ALLOCATION;
+  for (size_t i = 0; status == CRPX_OK && i < m->taxa; ++i) {
+    if (!labels[i] || !*labels[i]) { status = CRPX_ERROR_INVALID_ARGUMENT; break; }
+    m->names[i] = malloc (strlen (labels[i]) + 1);
+    if (!m->names[i]) { status = CRPX_ERROR_ALLOCATION; break; }
+    strcpy (m->names[i], labels[i]);
+  }
+  if (status == CRPX_OK) {
+    qsort (m->names, m->taxa, sizeof (*m->names), compare_names);
+    for (size_t i = 1; i < m->taxa; ++i)
+      if (!strcmp (m->names[i - 1], m->names[i])) { status = CRPX_ERROR_INVALID_ARGUMENT; break; }
+  }
+  if (status == CRPX_OK) status = prepare_distances (m);
+  if (status == CRPX_OK) status = add_distances (m, d, labels, NULL, NULL, 1, 1);
+  if (status == CRPX_OK) *out = m;
+  else crpx_tree_length_model_free (m);
+  return CRPX_REPORT_STATUS (status);
+}
+
 crpx_status
 crpx_tree_length_model_new (const crpx_tree_space *space, const double *likelihoods, crpx_tree_length_method method,
                             const crpx_tree_length_options *options, crpx_tree_length_model **out)
@@ -228,7 +304,7 @@ crpx_tree_length_model_new (const crpx_tree_space *space, const double *likeliho
   crpx_tree_length_options defaults;
   crpx_tree_length_options_init (&defaults);
   if (!options) options = &defaults;
-  if (!space || !crpx_tree_space_size (space) || method < CRPX_LENGTHS_FEATURE_MEAN || method > CRPX_LENGTHS_OLS ||
+  if (!space || !crpx_tree_space_size (space) || method < CRPX_LENGTHS_FEATURE_MEAN || method > CRPX_LENGTHS_NNLS ||
       options->missing < CRPX_LENGTHS_REQUIRE || options->missing > CRPX_LENGTHS_UNIT_IF_ABSENT)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_tree_length_model *m = calloc (1, sizeof (*m));
@@ -254,13 +330,7 @@ crpx_tree_length_model_new (const crpx_tree_space *space, const double *likeliho
     }
   if (status == CRPX_OK) qsort (m->names, m->taxa, sizeof (*m->names), compare_names);
   if (status == CRPX_OK && method == CRPX_LENGTHS_FEATURE_MEAN) status = crpx_hashtable_new (16, 0, &m->table);
-  if (status == CRPX_OK && method == CRPX_LENGTHS_OLS) {
-    if (m->taxa > SIZE_MAX / m->taxa / sizeof (double)) status = CRPX_ERROR_OVERFLOW;
-    else {
-      m->distances = calloc (m->taxa * m->taxa, sizeof (double));
-      if (!m->distances) status = CRPX_ERROR_ALLOCATION;
-    }
-  }
+  if (status == CRPX_OK && method != CRPX_LENGTHS_FEATURE_MEAN) status = prepare_distances (m);
   /* Rescale actual effective masses in log space: neither multiplicity*likelihood overflow nor an irrelevant zero-mass row sets scale. */
   double maxlog = -INFINITY;
   for (size_t i = 0; status == CRPX_OK && i < crpx_tree_space_size (space); i++) {
@@ -316,7 +386,7 @@ crpx_tree_length_model_new (const crpx_tree_space *space, const double *likeliho
       }
       features_free (&f);
     } else {
-      /* OLS needs only the pooled metric: do not retain the distribution's potentially huge union of clades. */
+      /* Least squares pools the metric, so the union of observed clades can be discarded. */
       status = crpx_tree_validate_policy (t, CRPX_TREE_REQUIRE_UNIQUE_TIPS);
       if (status == CRPX_OK && crpx_tree_leaf_count (t) != m->taxa) status = CRPX_ERROR_INVALID_ARGUMENT;
       for (size_t v = 0; status == CRPX_OK && v < crpx_tree_node_count (t); v++)
@@ -324,21 +394,11 @@ crpx_tree_length_model_new (const crpx_tree_space *space, const double *likeliho
             taxon (m, crpx_tree_label (t, (crpx_node_id)v)) == SIZE_MAX)
           status = CRPX_ERROR_INVALID_ARGUMENT;
     }
-    if (status == CRPX_OK && method == CRPX_LENGTHS_OLS) {
+    if (status == CRPX_OK && method != CRPX_LENGTHS_FEATURE_MEAN) {
       crpx_distance_matrix_t d = NULL;
       crpx_node_id *order = NULL;
       status = crpx_tree_patristic_matrix (t, unit ? 1 : NAN, &d, &order);
-      double next = mass + weight;
-      for (size_t a = 0; status == CRPX_OK && a < m->taxa; a++)
-        for (size_t b = 0; b < a; b++) {
-          double value;
-          status = crpx_distance_matrix_get (d, a, b, &value);
-          if (status != CRPX_OK) break;
-          size_t x = taxon (m, crpx_tree_label (t, order[a])), y = taxon (m, crpx_tree_label (t, order[b]));
-          double *entry = m->distances + x * m->taxa + y;
-          *entry += (weight / next) * (value / scale - *entry);
-          m->distances[y * m->taxa + x] = *entry;
-        }
+      if (status == CRPX_OK) status = add_distances (m, d, NULL, t, order, weight / (mass + weight), scale);
       crpx_distance_matrix_free (d);
       crpx_tree_node_ids_free (order);
     }
@@ -354,10 +414,11 @@ crpx_tree_length_model_assign (const crpx_tree_length_model *m, const crpx_tree 
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!m || !t || crpx_tree_is_rooted (t) != m->rooted) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!m || !t || (!m->from_matrix && crpx_tree_is_rooted (t) != m->rooted))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   features f = {0};
   crpx_status status = extract (m, t, m->method == CRPX_LENGTHS_FEATURE_MEAN && m->rooted, &f);
-  double *fit = NULL, *a = NULL, *y = NULL;
+  double *fit = NULL, *a = NULL;
   crpx_tree *copy = NULL;
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   fit = malloc ((f.groups ? f.groups : 1) * sizeof (*fit));
@@ -383,19 +444,19 @@ crpx_tree_length_model_assign (const crpx_tree_length_model *m, const crpx_tree 
     if (!f.groups || rows < f.groups) { status = CRPX_ERROR_UNSUPPORTED; goto done; }
     if (rows > SIZE_MAX / f.groups / sizeof (double)) { status = CRPX_ERROR_OVERFLOW; goto done; }
     a = malloc (rows * f.groups * sizeof (*a));
-    y = malloc (rows * sizeof (*y));
+    const double *y = crpx_distance_matrix_data (m->distances, NULL);
     if (!a || !y) { status = CRPX_ERROR_ALLOCATION; goto done; }
     /* A column is the cut indicator for one identifiable split. Grouping removed root/unary duplicate columns before QR. */
     size_t row = 0;
     for (size_t i = 0; i < m->taxa; i++)
       for (size_t j = 0; j < i; j++, row++) {
-        y[row] = m->distances[i * m->taxa + j];
         for (size_t g = 0; g < f.groups; g++) {
           const uint64_t *bits = f.masks + g * m->words;
           a[row * f.groups + g] = ((bits[i / 64] >> (i % 64)) & 1) != ((bits[j / 64] >> (j % 64)) & 1);
         }
       }
-    status = crpx_lstsq (a, rows, f.groups, y, fit);
+    status = m->method == CRPX_LENGTHS_NNLS ? crpx_nnls (a, rows, f.groups, y, fit)
+                                            : crpx_lstsq (a, rows, f.groups, y, fit);
     if (status != CRPX_OK) goto done;
     bool negative = false;
     for (size_t g = 0; g < f.groups; g++) if (fit[g] < 0) negative = true;
@@ -416,6 +477,5 @@ done:
   features_free (&f);
   free (fit);
   free (a);
-  free (y);
   return CRPX_REPORT_STATUS (status);
 }

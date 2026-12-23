@@ -304,6 +304,10 @@ test_distance_construction (void)
   OK (crpx_tree_rf_distance (tree, source, true, &distance));
   CHECK (!distance);
   crpx_tree_free (tree);
+  OK (crpx_tree_complete_linkage (distances, labels, &tree));
+  CHECK (crpx_tree_is_rooted (tree));
+  compare_tree_matrix (tree, distances, labels, 4);
+  crpx_tree_free (tree);
   OK (crpx_tree_single_linkage (distances, labels, &tree));
   CHECK (crpx_tree_is_rooted (tree));
   compare_tree_matrix (tree, distances, labels, 4);

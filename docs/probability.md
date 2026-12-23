@@ -29,7 +29,7 @@ crpx_status draw_category (crpx_rng_stream *stream, size_t *index)
 
 Walker alias sampling takes linear preparation and constant work per draw. `crpx_discrete_sampler_pdf()` retrieves a category probability. To draw directly from standard families, call `crpx_rng_norm()`, `crpx_rng_lnorm()`, `crpx_rng_gamma()` or `crpx_rng_pois()`.
 
-For bounded integer draws, xoshiro256++ streams use multiply-high reduction with rejection. The calculation uses 32-bit limbs for portability. See [generator choices](generators.md#generators-and-hashes) for context-based alternatives.
+For bounded integer draws, xoshiro256++ streams use multiply-high reduction with rejection. Core uses a full-width product where available and 32-bit limbs elsewhere. See [generator choices](generators.md#generators-and-hashes) for context-based alternatives.
 
 For a one-word SplitMix64 stream, assign a seed directly to the caller-owned `uint64_t` word, then pass its address to `crpx_splitmix_uniform()`, `crpx_splitmix_normal()`, `crpx_splitmix_gamma()` or `crpx_splitmix_trunc_normal()`. The single word holds the complete state, including for normal draws. The truncated normal has support $[0,\infty)$. The SplitMix gamma sampler uses unit scale. The gamma distribution functions take an explicit rate. Invalid parameters and exhausted rejection attempts return NaN.
 

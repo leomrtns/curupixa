@@ -2,9 +2,12 @@
   - [Core](core.md)
     - [Numerics and statistics](numerics.md)
     - [Probability and random streams](probability.md)
+    - [Hash tables, containers and statistics](containers.md)
+    - [Files and byte strings](files.md)
+    - [Graphs, assignment and clustering](graphs.md)
   - [Runtime](runtime.md)
     - [Context and logging](context.md)
-    - [Random generators, hashes and bits](generators.md)
+    - [Random generators, iterators and bits](generators.md)
   - [General phylogenetics](phylogenetics.md)
     - Tree structure and comparison
       - [Trees and collections](trees.md)
@@ -17,9 +20,6 @@
       - [Discrete character models](characters.md)
       - [Ancestral states and comparative methods](traits.md)
       - [Duplication, transfer and loss](dtl.md)
-    - Shared algorithms
-      - [Hash tables, containers and statistics](containers.md)
-      - [Graphs, assignment and clustering](graphs.md)
   - [Gene and species trees](gene_species.md)
     - [Gene duplication, loss and ILS](reconciliation.md)
     - [Distances and paralog quartets](paralogs.md)

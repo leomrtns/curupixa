@@ -5,6 +5,7 @@
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
 | [Least squares and SVD](#linear-algebra) | [numerics.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/numerics.h) | `crpx_lstsq()`, `crpx_svd_array()` |
+| [Non-negative least squares](#non-negative-least-squares) | [numerics.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/numerics.h) | `crpx_nnls()` |
 | [Dense and sparse matrices](#linear-algebra) | [svd.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/svd.h) | `crpx_matrix_from_array()`, `crpx_sparse_matrix_new()`, `crpx_svd_decompose()` |
 | [Gaussian regression and prediction](#covariance-and-regression) | [gaussian.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/gaussian.h) | `crpx_covariance_new()`, `crpx_gaussian_regression()`, `crpx_gaussian_predict()` |
 | [Tails and effect shrinkage](#empirical-statistics) | [empirical_statistics.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/empirical_statistics.h) | `crpx_pareto_tail_fit()`, `crpx_normal_shrinkage()` |
@@ -32,6 +33,30 @@ For element access use `crpx_matrix_get()` and `crpx_matrix_set()` or borrow the
 Use `crpx_sparse_matrix_from_dense()` to compress a dense matrix. `crpx_sparse_matrix_offsets()` gives the column boundaries into `crpx_sparse_matrix_row_indices()` and `crpx_sparse_matrix_values()`. For sparse matrix-vector products use `crpx_sparse_matrix_multiply_vector()` on compressed columns. `crpx_svd_decompose_sparse()` materialises a dense matrix, so budget storage for every entry. Release the original with `crpx_sparse_matrix_free()`. For $m\ge n$, dense QR and each full one-sided Jacobi sweep cost $O(mn^2)$.
 
 The array API reads finite observation-by-variable matrices and writes results on success. QR rejects dependent columns. SVD reports completed sweeps and the maximum correlation encountered between resolved columns. Its dimensionless stopping criterion deflates directions below four machine epsilons times the scaled input Frobenius norm. This avoids stalls on subnormal residuals while preserving uniformly tiny well-conditioned inputs. For large dense problems, benchmark these kernels against BLAS/LAPACK on representative matrices.
+
+### Non-negative least squares
+
+Use `crpx_nnls(A, m, n, y, x)` to minimise $\|Ax-y\|_2^2$ with every coefficient $x_j\geq 0$. The dimensions and rank requirements match `crpx_lstsq()`. Both solvers require finite inputs and $m\geq n>0$ with independent columns. They write the result only on success.
+
+```c
+#include <curupixa/core.h>
+
+crpx_status fit_nonnegative_line (double coefficients[2])
+{
+  /* The first column fits an intercept. Both coefficients must be nonnegative. */
+  const double design[] = {1,0, 1,1, 1,2};
+  const double response[] = {3,2,1};
+  return crpx_nnls (design, 3, 2, response, coefficients);
+}
+```
+
+Ordinary least squares gives intercept 3 and slope −1. Constraining the slope to zero requires refitting the intercept to the mean, 2. Simply clipping the slope leaves twice the optimal residual sum of squares in this example. The same distinction matters when [fitting non-negative branches](rooting.md#assigning-branch-lengths).
+
+Both solvers first reduce the design by column-pivoted Householder QR. A feasible ordinary fit also solves NNLS. Otherwise the Lawson–Hanson active set starts at zero. For residual $r=y-Ax$, optimality requires $A_j^T r=0$ on positive coefficients and $A_j^T r\leq0$ at zero. A positive violation scaled by the column norm admits a variable. When a trial crosses zero, move to the first boundary and refit the remaining free variables. Givens rotations update the triangular system after each change.
+
+QR takes $O(mn^2)$ time and $O(mn)$ scratch space. Each active-set update takes $O(n^2)$ time. After $3n^2$ restricted solves without convergence the function returns `CRPX_ERROR_CONVERGENCE`. `CRPX_ERROR_RANK` indicates a numerically dependent design. See [numerics.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/numerics.h) for the numerical tolerances.
+
+- [Lawson and Hanson (1995), *Solving Least Squares Problems*](https://doi.org/10.1137/1.9781611971217), Chapter 23. Active sets and orthogonal transformations for NNLS.
 
 ## Covariance and regression
 

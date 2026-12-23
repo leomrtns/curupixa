@@ -4,25 +4,21 @@
    Integer permutations and multiplication mixers used to construct hashes. */
 
 /* Modified C17 adapters: integer permutations retain their mathematical constants and Curupixa's historical offsets. Wellons: Unlicense;
-   Stafford/SplitMix: public domain; Appleby: public domain; Pelican: Apache-2.0. See docs/runtime.md for the original sources and
+   Stafford/SplitMix: public domain; Appleby: public domain; Pelican: Apache-2.0. See docs/containers.md for the original sources and
    scope of the provenance review. */
-#include "lowlevel.h"
 #include "hash_functions_generators.h"
 #include "hash_bytes_internal.h"
-#include "internal_random_constants.h" // not available to the user, only locally
 
 uint64_t
 crpx_mumhash64_mixer (uint64_t a, uint64_t b)
 {
-  __uint128_t product = (__uint128_t)a * b;
-  return (uint64_t)product + (uint64_t)(product >> 64);
+  return (a * b) + crpx_product_high (a, b);
 }
 
 uint64_t
 crpx_wyhash64_mixer (uint64_t a, uint64_t b)
 { // from  Wang Yi wyhash, very similar to mumhash
-  __uint128_t product = (__uint128_t)a * b;
-  return (uint64_t)product ^ (uint64_t)(product >> 64);
+  return (a * b) ^ crpx_product_high (a, b);
 }
 
 uint32_t

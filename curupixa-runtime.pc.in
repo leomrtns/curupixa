@@ -4,9 +4,9 @@ libdir=@libdir@
 includedir=@includedir@
 
 Name: curupixa-runtime
-Description: Context logging and historical random/hash runtime
+Description: Context logging and context-based random generators
 Version: @PACKAGE_VERSION@
 Requires: curupixa-core
 Libs: -L${libdir} -lcurupixa_runtime
-Libs.private: @CURUPIXA_PC_LIBS_PRIVATE@
+Libs.private: -lm
 Cflags: -I${includedir} -I${includedir}/curupixa

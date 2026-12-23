@@ -5,6 +5,7 @@
 /*! \file random_stream.c
    \brief Portable explicit streams; no context, allocation, OS dependency or hidden cache. */
 #include "random_stream.h"
+#include "global/hash_bytes_internal.h"
 #include "global/random_number_generators.h"
 #include <stddef.h>
 #include <math.h>
@@ -77,19 +78,12 @@ crpx_status
 crpx_rng_stream_range (crpx_rng_stream *stream, uint64_t bound, uint64_t *result)
 {
   if (!stream || !bound || !result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  /* Lemire multiply-high rejection, expressed with 32-bit limbs so the core also builds on compilers without uint128. Keep historical
-     integer draws. */
+  /* Lemire multiply-high rejection shares the portable product with byte hashing. */
   uint64_t low, high, threshold = (uint64_t)(-bound) % bound;
   do {
     uint64_t value = crpx_rng_stream_next (stream);
-    uint64_t a = value >> 32, b = (uint32_t)value;
-    uint64_t c = bound >> 32, d = (uint32_t)bound;
-    uint64_t product = b * d, low_word = (uint32_t)product;
-    uint64_t middle = a * d + (product >> 32);
-    uint64_t carry = middle >> 32;
-    middle = b * c + (uint32_t)middle;
-    low = (middle << 32) | low_word;
-    high = a * c + carry + (middle >> 32);
+    low = value * bound;
+    high = crpx_product_high (value, bound);
   } while (low < threshold);
   *result = high;
   return CRPX_OK;

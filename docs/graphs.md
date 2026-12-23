@@ -1,6 +1,6 @@
 # Graphs, assignment and clustering
 
-[Capability map](README.md) · [Phylogenetics](phylogenetics.md) · Include `<curupixa/phylogenetics.h>` and link `curupixa::phylogenetics`.
+[Core](core.md) · Include `<curupixa/core.h>` and link `curupixa::core`.
 
 Use row-major costs to pair objects, a graph for explicit edges or a distance generator for pairwise queries. A prepared distance generator can serve several clustering methods.
 
@@ -9,6 +9,7 @@ Use row-major costs to pair objects, a graph for explicit edges or a distance ge
 | [Minimum-cost pairing](#assignment) | [assignment.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/assignment.h), [lowlevel_algorithms.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/lowlevel_algorithms.h) | `crpx_assignment_jv()`, `crpx_assignment_solve()` |
 | [Cached pair queries](#distance-callbacks) | [distance_generator.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/distance_generator.h) | `crpx_distance_generator_new()`, `crpx_distance_generator_get()` |
 | [Paths and spanning forests](#shortest-paths-and-spanning-forests) | [graph.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/graph.h) | `crpx_graph_new()`, `crpx_dijkstra()`, `crpx_prim()`, `crpx_kruskal()` |
+| [Binary merges and linkage](#binary-merges-and-linkage) | [distance_matrix.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/distance_matrix.h), [dendrogram.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/dendrogram.h) | `crpx_dendrogram_new()`, `crpx_dendrogram_merges()`, `crpx_dendrogram_new_from_mst()` |
 | [Density ordering](#optics) | [clustering_goptics.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/clustering_goptics.h) | `crpx_optics_run()`, `crpx_optics_extract_clusters()` |
 | [Density hierarchy](#hdbscan) | [hdbscan.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/hdbscan.h) | `crpx_hdbscan_run()`, `crpx_hdbscan_from_mst()` |
 | [Partition around medoids](#k-medoids) | [kmedoids.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/kmedoids.h) | `crpx_kmedoids_run()` |
@@ -23,10 +24,10 @@ Give each calculation its own workspace and iterators. Concurrent readers may sh
 
 ## Assignment
 
-`crpx_assignment_jv()` and `crpx_assignment_solve()` read a finite non-negative row-major cost matrix with $r$ rows and $c\ge r$ columns. Both return a distinct column for each row and the minimum total cost. Ties can give different assignments. Worst-case time is $O(r^2c)$ with $O(r+c)$ scratch space.
+Assignment is minimum-cost bipartite matching. Each row must match one column and each column can be used at most once. A square problem gives a perfect matching. The Jonker–Volgenant (`crpx_assignment_jv()`) and Hungarian (`crpx_assignment_solve()`) solvers read a finite non-negative row-major cost matrix with $r$ rows and $c\ge r$ columns. Both return a distinct column for each row and the minimum total cost. Ties can give different assignments. Worst-case time is $O(r^2c)$ with $O(r+c)$ scratch space.
 
 ```c
-#include <curupixa/phylogenetics.h>
+#include <curupixa/core.h>
 
 crpx_status match_rows (size_t assignment[2], double *total)
 {
@@ -52,6 +53,73 @@ Prim and Kruskal minimise the total edge weight of an undirected spanning forest
 
 - [Dijkstra (1959)](https://doi.org/10.1007/BF01386390). Single-source shortest paths.
 - [Prim (1957)](https://doi.org/10.1002/j.1538-7305.1957.tb01515.x) and [Kruskal (1956)](https://doi.org/10.1090/S0002-9939-1956-0078686-7). Minimum spanning trees.
+
+## Binary merges and linkage
+
+Build a `crpx_distance_matrix_t` with `crpx_distance_matrix_new()`. Supply each unordered pair once with `crpx_distance_matrix_set()`. The matrix holds $n(n-1)/2$ doubles. Every pair must have a finite non-negative value for `crpx_dendrogram_new()`. The diagonal is zero.
+
+```c
+#include <curupixa/core.h>
+
+crpx_status cluster_three (crpx_dendrogram **out)
+{
+  /* Observations 0, 1 and 2 lie at positions 0, 2 and 6. */
+  crpx_distance_matrix_t m = NULL;
+  *out = NULL;
+  crpx_status s = crpx_distance_matrix_new (3, &m);
+  if (s == CRPX_OK) s = crpx_distance_matrix_set (m, 1, 0, 2);
+  if (s == CRPX_OK) s = crpx_distance_matrix_set (m, 2, 0, 6);
+  if (s == CRPX_OK) s = crpx_distance_matrix_set (m, 2, 1, 4);
+  if (s == CRPX_OK) s = crpx_dendrogram_new (m, CRPX_LINKAGE_AVERAGE, false, out);
+  crpx_distance_matrix_free (m);  /* The caller owns the independent result. */
+  return s;
+}
+```
+
+`crpx_dendrogram_size(d)` gives the observation count $n$. Borrow the $n-1$ rows with `crpx_dendrogram_merges(d)`. Row $i$ joins `first` and `second` under node $n+i$. The fields `first_length` and `second_length` give the corresponding child-to-parent distances. For a singleton the sole leaf is the root and the row pointer is `NULL`. Release the result with `crpx_dendrogram_free(d)`.
+
+In the example, row 0 joins observations 0 and 1 under node 3 at height 1. The average distance from that pair to observation 2 is $(6+4)/2=5$. Row 1 joins node 3 and observation 2 at height 2.5. The two lengths are 1.5 for node 3 and 2.5 for observation 2.
+
+| `crpx_dendrogram_method()` | Distance from the merged cluster $A\cup B$ to $C$ |
+| --- | --- |
+| `CRPX_LINKAGE_SINGLE` | Minimum of the two previous distances |
+| `CRPX_LINKAGE_COMPLETE` | Maximum of the two previous distances |
+| `CRPX_LINKAGE_AVERAGE` (UPGMA) | $(n_A d_{AC}+n_B d_{BC})/(n_A+n_B)$, weighting each observation equally |
+
+The nearest-neighbour chain joins reciprocal neighbours, preferring the preceding cluster on ties. Each merge has height half the linkage dissimilarity. Independent subtrees can finish in any height order. For a cut at dissimilarity $t$, process all merges of height at most $t/2$. All three rules take $O(n^2)$ time and scratch space. The retained merge table takes $O(n)$ space.
+
+### Single linkage from a minimum spanning tree
+
+An observation can be an internal vertex of a minimum spanning tree (MST). In the dendrogram every observation becomes a leaf. Sorting the MST edges by increasing weight and joining their components creates the internal nodes. At any threshold $t$, keeping edges of weight at most $t$ gives the same components as thresholding the original graph. An omitted edge connecting different components would replace a heavier edge on the MST path, contradicting minimality. Ties permit different binary resolutions at the same height.
+
+```c
+#include <curupixa/core.h>
+
+crpx_status single_linkage (size_t n, crpx_graph_weight_callback distance,
+                            void *data, crpx_dendrogram **out)
+{
+  /* Evaluate distances as needed. The connected graph must have nonnegative weights. */
+  crpx_spanning_forest *mst = NULL;
+  *out = NULL;
+  crpx_status s = crpx_prim_dense (n, distance, data, &mst);
+  if (s == CRPX_OK) s = crpx_dendrogram_new_from_mst (mst, out);
+  crpx_spanning_forest_free (mst);
+  return s;  /* Release a successful result with crpx_dendrogram_free(). */
+}
+```
+
+Dense Prim uses $O(n^2)$ queries and $O(n)$ scratch space. Conversion takes $O(n\log n)$ time and $O(n)$ space. You can also pass the result of `crpx_prim()` or `crpx_kruskal()`. The converter checks connectivity, edge indices, cycles and weights. Verifying minimality requires the original graph.
+
+### Neighbour joining
+
+`CRPX_JOIN_NJ` and `CRPX_JOIN_BIONJ` store unrooted distances in the same rows. With $r$ active clusters and row sums $s_i$, minimise $(r-2)d_{ij}-s_i-s_j$. The limb to $i$ has length $(d_{ij}+(s_i-s_j)/(r-2))/2$ and the other limb receives the remainder. NJ averages the two limb-adjusted distances to each remaining cluster. BioNJ uses their estimated variances to choose a weight. Both take $O(n^3)$ time and $O(n^2)$ storage.
+
+The final join bisects an edge for storage. Leave `preserve_negative` true to retain estimated limbs. With false, a negative limb becomes zero and the other receives the non-negative part of the pair distance. Subsequent reductions still use the original estimates. To attach labels and retain the correct rootedness use [conversion to a phylogenetic tree](distances.md#distance-based-construction).
+
+- [Murtagh (1983)](https://doi.org/10.1093/comjnl/26.4.354). Hierarchical clustering algorithms and nearest-neighbour chains.
+- [Gower and Ross (1969)](https://doi.org/10.2307/2346439). Equivalence of minimum spanning trees and single linkage.
+- [Saitou and Nei (1987)](https://doi.org/10.1093/oxfordjournals.molbev.a040454). Neighbour joining.
+- [Gascuel (1997)](https://doi.org/10.1093/oxfordjournals.molbev.a025808). BioNJ variance reduction.
 
 ## OPTICS
 
@@ -85,6 +153,6 @@ FastPAM1 evaluates a candidate against every possible removal using shared sums 
 
 The C tests compare rectangular assignment with exhaustive enumeration and the retained Hungarian solver, Dijkstra with Floyd–Warshall on directed and undirected random graphs, and FastPAM1 with brute-force PAM swap searches. They also exercise negative MST weights, zero edges, disconnected graphs, callback failures, duplicate observations, indexed/full-scan OPTICS equivalence and a 10,000-point hierarchy without recursion.
 
-The optional `tests/check_graph_clustering_reference.py` needs NumPy, SciPy and scikit-learn in its Python environment. It checks 500 assignments against SciPy and 480 HDBSCAN configurations against a separate calculation that repeatedly cuts a SciPy MST and finds connected components. In the recorded run all 480 agreed with the simultaneous-cut calculation; 401 also agreed exactly with scikit-learn's labels and membership strengths. Differences occurred at tied splits. All tested configurations without tied core-distance merges agreed, including both selection methods. The reference packages used were SciPy 1.18.1 and scikit-learn 1.9.1.
+Pass the path to the shared Core library to `tests/check_graph_clustering_reference.py`. It needs NumPy, SciPy and scikit-learn in its Python environment. It checks 500 assignments against SciPy and 480 HDBSCAN configurations against a separate calculation that repeatedly cuts a SciPy MST and finds connected components. In the recorded run all 480 agreed with the simultaneous-cut calculation; 401 also agreed exactly with scikit-learn's labels and membership strengths. Differences occurred at tied splits. All tested configurations without tied core-distance merges agreed, including both selection methods. The reference packages used were SciPy 1.18.1 and scikit-learn 1.9.1.
 
 Local release-build timings, after warm-up, put 256-by-256 integer-cost assignments at about 4.5–4.6 ms for the retained Hungarian solver and 2.7 ms for JV with a retained workspace. On 2,500 evenly spaced one-dimensional points, radius two and `min_points=3`, the previous uncached OPTICS implementation took about 172–179 ms and the revised full scan 88–91 ms. A direct indexed radius callback took about 0.14–0.29 ms. These timings describe those inputs and this machine; index construction and other distance functions can change the comparison.

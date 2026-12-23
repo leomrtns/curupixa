@@ -1,6 +1,6 @@
 @PACKAGE_INIT@
 include(CMakeFindDependencyMacro)
-if(NOT @BUILD_SHARED_LIBS@ AND NOT "${curupixa_FIND_COMPONENTS}" STREQUAL "core")
+if(NOT @BUILD_SHARED_LIBS@)
   # Static archives export these private link requirements. Shared consumers
   # only need the codecs' runtime libraries, not their development headers.
   if(@CURUPIXA_ENABLE_ZLIB@)

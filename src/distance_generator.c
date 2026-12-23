@@ -3,7 +3,14 @@
 /* Evaluate distances through a supplied callback and reuse results in clustering calculations. */
 #include "distance_generator.h"
 #include <math.h>
+/* MSVC provides C atomics only with an experimental compiler flag. */
+#if defined(_MSC_VER) && !defined(__clang__)
+#include <intrin.h>
+typedef volatile long generator_lock;
+#else
 #include <stdatomic.h>
+typedef atomic_flag generator_lock;
+#endif
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,18 +21,26 @@ struct crpx_distance_generator_struct {
   void *data;
   double **cache;
   double *scratch;
-  atomic_flag lock;
+  generator_lock lock;
 };
 
 static void
 lock_generator (crpx_distance_generator_t generator)
 {
+#if defined(_MSC_VER) && !defined(__clang__)
+  while (_InterlockedExchange (&generator->lock, 1)) {}
+#else
   while (atomic_flag_test_and_set_explicit (&generator->lock, memory_order_acquire)) {}
+#endif
 }
 static void
 unlock_generator (crpx_distance_generator_t generator)
 {
+#if defined(_MSC_VER) && !defined(__clang__)
+  _InterlockedExchange (&generator->lock, 0);
+#else
   atomic_flag_clear_explicit (&generator->lock, memory_order_release);
+#endif
 }
 static void
 reset_generator (crpx_distance_generator_t generator)
@@ -55,7 +70,11 @@ crpx_distance_generator_new (size_t samples, size_t components, crpx_distance_ca
   generator->pairs = pairs;
   generator->callback = callback;
   generator->data = data;
+#if defined(_MSC_VER) && !defined(__clang__)
+  generator->lock = 0;
+#else
   atomic_flag_clear (&generator->lock);
+#endif
   if (cache && pairs) {
     generator->cache = calloc (pairs, sizeof (double *));
     if (!generator->cache) { free (generator); return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION); }

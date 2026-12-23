@@ -2,7 +2,7 @@
 
 [Capability map](README.md) · [Phylogenetics](phylogenetics.md) · Include `<curupixa/phylogenetics.h>` and link `curupixa::phylogenetics`.
 
-Read an alignment for site patterns and distances, an annotation for genomic intervals, or a byte sequence for indexing. For trees in NEXUS use [newick_space.h](trees.md#newick-and-nexus).
+Read an alignment for site patterns and distances, an annotation for genomic intervals, or [a byte sequence for indexing](files.md#substring-and-edit-distance). For trees in NEXUS use [newick_space.h](trees.md#newick-and-nexus).
 
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
@@ -10,7 +10,6 @@ Read an alignment for site patterns and distances, an annotation for genomic int
 | [Calculate DNA distances](#alignments) | [alignment.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/alignment.h) | `crpx_alignment_pairwise_distance()`, `crpx_alignment_distance_matrix()` |
 | [Read GFF3 or compressed streams](#gff3-annotations-and-compressed-input) | [gff3_format.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/gff3_format.h), [file_compression.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/file_compression.h) | `crpx_gff3_read()`, `crpx_gff3_query()`, `crpx_file_open()` |
 | [Count k-mers and hash windows](#rolling-sequence-hashes) | [kmerhash.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/kmerhash.h), [rolling_hash.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/rolling_hash.h), [sequence_hash.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/sequence_hash.h) | `crpx_kmer_iterator_new()`, `crpx_rolling_hash_new()`, `crpx_sequence_hash_new()` |
-| [Index or compare strings](#substring-and-edit-distance) | [suffix_tree.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/suffix_tree.h), [lowlevel_algorithms.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/lowlevel_algorithms.h) | `crpx_suffix_index_find()`, `crpx_levenshtein_distance()` |
 
 ## Alignments
 
@@ -81,42 +80,13 @@ The writer preserves comments and unknown directives in the annotation section; 
 
 The parser follows the [Sequence Ontology GFF3 format specification](https://github.com/The-Sequence-Ontology/Specifications/blob/master/gff3.md) for field syntax, escaping, strands, phases and sequence regions. It requires `##gff-version 3` and a phase for `CDS`. The parser retains `Target` and `Gap` as attributes. Validate the ontology and parent graph separately if your analysis relies on them. `%00` returns `UNSUPPORTED` because public strings are NUL-terminated. Features crossing a circular origin may extend beyond a declared sequence region, as permitted by GFF3. `crpx_gff3_query()` scans the feature array, including overlapping intervals.
 
-### Compressed streams
-
-Open one handle per worker with `crpx_file_open()`. In automatic mode, reads use the file signature and writes use the suffix. Check [codec support](build-systems.md#optional-codecs) before requesting gzip, bzip2 or XZ. Unavailable formats fail before file creation. Explicit formats require matching headers.
-
-Compressed readers process concatenated members and allow standard XZ padding. Read to EOF and check every read and close status to detect truncation or trailing garbage. Closing early leaves the remaining bytes unchecked. Once a backend fails, closing the handle also reports failure.
-
-Use `crpx_file_read()` and `crpx_file_write()` for byte buffers or `crpx_file_getline()` for lines. `crpx_file_close()` releases the stream. The API distinguishes EOF, I/O errors and allocation failures.
-
-Use `crpx_file_format_available()` to check a codec before starting.
-
-```c
-#include <curupixa/phylogenetics.h>
-#include <stdlib.h>
-
-crpx_status count_lines (const char *path, size_t *out)
-{
-  crpx_file *file = NULL;
-  crpx_status status = crpx_file_open (path, "r", CRPX_FILE_AUTO, &file);
-  if (status != CRPX_OK) return status;
-  char *line = NULL;
-  size_t capacity = 0, length, count = 0;
-  while ((status = crpx_file_getline (file, &line, &capacity, &length)) == CRPX_OK)
-    ++count;
-  free (line);  /* The caller owns the reusable line buffer. */
-  crpx_status closed = crpx_file_close (file);
-  if (status != CRPX_ERROR_NOT_FOUND) return status;  /* Only clean EOF is expected. */
-  if (closed == CRPX_OK) *out = count;
-  return closed;
-}
-```
+For raw or compressed input see [Core file streams](files.md#compressed-streams). The same stream interface underlies the biological readers.
 
 ## Rolling sequence hashes
 
 `kmerhash.h` provides an exact two-bit canonical DNA iterator for `k=1..32`. Each step returns the original sequence position, forward and reverse-complement encodings, the canonical encoding, orientation and a seeded final hash. A/C/G/T/U are case-insensitive; other bytes break the contiguous window. The iterator borrows the input sequence and never joins bases across an ambiguous character or gap. For longer windows use `crpx_sequence_hash_new()` and compare original strings to resolve hash collisions.
 
-`rolling_hash.h` provides a seeded polynomial hash for arbitrary byte windows, including embedded zero bytes. It computes the first window in linear time and updates successive windows in constant time. It borrows the input; keep the bytes unchanged until reset or destruction. Hashes are non-cryptographic.
+For arbitrary bytes, use the [Core rolling hash](files.md#sliding-windows).
 
 Create each iterator with `crpx_rolling_hash_new()` or `crpx_kmer_iterator_new()`. Advance with `crpx_rolling_hash_next()` or `crpx_kmer_iterator_next()` until `CRPX_ERROR_NOT_FOUND`. To reuse the iterator on another sequence, call `crpx_rolling_hash_reset()` or `crpx_kmer_iterator_reset()`.
 
@@ -161,14 +131,6 @@ With DNA seed zero, the DNA iterator uses ntHash 2.4.0's original base constants
 The one-step rotations and DNA constants follow the MIT-licensed [ntHash source](https://github.com/bcgsc/ntHash), commit `c26bd4572a19de81e30d55042dbd33c1fd21d4b6`. Its notice is retained in `LICENSES/ntHash-MIT.txt` and installed with the library. The arbitrary-distance rotation, iterator, maps and protein/byte interfaces were written for Curupixa.
 
 Tests compare incremental updates with freshly initialised windows for all three alphabets, reverse-complement invariance, invalid-character gaps and reduced alphabets. Window lengths include 1, 2, 31–33, 64–65 and 1023–1024. A separate local comparison compiled the original ntHash implementation and checked 75,591 DNA hash values for tested lengths 3..2050. The ntHash API crashed at length one in that comparison; lengths one and two were checked from the recurrence and Curupixa's direct-window tests instead.
-
-## Substring and edit distance
-
-For repeated substring queries use the `crpx_suffix_index_*` functions in `suffix_tree.h`. Build an immutable index with `crpx_suffix_index_new()`. It copies the input bytes and constructs a suffix array and longest-common-prefix table in $O(n\log^2 n)$ time and linear memory. Concurrent queries can share the index.
-
-`crpx_suffix_index_find()` returns a range in suffix order. Use `crpx_suffix_index_position()` to recover byte offsets, `crpx_suffix_index_lcp()` for common prefixes and `crpx_suffix_index_longest_repeat()` for repeated substrings, including overlaps.
-
-For one literal search use `crpx_string_last_substring()` or `crpx_string_common_prefix()`. `crpx_levenshtein_distance()` compares byte sequences with explicit substitution and insertion/deletion costs. Set `free_ends` to allow trailing overhangs. Dynamic programming takes $O(nm)$ work and $O(\min(n,m))$ memory.
 
 ## References
 

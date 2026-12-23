@@ -1,11 +1,12 @@
-# Random generators, hashes and bits
+# Random generators, iterators and bits
 
 [Runtime](runtime.md) · Include `<curupixa/global/global_variable.h>` and link `curupixa::runtime`.
 
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
 | [Random generators](#generators-and-hashes) | [global/random_number.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/global/random_number.h), [global/random_number_generators.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/global/random_number_generators.h) | `crpx_set_random_generator_checked()`, `crpx_random_range_checked()` |
-| [Byte and integer hashes](#byte-hashes-and-integer-mixers) | [global/hash_functions_generators.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/global/hash_functions_generators.h) | `crpx_fnv_hash64()`, `crpx_hashint_splitmix64()` |
+| [Enumerate subsets](#permutations-and-combinations) | [index_arrangement.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/index_arrangement.h) | `crpx_index_permutation_new()`, `crpx_index_combination_new()` |
+| [Randomised sequences](#randomised-sequences) | [quasi_random.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/quasi_random.h) | `crpx_quasi_random_new()`, `crpx_quasi_random_randomise()` |
 | [Entropy, seeds and timers](#seed-and-time-utilities) | [global/hash_functions.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/global/hash_functions.h) | `crpx_generate_bytesized_random_seeds_from_seed()`, `crpx_get_time_128bits_checked()` |
 | [Bit operations and combinations](#bit-operations) | [global/maths_and_bits.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/global/maths_and_bits.h) | `crpx_reverse_bits32()`, `crpx_choose_n_k()` |
 
@@ -71,32 +72,9 @@ For MPI ranks and workers with 32-bit IDs, `((uint64_t)rank << 32) | (uint32_t)w
 
 ### Bit operations
 
-`crpx_prev_power_of_two()` and `crpx_next_power_of_two()` work on 32-bit words. `crpx_reverse_bits32()` reverses the bits. `crpx_interleave_64bits()` interleaves the two halves of a word and `crpx_deinterleave_64bits()` reverses the operation. `crpx_choose_n_k()` returns zero for invalid inputs or results above `INT_MAX`. `crpx_ordered_combination_n_k()` writes one-based elements. For iteration use [index_arrangement.h](containers.md#permutations-and-combinations).
+`crpx_prev_power_of_two()` and `crpx_next_power_of_two()` work on 32-bit words. `crpx_reverse_bits32()` reverses the bits. `crpx_interleave_64bits()` interleaves the two halves of a word and `crpx_deinterleave_64bits()` reverses the operation. `crpx_choose_n_k()` returns zero for invalid inputs or results above `INT_MAX`. `crpx_ordered_combination_n_k()` writes one-based elements. For iteration use [index_arrangement.h](#permutations-and-combinations).
 
-### Byte hashes and integer mixers
-
-| Input | Examples | How to call |
-| --- | --- | --- |
-| One integer | `crpx_hashint_splitmix64()`, `crpx_hashint_murmurmix64()`, `crpx_hashint_wellons()` | Pass a word of the indicated width. |
-| Unseeded bytes | `crpx_fnv_hash32()`, `crpx_fnv_hash64()`, `crpx_hash_fletcher32()` | Pass the bytes and their length. |
-| Seeded bytes | `crpx_fasthash64_seed64()`, `crpx_metrohash64_v1_seed64()` | Pass the bytes, length and address of a 64-bit seed. |
-| Wider output | `crpx_metrohash128_v2_seed64()`, `crpx_murmurhash3_128bits()` | Use the seed type and output buffer in the [hash declarations](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/global/hash_functions_generators.h). |
-
-Other byte hashes differ in their seed and output conventions.
-
-- `crpx_hash_jenkins()` uses one-at-a-time with a zero initial value. For a pointer to a 32-bit seed use `crpx_hash_mailund_seed32()` for one-at-a-time, `crpx_hash_jenkins_mailund_seed32()` for lookup2 or `crpx_hsieh_hash32_seed32()` for SuperFastHash.
-- `crpx_murmurhash3_32bits()` and `crpx_murmurhash3_128bits()` take a 32-bit seed by value. MetroHash v1 and v2 take a pointer to a 64-bit seed. `crpx_siphash64_seed128()` and `crpx_siphash128_seed128()` take a 16-byte key.
-- `crpx_hash_pearson_seed2048()` takes a table of 256 bytes. `crpx_hash_pseudocrc32_seed8192()` takes 256 32-bit words and an initial checksum.
-
-Byte hashes take linear work in key length. For fixed-size words the mixers take constant time. When indexing observations retain the original key for collision checks or let the [hash table](containers.md#hash-tables) copy it.
-
-Integer mixers are implemented in `hash_functions_generators.c`, ordinary byte hashes in `hash_bytes.c`, and MetroHash in `hash_metro.c`. The private byte-reading helpers accept unaligned keys and define little-endian key words. Seeds are native integers at the supplied addresses; they may also be unaligned. For 128-bit hashes, the optional output contains two native `uint64_t` words. Serialise those words explicitly if a persistent file format needs a fixed byte order.
-
-FastHash, MetroHash and SuperFastHash now use the permissively licensed sources listed below. Earlier versions came through a GPL intermediary. FNV-1 follows the multiply-then-XOR definition. The Mailund-named functions use the public-domain Jenkins one-at-a-time and lookup2 algorithms. The rotating hash was removed because the licence of the adaptation could not be verified.
-
-Several corrections change outputs. FastHash now reads `length / 8` complete words rather than `length * 8`. Fletcher treats its argument as a byte count, sums little-endian 16-bit words modulo 65535 and zero-pads an odd final byte. Jenkins lookup2 uses the correct word offsets and total length. Pearson handles an empty key and shifts 64-bit lanes without integer-promotion errors. The two multiplication mixers now fold the full 128-bit product by addition or XOR; this also changes the convenience 64-bit returns from the 128-bit hashes. The underlying MurmurHash, MetroHash and SipHash 128-bit output words retain their specified values on little-endian hosts. Rebuild stored hashes produced by affected functions.
-
-For ordinary table keys use FastHash or MurmurHash3. SipHash-2-4 accepts a 128-bit key for keyed hashing. FNV supports compatibility with existing tables. Tests of statistical randomness do not establish collision resistance.
+For hashing and integer transformations see [Core byte hashes](containers.md#byte-hashes-and-integer-mixers).
 
 ### Original sources and licence notices
 
@@ -135,3 +113,17 @@ For 64-bit words use `crpx_hashint_splitmix64()`, `crpx_hashint_staffordmix64()`
 See the [historical mixer parameters](https://github.com/leomrtns/curupixa/blob/main/docs/local.extra/hash_parameters.txt) for SplitMix/Stafford Mix13 and Murmur constants. `LICENSES/` and [the source notes](#original-sources-and-licence-notices) record the grants for the included implementations.
 
 [Retired generators and their identifiers](history.md#retired-generators-and-mixers) are recorded with the original source and licence evidence.
+
+## Permutations and combinations
+
+| Header | Entry points | Behaviour |
+| --- | --- | --- |
+| [index_arrangement.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/index_arrangement.h) | `crpx_index_permutation_new()` / `crpx_index_permutation_free()`; `crpx_index_combination_new()` / `crpx_index_combination_free()` | Worker-owned mutable permutations and k-subsets retain their context. Reset/next/prev traverse deterministic orders; ordinary iterator exhaustion and validity predicates are not errors. Checked mutation functions validate bounds; the explicitly unchecked swap requires caller validation. |
+
+Include `<curupixa/index_arrangement.h>` and create a [context](context.md) for these objects. `crpx_index_permutation_reset()` restores the starting permutation. Use `crpx_index_permutation_next()` to advance and `crpx_index_permutation_inverse()` to undo a reordering. For subsets use `crpx_index_combination_reset_first()` and `crpx_index_combination_next()`. Enumerating all $k$-subsets visits $\binom nk$ combinations.
+
+## Randomised sequences
+
+Include `<curupixa/quasi_random.h>`. Pass a context and dimension to `crpx_quasi_random_new()` and release the sequence with `crpx_quasi_random_free()`. For [deterministic sequences](containers.md#low-discrepancy-numbers) use Core.
+
+The context-based sequence API uses `crpx_quasi_random_next_additive()` for independent random slopes, `crpx_quasi_random_next_reverse_halton()` for the reversed-digit construction, and `crpx_quasi_random_next_halton_reversed_coordinates()` for standard Halton with reversed coordinate order. `crpx_quasi_random_randomise()` draws new slopes and restarts the sequence. Use `crpx_quasi_sequence_seek()` to revisit a deterministic point. Check the returned `crpx_status` for errors and the context log for details.

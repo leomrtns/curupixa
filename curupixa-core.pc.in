@@ -4,8 +4,8 @@ libdir=@libdir@
 includedir=@includedir@
 
 Name: curupixa-core
-Description: Portable numerical and probability foundation without tree dependencies
+Description: Portable numerics, statistics, containers, hashes, graphs, clustering and file streams
 Version: @PACKAGE_VERSION@
 Libs: -L${libdir} -lcurupixa_core
-Libs.private: -lm
+Libs.private: @CURUPIXA_PC_LIBS_PRIVATE@
 Cflags: -I${includedir} -I${includedir}/curupixa

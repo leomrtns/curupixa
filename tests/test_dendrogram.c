@@ -1,0 +1,93 @@
+/* Copyright (C) 2026 Leonardo de Oliveira Martins
+ * SPDX-License-Identifier: MIT */
+/* This test links only Core. Compare all pairwise merge dissimilarities,
+   allowing different binary resolutions of tied single-linkage joins. */
+#include "core.h"
+#include <assert.h>
+#include <math.h>
+
+#define OK(call) assert ((call) == CRPX_OK)
+
+static crpx_status
+weight (void *data, size_t i, size_t j, double *value)
+{
+  return crpx_distance_matrix_get (data, i, j, value);
+}
+
+static void
+check_merges (const crpx_dendrogram *d, const double expected[6])
+{
+  assert (crpx_dendrogram_size (d) == 4);
+  const crpx_merge *rows = crpx_dendrogram_merges (d);
+  double heights[7] = {0};
+  unsigned sets[7] = {1, 2, 4, 8};
+  for (size_t k = 0; k < 3; ++k) {
+    size_t i = rows[k].first, j = rows[k].second;
+    assert (i < 4 + k && j < 4 + k && !(sets[i] & sets[j]));
+    assert (rows[k].first_length >= 0 && rows[k].second_length >= 0);
+    sets[4 + k] = sets[i] | sets[j];
+    heights[4 + k] = heights[i] + rows[k].first_length;
+    assert (fabs (heights[4 + k] - heights[j] - rows[k].second_length) < 1e-12);
+    for (size_t a = 1; a < 4; ++a)
+      for (size_t b = 0; b < a; ++b) {
+        unsigned pair = (1u << a) | (1u << b);
+        if ((sets[i] & pair) && (sets[j] & pair))
+          assert (fabs (2 * heights[4 + k] - expected[a * (a - 1) / 2 + b]) < 1e-12);
+      }
+  }
+  assert (sets[6] == 15);
+}
+
+int
+main (void)
+{
+  /* Points at 0,1,3,7. The final average is (7+6+4)/3. */
+  const double distances[] = {1, 3, 2, 7, 6, 4};
+  const double single[] = {1, 2, 2, 4, 4, 4};
+  const double complete[] = {1, 3, 3, 7, 7, 7};
+  const double average[] = {1, 2.5, 2.5, 17.0 / 3, 17.0 / 3, 17.0 / 3};
+  const double *expected[] = {single, complete, average};
+  crpx_distance_matrix_t m = NULL;
+  crpx_dendrogram *d = NULL;
+  OK (crpx_distance_matrix_new (4, &m));
+  assert (crpx_dendrogram_new (m, CRPX_LINKAGE_AVERAGE, false, &d) == CRPX_ERROR_INVALID_ARGUMENT && !d);
+  size_t k = 0;
+  for (size_t i = 0; i < 4; ++i)
+    for (size_t j = 0; j < i; ++j) OK (crpx_distance_matrix_set (m, i, j, distances[k++]));
+  for (int i = CRPX_LINKAGE_SINGLE; i <= CRPX_JOIN_BIONJ; ++i) {
+    OK (crpx_dendrogram_new (m, (crpx_join_method)i, true, &d));
+    assert (crpx_dendrogram_method (d) == (crpx_join_method)i);
+    if (i <= CRPX_LINKAGE_AVERAGE) check_merges (d, expected[i]);
+    crpx_dendrogram_free (d);
+  }
+  crpx_spanning_forest *mst = NULL;
+  OK (crpx_prim_dense (4, weight, m, &mst));
+  crpx_distance_matrix_free (m);
+  OK (crpx_dendrogram_new_from_mst (mst, &d));
+  crpx_spanning_forest_free (mst);
+  check_merges (d, single);
+  crpx_dendrogram_free (d);
+
+  crpx_graph_edge cyclic[] = {{0, 1, 1}, {1, 2, 1}, {2, 0, 1}};
+  crpx_spanning_forest invalid = {4, 3, 1, cyclic, 3};
+  assert (crpx_dendrogram_new_from_mst (&invalid, &d) == CRPX_ERROR_TOPOLOGY && !d);
+  invalid.components = 2;
+  assert (crpx_dendrogram_new_from_mst (&invalid, &d) == CRPX_ERROR_INVALID_ARGUMENT && !d);
+  OK (crpx_distance_matrix_new (1, &m));
+  OK (crpx_dendrogram_new (m, CRPX_JOIN_NJ, false, &d));
+  assert (crpx_dendrogram_size (d) == 1 && !crpx_dendrogram_merges (d));
+  crpx_dendrogram_free (d);
+  crpx_distance_matrix_free (m);
+
+  /* Verify that both hash primitives and key storage link in Core alone. */
+  assert (crpx_mumhash64_mixer (UINT64_MAX, UINT64_MAX) == UINT64_MAX);
+  assert (crpx_wyhash64_mixer (UINT64_MAX, UINT64_MAX) == UINT64_MAX);
+  crpx_hashtable_t table = NULL;
+  OK (crpx_hashtable_new (4, 1, &table));
+  uint64_t key = crpx_fnv_hash64 ("abc", 3), value;
+  OK (crpx_hashtable_put_string (table, "abc", key, NULL));
+  OK (crpx_hashtable_get_string (table, "abc", &value));
+  assert (value == key);
+  crpx_hashtable_free (table);
+  return 0;
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Optional SciPy/scikit-learn comparisons; pass a shared phylogenetics library as argv[1].
+"""Optional SciPy/scikit-learn comparisons; pass the shared Core library as argv[1].
 The HDBSCAN oracle cuts a SciPy MST at each distinct weight, independently of Curupixa's merge-tree construction.
 Requires numpy, scipy and scikit-learn in the selected Python environment; none are Curupixa dependencies.
 """

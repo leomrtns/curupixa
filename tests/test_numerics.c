@@ -152,11 +152,43 @@ check_streams (void)
   }
 }
 
+/* Analytic case and optimality on correlated designs. For r=y-Ax,
+   positive coefficients require A^T r=0, bound coefficients A^T r<=0. */
+static void
+check_nnls (void)
+{
+  const double a[] = {1,0, 1,1, 1,2}, y[] = {3,2,1}, bad[] = {1,1, 2,2, 3,3};
+  double fit[2] = {-1,-1};
+  assert (crpx_nnls (bad, 3, 2, y, fit) == CRPX_ERROR_RANK && fit[0] == -1 && fit[1] == -1);
+  assert (crpx_nnls (a, 3, 2, y, fit) == CRPX_OK);
+  assert (fabs (fit[0] - 2) < 1e-12 && fit[1] == 0);
+  uint32_t state = 74123;
+  for (size_t trial = 0; trial < 256; ++trial) {
+    double design[48], response[8], x[6], gradient[6] = {0};
+    for (size_t i = 0; i < 48; ++i) {
+      state = 1664525u * state + 1013904223u;
+      design[i] = (double)state / UINT32_MAX + (trial % 2 ? 1 : -0.5);
+      if (i < 8) response[i] = sin ((double)(trial + i));
+    }
+    assert (crpx_nnls (design, 8, 6, response, x) == CRPX_OK);
+    for (size_t i = 0; i < 8; ++i) {
+      double residual = response[i];
+      for (size_t j = 0; j < 6; ++j) residual -= design[6 * i + j] * x[j];
+      for (size_t j = 0; j < 6; ++j) gradient[j] += design[6 * i + j] * residual;
+    }
+    for (size_t j = 0; j < 6; ++j) {
+      assert (x[j] >= 0 && gradient[j] < 1e-10);
+      assert (x[j] == 0 || fabs (gradient[j]) < 1e-10);
+    }
+  }
+}
+
 int
 main (void)
 {
   check_completions ();
   check_qr ();
+  check_nnls ();
   check_svd ();
   check_null_columns ();
   check_streams ();

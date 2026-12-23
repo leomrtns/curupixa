@@ -4,9 +4,9 @@ libdir=@libdir@
 includedir=@includedir@
 
 Name: curupixa-phylogenetics
-Description: General phylogenetics using the shared numerical foundation
+Description: Phylogenetic trees, biological sequences and comparative methods
 Version: @PACKAGE_VERSION@
 Requires: curupixa-core curupixa-runtime
 Libs: -L${libdir} -lcurupixa_phylogenetics
-Libs.private: @CURUPIXA_PC_LIBS_PRIVATE@
+Libs.private: -lm
 Cflags: -I${includedir} -I${includedir}/curupixa @CURUPIXA_PC_CFLAGS@

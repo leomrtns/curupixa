@@ -46,7 +46,7 @@ crpx_status
 crpx_distance_matrix_new (size_t size, crpx_distance_matrix_t *out)
 {
   crpx_status status;
-  size_t count;
+  size_t count = 0;
   crpx_distance_matrix_t matrix;
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
@@ -124,7 +124,7 @@ crpx_status
 crpx_species_distances_new (size_t species, crpx_species_distances_t *out)
 {
   crpx_status status;
-  size_t count;
+  size_t count = 0;
   crpx_species_distances_t distances;
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;

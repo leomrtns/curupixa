@@ -7,6 +7,7 @@ Copyright (C) 2022–present Leonardo de Oliveira Martins.
 ## Methods by subject
 
 - [Random numbers and hashing](generators.md#original-sources-and-licence-notices), [numerical distributions](probability.md#source-provenance) and [clustering](graphs.md). Implementations, algorithms and attribution.
+- [Least squares](numerics.md#non-negative-least-squares), [linkage](graphs.md#binary-merges-and-linkage) and [neighbour joining](graphs.md#neighbour-joining). Constrained fitting, merge rules and distance reduction.
 - [Tree distances](distances.md), [branch lengths](rooting.md#assigning-branch-lengths) and [root location](rooting.md#references). Definitions and numerical conventions.
 - [Tree summaries](summaries.md), [gene reconciliation](reconciliation.md#references) and [transfer models](dtl.md). Optimisation objectives and search limits.
 - [Discrete models](characters.md#likelihood-reference-audit), [comparative methods](traits.md), [priors and clocks](priors.md#references). Assumptions and units.
@@ -124,7 +125,7 @@ Leonardo de Oliveira Martins implemented the reconciliation algorithms. See the 
 
 ### Substring indexing
 
-The [substring index](sequences.md#substring-and-edit-distance) uses a suffix array and longest-common-prefix table. Earlier investigations reviewed the following suffix-tree repositories.
+The [substring index](files.md#substring-and-edit-distance) uses a suffix array and longest-common-prefix table. Earlier investigations reviewed the following suffix-tree repositories.
 
 - `git@github.com:JGAntunes/longest-substrings.git`
 - `git@github.com:ScottBogen/mcc.git`

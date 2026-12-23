@@ -7,6 +7,8 @@ Document the public API both in headers and in `docs`. Headers must support corr
 
 All implemented methods require technical and academic documentation: purpose, assumptions, mathematical definitions, algorithm, complexity, exactness and limitations, with appropriate references and figures where necessary. Comment code to explain its operation and reasoning, especially non-obvious implementation choices and departures from published algorithms. Keep implementation-specific contracts beside the code and in its API documentation; keep this file focused on durable principles. Lead with the recommended current API and give alternatives prominence according to their real use cases. Itemise references with a short account of what each supports.
 
+Maintain the manual’s component → chapter structure when moving or adding APIs. Give each target a short guide, describe it on the capability map and mirror the same parents and order in the sidebar, linking each page exactly once and leaving internal headings on their page.
+
 Keep each capability within a few links of its component on the documentation map, with tested examples and references nearby, future plans in the roadmap and a blank line after every Markdown table.
 
 Simplifying documentation means consolidating information while preserving scientific substance. Before deleting or merging documentation, compare it with the replacement and verify that important API contracts, algorithm descriptions, references and figures survive in clearly identified locations. Do not claim complete coverage without checking implemented methods against their documentation.

@@ -4,12 +4,13 @@
 #ifndef CURUPIXA_TREE_LENGTHS_H
 #define CURUPIXA_TREE_LENGTHS_H
 #include "newick_space.h"
+#include "distance_matrix.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 typedef enum { CRPX_LENGTHS_REQUIRE, CRPX_LENGTHS_UNIT_IF_ABSENT } crpx_tree_length_policy;
-typedef enum { CRPX_LENGTHS_FEATURE_MEAN, CRPX_LENGTHS_OLS } crpx_tree_length_method;
+typedef enum { CRPX_LENGTHS_FEATURE_MEAN, CRPX_LENGTHS_OLS, CRPX_LENGTHS_NNLS } crpx_tree_length_method;
 typedef struct {
   bool normalise_inputs; /* Divide each observation by its non-stem total before averaging. */
   crpx_tree_length_policy missing;
@@ -26,23 +27,31 @@ crpx_status crpx_tree_lengths_uniform (const crpx_tree *tree, double length, crp
    attached. Complete nonnegative finite lengths and positive representable total required. Root stem annotation is preserved unchanged.
    Failure sets out=NULL and leaves original_total unchanged. O(nodes) work/storage. */
 crpx_status crpx_tree_lengths_normalise (const crpx_tree *tree, crpx_tree **out, double *original_total);
-/* Prepare immutable conditional clade/split means, or a mean patristic matrix for fixed-topology OLS. Same unique taxon labels and logical
+/* Prepare immutable conditional clade/split means, or a mean patristic matrix for fixed-topology OLS or NNLS. Same unique taxon labels and logical
    rootedness required throughout. Multiplicity times optional finite nonnegative likelihood defines weights; NULL uses multiplicities.
    Zero-weight observations are skipped. Inputs are not retained. Feature means condition on occurrence, include terminal features, and sum
    duplicate clades/splits within each tree (unary paths and the two halves of an unrooted storage-root edge). Preparation: feature hashing
-   O(sum(nodes*ceil(taxa/64))) expected work/storage plus name lookups; OLS instead O(sum(nodes*taxa)+taxa^2) work and O(taxa^2) retained
+   O(sum(nodes*ceil(taxa/64))) expected work/storage plus name lookups; least squares instead O(sum(nodes*taxa)+taxa^2) work and O(taxa^2) retained
    storage, using patristic matrices. One model can be shared by independent workers. */
 crpx_status crpx_tree_length_model_new (const crpx_tree_space *space, const double *likelihoods,
                                         crpx_tree_length_method method, const crpx_tree_length_options *options,
                                         crpx_tree_length_model **out);
+/* Copy a complete finite pairwise matrix with at least two rows in its original units. labels[i]
+   names row i and must be unique and nonempty. Choose OLS or NNLS. The
+   model accepts either logical rooting since pair distances have no root.
+   O(n^2) storage and pair visits plus name sorting. Failure sets *out=NULL. */
+crpx_status crpx_tree_length_model_new_from_distances (const struct crpx_distance_matrix_struct *distances,
+                                                      const char *const *labels, crpx_tree_length_method method,
+                                                      crpx_tree_length_model **out);
 void crpx_tree_length_model_free (crpx_tree_length_model *model);
 /* Clone topology and metadata, assigning lengths independently of the topology score. FEATURE_MEAN uses rooted clades or unrooted splits;
-   unseen features remain missing with WARNING (no invented estimate). Duplicate features share their identifiable total equally. OLS uses
+   unseen features remain missing with WARNING (no invented estimate). Duplicate features share their identifiable total equally. Both least-squares methods use
    unrooted splits regardless of biological rootedness: minimise sum_{i<j}(d_mean(i,j)-sum_{e on path(i,j)}l_e)^2 using pivoted Householder
    QR, grouping identical columns before fitting. Root/unary subdivisions cannot be separately identified by tip distances; equal sharing is
    an explicit convention. OLS is unconstrained: negative fitted lengths are permitted, reported with WARNING and never silently clipped.
+   NNLS refits the other edges whenever an edge reaches zero (crpx_nnls).
    Multifurcations supported; rank-deficient/empty designs return recoverable errors. OLS work O(taxa^2*edges^2), storage O(taxa^2*edges),
-   intended for optional fitting rather than every score call. Root stem is retained, never fitted. No likelihood/significance test is
+   with O(edges^2) per additional NNLS step. Root stem is retained, never fitted. No likelihood/significance test is
    implied. References: Cavalli-Sforza & Edwards (1967), doi:10.1111/j.1558-5646.1967.tb03411.x; QR solver contract in numerics.h. Failure
    sets out=NULL; on success ownership belongs to caller. */
 crpx_status crpx_tree_length_model_assign (const crpx_tree_length_model *model, const crpx_tree *tree, crpx_tree **out);

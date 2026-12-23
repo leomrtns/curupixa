@@ -4,6 +4,7 @@
    Small stateful generators, modified for explicit Curupixa state and C17. Original permissive sources and notices are recorded in
    docs/runtime.md. Blackman and Vigna's xoshiro256++ is the default; the other generators retain their historical identifiers. */
 #include "random_number_generators.h"
+#include <string.h>
 #include "hash_functions_generators.h"
 #include "internal_random_constants.h"
 

@@ -1,4 +1,4 @@
-"""Call each Curupixa shared library using ctypes; run with a CMake build directory."""
+"""Call the Core and domain libraries using ctypes; run with a CMake build directory."""
 import ctypes as c
 from pathlib import Path
 import sys
@@ -14,15 +14,16 @@ def main():
         return c.CDLL(str(path), mode=c.RTLD_GLOBAL)
     raise FileNotFoundError(f"Shared library for {component} not found in {directory}")
 
+  core = load("core")
   phylo = load("phylogenetics")
   mapped = load("gene_species")
   inference = load("inference")
-  phylo.crpx_status_string.argtypes = [c.c_int]
-  phylo.crpx_status_string.restype = c.c_char_p
+  core.crpx_status_string.argtypes = [c.c_int]
+  core.crpx_status_string.restype = c.c_char_p
 
   def check(status):
     if status:
-      raise RuntimeError(phylo.crpx_status_string(status).decode())
+      raise RuntimeError(core.crpx_status_string(status).decode())
 
   phylo.crpx_tree_from_newick.argtypes = [c.c_char_p, c.POINTER(c.c_void_p), c.POINTER(c.c_size_t)]
   phylo.crpx_tree_from_newick.restype = c.c_int
@@ -74,7 +75,7 @@ def main():
     log_probability = c.c_double()
     check(inference.crpx_amalgamation_log_probability(model, gene, tips, workspace, c.byref(log_probability)))
     assert log_probability.value == 0.0
-    print(f"Mapped gene tree with {nodes} nodes; all three C libraries called successfully.")
+    print(f"Mapped gene tree with {nodes} nodes.")
   finally:
     inference.crpx_amalgamation_workspace_free(workspace)
     inference.crpx_amalgamation_free(model)

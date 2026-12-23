@@ -1,8 +1,8 @@
 # Hash tables, containers and statistics
 
-[Capability map](README.md) · [Phylogenetics](phylogenetics.md) · Include `<curupixa/phylogenetics.h>` and link `curupixa::phylogenetics`.
+[Core](core.md) · Include `<curupixa/core.h>` and link `curupixa::core`.
 
-For byte hash functions see [hashes and integer mixers](generators.md#byte-hashes-and-integer-mixers). For probability distributions, regression and empirical Bayes see [core](core.md).
+For [generating permutations and combinations](generators.md#permutations-and-combinations) use the context-based iterators in Runtime. For regression and empirical Bayes see [numerics](numerics.md).
 
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
@@ -10,16 +10,16 @@ For byte hash functions see [hashes and integer mixers](generators.md#byte-hashe
 | [Estimate cardinality](#distinct-values) | [hll.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/hll.h) | `crpx_hll_new()`, `crpx_hll_add()`, `crpx_hll_estimate()` |
 | [Store strings and bit sets](#strings-and-bit-sets) | [char_vector.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/char_vector.h), [bipartition.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/bipartition.h) | `crpx_char_vector_new()`, `crpx_bipartition_new()` |
 | [Tabulate and rank](#frequencies-and-quantiles) | [empirical_frequency.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/empirical_frequency.h), [quickselect_quantile.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/quickselect_quantile.h) | `crpx_empfreq_new()`, `crpx_rank_double()`, `crpx_quantile_double()` |
-| [Enumerate subsets](#permutations-and-combinations) | [index_arrangement.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/index_arrangement.h) | `crpx_index_permutation_new()`, `crpx_index_combination_new()` |
+| [Byte and integer hashes](#byte-hashes-and-integer-mixers) | [global/hash_functions_generators.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/global/hash_functions_generators.h) | `crpx_fnv_hash64()`, `crpx_hashint_splitmix64()` |
 | [Minimise an objective](#simplex-minimisation) | [minimiser_simplex.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/minimiser_simplex.h) | `crpx_simplex_new()`, `crpx_simplex_initialise()`, `crpx_simplex_run()` |
-| [Quasi-random points](#low-discrepancy-numbers) | [quasi_sequence.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/quasi_sequence.h), [quasi_random.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/quasi_random.h) | `crpx_quasi_sequence_new()`, `crpx_quasi_sequence_next()` |
+| [Quasi-random points](#low-discrepancy-numbers) | [quasi_sequence.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/quasi_sequence.h) | `crpx_quasi_sequence_new()`, `crpx_quasi_sequence_next()` |
 
 ## Hash tables
 
 Declare `crpx_hashtable_t table = NULL`. The type is a pointer. Pass the expected item count, a hash seed and `&table` to `crpx_hashtable_new()`. The table copies keys and stores one `uint64_t` per key. Use the string calls for C strings or the byte calls with an explicit length for binary data, including embedded zeros. This complete example updates a taxon count and looks it up.
 
 ```c
-#include <curupixa/phylogenetics.h>
+#include <curupixa/core.h>
 #include <stdio.h>
 
 int main (void)
@@ -48,6 +48,31 @@ The output is `oak = 5, keys = 1`. With `crpx_hashtable_get_string()` or `crpx_h
 Start a `size_t cursor` at zero for `crpx_hashtable_next()`. Each successful step borrows the key until the next mutation. `CRPX_ERROR_NOT_FOUND` marks the end. Remove one entry with `crpx_hashtable_remove(table, "oak", 3)` or empty the table with `crpx_hashtable_clear()`.
 
 Open addressing uses the hash to choose a probe sequence and compares keys to distinguish collisions. Expected lookup time after hashing is constant under well-distributed hashes, with a linear worst case in table capacity. Concurrent readers can share the table between mutations.
+
+## Byte hashes and integer mixers
+
+| Input | Examples | How to call |
+| --- | --- | --- |
+| One integer | `crpx_hashint_splitmix64()`, `crpx_hashint_murmurmix64()`, `crpx_hashint_wellons()` | Pass a word of the indicated width. |
+| Unseeded bytes | `crpx_fnv_hash32()`, `crpx_fnv_hash64()`, `crpx_hash_fletcher32()` | Pass the bytes and their length. |
+| Seeded bytes | `crpx_fasthash64_seed64()`, `crpx_metrohash64_v1_seed64()` | Pass the bytes, length and address of a 64-bit seed. |
+| Wider output | `crpx_metrohash128_v2_seed64()`, `crpx_murmurhash3_128bits()` | Use the seed type and output buffer in the [hash declarations](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/global/hash_functions_generators.h). |
+
+Other byte hashes differ in their seed and output conventions.
+
+- `crpx_hash_jenkins()` uses one-at-a-time with a zero initial value. For a pointer to a 32-bit seed use `crpx_hash_mailund_seed32()` for one-at-a-time, `crpx_hash_jenkins_mailund_seed32()` for lookup2 or `crpx_hsieh_hash32_seed32()` for SuperFastHash.
+- `crpx_murmurhash3_32bits()` and `crpx_murmurhash3_128bits()` take a 32-bit seed by value. MetroHash v1 and v2 take a pointer to a 64-bit seed. `crpx_siphash64_seed128()` and `crpx_siphash128_seed128()` take a 16-byte key.
+- `crpx_hash_pearson_seed2048()` takes a table of 256 bytes. `crpx_hash_pseudocrc32_seed8192()` takes 256 32-bit words and an initial checksum.
+
+Byte hashes take linear work in key length. For fixed-size words the mixers take constant time. When indexing observations retain the original key for collision checks or let the [hash table](#hash-tables) copy it.
+
+Integer mixers are implemented in `hash_functions_generators.c`, ordinary byte hashes in `hash_bytes.c`, and MetroHash in `hash_metro.c`. The private byte-reading helpers accept unaligned keys and define little-endian key words. Seeds are native integers at the supplied addresses; they may also be unaligned. For 128-bit hashes, the optional output contains two native `uint64_t` words. Serialise those words explicitly if a persistent file format needs a fixed byte order.
+
+FastHash, MetroHash and SuperFastHash now use the permissively licensed [sources listed in the licence notes](generators.md#original-sources-and-licence-notices). Earlier versions came through a GPL intermediary. FNV-1 follows the multiply-then-XOR definition. The Mailund-named functions use the public-domain Jenkins one-at-a-time and lookup2 algorithms. The rotating hash was removed because the licence of the adaptation could not be verified.
+
+Several corrections change outputs. FastHash now reads `length / 8` complete words rather than `length * 8`. Fletcher treats its argument as a byte count, sums little-endian 16-bit words modulo 65535 and zero-pads an odd final byte. Jenkins lookup2 uses the correct word offsets and total length. Pearson handles an empty key and shifts 64-bit lanes without integer-promotion errors. The two multiplication mixers now fold the full 128-bit product by addition or XOR; this also changes the convenience 64-bit returns from the 128-bit hashes. The underlying MurmurHash, MetroHash and SipHash 128-bit output words retain their specified values on little-endian hosts. Rebuild stored hashes produced by affected functions.
+
+For ordinary table keys use FastHash or MurmurHash3. SipHash-2-4 accepts a 128-bit key for keyed hashing. FNV supports compatibility with existing tables. Tests of statistical randomness do not establish collision resistance.
 
 ## Distinct values
 
@@ -78,7 +103,7 @@ For bit sets, `crpx_bipartition_equal()` tests literal equality. `crpx_bipartiti
 | [quickselect_quantile.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/quickselect_quantile.h) | `crpx_select_double()`, `crpx_quantile_double()`, `crpx_quantile_vector_double()` | Selection rearranges the input. Quantile calls copy it and return the value at zero-based rank $\min(\lfloor np\rfloor,n-1)$. The input may contain infinities. A NaN causes an error. |
 
 ```c
-#include <curupixa/phylogenetics.h>
+#include <curupixa/core.h>
 
 crpx_status upper_median (double *out)
 {
@@ -89,14 +114,6 @@ crpx_status upper_median (double *out)
 ```
 
 Inspect bins with `crpx_empfreq_entries()`, sort them with `crpx_empfreq_sort()` and release with `crpx_empfreq_free()`. For several probabilities pass an array to `crpx_quantile_vector_double()`. See [selection references](references.md#selection-and-quantiles).
-
-## Permutations and combinations
-
-| Header | Entry points | Behaviour |
-| --- | --- | --- |
-| [index_arrangement.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/index_arrangement.h) | `crpx_index_permutation_new()` / `crpx_index_permutation_free()`; `crpx_index_combination_new()` / `crpx_index_combination_free()` | Worker-owned mutable permutations and k-subsets retain their context. Reset/next/prev traverse deterministic orders; ordinary iterator exhaustion and validity predicates are not errors. Checked mutation functions validate bounds; the explicitly unchecked swap requires caller validation. |
-
-Create a [context](runtime.md) for these objects. `crpx_index_permutation_reset()` restores the starting permutation. Use `crpx_index_permutation_next()` to advance and `crpx_index_permutation_inverse()` to undo a reordering. For subsets use `crpx_index_combination_reset_first()` and `crpx_index_combination_next()`. Enumerating all $k$-subsets visits $\binom nk$ combinations.
 
 ## Simplex minimisation
 
@@ -110,6 +127,6 @@ Choose Halton, reverse Halton or Sobol and the dimension with `crpx_quasi_sequen
 
 Halton uses distinct prime bases for up to 2048 dimensions. Sobol uses the Bratley–Fox direction numbers for up to eight. Higher dimensions return an error. Both sequences are unscrambled. Halton projections can correlate in high dimensions, and error estimates based on random scrambling require a separate randomisation procedure.
 
-The context-based sequence API uses `crpx_quasi_random_next_additive()` for independent random slopes, `crpx_quasi_random_next_reverse_halton()` for the reversed-digit construction, and `crpx_quasi_random_next_halton_reversed_coordinates()` for standard Halton with reversed coordinate order. `crpx_quasi_random_randomise()` draws new slopes and restarts the sequence. Use `crpx_quasi_sequence_seek()` to revisit a deterministic point. Check the returned `crpx_status` for errors and the context log for details.
+The [Runtime sequences](generators.md#randomised-sequences) also support random slopes.
 
 - [Bratley and Fox (1988)](https://doi.org/10.1145/42288.214372). Sobol direction numbers.

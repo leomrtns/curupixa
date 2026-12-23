@@ -1,3 +1,10 @@
+Version 0.5.0 — General-purpose Core and branch-length estimation
+  Core provides hashes, containers, file streams, distance matrices, assignment,
+  graphs and clustering. Numbered merges support single, complete and average
+  linkage, NJ and BioNJ. Convert a minimum spanning tree to single linkage.
+  Fit non-negative least squares in Core and estimate branch lengths from
+  pairwise distances or tree samples. See docs/developer.md for relinking.
+
 Stable path calculations and leaner prepared comparisons
 
 Prepared comparisons and stationary OU covariance now share a specialised

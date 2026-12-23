@@ -7,6 +7,27 @@
 #include <stdint.h>
 #include <string.h>
 
+#if defined(__GNUC__) && __GNUC__ >= 7
+#define CRPX_attribute_FALLTHROUGH __attribute__ ((fallthrough));
+#else
+#define CRPX_attribute_FALLTHROUGH ((void)0);
+#endif
+
+/* High half of the unsigned product. The portable path accumulates base-2^32
+   digits, including the carry from the two cross products. */
+static inline uint64_t
+crpx_product_high (uint64_t a, uint64_t b)
+{
+#if defined(__SIZEOF_INT128__)
+  return (uint64_t)(((__uint128_t)a * b) >> 64);
+#else
+  uint64_t ah = a >> 32, al = (uint32_t)a, bh = b >> 32, bl = (uint32_t)b;
+  uint64_t middle = ah * bl + ((al * bl) >> 32);
+  uint64_t carry = (al * bh + (uint32_t)middle) >> 32;
+  return ah * bh + (middle >> 32) + carry;
+#endif
+}
+
 static inline uint16_t
 crpx_hash_read16 (const void *memory)
 {

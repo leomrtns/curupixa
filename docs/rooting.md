@@ -9,7 +9,7 @@
 | [Select an edge](#root-selection-from-branch-lengths) | [rooting.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/rooting.h) | `crpx_tree_root_midpoint()`, `crpx_tree_root_minvar()`, `crpx_tree_root_mad()` |
 | [Move the root](#rooting-inside-an-edge) | [tree.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree.h) | `crpx_tree_reroot()`, `crpx_tree_reroot_edge()` |
 | [Use a common reference](summaries.md#shared-rooting) | [treespace_rooting.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/treespace_rooting.h) | `crpx_tree_space_root_compact()` |
-| [Scale or fit edges](#assigning-branch-lengths) | [tree_lengths.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_lengths.h) | `crpx_tree_lengths_normalise()`, `crpx_tree_length_model_assign()` |
+| [Scale edges](#assigning-branch-lengths) · [OLS and NNLS](#fitting-a-fixed-topology) | [tree_lengths.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_lengths.h) | `crpx_tree_lengths_normalise()`, `crpx_tree_length_model_assign()` |
 
 ## Rooting inside an edge
 
@@ -170,7 +170,7 @@ For `crpx_tree_patristic_distance()` and `crpx_tree_patristic_matrix()` pass NaN
 
 ### Prepared distribution and assignment
 
-`crpx_tree_length_model_new()` prepares either `CRPX_LENGTHS_FEATURE_MEAN` or `CRPX_LENGTHS_OLS`. Inputs need the same unique taxa and logical rootedness. Multiplicity times an optional nonnegative likelihood factor defines each observation's mass; zero-mass observations are excluded. Normalisation divides each observation by its own total before pooling. Disable it only when raw input scales are comparable. A posterior sample ordinarily already includes likelihood through its sampling frequency; extra likelihood weighting is a deliberate change of distribution. The preparation owns its names and statistics and retains no input pointers. It is immutable and shareable; assignment scratch belongs to each call.
+`crpx_tree_length_model_new()` prepares conditional means (`CRPX_LENGTHS_FEATURE_MEAN`) or a mean patristic matrix for ordinary (`CRPX_LENGTHS_OLS`) or non-negative (`CRPX_LENGTHS_NNLS`) least squares. Inputs need the same unique taxa and logical rootedness. Multiplicity times an optional nonnegative likelihood factor defines each observation's mass; zero-mass observations are excluded. Normalisation divides each observation by its own total before pooling. Disable it only when raw input scales are comparable. A posterior sample ordinarily already includes likelihood through its sampling frequency; extra likelihood weighting is a deliberate change of distribution. The preparation owns its names and statistics and retains no input pointers. It is immutable and shareable; assignment scratch belongs to each call.
 
 `crpx_tree_length_model_assign(model,target,&copy)` clones the target, retaining its labels, logical rootedness and root stem. This can be applied to consensus, HIPSTR, sampled topologies or representatives after their scores have been calculated.
 
@@ -178,13 +178,37 @@ To fit a medoid to its cluster, build a tree space from the members identified b
 
 For feature means, sum all segments of an identical feature within each observation, then average those totals conditional on that feature occurring. Features are clades for rooted collections and canonical bipartitions for unrooted collections; terminal features are included. Two root-child edges of an unrooted binary storage root represent one split, so their weights are summed. The conditional mean is $\bar l_f=\sum_{t:f\in t}w_t l_{tf}/\sum_{t:f\in t}w_t$. Duplicate segments in a target share this identifiable total equally. An unseen feature stays missing and generates a WARNING.
 
- Expected preparation work is $O(\sum_t V_t\lceil T/64\rceil)$ plus name lookup costs, with hash-indexed exact 64-bit feature masks. Retained statistics require $O(F\lceil T/64\rceil)$ storage for $F$ distinct features. Conditional means on different splits need not sum to one on an arbitrary target; call normalisation afterwards if that is wanted.
+Expected preparation work is $O(\sum_t V_t\lceil T/64\rceil)$ plus name lookup costs, with hash-indexed exact 64-bit feature masks. Retained statistics require $O(F\lceil T/64\rceil)$ storage for $F$ distinct features. Conditional means on different splits need not sum to one on an arbitrary target; call normalisation afterwards if that is wanted.
 
-For OLS, first average the observations' patristic matrices on the common named taxa. On a fixed target topology fit $\min_l\sum_{i<j}(\bar d_{ij}-\sum_{e\in P(i,j)}l_e)^2$. The path-incidence matrix uses unrooted splits regardless of the target's biological rootedness. Root position and unary subdivisions cannot be separately identified from tip distances: identical columns are grouped and their fitted total shared equally. A unary edge above all taxa has zero contribution and receives zero; the root stem itself remains untouched. Multifurcations are supported. Pivoted Householder QR (`crpx_lstsq`) avoids normal equations and reports numerical rank failure.
+### Fitting a fixed topology
 
-The unconstrained OLS fit retains negative estimates and emits a WARNING. Check the fitted copy for negative lengths before using a model requiring positive time.
+Supply a complete matrix in its original units with `crpx_tree_length_model_new_from_distances()` or use the mean patristic matrix from a tree sample. Row labels must be unique and match the target tips. A matrix supplies no root, so the same model accepts rooted and unrooted targets. A model prepared from trees retains the sample’s logical rooting requirement.
 
-Preparing the mean patristic matrix takes $O(\sum_t V_t T)$ work and $O(T^2)$ retained storage. Reuse it across target topologies. Each dense fit takes $O(T^2 E^2)$ work and $O(T^2 E)$ storage for $E$ distinct target splits. Construction and assignment return a status and set the output pointer to `NULL` on failure.
+On a fixed target topology fit $\min_l\sum_{i<j}(\bar d_{ij}-\sum_{e\in P(i,j)}l_e)^2$. The path-incidence matrix uses unrooted splits regardless of the target's biological rootedness. Distances identify only the combined length along a unary path or across a degree-two root. Identical columns form one group and its fitted total is shared equally. A unary edge above all taxa has zero contribution and receives zero; the root stem itself remains untouched. Multifurcations are supported. Pivoted Householder QR (`crpx_lstsq`) avoids normal equations and reports numerical rank failure.
+
+Ordinary least squares retains negative estimates and logs a warning. [NNLS](numerics.md#non-negative-least-squares) constrains all lengths to be non-negative and refits the remaining edges when a constraint binds. Zero-length edges remain present. Check for strict positivity separately if a time model requires it.
+
+```c
+#include <curupixa/phylogenetics.h>
+
+crpx_status fit_matrix (const struct crpx_distance_matrix_struct *matrix,
+                        const char *const *labels, const crpx_tree *tree, crpx_tree **out)
+{
+  /* Labels follow matrix rows. Existing edge lengths are replaced in the copy. */
+  crpx_tree_length_model *model = NULL;
+  *out = NULL;
+  crpx_status s = crpx_tree_length_model_new_from_distances (matrix, labels, CRPX_LENGTHS_NNLS, &model);
+  if (s == CRPX_OK) s = crpx_tree_length_model_assign (model, tree, out);
+  crpx_tree_length_model_free (model);  /* The caller owns the fitted tree. */
+  return s;
+}
+```
+
+A topology search can compare residual sums of squares or use minimum evolution, which compares the sums of estimated edge lengths. These criteria can favour different topologies. Balanced minimum evolution (BME) uses topology-dependent weights on the input distances. `crpx_tree_length_model_assign()` keeps the topology fixed.
+
+Preparing the mean patristic matrix takes $O(\sum_t V_t T)$ work and $O(T^2)$ retained storage. Reuse the packed matrix across target topologies. Each dense QR fit takes $O(T^2 E^2)$ work and $O(T^2 E)$ storage for $E$ distinct target splits. NNLS adds $O(E^2)$ work per active-set update. Budget for two dense arrays of $\binom{T}{2} E$ doubles during QR. For 500 tips and 997 splits these alone need about 1.85 GiB. Construction and assignment return a status and set the output pointer to `NULL` on failure.
+
+For a tree sample, choose the weighting and normalisation before fitting.
 
 ```c
 #include <curupixa/phylogenetics.h>
@@ -207,4 +231,5 @@ crpx_status fit_lengths (const crpx_tree_space *space, const crpx_tree *represen
 ```
 
 - Cavalli-Sforza and Edwards (1967), *Phylogenetic analysis: models and estimation procedures*, Evolution 21:550–570, doi:[10.1111/j.1558-5646.1967.tb03411.x](https://doi.org/10.1111/j.1558-5646.1967.tb03411.x): least-squares tree estimation.
+- [Desper and Gascuel (2002)](https://doi.org/10.1089/106652702761034136). Ordinary and balanced minimum-evolution tree searches.
 - [Linear algebra](numerics.md#linear-algebra) describes the full-rank pivoted QR solver used to fit lengths to a fixed topology.

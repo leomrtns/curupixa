@@ -9,8 +9,8 @@ Include [`<curupixa/phylogenetics.h>`](https://github.com/leomrtns/curupixa/blob
 | Topic | Methods |
 | --- | --- |
 | [Trees and collections](trees.md) | Newick, NEXUS, rooting declarations, validation, traversal, node IDs, weighted samples |
-| [Roots and branch lengths](rooting.md) | Rerooting, midpoint, minimum variance, MAD, normalisation, split means and least squares |
-| [Tree distances and reconstruction](distances.md) | RF, dSPR, assignment, branch scores, path and Kendall–Colijn distances, triplets, quartets, tanglegrams, UPGMA, NJ and BioNJ |
+| [Roots and branch lengths](rooting.md) | Rerooting, midpoint, minimum variance, MAD, normalisation, split means, OLS and NNLS |
+| [Tree distances and reconstruction](distances.md) | RF, dSPR, assignment, branch scores, path and Kendall–Colijn distances, triplets, quartets, tanglegrams, single and complete linkage, UPGMA, NJ and BioNJ |
 | [Consensus and representative trees](summaries.md) | Consensus, MAP, MCC, HIPSTR, quartet search, medoids, credible sets, MAST, KAST and MAPminer |
 | [Sampling, tree moves and trial likelihoods](moves.md) | Random histories, resolution, NNI, SPR, proposal probabilities, rollback and incremental likelihood |
 
@@ -23,11 +23,6 @@ Include [`<curupixa/phylogenetics.h>`](https://github.com/leomrtns/curupixa/blob
 | [Ancestral states and comparative methods](traits.md) | ASR, stochastic mapping, Brownian and OU models, PIC, PGLS, logistic mixed models and trait association |
 | [Duplication, transfer and loss](dtl.md) | Costs, mappings, root search and partition function. [DL and ILS](gene_species.md) also use gene-to-species maps. |
 
-## Shared algorithms
-
-| Topic | Methods |
-| --- | --- |
-| [Hash tables, containers and statistics](containers.md) | Hash tables, HyperLogLog, string vectors, frequencies, ranks, quantiles, permutations, simplex minimisation and quasi-random points |
-| [Graphs, assignment and clustering](graphs.md) | Assignment, cached distances, shortest paths, spanning forests, OPTICS, HDBSCAN* and k-medoids |
+For [assignment, spanning trees and clustering](graphs.md), [files](files.md) or [hash tables and statistics](containers.md) use the Core interfaces included by this header.
 
 For time conversion and particle resampling, see [Dates and rates](priors.md#dates-rates-and-likelihood) and [Particle weights](priors.md#numerical-smc-primitives) in the inference guide. Both operations use `curupixa::phylogenetics`.

@@ -6,12 +6,12 @@ The [repository instructions](https://github.com/leomrtns/curupixa/blob/main/AGE
 
 ## Library organisation
 
-Curupixá builds a portable [numerical library](core.md#building-core), a runtime library and three domain libraries. Each source module belongs to one target. The CMake target `curupixa::curupixa` and pkg-config package `curupixa` select all enabled components.
+Curupixá builds a portable [general-purpose library](core.md#building-core), a runtime library and three domain libraries. Each source module belongs to one target. The CMake target `curupixa::curupixa` and pkg-config package `curupixa` select all enabled components.
 
 | Component | CMake target | Library | Scope |
 | --- | --- | --- | --- |
-| Portable foundation | `curupixa::core` | `libcurupixa_core` | Array QR/SVD, matrix storage, covariance/regression, explicit streams and probability primitives. |
-| Context runtime | `curupixa::runtime` | `libcurupixa_runtime` | Existing context logging, terminal formatting, allocation and historical generator/hash facilities. |
+| Portable foundation | `curupixa::core` | `libcurupixa_core` | Numerics, statistics, random streams, hashing, containers, files, distances, assignment, graphs and clustering. |
+| Context runtime | `curupixa::runtime` | `libcurupixa_runtime` | Context logging, terminal formatting, allocation, context generators, index iterators, entropy and timers. |
 | General phylogenetics | `curupixa::phylogenetics` | `libcurupixa_phylogenetics` | Trees, sequence data, likelihood, PCM, ASR, parsimony and shared comparison/reconciliation kernels. |
 | Gene/species methods | `curupixa::gene_species` | `libcurupixa_gene_species` | Explicit copy-to-species correspondence, LCA reconciliation and paralogy-aware comparison interfaces. |
 | Inference | `curupixa::inference` | `libcurupixa_inference` | Conditional-clade probability models, sampling, probability evaluation and caller-directed optimisation. |
@@ -34,12 +34,16 @@ These distances assume a specified correspondence. Finding the correspondence th
 
 | Functions or headers | Component | Shared dependencies |
 | --- | --- | --- |
+| `numerics.h`, `quasi_sequence.h`, `random_stream.h` | Core | Dense numerical methods and caller-owned streams. |
+| `hashtable.h`, `global/hash_functions_generators.h`, `file_compression.h` | Core | Byte keys, integer mixers and streams with optional codecs. |
+| `distance_matrix.h`, `assignment.h`, `graph.h`, `dendrogram.h` | Core | Packed distances, explicit costs and numbered observations. |
+| `global/global_variable.h`, `index_arrangement.h`, `quasi_random.h` | Runtime | Logging, generators and iterators with a context. |
 | `tree.h`, `ancestry_index.h`, `topology_randomise.h`, `newick_space.h` | General phylogenetics | Status codes; topology workspaces and numerical primitives where needed. |
 | `topology_distance.h`, `splitset_distances.h`, `spr_distance.h`, `quartet_distance.h`, `triplet_distance.h`, `tree_comparison.h`, `tanglegram.h` | General phylogenetics | Tree connectivity, split/bit operations, assignment or ancestry primitives. |
 | `alignment.h`, `character_data.h`, `substitution_model.h`, `likelihood.h`, `character_analysis.h` | General phylogenetics | Data storage, mappings from observations to tips and caller-owned numerical workspaces. |
 | `continuous_traits.h`, `reconstruction.h`, `parsimony.h` | General phylogenetics | Trees and the existing trait or discrete-state calculations. |
 | `gaussian.h` (core), `phylogenetic_regression.h`, `trait_association.h` (phylogenetics) | Core or general phylogenetics as indicated | Covariance factors and Gaussian messages; tree preparation is separate from regression. |
-| `sampling.h`, `quasi_sequence.h`, `stochastic_mapping.h` | General phylogenetics | Explicit random callbacks, tree builders and existing substitution generators. |
+| `sampling.h`, `stochastic_mapping.h` | General phylogenetics | Explicit random callbacks, tree builders and existing substitution generators. |
 | `clock.h`, `particle_weights.h` | General phylogenetics | Tree/date conversion, existing random callbacks and allocation-free numerical weights. |
 | `molecular_clock.h` | Inference | Tree traversals and the existing lognormal probability functions; no particle population. |
 | `tree_prior.h` | Inference | General tree constructors, draws and comparison indices. |
@@ -48,7 +52,7 @@ These distances assume a specified correspondence. Finding the correspondence th
 | `taxon_map.h`, `gene_species_distances.h`, `paralog_quartets.h` | Gene/species methods | Exact label matching or explicit maps; shared split and dSPR functions. |
 | `amalgamation.h`, `tree_search.h`, `inference.h` | Inference | General trees, caller-owned state and the lower-level reconciliation kernel. |
 
-The [comparative methods guide](traits.md) describes the shared scoring and reconstruction primitives, regression and association. The [sampling guide](priors.md#tree-priors) describes prior conditioning and the lower-level constructors. The [comparison and inference guide](paralogs.md#paralogy-aware-quartet-objective) describes the new function contracts and explicitly records the reference implementations and remaining algorithms. Portable numerical and probability interfaces now belong to core. Context/hash machinery belongs to runtime; compression, distance-matrix and clustering modules remain in general phylogenetics. Numerical minimisation in `minimiser_simplex.h` remains a general primitive. Species-tree search is a higher-level client of an explicit objective.
+The [comparative methods guide](traits.md) describes the shared scoring and reconstruction primitives, regression and association. The [sampling guide](priors.md#tree-priors) describes prior conditioning and the lower-level constructors. The [comparison and inference guide](paralogs.md#paralogy-aware-quartet-objective) describes the new function contracts and explicitly records the reference implementations and remaining algorithms. For numerical minimisation use `minimiser_simplex.h` in Core. Species-tree search is a higher-level client of an explicit objective.
 
 ### Repeated evaluations and ownership
 
@@ -78,11 +82,15 @@ For general phylogenetics alone, add `-DCURUPIXA_BUILD_GENE_SPECIES=OFF -DCURUPI
 find_package(curupixa CONFIG REQUIRED)
 target_link_libraries(my_program PRIVATE curupixa::phylogenetics)
 ```
-Use `curupixa::gene_species`, `curupixa::inference` or `curupixa::curupixa` when those interfaces are needed. The pkg-config packages are `curupixa-phylogenetics`, `curupixa-gene-species`, `curupixa-inference` and the umbrella `curupixa`. Replace the former `-lcurupixa` with the flags from pkg-config or list component libraries in dependency order.
+Use `curupixa::gene_species`, `curupixa::inference` or `curupixa::curupixa` when those interfaces are needed. The pkg-config packages are `curupixa-core`, `curupixa-runtime`, `curupixa-phylogenetics`, `curupixa-gene-species`, `curupixa-inference` and the umbrella `curupixa`. Replace the former `-lcurupixa` with the flags from pkg-config or list component libraries in dependency order.
 
-General graph, assignment and clustering interfaces also belong to `curupixa_phylogenetics`: see [their kernels and dependencies](graphs.md). The [sequence-hashing guide](sequences.md#rolling-sequence-hashes) covers the additional split-rotation iterator and its shared integer mixer.
+Use `curupixa::core` for [graphs, assignment and clustering](graphs.md). The [phylogenetic constructors](distances.md#distance-based-construction) turn Core merge rows into labelled trees. The [sequence-hashing guide](sequences.md#rolling-sequence-hashes) covers the additional split-rotation iterator and its shared integer mixer.
 
 ## Headers and memory footprint
+
+Including a header declares functions. The executable’s references and linker options determine which shared libraries the loader maps. File-backed code pages can be shared across processes. Account separately for the arrays allocated by each worker, especially [dense branch-length fits](rooting.md#fitting-a-fixed-topology). [Single linkage from an MST](graphs.md#single-linkage-from-a-minimum-spanning-tree) can use linear working storage with a distance callback.
+
+In the 0.5.0 Linux x86-64 Release build (GCC 14.2, default options), the shared objects occupied approximately 237 KiB for Core, 54 KiB for Runtime, 438 KiB for general phylogenetics, 49 KiB for gene and species trees and 66 KiB for inference. Together they occupied 845 KiB on disk, compared with 842 KiB in the 0.4.0 build. The main difference is which functions a client can use with Core alone.
 
 The footprint measurements below include an earlier monolithic build. The [five component libraries](#library-organisation) have different file sizes and dependency mappings.
 
@@ -108,7 +116,7 @@ The default static archive contains one object member per source module. The lin
 
 The earlier shared build placed the available code and data in one shared object. Linux maps the file into virtual memory; resident memory depends on which pages have been accessed. File size, mapped virtual size, resident size and private dirty pages measure different things. Dependencies such as libm and optionally enabled compression libraries have their own mappings. Curupixa has no library-load constructor that creates trees, random contexts or analysis workspaces. The dynamic loader still uses memory for mappings, relocations and its own bookkeeping.
 
-Static builds already avoid unused algorithm modules. A downstream toolchain can additionally enable function/data sections and linker garbage collection when reducing within-module code matters. Such flags are platform-specific and remain under downstream control. The current three-component split makes domain dependencies selectable without creating one shared library per algorithm.
+Static builds already avoid unused algorithm modules. A downstream toolchain can additionally enable function/data sections and linker garbage collection when reducing within-module code matters. Such flags are platform-specific and remain under downstream control. The five targets let a client choose its highest required component.
 
 ### Trait-API update measurement
 
@@ -146,6 +154,8 @@ The figures from `size -A` and `/proc/self/smaps` cover the shared object before
 | RF-only split comparison | Hash matching of split words, without the assignment matrix. |
 | Assignment / greedy dSPR | Quadratic scalar cost matrix; dSPR additionally retains linear lists of split bitsets. No all-pairs disagreement bitsets. |
 | Likelihood and parsimony | Character data, model and per-worker partial buffers; see [character analysis](characters.md#likelihood-and-parsimony) for streaming and stored-partial options. |
+| Dendrogram | $n-1$ merge records. Direct linkage and NJ use quadratic scratch space. Dense Prim followed by single linkage uses linear scratch space. |
+| OLS and NNLS branch lengths | One packed input matrix and two dense arrays of $T(T-1)E/2$ doubles per fit for $E$ distinct splits. |
 | Dense SVD, packed distances, NJ/BioNJ and collections | Explicit dense/packed matrices or owned trees, constructed only on request. |
 
 For MPI, each rank owns ordinary local objects. Within a process, workers can share immutable data/models/ancestry snapshots, and use separate mutable workspaces. Reused capacities stay allocated intentionally; `crpx_spr_workspace_clear()` releases its large buffers, and destructors release all object-owned arrays. Storage-size getters include retained capacity while excluding allocator overhead. Callers control how many simultaneous analyses exist.
@@ -161,7 +171,7 @@ cmake -S . -B build/shared -DBUILD_SHARED_LIBS=ON -DCMAKE_BUILD_TYPE=Release
 cmake --build build/shared --parallel
 python3 examples/python_api.py build/shared
 ```
-The [ctypes example](https://github.com/leomrtns/curupixa/blob/main/examples/python_api.py) loads all three domain libraries, constructs trees, maps two gene copies to one species and evaluates a conditional-clade tree probability. It declares every function signature before calling C. On Linux the files are named `libcurupixa_phylogenetics.so`, `libcurupixa_gene_species.so` and `libcurupixa_inference.so`; macOS shared-library names end in `.dylib`. The build records the libraries' dependencies so that the upper libraries can find the lower ones. For installed packages, the system loader must also be able to find their installation directory.
+The [ctypes example](https://github.com/leomrtns/curupixa/blob/main/examples/python_api.py) loads Core and all three domain libraries, constructs trees, maps two gene copies to one species and evaluates a conditional-clade tree probability. It declares every function signature before calling C. On Linux the files are named `libcurupixa_core.so`, `libcurupixa_phylogenetics.so`, `libcurupixa_gene_species.so` and `libcurupixa_inference.so`; macOS shared-library names end in `.dylib`. The build records the libraries' dependencies so that the upper libraries can find the lower ones. For installed packages, the system loader must also be able to find their installation directory.
 
 ### Declare types and check errors
 
@@ -271,6 +281,23 @@ See [trees](trees.md) for stable IDs, construction and validation, [discrete cha
 
 ## Public API naming and migration
 
+### Moving to 0.5.0
+
+Rebuild downstream binaries against a single installation. Existing calls through `phylogenetics.h` and higher headers retain their signatures. CMake targets and pkg-config packages supply the new dependencies. For hand-written link lines, place `-lcurupixa_core` after the libraries that use it. Bindings that look up a symbol in one specific library should use the provider below.
+
+| API family | Provider in 0.5.0 |
+| --- | --- |
+| Byte and integer hashes, rolling byte hashes, bit sets, hash tables and string containers | `curupixa::core` |
+| File streams and optional codecs, suffix arrays and edit distances | `curupixa::core` |
+| Frequencies, quantiles, simplex minimisation and deterministic quasi-random points | `curupixa::core` |
+| Distance matrices and callbacks, graph algorithms, assignment, density clustering, k-medoids and numbered merges | `curupixa::core` |
+| Context-based permutations and randomised points | `curupixa::runtime` with `index_arrangement.h` or `quasi_random.h` |
+| Sequence parsers, biological hashes, tree construction and branch-length fitting | `curupixa::phylogenetics` |
+
+Core retains ABI 0 and adds entry points. Runtime and general phylogenetics move exported functions to other libraries. Their shared-library ABI and the two dependent libraries advance together to 2 so an installation can keep the previous set alongside them.
+
+### Moving to 0.4.0
+
 Version 0.4.0 makes the prepared reconciliation interfaces the primary APIs. Runtime, phylogenetics, gene/species and inference shared-library ABI versions advance to 1; core retains ABI 0. Recompile downstream consumers and update removed names/signatures below. CMake package-version compatibility follows the minor release while the project is below 1.0. The tree structs' opacity, rootedness flags and CMake target names are unchanged.
 
 | Operation | Naming rule and current examples |
@@ -330,7 +357,7 @@ For likelihood, assess site-rate mixtures, derivatives, shared-edge integration 
 
 Discuss rogue-taxon detection and pruning, including stability of consensus relationships and the effects of removing uncertain taxa. Discuss diversity-preserving taxon selection alongside this: phylogenetic-diversity analysis (including IQ-TREE's PDA mode) selects a requested number of taxa maximising retained total connecting-tree length. This PDA abbreviation is distinct from the proportional-to-distinguishable-arrangements topology prior. Define rooted versus unrooted retained length, missing-length policy, mandatory taxa, weights and approximation guarantees before implementing either objective; high diversity and low topological instability are different goals.
 
-Length-weighted counterparts of topology distances and DL/ILS/DTL reconciliation need explicit objectives and units before implementation. Do not infer an event cost from a branch length automatically. Existing weighted split/branch-score comparisons remain available. Extend optional fixed-topology length fitting with nonnegative least squares and tree-specific OLS/BME algorithms after benchmarking the current QR reference; consider Desper and Gascuel (2002), *Fast and accurate phylogeny reconstruction algorithms based on the minimum-evolution principle*, Journal of Computational Biology 9:687–705. Cluster-conditional fitting can already compose an assigned medoid's members into a weighted tree space; no fitting occurs during RF scoring or PAM optimisation.
+Length-weighted counterparts of topology distances and DL/ILS/DTL reconciliation need explicit objectives and units before implementation. Do not infer an event cost from a branch length automatically. Existing weighted split/branch-score comparisons remain available. Compare tree-specific OLS algorithms against the [dense OLS and NNLS fits](rooting.md#fitting-a-fixed-topology) and investigate minimum-evolution topology search with OLS or BME scoring; consider Desper and Gascuel (2002), *Fast and accurate phylogeny reconstruction algorithms based on the minimum-evolution principle*, Journal of Computational Biology 9:687–705. Cluster-conditional fitting can already compose an assigned medoid's members into a weighted tree space; no fitting occurs during RF scoring or PAM optimisation.
 
 Develop supertree methods for combining multiple tree spaces with different taxon sets. Current [tree summaries](summaries.md) use one common taxon set.
 

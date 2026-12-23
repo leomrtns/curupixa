@@ -2,12 +2,15 @@
 
 [Capability map](README.md) · Include [`<curupixa/core.h>`](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/core.h) and link `curupixa::core`.
 
-Choose Core for numerical work with ordinary arrays or owned matrices. For hash functions and the shared logger use [Runtime](runtime.md). Hash tables, quantiles and histograms are in [General phylogenetics](containers.md).
+Core works with arrays, byte strings and numbered observations. Its routines use caller-owned data or explicit objects. For a shared logger or context-based generator see [Runtime](runtime.md).
 
 | Topic | Methods |
 | --- | --- |
-| [Numerics and statistics](numerics.md) | Least squares, SVD, Gaussian regression, tail estimation and empirical Bayes shrinkage |
+| [Numerics and statistics](numerics.md) | OLS, non-negative least squares, SVD, Gaussian regression, tail estimation and empirical Bayes shrinkage |
 | [Probability and random streams](probability.md) | Densities, tail probabilities, quantiles, simulation and reproducible parallel streams |
+| [Hash tables, containers and statistics](containers.md) | Byte hashes, integer mixers, string vectors, bit sets, HyperLogLog, frequency tables, ranks, quantiles, minimisation and quasi-random points |
+| [Files and byte strings](files.md) | Raw and compressed streams, rolling hashes, suffix arrays and edit distance |
+| [Graphs, assignment and clustering](graphs.md) | Pairwise distances, bipartite matching, shortest paths, spanning trees, dendrograms, neighbour joining, OPTICS, HDBSCAN* and k-medoids |
 
 Use [status.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/status.h) for [status codes and error handling](README.md#api-conventions). `crpx_status_string()` describes a status and `crpx_status_set_handler()` registers a callback for the calling thread.
 
@@ -23,7 +26,7 @@ ctest --test-dir build/core --output-on-failure
 cmake --install build/core
 ```
 
-Core requires a C17 compiler and the platform maths library. It also builds on Windows. For Autotools use `./configure --disable-phylogenetics`.
+The default Core build requires a C17 compiler and the platform maths library. Enable [optional codecs](build-systems.md#optional-codecs) for compressed streams. It also builds on Windows. For Autotools use `./configure --disable-phylogenetics`.
 
 Use a fresh build directory when changing defaults. The gene and species tree component inherits the phylogenetics setting. Inference inherits the gene and species tree setting. CMake rejects a component if you explicitly disable its prerequisite.
 
@@ -34,4 +37,4 @@ target_link_libraries(my_program PRIVATE curupixa::core)
 
 ### Validation
 
-The numerical tests cover analytic least squares, rank rejection with unchanged output, tall and wide decompositions, tiny inputs, null directions, iteration limits, a known SplitMix64 output and distribution moments. Regression, probability, runtime and SVD tests exercise the same kernels through the object APIs. Installation tests link C and C++ clients against Core alone using CMake and pkg-config.
+The Core tests check clustering against known merge distances and NNLS against the optimality conditions for free and bound coefficients. The numerical tests cover analytic least squares, rank rejection with unchanged output, tall and wide decompositions, tiny inputs, null directions, iteration limits, a known SplitMix64 output and distribution moments. Regression, probability, runtime and SVD tests exercise the same kernels through the object APIs. Installation tests link C and C++ clients against Core alone using CMake and pkg-config.

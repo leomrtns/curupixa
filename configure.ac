@@ -1,5 +1,5 @@
 dnl Retained for downstream Autotools projects; CMake is the recommended standalone build.
-AC_INIT([curupixa],[0.4.0],[leomrtns@gmail.com],[],[https://github.com/leomrtns/curupixa])
+AC_INIT([curupixa],[0.5.0],[leomrtns@gmail.com],[],[https://github.com/leomrtns/curupixa])
 AC_CONFIG_AUX_DIR([.])
 AC_CONFIG_MACRO_DIR([m4])
 AC_CONFIG_HEADERS([src/global/config.h])
@@ -86,7 +86,7 @@ CURUPIXA_PC_LIBS_PRIVATE="$LIBS"
 CURUPIXA_PC_CFLAGS=""
 AC_SUBST([CURUPIXA_PC_LIBS_PRIVATE])
 AC_SUBST([CURUPIXA_PC_CFLAGS])
-AC_ARG_ENABLE([phylogenetics], AS_HELP_STRING([--disable-phylogenetics], [build portable numerical foundation only]), [],
+AC_ARG_ENABLE([phylogenetics], AS_HELP_STRING([--disable-phylogenetics], [build portable general-purpose Core only]), [],
   [enable_phylogenetics=yes])
 AM_CONDITIONAL([BUILD_PHYLOGENETICS], [test "x$enable_phylogenetics" = xyes])
 AC_ARG_ENABLE([gene-species], AS_HELP_STRING([--disable-gene-species], [build general phylogenetics only]), [],

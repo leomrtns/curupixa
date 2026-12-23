@@ -11,7 +11,7 @@
 extern "C" {
 #endif /* __cplusplus */
 
-#include "lowlevel.h"
+#include <stdint.h>
 
 #define ROTL64(x, b) (uint64_t)(((x) << (b)) | ((x) >> (64 - (b))))
 #define ROTR64(x, b) (uint64_t)(((x) >> (b)) | ((x) << (64 - (b))))
