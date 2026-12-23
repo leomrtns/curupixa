@@ -17,7 +17,11 @@ typedef enum {
   CRPX_LINKAGE_COMPLETE,
   CRPX_LINKAGE_AVERAGE,
   CRPX_JOIN_NJ,
-  CRPX_JOIN_BIONJ
+  CRPX_JOIN_BIONJ,
+  CRPX_LINKAGE_WPGMA,
+  CRPX_LINKAGE_WARD,
+  CRPX_LINKAGE_CENTROID,
+  CRPX_LINKAGE_MEDIAN
 } crpx_join_method;
 
 /* Leaves are 0..n-1. Row i joins two earlier IDs under parent n+i. Lengths
@@ -29,7 +33,9 @@ typedef struct {
 } crpx_merge;
 
 /* Complete finite nonnegative distances, n>=1. Average linkage is UPGMA.
-   Linkage uses a nearest-neighbour chain, O(n^2) time and space. Merge
+   Single, complete, average, WPGMA and Ward use a nearest-neighbour chain in O(n^2) time and space.
+   Centroid and median use O(n^3) global search, retaining signed limbs for inversions. Supply ordinary
+   Euclidean distances for Ward, centroid and median. The caller guarantees Euclidean geometry. Merge
    height is half the linkage dissimilarity. NJ and BioNJ use O(n^3) time
    and O(n^2) space. Their final join bisects an edge of an unrooted tree.
    preserve_negative affects only NJ/BioNJ output limbs (see docs/graphs.md).

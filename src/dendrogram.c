@@ -16,27 +16,19 @@ struct crpx_dendrogram {
 
 void
 crpx_dendrogram_free (crpx_dendrogram *d)
-{
-  free (d);
-}
+{ free (d); }
 
 size_t
 crpx_dendrogram_size (const crpx_dendrogram *d)
-{
-  return d ? d->leaves : 0;
-}
+{ return d ? d->leaves : 0; }
 
 crpx_join_method
 crpx_dendrogram_method (const crpx_dendrogram *d)
-{
-  return d ? d->method : CRPX_JOIN_INVALID;
-}
+{ return d ? d->method : CRPX_JOIN_INVALID; }
 
 const crpx_merge *
 crpx_dendrogram_merges (const crpx_dendrogram *d)
-{
-  return d && d->leaves > 1 ? d->rows : NULL;
-}
+{ return d && d->leaves > 1 ? d->rows : NULL; }
 
 static crpx_status
 allocate_merges (size_t n, crpx_join_method method, crpx_dendrogram **out)
@@ -101,37 +93,71 @@ chain_clustering (double *matrix, crpx_dendrogram *d)
   }
   next = n;
   active = n;
+  bool invert = d->method == CRPX_LINKAGE_CENTROID || d->method == CRPX_LINKAGE_MEDIAN;
   while (active > 1) {
-    if (!depth) {
-      for (i = 0; !alive[i]; ++i) {}
-      chain[depth++] = i;
-    }
-    first = chain[depth - 1];
-    neighbour = SIZE_MAX;
-    best = INFINITY;
-    for (i = 0; i < n; ++i)
-      if (alive[i] && i != first && matrix[first * n + i] < best) {
-        best = matrix[first * n + i];
-        neighbour = i;
+    if (invert) {
+      /* Inversions break reducibility. Start each merge with the globally nearest pair. */
+      best = INFINITY;
+      first = second = 0;
+      for (i = 0; i < n; i++)
+        if (alive[i])
+          for (size_t j = 0; j < i; j++)
+            if (alive[j] && matrix[i * n + j] < best) {
+              first = i;
+              second = j;
+              best = matrix[i * n + j];
+            }
+    } else {
+      if (!depth) {
+        for (i = 0; !alive[i]; ++i) {}
+        chain[depth++] = i;
       }
-    previous = depth > 1 ? chain[depth - 2] : SIZE_MAX;
-    if (previous != SIZE_MAX && matrix[first * n + previous] <= best) neighbour = previous;
-    if (neighbour != previous) {
-      chain[depth++] = neighbour;
-      continue;
+      first = chain[depth - 1];
+      neighbour = SIZE_MAX;
+      best = INFINITY;
+      for (i = 0; i < n; ++i)
+        if (alive[i] && i != first && matrix[first * n + i] < best) {
+          best = matrix[first * n + i];
+          neighbour = i;
+        }
+      previous = depth > 1 ? chain[depth - 2] : SIZE_MAX;
+      if (previous != SIZE_MAX && matrix[first * n + previous] <= best) neighbour = previous;
+      if (neighbour != previous) {
+        chain[depth++] = neighbour;
+        continue;
+      }
+      second = previous;
+      depth -= 2;
     }
-    second = previous;
-    depth -= 2;
     new_height = matrix[first * n + second] * 0.5;
-    d->rows[next - n] = (crpx_merge){ids[second], ids[first], fmax (0, new_height - height[second]),
-                                     fmax (0, new_height - height[first])};
+    d->rows[next - n] = (crpx_merge){ids[second], ids[first], new_height - height[second], new_height - height[first]};
     coefficient = (double)weight[first] / (double)(weight[first] + weight[second]);
     for (i = 0; i < n; ++i)
       if (alive[i] && i != first && i != second) {
         double x = matrix[first * n + i], y = matrix[second * n + i];
         if (d->method == CRPX_LINKAGE_SINGLE) value = fmin (x, y);
         else if (d->method == CRPX_LINKAGE_COMPLETE) value = fmax (x, y);
-        else value = coefficient * x + (1 - coefficient) * y;
+        else if (d->method == CRPX_LINKAGE_WPGMA) value = 0.5 * x + 0.5 * y;
+        else if (d->method == CRPX_LINKAGE_AVERAGE) value = coefficient * x + (1 - coefficient) * y;
+        else {
+          /* Lance-Williams recurrence on squared distances. Scale first to avoid squaring large inputs. */
+          double z = matrix[first * n + second], scale = fmax (z, fmax (x, y));
+          if (scale == 0) value = 0;
+          else {
+            x /= scale;
+            y /= scale;
+            z /= scale;
+            double square;
+            if (d->method == CRPX_LINKAGE_WARD) {
+              double a = weight[first], b = weight[second], c = weight[i];
+              square = ((a + c) * x * x + (b + c) * y * y - c * z * z) / (a + b + c);
+            } else {
+              double a = d->method == CRPX_LINKAGE_MEDIAN ? 0.5 : coefficient;
+              square = a * x * x + (1 - a) * y * y - a * (1 - a) * z * z;
+            }
+            value = scale * sqrt (fmax (0, square));
+          }
+        }
         if (!isfinite (value)) {
           status = CRPX_ERROR_OVERFLOW;
           goto finished;
@@ -290,7 +316,7 @@ crpx_dendrogram_new (const struct crpx_distance_matrix_struct *distances, crpx_j
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!distances || method < CRPX_LINKAGE_SINGLE || method > CRPX_JOIN_BIONJ)
+  if (!distances || method < CRPX_LINKAGE_SINGLE || method > CRPX_LINKAGE_MEDIAN)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   size_t n = crpx_distance_matrix_size (distances);
   crpx_dendrogram *d = NULL;
@@ -298,8 +324,8 @@ crpx_dendrogram_new (const struct crpx_distance_matrix_struct *distances, crpx_j
   crpx_status status = allocate_merges (n, method, &d);
   if (status == CRPX_OK) status = initialise_distances (distances, n, &matrix);
   if (status == CRPX_OK)
-    status = method <= CRPX_LINKAGE_AVERAGE ? chain_clustering (matrix, d)
-                                            : neighbour_joining (matrix, d, preserve_negative);
+    status = (method != CRPX_JOIN_NJ && method != CRPX_JOIN_BIONJ) ? chain_clustering (matrix, d)
+                                                                   : neighbour_joining (matrix, d, preserve_negative);
   free (matrix);
   if (status == CRPX_OK) *out = d;
   else free (d);

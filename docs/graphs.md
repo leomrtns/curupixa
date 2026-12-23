@@ -6,6 +6,7 @@ Use row-major costs to pair objects, a graph for explicit edges or a distance ge
 
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
+| [Centroids and exemplars](#centroids-and-exemplars) | [partition.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/partition.h) | `crpx_kmeans_run()`, `crpx_kmeans_bisect()`, `crpx_affinity_propagation()` |
 | [Nearest neighbours and landmarks](#nearest-neighbours-and-landmarks) | [neighbours.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/neighbours.h) | `crpx_queue_new()`, `crpx_neighbours_scan()`, `crpx_landmark_row()` |
 | [Minimum-cost pairing](#assignment) | [assignment.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/assignment.h), [lowlevel_algorithms.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/lowlevel_algorithms.h) | `crpx_assignment_jv()`, `crpx_assignment_solve()` |
 | [Cached pair queries](#distance-callbacks) | [distance_generator.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/distance_generator.h) | `crpx_distance_generator_new()`, `crpx_distance_generator_get()` |
@@ -89,6 +90,14 @@ In the example, row 0 joins observations 0 and 1 under node 3 at height 1. The a
 
 The nearest-neighbour chain joins reciprocal neighbours, preferring the preceding cluster on ties. Each merge has height half the linkage dissimilarity. Independent subtrees can finish in any height order. For a cut at dissimilarity $t$, process all merges of height at most $t/2$. All three rules take $O(n^2)$ time and scratch space. The retained merge table takes $O(n)$ space.
 
+### Additional linkage rules
+
+Pass CRPX_LINKAGE_WPGMA to give both merged clusters equal weight in the update. Ward, centroid and median require ordinary Euclidean distances. For distances $x,y$ to a remaining cluster of size $c$, merge distance $z$ and merging sizes $a,b$, Ward updates to $\sqrt{((a+c)x^2+(b+c)y^2-cz^2)/(a+b+c)}$. Ward and WPGMA also use the quadratic chain algorithm.
+
+Centroid and median update to $\sqrt{p x^2+(1-p)y^2-p(1-p)z^2}$ with $p=a/(a+b)$ or $p=1/2$ respectively. Their heights can decrease. The global minimum search costs $O(n^3)$ time and $O(n^2)$ space. Signed limbs preserve inversions, so cutting by height alone can give an inconsistent partition.
+
+- [Müllner (2013)](https://doi.org/10.18637/jss.v053.i009) compares these linkage rules and describes when reciprocal-neighbour merging applies.
+
 ### Single linkage from a minimum spanning tree
 
 An observation can be an internal vertex of a minimum spanning tree (MST). In the dendrogram every observation becomes a leaf. Sorting the MST edges by increasing weight and joining their components creates the internal nodes. At any threshold $t$, keeping edges of weight at most $t$ gives the same components as thresholding the original graph. An omitted edge connecting different components would replace a heavier edge on the MST path, contradicting minimality. Ties permit different binary resolutions at the same height.
@@ -160,7 +169,7 @@ Local release-build timings, after warm-up, put 256-by-256 integer-cost assignme
 
 ## Nearest neighbours and landmarks
 
-A bounded heap keeps the best $k$ numeric scores and IDs. A comparator can change their priority. `crpx_queue_push()` replaces the worst retained item only when the new item improves the set. Peek and pop expose that worst item. Empty queues return NOT_FOUND. Clear a worker's queue between queries and free it after the last scan. Scanning $n$ references costs at most $O(n\\log(k+1))$ heap work and $O(k)$ storage plus distance evaluations.
+A bounded heap keeps the best $k$ numeric scores and IDs. A comparator can change their priority. `crpx_queue_push()` replaces the worst retained item only when the new item improves the set. Peek and pop expose that worst item. Empty queues return NOT_FOUND. Clear a worker's queue between queries and free it after the last scan. Scanning $n$ references costs at most $O(n\log(k+1))$ heap work and $O(k)$ storage plus distance evaluations.
 
 ```c
 #include <curupixa/core.h>
@@ -186,3 +195,32 @@ Scan successive blocks into the same default queue. A callback may truncate only
 `crpx_landmarks_select()` draws distinct internal IDs using a worker's RNG. Uniform, farthest-first and squared-distance sampling need $O(n)$ scratch and at most $O(nm)$ work. The latter two update nearest distances incrementally.
 
 - [Gonzalez (1985)](https://doi.org/10.1016/0304-3975(85)90224-5) describes farthest-first traversal for metric clustering.
+
+## Centroids and exemplars
+
+Use k-means for finite row-major Euclidean coordinates. Pass explicit seed row IDs or NULL for k-means++ sampling proportional to squared nearest-centre distance. Each Lloyd iteration assigns points to nearest centres and replaces each centre by its cluster mean. Tied assignments retain their label. Empty groups take the largest residual from a group with several points. The cost is the sum of squared residuals. The result is a local solution. Check `converged` before interpreting an iteration-limited partition. With $n$ rows, $k$ groups and $d$ coordinates the cost per iteration is $O(nkd)$ with $O(n+kd)$ working space.
+
+```c
+#include <curupixa/core.h>
+
+crpx_status split_rows (const double *x, size_t n, size_t d, crpx_partition **groups)
+{
+  crpx_rng_stream rng;
+  crpx_rng_stream_init (&rng, 41, 0);
+  /* Split the largest group until each has at most 50 rows or a limit applies. */
+  crpx_bisection options = {n, 50, 1, 12, 100, 0};
+  return crpx_kmeans_bisect (x, n, d, &options, &rng, groups);
+}
+```
+
+Each bisection fits two centres in a temporary row block. Reject a proposed split if either child is too small or the reduction in squared error is below the threshold. The size threshold triggers an attempt, so terminal groups can exceed it. For $k$ output groups and at most $I$ iterations per split, worst-case work is $O(kn d I)$ and storage $O(nd)$. Use the returned labels for further independent analyses. All three methods return owned partitions with zero-based labels indexing centre rows or exemplar IDs. Release them with `crpx_partition_free()`.
+
+### Affinity propagation
+
+Call `crpx_affinity_propagation()` with a packed matrix, one finite preference per observation, NULL neighbourhood arrays for dense search, damping (e.g. 0.6), a required run of stable exemplar sets and an iteration limit. Similarities are negative distances with preferences on the diagonal. Larger preferences generally favour more exemplars. Each responsibility subtracts the largest competing similarity plus availability. Availability sums positive incoming responsibilities excluding the recipient, includes the candidate's self-responsibility for other recipients and caps off-diagonal values at zero. Damping retains the specified fraction of the old message. A positive diagonal sum selects an exemplar. Each exemplar represents itself, remaining rows choose their nearest permitted exemplar. Cost sums assigned distances.
+
+For restricted search provide row offsets and sorted candidate IDs, including each row itself. The restriction can change the solution. Two row maxima and column sums reduce each iteration to $O(E)$ work for $E$ allowed entries. Messages occupy $16E$ bytes with eight-byte doubles, plus linear scratch and the caller's packed matrix. If no exemplars cover the data the call returns CONVERGENCE. Stable exemplars do not certify global optimality.
+
+- [Lloyd (1982)](https://doi.org/10.1109/TIT.1982.1056489) describes nearest-centre iteration.
+- [Arthur and Vassilvitskii (2007)](https://theory.stanford.edu/~sergei/papers/kMeansPP-soda.pdf) describe squared-distance seeding.
+- [Frey and Dueck (2007)](https://doi.org/10.1126/science.1136800) derive the exemplar messages.

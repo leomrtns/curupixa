@@ -6,6 +6,7 @@ For [generating permutations and combinations](generators.md#permutations-and-co
 
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
+| [Compare sets and count observations](#set-and-frequency-sketches) | [sketch.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/sketch.h) | `crpx_sketch_new()`, `crpx_minhash_new()`, `crpx_count_min_new()` |
 | [Store and retrieve keys](#hash-tables) | [hashtable.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/hashtable.h) | `crpx_hashtable_new()`, `crpx_hashtable_put_string()`, `crpx_hashtable_find()` |
 | [Estimate cardinality](#distinct-values) | [hll.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/hll.h) | `crpx_hll_new()`, `crpx_hll_add()`, `crpx_hll_estimate()` |
 | [Store strings and bit sets](#strings-and-bit-sets) | [char_vector.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/char_vector.h), [bipartition.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/bipartition.h) | `crpx_char_vector_new()`, `crpx_bipartition_new()` |
@@ -130,3 +131,31 @@ Halton uses distinct prime bases for up to 2048 dimensions. Sobol uses the Bratl
 The [Runtime sequences](generators.md#randomised-sequences) also support random slopes.
 
 - [Bratley and Fox (1988)](https://doi.org/10.1145/42288.214372). Sobol direction numbers.
+
+## Set and frequency sketches
+
+Supply uniformly distributed 64-bit hashes in a common coordinate system. For example, canonicalise splits in the same taxon order before hashing. Each mutable sketch belongs to one worker. Constructors return owned objects with matching `_free()` functions.
+
+```c
+#include <curupixa/core.h>
+
+crpx_status sample_set (const uint64_t *hashes, size_t n, crpx_sketch **out)
+{
+  /* Keep at most 1024 distinct hashes from the lower half of the range. */
+  crpx_status s = crpx_sketch_new (1024, UINT64_MAX / 2, out);
+  for (size_t i = 0; !s && i < n; ++i)
+    s = crpx_sketch_add (*out, hashes[i], 1);
+  if (s) { crpx_sketch_free (*out); *out = NULL; }
+  return s;
+}
+```
+
+Use SIZE_MAX for threshold sampling alone, UINT64_MAX for bottom-k alone. The sorted sample counts repeated keys. Rejected high hashes take constant time, retained insertions can shift $O(k)$ entries. For large unrestricted samples, sorted insertion can take quadratic total time. `crpx_sketch_hashes()` borrows the keys until mutation. `crpx_sketch_compare()` merges in linear time up to the smaller cutoff and capacity. It reports sampled intersection and union counts, their ratio (Jaccard), intersection divided by each sampled set size (containment), dot product divided by both norms (cosine), and summed minima divided by summed maxima (weighted Jaccard). Zero denominators give NaN. These ratios describe retained keys and can be noisy for small overlap.
+
+For probability Jaccard use `crpx_minhash_add()` with the complete weight for each key. For each coordinate the key with the smallest seeded exponential draw divided by weight wins. Repeated keys therefore retain their largest weight. `crpx_minhash_similarity()` gives the fraction of matching winners for the same seed and width. Equal weights give ordinary MinHash. This direct exponential race costs linear time and storage in signature width per sketch update.
+
+`crpx_count_min_add()` increments one hashed counter per row. `crpx_count_min_get()` returns the minimum across rows, an upper bound because collisions add positive counts. Cost is linear in depth and storage is width times depth counters. For distinct counts feed the same full stream to `crpx_hll_add_hash()` before subsampling.
+
+- [Broder (1997)](https://doi.org/10.1109/SEQUEN.1997.666900) describes resemblance and containment.
+- [Ertl (2022)](https://doi.org/10.1109/TKDE.2020.3021176) discusses exponential races and accelerated ProbMinHash variants.
+- [Cormode and Muthukrishnan (2005)](https://doi.org/10.1016/j.jalgor.2003.12.001) describe Count-Min frequency estimates.

@@ -59,7 +59,7 @@ otherinclude_HEADERS = $(top_srcdir)/include/curupixa/bipartition.h \
   $(top_srcdir)/include/curupixa/distance_generator.h $(top_srcdir)/include/curupixa/assignment.h \
   $(top_srcdir)/include/curupixa/graph.h $(top_srcdir)/include/curupixa/kmedoids.h \
   $(top_srcdir)/include/curupixa/hdbscan.h $(top_srcdir)/include/curupixa/clustering_goptics.h \
-  $(top_srcdir)/include/curupixa/neighbours.h $(top_srcdir)/include/curupixa/dendrogram.h
+  $(top_srcdir)/include/curupixa/neighbours.h $(top_srcdir)/include/curupixa/partition.h $(top_srcdir)/include/curupixa/sketch.h $(top_srcdir)/include/curupixa/dendrogram.h
 hashincludedir = $(includedir)/curupixa/global
 hashinclude_HEADERS = $(top_srcdir)/include/curupixa/global/hash_functions_generators.h
 if BUILD_PHYLOGENETICS
@@ -71,7 +71,7 @@ libcurupixa_core_la_SOURCES = bipartition.c status.c numerics_qr.c numerics_svd.
   probability_sampling.c probability_extra.c probability_special_internal.c gaussian.c empirical_statistics.c \
   char_vector.c hashtable.c hll.c rolling_hash.c suffix_tree.c lowlevel_algorithms.c file_compression.c \
   quickselect_quantile.c empirical_frequency.c minimiser_simplex.c quasi_sequence.c distance_matrix.c \
-  distance_generator.c assignment.c graph.c kmedoids.c hdbscan.c clustering_goptics.c neighbours.c dendrogram.c global/hash_bytes.c \
+  distance_generator.c assignment.c graph.c kmedoids.c hdbscan.c clustering_goptics.c neighbours.c partition.c sketch.c dendrogram.c global/hash_bytes.c \
   global/hash_metro.c global/hash_functions_generators.c
 libcurupixa_core_la_LDFLAGS = -version-info 0:0:0
 if BUILD_PHYLOGENETICS

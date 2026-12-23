@@ -10,9 +10,7 @@
 
 static crpx_status
 weight (void *data, size_t i, size_t j, double *value)
-{
-  return crpx_distance_matrix_get (data, i, j, value);
-}
+{ return crpx_distance_matrix_get (data, i, j, value); }
 
 static void
 check_merges (const crpx_dendrogram *d, const double expected[6])
@@ -38,44 +36,109 @@ check_merges (const crpx_dendrogram *d, const double expected[6])
   assert (sets[6] == 15);
 }
 
-static crpx_status line_distance(void *data, size_t a, size_t b, double bound,
-                                 double *d) {
+static crpx_status
+line_distance (void *data, size_t a, size_t b, double bound, double *d)
+{
   (void)data;
-  *d = fabs((double)a - (double)b);
-  if (*d > bound)
-    *d = INFINITY;
+  *d = fabs ((double)a - (double)b);
+  if (*d > bound) *d = INFINITY;
   return CRPX_OK;
 }
-static void neighbours(void) {
+static void
+neighbours (void)
+{
   crpx_queue *q;
-  OK(crpx_queue_new(3, NULL, NULL, &q));
-  OK(crpx_neighbours_scan(q, 8, 0, 20, INFINITY, true, line_distance, NULL,
-                          NULL, NULL));
+  OK (crpx_queue_new (3, NULL, NULL, &q));
+  OK (crpx_neighbours_scan (q, 8, 0, 20, INFINITY, true, line_distance, NULL, NULL, NULL));
   crpx_neighbour item;
   size_t ids[] = {6, 9, 7};
   for (size_t i = 0; i < 3; i++) {
-    OK(crpx_queue_pop(q, &item));
-    assert(item.id == ids[i]);
+    OK (crpx_queue_pop (q, &item));
+    assert (item.id == ids[i]);
   }
-  crpx_queue_free(q);
+  crpx_queue_free (q);
   crpx_rng_stream rng;
-  crpx_rng_stream_init(&rng, 0, 1);
+  crpx_rng_stream_init (&rng, 0, 1);
   for (int mode = 0; mode < 3; mode++) {
     size_t ref[5];
     double row[5];
-    OK(crpx_landmarks_select(5, 5, mode, &rng, line_distance, NULL, ref));
-    OK(crpx_landmark_row(10, ref, 5, line_distance, NULL, row));
+    OK (crpx_landmarks_select (5, 5, mode, &rng, line_distance, NULL, ref));
+    OK (crpx_landmark_row (10, ref, 5, line_distance, NULL, row));
     for (int i = 0; i < 5; i++) {
-      assert(row[i] == 10 - ref[i]);
-      for (int j = 0; j < i; j++)
-        assert(ref[i] != ref[j]);
+      assert (row[i] == 10 - ref[i]);
+      for (int j = 0; j < i; j++) assert (ref[i] != ref[j]);
     }
   }
+}
+
+static void
+partitions (void)
+{
+  double x[] = {0, 1, 2, 10, 11, 12};
+  crpx_rng_stream rng;
+  crpx_rng_stream_init (&rng, 99, 0);
+  crpx_partition *p;
+  OK (crpx_kmeans_run (x, 6, 1, 2, NULL, &rng, 100, &p));
+  assert (p->k == 2 && p->cost == 4 && p->converged);
+  crpx_partition_free (p);
+  crpx_bisection o = {6, 3, 1, SIZE_MAX, 100, 0};
+  OK (crpx_kmeans_bisect (x, 6, 1, &o, &rng, &p));
+  assert (p->k == 2 && p->cost == 4);
+  crpx_partition_free (p);
+  crpx_distance_matrix_t m;
+  OK (crpx_distance_matrix_new (6, &m));
+  double pref[6];
+  size_t offsets[7], ids[18];
+  for (size_t i = 0; i < 6; i++) {
+    pref[i] = -5;
+    for (size_t j = 0; j < i; j++) OK (crpx_distance_matrix_set (m, i, j, x[i] - x[j]));
+    offsets[i] = i * 3;
+    for (size_t j = 0; j < 3; j++) ids[3 * i + j] = 3 * (i / 3) + j;
+  }
+  offsets[6] = 18;
+  for (int sparse = 0; sparse < 2; sparse++) {
+    OK (crpx_affinity_propagation (m, pref, sparse ? offsets : NULL, sparse ? ids : NULL, 0.6, 15, 200, &p));
+    assert (p->k == 2 && p->converged && p->exemplars[0] == 1 && p->exemplars[1] == 4 && p->cost == 4);
+    crpx_partition_free (p);
+  }
+  crpx_distance_matrix_free (m);
+  crpx_sketch *a, *b;
+  OK (crpx_sketch_new (3, UINT64_MAX, &a));
+  OK (crpx_sketch_new (3, UINT64_MAX, &b));
+  for (int i = 6; i >= 1; i--) {
+    OK (crpx_sketch_add (a, i, 1));
+    OK (crpx_sketch_add (b, i + 1, 2));
+  }
+  crpx_sketch_overlap overlap;
+  OK (crpx_sketch_compare (a, b, &overlap));
+  assert (overlap.common == 2 && overlap.sampled_union == 3 && overlap.weighted_jaccard == 0.4);
+  crpx_sketch_free (a);
+  crpx_sketch_free (b);
+  crpx_minhash *u, *v;
+  OK (crpx_minhash_new (2048, 11, &u));
+  OK (crpx_minhash_new (2048, 11, &v));
+  OK (crpx_minhash_add (u, 1, 1));
+  OK (crpx_minhash_add (u, 2, 1));
+  OK (crpx_minhash_add (v, 2, 2));
+  double sim;
+  OK (crpx_minhash_similarity (u, v, &sim));
+  assert (fabs (sim - 0.5) < 0.06);
+  crpx_minhash_free (u);
+  crpx_minhash_free (v);
+  crpx_count_min *cms;
+  OK (crpx_count_min_new (16, 4, 12, &cms));
+  OK (crpx_count_min_add (cms, 44, UINT64_MAX));
+  assert (crpx_count_min_add (cms, 44, 1) == CRPX_ERROR_OVERFLOW);
+  uint64_t count;
+  OK (crpx_count_min_get (cms, 44, &count));
+  assert (count == UINT64_MAX);
+  crpx_count_min_free (cms);
 }
 
 int
 main (void)
 {
+  partitions ();
   neighbours ();
   /* Points at 0,1,3,7. The final average is (7+6+4)/3. */
   const double distances[] = {1, 3, 2, 7, 6, 4};
@@ -94,6 +157,14 @@ main (void)
     OK (crpx_dendrogram_new (m, (crpx_join_method)i, true, &d));
     assert (crpx_dendrogram_method (d) == (crpx_join_method)i);
     if (i <= CRPX_LINKAGE_AVERAGE) check_merges (d, expected[i]);
+    crpx_dendrogram_free (d);
+  }
+  for (int i = CRPX_LINKAGE_WPGMA; i <= CRPX_LINKAGE_MEDIAN; i++) {
+    double h = i == CRPX_LINKAGE_WARD ? 2.5 * sqrt (4.0 / 3) : 2.5;
+    double last = i == CRPX_LINKAGE_WARD ? 17.0 / 3 * sqrt (1.5) : i == CRPX_LINKAGE_CENTROID ? 17.0 / 3 : 5.25;
+    double heights[] = {1, h, h, last, last, last};
+    OK (crpx_dendrogram_new (m, i, false, &d));
+    check_merges (d, heights);
     crpx_dendrogram_free (d);
   }
   crpx_spanning_forest *mst = NULL;

@@ -1,0 +1,49 @@
+/* SPDX-License-Identifier: MIT */
+/*! \file sketch.h
+    \brief Sketch arbitrary hashed keys and positive weights independently of their source. */
+#ifndef CURUPIXA_SKETCH_H
+#define CURUPIXA_SKETCH_H
+#include "status.h"
+#include <stdbool.h>
+#include <stdint.h>
+#include <stddef.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* One worker per mutable sketch. Supply uniformly hashed keys using a common convention.
+   Keep at most k distinct hashes <= threshold. Use SIZE_MAX for threshold sampling alone,
+   UINT64_MAX for bottom-k alone. Frequencies accumulate on retained keys. */
+typedef struct crpx_sketch crpx_sketch;
+typedef struct {
+  double jaccard, containment_a, containment_b, cosine, weighted_jaccard;
+  size_t common, sampled_union;
+} crpx_sketch_overlap;
+crpx_status crpx_sketch_new (size_t k, uint64_t threshold, crpx_sketch **out);
+void crpx_sketch_free (crpx_sketch *s);
+crpx_status crpx_sketch_add (crpx_sketch *s, uint64_t hash, double weight);
+/* Borrow ascending distinct hashes until mutation/free. */
+const uint64_t *crpx_sketch_hashes (const crpx_sketch *s, size_t *count);
+/* Restrict both to the smaller threshold and bottom-k of the union. Empty denominators give NaN. */
+crpx_status crpx_sketch_compare (const crpx_sketch *a, const crpx_sketch *b, crpx_sketch_overlap *out);
+
+/* Independent MinHash coordinates using exponential races (P-MinHash). One complete
+   positive weight per distinct key. Repeated keys take maximum weight. Equal weights estimate
+   ordinary Jaccard. Compare only nonempty sketches with identical seed and width. */
+typedef struct crpx_minhash crpx_minhash;
+crpx_status crpx_minhash_new (size_t width, uint64_t seed, crpx_minhash **out);
+void crpx_minhash_free (crpx_minhash *s);
+crpx_status crpx_minhash_add (crpx_minhash *s, uint64_t key, double weight);
+crpx_status crpx_minhash_similarity (const crpx_minhash *a, const crpx_minhash *b, double *out);
+
+/* Count-Min frequency upper bounds using seeded row hashes. Add checks every
+   counter before mutation. Width and depth must both be positive. */
+typedef struct crpx_count_min crpx_count_min;
+crpx_status crpx_count_min_new (size_t width, size_t depth, uint64_t seed, crpx_count_min **out);
+void crpx_count_min_free (crpx_count_min *s);
+crpx_status crpx_count_min_add (crpx_count_min *s, uint64_t key, uint64_t count);
+crpx_status crpx_count_min_get (const crpx_count_min *s, uint64_t key, uint64_t *out);
+#ifdef __cplusplus
+}
+#endif
+#endif
