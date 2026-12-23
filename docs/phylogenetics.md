@@ -10,7 +10,7 @@ Include [`<curupixa/phylogenetics.h>`](https://github.com/leomrtns/curupixa/blob
 | --- | --- |
 | [Trees and collections](trees.md) | Newick, NEXUS, rooting declarations, validation, traversal, node IDs, weighted samples |
 | [Roots and branch lengths](rooting.md) | Rerooting, midpoint, minimum variance, MAD, normalisation, split means, OLS and NNLS |
-| [Tree distances and reconstruction](distances.md) | RF, dSPR, assignment, branch scores, path and Kendall–Colijn distances, triplets, quartets, tanglegrams, single and complete linkage, UPGMA, NJ and BioNJ |
+| [Tree distances and reconstruction](distances.md) | RF, dSPR, assignment, branch scores, path and Kendall–Colijn distances, triplets, quartets, tanglegrams, single and complete linkage, UPGMA, NJ, BioNJ and balanced minimum evolution |
 | [Consensus and representative trees](summaries.md) | Consensus, MAP, MCC, HIPSTR, quartet search, medoids, credible sets, MAST, KAST and MAPminer |
 | [Sampling, tree moves and trial likelihoods](moves.md) | Random histories, resolution, NNI, SPR, proposal probabilities, rollback and incremental likelihood |
 
@@ -18,7 +18,7 @@ Include [`<curupixa/phylogenetics.h>`](https://github.com/leomrtns/curupixa/blob
 
 | Topic | Methods |
 | --- | --- |
-| [Sequences, annotations and files](sequences.md) | Compression, FASTA, NEXUS, GFF3, alignment distances, k-mers, rolling hashes and substring queries |
+| [Sequences, annotations and files](sequences.md) | Streaming FASTA and FASTQ, NEXUS, GFF3, CDS extraction, translation, IUPAC comparisons, alignment distances, k-mers, rolling hashes and substring queries |
 | [Discrete character models](characters.md) | Data matrices, substitution models, likelihood, site patterns and parsimony |
 | [Ancestral states and comparative methods](traits.md) | ASR, stochastic mapping, Brownian and OU models, PIC, PGLS, logistic mixed models and trait association |
 | [Duplication, transfer and loss](dtl.md) | Costs, mappings, root search and partition function. [DL and ILS](gene_species.md) also use gene-to-species maps. |

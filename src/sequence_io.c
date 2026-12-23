@@ -47,7 +47,9 @@ next_line (crpx_sequence_reader *r)
 crpx_status
 crpx_sequence_reader_new (crpx_file *input, crpx_sequence_reader **out)
 {
-  if (!out || !input) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  *out = NULL;
+  if (!input) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = calloc (1, sizeof **out);
   if (!*out) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   (*out)->input = input;

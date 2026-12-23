@@ -1,0 +1,8 @@
+case	repetitions	cpu_seconds	explicit_allocations	mean_absolute_error
+family_single	500	0.197188	0	0
+family_general	500	0.238592	2	0
+dna_full	20	1.198855	0	0
+dna_bounded	20	0.051312	0	0
+ultrametric	190	0.000099	570	4.01052631579
+four_point	190	0.000427	570	0.0210526315789
+path	190	0.000081	570	2.68421052632

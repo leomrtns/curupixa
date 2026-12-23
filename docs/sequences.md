@@ -143,7 +143,7 @@ Tests compare incremental updates with freshly initialised windows for all three
 
 ## Streaming records
 
-Open a [Core stream](files.md) in read mode. The reader borrows it exclusively and reuses storage proportional to the longest record. Copy fields before passing them to asynchronous workers. The parser accepts wrapped sequences and wrapped printable FASTQ qualities, including lines beginning with @ or +. Blank lines, missing identifiers, empty sequences and mismatched quality lengths give PARSE. FASTA records have a NULL quality. Reading takes linear time in the input size.
+Open a [Core stream](files.md) in read mode. The reader borrows it exclusively and reuses storage proportional to the longest record. Copy fields before passing them to asynchronous workers. The independently implemented reader uses the buffered record approach of [Heng Li’s kseq.h](https://github.com/attractivechaos/klib/blob/master/kseq.h). The parser accepts wrapped sequences and wrapped printable FASTQ qualities, including lines beginning with @ or +. Blank lines, missing identifiers, empty sequences and mismatched quality lengths give PARSE. FASTA records have a NULL quality. Reading takes linear time in the input size.
 
 ```c
 #include <curupixa/phylogenetics.h>

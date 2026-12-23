@@ -7,7 +7,7 @@ Each gene tip identifies one copy. Several copies can map to the same species. P
 | Topic | Methods |
 | --- | --- |
 | [Gene duplication, loss and ILS](reconciliation.md) | Map copies, prepare a species tree, score a fixed gene root or search all edges and extract mappings |
-| [Distances and paralog quartets](paralogs.md) | Compare mapped copies, optimise tip order in tanglegrams and count quartet agreement across species |
+| [Distances and paralog quartets](paralogs.md) | Project splits onto species, aggregate family distances, compare mapped copies, optimise tip order in tanglegrams and count quartet agreement across species |
 
 For transfers, use the [DTL evaluator](dtl.md) in general phylogenetics. It uses the same tip map and minimises an explicit sum of event costs.
 

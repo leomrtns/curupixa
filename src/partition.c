@@ -6,7 +6,6 @@
 #include <string.h>
 
 #include "neighbours.h"
-#include <float.h>
 void
 crpx_partition_free (crpx_partition *p)
 {
@@ -117,6 +116,7 @@ crpx_kmeans_run (const double *x, size_t n, size_t d, size_t k, const size_t *in
       size_t best = p->labels[i];
       double least = squared (x + i * d, p->centres + best * d, d);
       for (size_t c = 0; c < k; c++) {
+        if (c == p->labels[i]) continue;
         double v = squared (x + i * d, p->centres + c * d, d);
         if (v < least) {
           best = c;

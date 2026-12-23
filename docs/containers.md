@@ -134,7 +134,7 @@ The [Runtime sequences](generators.md#randomised-sequences) also support random 
 
 ## Set and frequency sketches
 
-Supply uniformly distributed 64-bit hashes in a common coordinate system. For example, canonicalise splits in the same taxon order before hashing. Each mutable sketch belongs to one worker. Constructors return owned objects with matching `_free()` functions.
+Supply uniformly distributed 64-bit hashes in a common coordinate system. For example, canonicalise splits in the same taxon order before hashing. Each mutable sketch belongs to one worker. Constructors return owned objects with matching destructors `crpx_sketch_free()`, `crpx_minhash_free()` and `crpx_count_min_free()`.
 
 ```c
 #include <curupixa/core.h>
@@ -152,7 +152,7 @@ crpx_status sample_set (const uint64_t *hashes, size_t n, crpx_sketch **out)
 
 Use SIZE_MAX for threshold sampling alone, UINT64_MAX for bottom-k alone. The sorted sample counts repeated keys. Rejected high hashes take constant time, retained insertions can shift $O(k)$ entries. For large unrestricted samples, sorted insertion can take quadratic total time. `crpx_sketch_hashes()` borrows the keys until mutation. `crpx_sketch_compare()` merges in linear time up to the smaller cutoff and capacity. It reports sampled intersection and union counts, their ratio (Jaccard), intersection divided by each sampled set size (containment), dot product divided by both norms (cosine), and summed minima divided by summed maxima (weighted Jaccard). Zero denominators give NaN. These ratios describe retained keys and can be noisy for small overlap.
 
-For probability Jaccard use `crpx_minhash_add()` with the complete weight for each key. For each coordinate the key with the smallest seeded exponential draw divided by weight wins. Repeated keys therefore retain their largest weight. `crpx_minhash_similarity()` gives the fraction of matching winners for the same seed and width. Equal weights give ordinary MinHash. This direct exponential race costs linear time and storage in signature width per sketch update.
+For probability Jaccard use `crpx_minhash_add()` with the complete weight for each key. For each coordinate the key with the smallest seeded exponential draw divided by weight wins. Repeated keys therefore retain their largest weight. `crpx_minhash_similarity()` gives the fraction of matching winners for the same seed and width. Equal weights give ordinary MinHash. ProbMinHash2 generates exponential times in increasing order and permutes their coordinates. A maximum tree lets each update stop when no remaining draw can improve a coordinate. Storage is linear in width $m$. Visiting $v$ coordinates costs at most $O(1+v\log(m+1))$ work, including restoration of the permutation.
 
 `crpx_count_min_add()` increments one hashed counter per row. `crpx_count_min_get()` returns the minimum across rows, an upper bound because collisions add positive counts. Cost is linear in depth and storage is width times depth counters. For distinct counts feed the same full stream to `crpx_hll_add_hash()` before subsampling.
 

@@ -170,7 +170,7 @@ Local release-build timings, after warm-up, put 256-by-256 integer-cost assignme
 
 ## Nearest neighbours and landmarks
 
-A bounded heap keeps the best $k$ numeric scores and IDs. A comparator can change their priority. `crpx_queue_push()` replaces the worst retained item only when the new item improves the set. Peek and pop expose that worst item. Empty queues return NOT_FOUND. Clear a worker's queue between queries and free it after the last scan. Scanning $n$ references costs at most $O(n\log(k+1))$ heap work and $O(k)$ storage plus distance evaluations.
+A bounded heap keeps the best $k$ numeric scores and IDs. A comparator can change their priority. `crpx_queue_push()` replaces the worst retained item only when the new item improves the set. Read the current size with `crpx_queue_size()` and the worst item with `crpx_queue_peek()`. Pop removes that item. Both operations return NOT_FOUND for an empty queue. Call `crpx_queue_clear()` between queries and free the queue after the last scan. Scanning $n$ references costs at most $O(n\log(k+1))$ heap work and $O(k)$ storage plus distance evaluations.
 
 ```c
 #include <curupixa/core.h>

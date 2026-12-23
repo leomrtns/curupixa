@@ -421,21 +421,28 @@ crpx_file_getline (crpx_file *file, char **line, size_t *capacity, size_t *lengt
       crpx_status status = read_backend (file, file->lines, sizeof (file->lines), &file->line_size);
       file->line_position = 0;
       if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
-      if (!file->line_size) return CRPX_REPORT_STATUS (*length ? CRPX_OK : CRPX_ERROR_NOT_FOUND);
+      if (!file->line_size) return *length ? CRPX_OK : CRPX_ERROR_NOT_FOUND;
     }
-    if (*length >= SIZE_MAX - 1) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
-    if (*capacity < *length + 2) {
-      size_t grown = *capacity && *capacity <= SIZE_MAX / 2 ? *capacity * 2 : *length + 2;
+    /* Scan a whole buffered span. Long sequence lines often cross several codec blocks. */
+    unsigned char *start = file->lines + file->line_position;
+    size_t available = file->line_size - file->line_position;
+    const unsigned char *newline = memchr (start, '\n', available);
+    size_t take = newline ? (size_t)(newline - start) + 1 : available;
+    if (take >= SIZE_MAX - *length) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+    size_t need = *length + take + 1;
+    if (*capacity < need) {
+      size_t grown = need <= SIZE_MAX / 2 ? need * 2 : need;
       if (grown < 256) grown = 256;
       char *replacement = realloc (*line, grown);
       if (!replacement) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
       *line = replacement;
       *capacity = grown;
     }
-    char character = (char)file->lines[file->line_position++];
-    (*line)[(*length)++] = character;
+    memcpy (*line + *length, start, take);
+    file->line_position += take;
+    *length += take;
     (*line)[*length] = '\0';
-    if (character == '\n') return CRPX_OK;
+    if (newline) return CRPX_OK;
   }
 }
 

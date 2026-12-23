@@ -281,6 +281,10 @@ See [trees](trees.md) for stable IDs, construction and validation, [discrete cha
 
 ## Public API naming and migration
 
+### Extensions after 0.5.0
+
+Existing target names, opaque tree layouts and enum values remain stable. The additional [linkages](graphs.md#additional-linkage-rules) and [Zstandard format](files.md#compressed-streams) extend public enums. Update exhaustive switches when recompiling. Clean end of input from `crpx_file_getline()` still returns NOT_FOUND and now leaves the thread's last error and callback untouched. Check read status directly.
+
 ### Moving to 0.5.0
 
 Rebuild downstream binaries against a single installation. Existing calls through `phylogenetics.h` and higher headers retain their signatures. CMake targets and pkg-config packages supply the new dependencies. For hand-written link lines, place `-lcurupixa_core` after the libraries that use it. Bindings that look up a symbol in one specific library should use the provider below.
@@ -345,6 +349,12 @@ To obtain just the independent minima, call `crpx_dli_reconcile()`. If you need 
 
 ## Development roadmap
 
+Compare [landmark selection](graphs.md#nearest-neighbours-and-landmarks) with external references in genefam-dist, length-stratified anchors in Cumaru, PDA and itauba. Evaluate canopy clustering, Kohonen maps and landmark multidimensional scaling for large tree samples. Measure representation error against full distances. Test whether subsampling preserves low-mass modes and the rankings of representative trees.
+
+Compare direct NJ*/BioNJ* reconstruction of incomplete matrices with masked-pair imputation and observed-pair least squares. Test noisy, non-additive distances and clade-specific patterns of gene absence. Evaluate OLS minimum-evolution rearrangements and balanced SPR beyond the current NNI search. Species-tree search over projected splits and ASTRAL-Pro quartet classes remains separate from scoring.
+
+Investigate SetSketch alongside HyperLogLog and bottom-k for joint cardinality and similarity. Review homopolymer-specific operations with Tatajuba and keep sequence alignment in the client applications.
+
 ### Context and reporting
 
 Consider a read-only description of a run that records the original seed, generator choice and stream identifiers alongside user settings. `crpx_global_t` already stores the active generator state and logger. The original seed and an application's independent stream assignments currently live with the caller. Keep creation optional for numerical and tree operations.
@@ -374,6 +384,10 @@ Consider sparse HyperLogLog and bias correction, spaced seeds, exact k-mer encod
 Compatible-split and quartet-guided generative modes are stochastic greedy constructions with no exact topology-density evaluator. Do not use an undocumented construction-order probability as a Metropolis–Hastings proposal density. Root-marginalised distributions, branch-length uncertainty/node-age summaries and explicit adaptive-MCMC policies require separate mathematical definitions and validation. Conditional mean edge weights and fixed-topology OLS are now optional APIs in tree_lengths.h; they do not define a generative length distribution.
 
 Empirical topology entropy, effective topology counts and credible-set sizes describe diversity. They do not estimate temporal MCMC effective sample size or universally determine whether one, several or many trees suffice for a downstream calculation. Benchmark scale limits and keep those distinctions visible as the diagnostic API expands.
+
+### Distance kernel experiments
+
+The [distance benchmark](https://github.com/leomrtns/curupixa/blob/main/benchmarks/distance-kernels.c) generates deterministic inputs for the [saved results](https://github.com/leomrtns/curupixa/blob/main/benchmarks/distance-kernels.tsv). It checks all six aggregation choices on equivalent single-copy and multicopy paths, compares the ten nearest sequences with and without truncation and masks each pair of a 20-tip additive matrix. The sequence scan deliberately encounters near neighbours early. Allocation counts come from the explicit allocation sites in the timed loops. Times are process CPU seconds for one Linux x86-64 GCC release build. The additive example favours four-point estimates. Test the relevant missingness and noise patterns before choosing a completion rule.
 
 ### Performance experiments from the native-tree benchmark
 

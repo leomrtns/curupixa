@@ -218,6 +218,26 @@ records (void)
   crpx_sequence_reader_free (r);
   OK (crpx_file_close (f));
   remove (path);
+  /* Read a FASTA line spanning multiple codec buffers, followed by an unterminated last line. */
+  const char *multi = crpx_file_format_available (CRPX_FILE_ZSTD) ? "long.fa.zst" : "long.fa";
+  OK (crpx_file_open (multi, "w", CRPX_FILE_AUTO, &f));
+  if (crpx_file_format_available (CRPX_FILE_ZSTD)) assert (crpx_file_get_format (f) == CRPX_FILE_ZSTD);
+  char block[16384];
+  memset (block, 'A', sizeof block);
+  OK (crpx_file_write (f, ">a\n", 3));
+  OK (crpx_file_write (f, block, sizeof block));
+  OK (crpx_file_write (f, "\n>b\nTY", 6));
+  OK (crpx_file_close (f));
+  OK (crpx_file_open (multi, "r", CRPX_FILE_AUTO, &f));
+  OK (crpx_sequence_reader_new (f, &r));
+  OK (crpx_sequence_reader_next (r, &row));
+  assert (row.length == sizeof block && !row.quality && !memcmp (row.sequence, block, sizeof block));
+  OK (crpx_sequence_reader_next (r, &row));
+  assert (!strcmp (row.name, "b") && !strcmp (row.sequence, "TY"));
+  assert (crpx_sequence_reader_next (r, &row) == CRPX_ERROR_NOT_FOUND);
+  crpx_sequence_reader_free (r);
+  OK (crpx_file_close (f));
+  remove (multi);
   char buf[50], back[50];
   const char *symbols = "ACGTRYSWKMBDHVN";
   OK (crpx_dna_reverse_complement (symbols, 15, buf));
@@ -251,6 +271,12 @@ records (void)
                            "3\nx\t.\tCDS\t1\t4\t.\t+\t0\t.\nx\t.\tCDS\t7\t8\t.\t+"
                            "\t2\t.\n##FASTA\n>x\nATGAAGCC\n",
                            &doc));
+  OK (crpx_gff3_cds_new (doc, ids, 2, &cds));
+  assert (!strcmp (cds, "ATGACC"));
+  free (cds);
+  crpx_gff3_free (doc);
+  OK (crpx_gff3_from_text (
+      "##gff-version 3\nx\t.\tCDS\t5\t8\t.\t-\t0\t.\nx\t.\tCDS\t1\t2\t.\t-\t2\t.\n##FASTA\n>x\nGGACTCAT\n", &doc));
   OK (crpx_gff3_cds_new (doc, ids, 2, &cds));
   assert (!strcmp (cds, "ATGACC"));
   free (cds);

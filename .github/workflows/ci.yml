@@ -37,7 +37,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: cmake -S . -B build/full -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=${{ matrix.shared }} -DCMAKE_INSTALL_LIBDIR=lib
+      - name: Install the optional Zstandard backend
+        run: sudo apt-get update && sudo apt-get install -y libzstd-dev pkg-config
+      - run: cmake -S . -B build/full -DCURUPIXA_ENABLE_ZSTD=ON -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=${{ matrix.shared }} -DCMAKE_INSTALL_LIBDIR=lib
       - run: cmake --build build/full --parallel
       - run: ctest --test-dir build/full --output-on-failure
       - run: cmake --install build/full --prefix "$PWD/installed"
@@ -53,12 +55,12 @@ jobs:
           build/old-c-consumer
           build/old-cxx-consumer
       - if: matrix.shared == 'OFF'
-        run: sudo apt-get update && sudo apt-get install -y autoconf automake libtool
+        run: sudo apt-get install -y autoconf automake libtool
       - name: Check the retained Autotools build
         if: matrix.shared == 'OFF'
         run: |
           autoreconf -fi
           mkdir -p build/autotools
           cd build/autotools
-          ../../configure --disable-phylogenetics
+          ../../configure --disable-phylogenetics --enable-zstd
           make -j2 check

@@ -27,7 +27,7 @@ const uint64_t *crpx_sketch_hashes (const crpx_sketch *s, size_t *count);
 /* Restrict both to the smaller threshold and bottom-k of the union. Empty denominators give NaN. */
 crpx_status crpx_sketch_compare (const crpx_sketch *a, const crpx_sketch *b, crpx_sketch_overlap *out);
 
-/* Independent MinHash coordinates using exponential races (P-MinHash). One complete
+/* Independent MinHash coordinates using exponential races (ProbMinHash2). One complete
    positive weight per distinct key. Repeated keys take maximum weight. Equal weights estimate
    ordinary Jaccard. Compare only nonempty sketches with identical seed and width. */
 typedef struct crpx_minhash crpx_minhash;

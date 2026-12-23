@@ -123,6 +123,14 @@ partitions (void)
   double sim;
   OK (crpx_minhash_similarity (u, v, &sim));
   assert (fabs (sim - 0.5) < 0.06);
+  /* Every coordinate must agree after reordering and globally rescaling the same stream. */
+  OK (crpx_minhash_add (v, 1, 2));
+  for (size_t k = 3; k < 200; ++k) {
+    OK (crpx_minhash_add (u, k, (double)k));
+    OK (crpx_minhash_add (v, 202 - k, 2.0 * (202 - k)));
+  }
+  OK (crpx_minhash_similarity (u, v, &sim));
+  assert (sim == 1);
   crpx_minhash_free (u);
   crpx_minhash_free (v);
   crpx_count_min *cms;

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* Sketch arbitrary hashed keys and positive weights independently of their source. */
 #include "sketch.h"
+#include "random_stream.h"
 #include <stdlib.h>
 #include <math.h>
 #include <string.h>
@@ -132,6 +133,8 @@ struct crpx_minhash {
   uint64_t seed;
   bool filled;
   struct winner *row;
+  size_t *permutation, *swaps;
+  double *maximum;
 };
 crpx_status
 crpx_minhash_new (size_t width, uint64_t seed, crpx_minhash **out)
@@ -140,9 +143,14 @@ crpx_minhash_new (size_t width, uint64_t seed, crpx_minhash **out)
   *out = NULL;
   if (!width || width > SIZE_MAX / sizeof (struct winner)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_minhash *s = calloc (1, sizeof *s);
-  if (!s || !(s->row = malloc (width * sizeof *s->row))) {
-    free (s);
+  if (!s || !(s->row = malloc (width * sizeof *s->row)) || !(s->permutation = malloc (width * sizeof (size_t))) ||
+      !(s->swaps = malloc (width * sizeof (size_t))) || !(s->maximum = malloc (2 * width * sizeof (double)))) {
+    crpx_minhash_free (s);
     return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+  }
+  for (size_t i = 0; i < width; ++i) {
+    s->permutation[i] = i;
+    s->maximum[i] = s->maximum[i + width] = INFINITY;
   }
   s->width = width;
   s->seed = seed;
@@ -152,7 +160,12 @@ crpx_minhash_new (size_t width, uint64_t seed, crpx_minhash **out)
 void
 crpx_minhash_free (crpx_minhash *s)
 {
-  if (s) free (s->row);
+  if (s) {
+    free (s->row);
+    free (s->permutation);
+    free (s->swaps);
+    free (s->maximum);
+  }
   free (s);
 }
 static uint64_t
@@ -162,13 +175,42 @@ crpx_status
 crpx_minhash_add (crpx_minhash *s, uint64_t key, double weight)
 {
   if (!s || !isfinite (weight) || weight <= 0) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  double log_weight = log (weight);
-  for (size_t i = 0; i < s->width; i++) {
-    /* Midpoints strictly inside (0,1). Compare exponential times in log space. */
-    double u = ((double)(hash_row (s->seed, key, i) >> 12) + 0.5) * 0x1p-52;
-    double score = log (-log (u)) - log_weight;
-    if (!s->filled || score < s->row[i].score || (score == s->row[i].score && key < s->row[i].key))
-      s->row[i] = (struct winner){key, score};
+  /* ProbMinHash2 (Ertl). Generate increasing exponential order statistics, assigning
+     their coordinate IDs by a partial Fisher-Yates shuffle. Every subsequent draw
+     is larger, so stop as soon as none can improve the largest current minimum. */
+  crpx_rng_stream rng;
+  crpx_rng_stream_init (&rng, s->seed, key);
+  double log_weight = log (weight), time = 0;
+  size_t used = 0;
+  for (size_t i = 0; i < s->width; ++i) {
+    double u = ((double)(crpx_rng_stream_next (&rng) >> 12) + 0.5) * 0x1p-52;
+    time -= log (u) / (s->width - i);
+    double score = log (time) - log_weight;
+    if (score > s->maximum[1]) break;
+    uint64_t offset;
+    crpx_rng_stream_range (&rng, s->width - i, &offset);
+    size_t j = i + (size_t)offset, id = s->permutation[j];
+    s->swaps[used++] = j;
+    s->permutation[j] = s->permutation[i];
+    s->permutation[i] = id;
+    if (s->filled && (score > s->row[id].score || (score == s->row[id].score && key >= s->row[id].key))) continue;
+    s->row[id] = (struct winner){key, score};
+    size_t p = s->width + id;
+    s->maximum[p] = score;
+    while (p > 1) {
+      p /= 2;
+      double high = fmax (s->maximum[2 * p], s->maximum[2 * p + 1]);
+      if (s->maximum[p] == high) break;
+      s->maximum[p] = high;
+    }
+  }
+  /* Restore the identity in time proportional to the visited prefix. This keeps
+     a key's coordinate sequence independent of insertion order and other keys. */
+  while (used) {
+    size_t i = --used, j = s->swaps[i];
+    size_t tmp = s->permutation[j];
+    s->permutation[j] = s->permutation[i];
+    s->permutation[i] = tmp;
   }
   s->filled = true;
   return CRPX_OK;
