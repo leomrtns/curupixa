@@ -2,7 +2,7 @@
 
 [Capability map](README.md) · [Phylogenetics](phylogenetics.md) · Include `<curupixa/phylogenetics.h>` and link `curupixa::phylogenetics`.
 
-Use these utilities directly on bytes, arrays and callback functions. For byte hash functions see [hashes and integer mixers](runtime.md#byte-hashes-and-integer-mixers). For probability distributions, regression and empirical Bayes see [core](core.md).
+For byte hash functions see [hashes and integer mixers](generators.md#byte-hashes-and-integer-mixers). For probability distributions, regression and empirical Bayes see [core](core.md).
 
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ Use these utilities directly on bytes, arrays and callback functions. For byte h
 
 ## Hash tables
 
-A `crpx_hashtable_t` is already a pointer. Give `crpx_hashtable_new()` the expected item count, a deterministic hash seed and its address. The table copies keys and stores one `uint64_t` per key. Use the string calls for C strings or the byte calls with an explicit length for binary data, including embedded zeros. This complete example updates a taxon count and looks it up.
+Declare `crpx_hashtable_t table = NULL`. The type is a pointer. Pass the expected item count, a hash seed and `&table` to `crpx_hashtable_new()`. The table copies keys and stores one `uint64_t` per key. Use the string calls for C strings or the byte calls with an explicit length for binary data, including embedded zeros. This complete example updates a taxon count and looks it up.
 
 ```c
 #include <curupixa/phylogenetics.h>
@@ -43,7 +43,9 @@ int main (void)
 }
 ```
 
-The output is `oak = 5, keys = 1`. With `crpx_hashtable_get_string()` or `crpx_hashtable_get()`, a missing key returns `CRPX_ERROR_NOT_FOUND`. Use `crpx_hashtable_find()` for an expected miss. Start a `size_t cursor` at zero for `crpx_hashtable_next()`. Each successful step borrows the key until the next mutation. `CRPX_ERROR_NOT_FOUND` marks the end. Remove one entry with `crpx_hashtable_remove(table, "oak", 3)` or empty the table with `crpx_hashtable_clear()`.
+The output is `oak = 5, keys = 1`. With `crpx_hashtable_get_string()` or `crpx_hashtable_get()`, a missing key returns `CRPX_ERROR_NOT_FOUND`. Use `crpx_hashtable_find()` for an expected miss.
+
+Start a `size_t cursor` at zero for `crpx_hashtable_next()`. Each successful step borrows the key until the next mutation. `CRPX_ERROR_NOT_FOUND` marks the end. Remove one entry with `crpx_hashtable_remove(table, "oak", 3)` or empty the table with `crpx_hashtable_clear()`.
 
 Open addressing uses the hash to choose a probe sequence and compares keys to distinguish collisions. Expected lookup time after hashing is constant under well-distributed hashes, with a linear worst case in table capacity. Concurrent readers can share the table between mutations.
 
@@ -57,19 +59,23 @@ Use `crpx_hll_add()` for bytes or `crpx_hll_add_hash()` for uniformly distribute
 
 | Header | Entry points | Behaviour |
 | --- | --- | --- |
-| [bipartition.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/bipartition.h) | `crpx_bipartition_new()`, `crpx_bipartition_combine()`, `crpx_bipartition_canonicalise()`, `crpx_bipartition_words()` | Packed uint64_t sets, zero padding, alias-safe bit operations. An unrooted split equals its complement; compatibility requires one empty intersection. Canonicalisation chooses the smaller side and clears bit zero on ties. Borrowed words last until resize/free. |
-| [char_vector.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/char_vector.h) | `crpx_char_vector_new()`, `crpx_char_vector_set()`, `crpx_char_vector_select()`, `crpx_char_vector_sort()`, `crpx_char_vector_deduplicate()` | Owns strings; empty slots read as empty strings. Selection may repeat indices and copies them. Sort ties preserve input order and can return old indices. Borrowed strings require no mutation until the reader finishes. |
+| [bipartition.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/bipartition.h) | `crpx_bipartition_new()`, `crpx_bipartition_combine()`, `crpx_bipartition_canonicalise()`, `crpx_bipartition_words()` | Sets use packed `uint64_t` words with zero padding. Input and output may alias. An unrooted split equals its complement; compatibility requires one empty intersection. Canonicalisation chooses the smaller side and clears bit zero on ties. Borrowed words last until resize/free. |
+| [char_vector.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/char_vector.h) | `crpx_char_vector_new()`, `crpx_char_vector_set()`, `crpx_char_vector_select()`, `crpx_char_vector_sort()`, `crpx_char_vector_deduplicate()` | Owns strings; empty slots read as empty strings. Selection copies strings and permits repeated indices. Sort ties preserve input order and can return old indices. Borrowed strings require no mutation until the reader finishes. |
 
-Use `crpx_char_vector_push()` to append a copied string and `crpx_char_vector_get()` to borrow one. Free the vector with `crpx_char_vector_free()`. A bipartition stores membership by taxon index. Give both sets the same index order, then use `crpx_bipartition_set()`, `crpx_bipartition_same_split()` or `crpx_bipartition_compatible()`. Operations across all words cost $O(\lceil n/64\rceil)$. Release with `crpx_bipartition_free()`.
+Use `crpx_char_vector_push()` to append a copied string and `crpx_char_vector_get()` to borrow one. Free the vector with `crpx_char_vector_free()`.
 
-`crpx_char_vector_find()` looks up a string. `crpx_char_vector_remove_empty()` and `crpx_char_vector_deduplicate()` remove gaps and repeated entries. For bit sets, `crpx_bipartition_equal()` tests literal equality. `crpx_bipartition_same_split()` also accepts complements. Use `crpx_bipartition_indices()` to export members and `crpx_bipartition_count()` for their number.
+A bipartition stores membership by taxon index. Give both sets the same index order, then use `crpx_bipartition_set()`, `crpx_bipartition_same_split()` or `crpx_bipartition_compatible()`. Operations across all words cost $O(\lceil n/64\rceil)$. Release with `crpx_bipartition_free()`.
+
+`crpx_char_vector_find()` looks up a string. `crpx_char_vector_remove_empty()` and `crpx_char_vector_deduplicate()` remove gaps and repeated entries.
+
+For bit sets, `crpx_bipartition_equal()` tests literal equality. `crpx_bipartition_same_split()` also accepts complements. Use `crpx_bipartition_indices()` to export members and `crpx_bipartition_count()` for their number.
 
 ## Frequencies and quantiles
 
 | Header | Entry points | Behaviour |
 | --- | --- | --- |
 | [empirical_frequency.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/empirical_frequency.h) | `crpx_empfreq_new()`, `crpx_empfreq_merge()`, `crpx_empfreq_mode()`; `crpx_rank_double()` | Owns weighted histograms, omits zero weights and permits empty input. Frequency ties choose the smaller value; ranks break ties by original index. Count overflow is reported; an empty mode has no result. |
-| [quickselect_quantile.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/quickselect_quantile.h) | `crpx_select_double()`, `crpx_quantile_double()`, `crpx_quantile_vector_double()` | Selection rearranges its input; quantiles copy it. Quantiles use rank min(floor(n*p),n-1), without interpolation. NaNs are rejected and infinities allowed. These are order statistics, not a fitted probability distribution. |
+| [quickselect_quantile.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/quickselect_quantile.h) | `crpx_select_double()`, `crpx_quantile_double()`, `crpx_quantile_vector_double()` | Selection rearranges the input. Quantile calls copy it and return the value at zero-based rank $\min(\lfloor np\rfloor,n-1)$. The input may contain infinities. A NaN causes an error. |
 
 ```c
 #include <curupixa/phylogenetics.h>
@@ -100,10 +106,10 @@ Pass `crpx_simplex_new()` the dimension, a function that writes a finite objecti
 
 ## Low-discrepancy numbers
 
-`quasi_sequence.h` provides deterministic, seekable Halton, reverse Halton and Sobol sequences in the lower library. No random context is required. `crpx_quasi_sequence_new()` chooses the kind and dimension; `crpx_quasi_sequence_seek()` sets the next point index; `crpx_quasi_sequence_next()` writes one point into a supplied array. The default first point has index 1; seek to 0 to include the origin. Indices run through 2^53-1.
+Choose Halton, reverse Halton or Sobol and the dimension with `crpx_quasi_sequence_new()`. Each call to `crpx_quasi_sequence_next()` writes one point into the supplied array. The first point has index 1 by default. Use `crpx_quasi_sequence_seek()` to select any index from 0 (the origin) to $2^{53}-1$.
 
-Halton uses distinct prime bases for up to 2048 dimensions; Sobol uses the Bratley–Fox direction numbers for up to eight dimensions. Unsupported dimensions return an error rather than repeating coordinates. These are unscrambled sequences: high-dimensional Halton projections can correlate, and there is no scrambled-QMC error estimate.
+Halton uses distinct prime bases for up to 2048 dimensions. Sobol uses the Bratley–Fox direction numbers for up to eight. Higher dimensions return an error. Both sequences are unscrambled. Halton projections can correlate in high dimensions, and error estimates based on random scrambling require a separate randomisation procedure.
 
-The context-based sequence API uses `crpx_quasi_random_next_additive()` for independent random slopes, `crpx_quasi_random_next_reverse_halton()` for the reversed-digit construction, and `crpx_quasi_random_next_halton_reversed_coordinates()` for standard Halton with reversed coordinate order. These names replace the misleading Korobov/original labels without changing point laws. `crpx_quasi_random_randomise()` draws new slopes and resets the point/iteration; it is not the deterministic rewind available through `quasi_sequence.h`. Operations return `crpx_status` and preserve context logging; callers should check that status.
+The context-based sequence API uses `crpx_quasi_random_next_additive()` for independent random slopes, `crpx_quasi_random_next_reverse_halton()` for the reversed-digit construction, and `crpx_quasi_random_next_halton_reversed_coordinates()` for standard Halton with reversed coordinate order. `crpx_quasi_random_randomise()` draws new slopes and restarts the sequence. Use `crpx_quasi_sequence_seek()` to revisit a deterministic point. Check the returned `crpx_status` for errors and the context log for details.
 
 - [Bratley and Fox (1988)](https://doi.org/10.1145/42288.214372). Sobol direction numbers.

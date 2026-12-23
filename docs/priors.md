@@ -1,6 +1,6 @@
 # Tree priors, dates and molecular clocks
 
-[Capability map](README.md) · Include `<curupixa/inference.h>` and link `curupixa::inference`.
+[Inference](inference.md) · Include `<curupixa/inference.h>` and link `curupixa::inference`.
 
 A tree prior describes topology and possibly branching times. A molecular clock describes substitution rates conditional on times. For time conversion and particle weights alone, include `<curupixa/phylogenetics.h>` and link `curupixa::phylogenetics`.
 
@@ -23,13 +23,19 @@ Initialise a `crpx_tree_prior` with its kind and relevant parameters, then call 
 | `CRPX_TREE_PRIOR_BIRTH_DEATH` | The same conditioning, with nonnegative death rate; critical and subcritical cases are supported. |
 | `CRPX_TREE_PRIOR_COALESCENT` | Kingman coalescent with constant pairwise waiting-time scale, for example 2Ne in diploid generations. |
 
-Yule and birth–death return the reconstructed extant tree, excluding extinct lineages and the stem from origin to crown. Their branching ages are sampled conditional on being younger than `origin_age`; this is not a prior conditioned on a fixed crown age. The coalescent chooses a pair uniformly at each merger and draws exponential waits at rate `choose(k,2)/coalescent_scale`. The density is for labelled, non-plane trees with respect to ordered branching ages. Each unordered pair of children contributes once. Supply a rooted binary tree. Dated priors require positive durations and contemporary tips. Changing time units changes the density. The uniform topology prior ignores lengths.
+Yule and birth–death return the reconstructed extant tree, excluding extinct lineages and the stem from origin to crown. Branching ages, including the crown age, are sampled conditional on being younger than `origin_age`.
+
+ The coalescent chooses a pair uniformly at each merger and draws exponential waits at rate `choose(k,2)/coalescent_scale`.
+
+The density is for labelled, non-plane trees with respect to ordered branching ages. Each unordered pair of children contributes once. Supply a rooted binary tree. Dated priors require positive durations and contemporary tips. Changing time units changes the density. The uniform topology prior ignores lengths.
 
 ### Conditioning on a specified root split
 
 `crpx_tree_prior_sample_split()` accepts one boolean group assignment per input tip and samples conditional on that root division. Both groups must be nonempty. PDA uses independent uniform resolutions within each group. Dated coalescent/Yule/birth–death priors retain their branching-time distribution and sample compatible ranked histories directly. At each step before the final merger, the probability of choosing the first side is its remaining within-side merger count divided by the total remaining within-side merger count. This avoids rejection sampling for rare splits.
 
-`crpx_tree_prior_split_log_probability()` supplies the normalising probability of one particular unordered split with the given group sizes. Divide the ordinary tree-prior density by this probability for compatible trees, and assign zero probability to incompatible trees. The two functions use the same labelled, non-plane topology convention as the existing prior interface.
+`crpx_tree_prior_split_log_probability()` returns $\log P(S)$ for the specified unordered split $S$. For a tree $T$ containing that root split, subtract this value from the result of `crpx_tree_prior_log_density()` to obtain $\log p(T\mid S)=\log p(T)-\log P(S)$. For an incompatible tree the conditional log density is $-\infty$.
+
+For example, four labelled tips have 15 equally probable rooted binary topologies under the uniform prior. A specified split `AB|CD` occurs in one topology. Both log probabilities are $-\log 15$, so the conditional log probability of that topology is zero.
 
 ### Constraint resolutions
 
@@ -41,7 +47,7 @@ For a rooted tree, let $a_v$ be the age of node $v$, increasing into the past. A
 
 ### Rate models
 
-Initialise a `crpx_clock_model` with its kind, arithmetic mean rate and relevant dispersion, then call `crpx_clock_sample()` or `crpx_clock_log_density()`. Both functions use the same conditional distributions. The root array entry equals the supplied mean rate and has no density factor. Callers retain ownership of all arrays and may release them after the call. Give each concurrent evaluation its own workspace and random stream.
+Initialise a `crpx_clock_model` with its kind, arithmetic mean rate and relevant dispersion, then call `crpx_clock_sample()` or `crpx_clock_log_density()`. The root array entry equals the supplied mean rate and has no density factor. Callers retain ownership of all arrays and may release them after the call. Give each concurrent evaluation its own workspace and random stream.
 
 | Kind | Definition |
 | --- | --- |
@@ -50,9 +56,9 @@ Initialise a `crpx_clock_model` with its kind, arithmetic mean rate and relevant
 | `CRPX_CLOCK_EXPONENTIAL` | Independent exponential branch rates with mean m. Dispersion is unused. |
 | `CRPX_CLOCK_AUTOCORRELATED` | Conditional lognormal rates between branch midpoints, with conditional arithmetic mean equal to the parent's rate. |
 
-For the autocorrelated model, conditional log variance is `dispersion²*(child_duration+parent_duration)/2`. Root children use the fixed mean rate at the root and half their own duration. Thus dispersion has inverse square-root time units. Independent lognormal dispersion is dimensionless. Zero-time conditional transitions are point masses. Positive dispersion is required for both lognormal kinds. Use the strict kind for a deterministic rate. Each branch has a constant rate in this approximation.
+For the autocorrelated model, conditional log variance is $s^2(t_{\rm child}+t_{\rm parent})/2$ for dispersion $s$ and branch durations $t$. Root children use the fixed mean rate at the root and half their own duration. Thus dispersion has inverse square-root time units. Independent lognormal dispersion is dimensionless. Zero-time conditional transitions are point masses. Positive dispersion is required for both lognormal kinds. Use the strict kind for a deterministic rate. Each branch has a constant rate in this approximation.
 
-The returned log density is with respect to branch rates, conditional on dates and model parameters. It excludes the age prior, calibrations, hyperparameter priors and any Jacobian introduced by a downstream parameter transformation. In particular, proposing a rate in log coordinates still requires the appropriate proposal-density ratio. Tree-prior sampling and density evaluation remain in `tree_prior.h`.
+The returned log density is with respect to branch rates, conditional on dates and model parameters. It excludes the age prior, calibrations, hyperparameter priors and any Jacobian introduced by a downstream parameter transformation. In particular, proposing a rate in log coordinates still requires the appropriate proposal-density ratio.
 
 ## Dates, rates and likelihood
 
@@ -77,7 +83,7 @@ A branch lasting three years gives 0.006 expected substitutions per site. For va
 
 `crpx_particle_normalise()` converts log importance weights to ordinary probabilities, returning the log normaliser and effective sample size. It supports zero weights represented by minus infinity. All-zero mass returns `CRPX_ERROR_NOT_FOUND`. `crpx_particle_temperature()` chooses a likelihood-power increment by conditional ESS using bisection, with explicit current weights and finite scores. Choose the resampling threshold in the calling program.
 
-`crpx_particle_resample()` returns ancestor indices under systematic or stratified resampling. Your program owns the particle states and decides how to copy them. The functions allocate no memory. Random callbacks follow the existing checked `crpx_uniform_function` convention.
+`crpx_particle_resample()` returns ancestor indices under systematic or stratified resampling. Use these indices to copy states into a separate particle array. Supply the output buffers and a checked `crpx_uniform_function` callback.
 
 The [phyloSMC program](https://github.com/leomrtns/phyloSMC) combines these operations for annealed and online inference. [Tip insertion](moves.md#constructing-trees-and-resolving-constraints) describes the additional proposal terms.
 

@@ -13,23 +13,24 @@
 
 ## Rooting inside an edge
 
-`crpx_tree_reroot_edge(tree, child, fraction, policy, &root)` places a binary root inside the edge from `child`'s parent to `child`. The fraction is measured from the parent. The policies are:
-- `CRPX_TREE_REUSE_BINARY_ROOT`: suppress the old bifurcating root, join its two incident lengths, and reuse that vertex ID as the new root. This keeps node count fixed and leaves a strictly binary tree binary. The root label remains attached to its reused ID and therefore moves with it.
-- `CRPX_TREE_KEEP_OLD_ROOT`: append one new root, keeping the old root vertex and its label at their former location. The old root can become unary. This also handles an implementation root of degree three or higher; a degree-three root becomes bifurcating after edge reorientation.
+`crpx_tree_reroot_edge(tree, child, fraction, policy, &root)` places a binary root inside the edge from `child`'s parent to `child`. The fraction is measured from the parent.
 
-Neither policy deletes or renumbers existing vertices. Leaves retain their IDs and names. Internal labels remain vertex-attached; the downstream application must reassess support values or other annotations whose biological meaning depends on the original topology. Root stem metadata follows the new root and is excluded from pairwise tip distances. Unknown lengths propagate through sums/splits as unknown; signed lengths remain supported by the general representation, and unrepresentable sums return `OVERFLOW`.
+- `CRPX_TREE_REUSE_BINARY_ROOT` suppresses the old bifurcating root, joins its two incident lengths, and reuses that vertex ID as the new root. This keeps node count fixed and leaves a strictly binary tree binary. The root label remains attached to its reused ID and therefore moves with it.
+- `CRPX_TREE_KEEP_OLD_ROOT` appends one new root, keeping the old root vertex and its label at their former location. The old root can become unary. This also handles an implementation root of degree three or higher; a degree-three root becomes bifurcating after edge reorientation.
 
-The old root must have at least two children. Unary root stem chains return `UNSUPPORTED`, allowing the application to decide whether to remove, annotate or retain those vertices. Reuse also returns `UNSUPPORTED` when the old root has more than two children; select `KEEP_OLD_ROOT` to represent the additional root explicitly. There is no silent dropping of labels or unary chains.
+Both policies preserve vertex IDs and tip names. Internal labels remain vertex-attached; the downstream application must reassess support values or other annotations whose biological meaning depends on the original topology. Root stem metadata follows the new root and is excluded from pairwise tip distances. Unknown lengths propagate through sums/splits as unknown; signed lengths remain supported by the general representation, and unrepresentable sums return `OVERFLOW`.
 
-Fractions zero and one still place a binary root on the selected edge, adding a zero-length segment when the original length is known. This preserves a tip even when rooting exactly at its edge endpoint. To root at an existing internal vertex without inserting an extra zero segment, use `crpx_tree_reroot()` instead. A zero-length edge permits any fraction but supplies no unique geometric placement. No automatic midpoint or diameter choice is made by this primitive.
+A unary storage root returns `CRPX_ERROR_UNSUPPORTED`. Resolve its stem chain before rerooting. If the root has more than two children, use `CRPX_TREE_KEEP_OLD_ROOT`. Reuse requires a binary root.
 
-The function prepares replacement connectivity and optional length/label-pointer arrays in $O(\mathrm{capacity})$ scratch, preserving the original tree, capacity, revision and output argument if any check/allocation fails. It copies label pointers without duplicating their strings and commits only after reorientation succeeds. The old tree object remains the owner. Reuse keeps the node count fixed; this transactional implementation trades temporary capacity-proportional storage for a simple failure contract. Numerical analyses that do not root trees incur none of this scratch cost.
+Fractions zero and one place a binary root on the selected edge, adding a zero-length segment when the original length is known. This preserves a tip even when rooting exactly at its edge endpoint. To root at an existing internal vertex without inserting an extra zero segment, use `crpx_tree_reroot()` instead. A zero-length edge permits any fraction but supplies no unique geometric placement.
+
+The operation prepares replacement connectivity, lengths and label pointers in $O(\mathrm{capacity})$ temporary storage. The tree retains ownership of its label strings. A failed check or allocation preserves the tree, its capacity, its revision and the output argument.
 
 ## Root selection from branch lengths
 
 `rooting.h` provides midpoint, minimum-variance and minimal ancestor deviation (MAD) root selection in `curupixa_phylogenetics`. Each function reads a tree and returns an edge, a position along that edge and the value of its objective. Root selection leaves the tree unchanged. A separate call to `crpx_tree_reroot_edge()` applies the selected location.
 
-The stored root supplies an orientation for traversal. These calculations search the entire metric tree, treating an existing binary root as a subdivision of an edge. The resulting location is an estimate of the biological root under the assumptions of the selected method. Applying that location preserves the topology and distances between tips; it does not impose a clock or make the branch lengths ultrametric.
+The stored root supplies an orientation for traversal. These calculations search the entire metric tree, treating an existing binary root as a subdivision of an edge. The resulting location is an estimate of the biological root under the assumptions of the selected method. Applying that location preserves the topology and distances between tips. The resulting root-to-tip distances may differ.
 
 ### Input and output
 
@@ -37,7 +38,7 @@ Supply a structurally valid tree with at least two tips and complete, finite, no
 
 A `crpx_root_location` contains `child`, `fraction` and `score`. The selected edge joins `child` to its parent in the input tree. If its length is $l$, the returned position is $x=l\,\mathtt{fraction}$ from the parent. Fractions zero and one denote existing vertices; a zero-length edge is represented with fraction zero. The location refers to the input node IDs and orientation, so calculate it again after editing the tree.
 
-The methods minimise different quantities. Midpoint returns the maximum distance from its root to a tip, in the input length units. Minimum variance returns the population variance of root-to-tip distances, in squared input units. MAD returns a dimensionless root-mean-square deviation between zero and one. These scores describe clock-likeness according to their respective definitions; they are not posterior root probabilities.
+The methods minimise different quantities. Midpoint returns the maximum distance from its root to a tip, in the input length units. Minimum variance returns the population variance of root-to-tip distances, in squared input units. MAD returns a dimensionless root-mean-square deviation between zero and one. Compare scores within a single method because their units differ.
 
 Exactly equal calculated scores are resolved by the smallest child ID, with the smallest fraction on a constant edge. Floating-point rounding can resolve mathematically tied candidates differently after changing the representation. Several adjacent edges can represent the same optimal vertex, and a connected set of zero-length edges can represent the same metric point. The interface returns one representative rather than enumerating tied locations.
 
@@ -60,9 +61,9 @@ crpx_status apply_mad (crpx_tree *tree)
 }
 ```
 
-`CRPX_TREE_KEEP_OLD_ROOT` preserves the old vertex and appends a new root; the old vertex can become unary. For an existing binary root in a tree with more than two tips, `CRPX_TREE_REUSE_BINARY_ROOT` instead suppresses that subdivision and reuses its node ID. Choose the policy according to how internal labels and external arrays should be handled. The existing rerooting operation moves the old root label when reusing it; reassess support annotations after rerooting.
+Before [applying a location](#rooting-inside-an-edge), check how the chosen policy affects node labels and arrays indexed by node ID. Reusing a binary root moves its label. Keeping it may leave a unary vertex.
 
-Passing `NULL` as the calculation workspace allocates temporary storage. For repeated calculations, construct a `crpx_rooting_workspace` with `crpx_rooting_workspace_new()`, pass it to any of the three methods, and release it with `crpx_rooting_workspace_free()`. Capacity is retained between calls, including calls on unrelated trees. No tree pointer is retained. Concurrent calculations may share a read-only tree when each uses a separate workspace. Outputs remain unchanged on failure, and no worker threads or global mutable state are introduced.
+Passing `NULL` as the calculation workspace allocates temporary storage. For repeated calculations, construct a `crpx_rooting_workspace` with `crpx_rooting_workspace_new()`, pass it to any of the three methods, and release it with `crpx_rooting_workspace_free()`. Capacity is retained between calls, including calls on unrelated trees. No tree pointer is retained. Concurrent calculations may share a read-only tree when each uses a separate workspace. Outputs remain unchanged on failure.
 
 ### Midpoint
 
@@ -103,7 +104,7 @@ For $A>0$, the minimum on this edge is
 $$
 x_* = \min\left(l,\max\left(0,-\frac{B}{2A}\right)\right).
 $$
-Subtree tip counts and distance sums provide the coefficients in constant time per edge. Propagating the quadratic to the child supplies the variance needed for the next edge. The global minimum is found in $O(v)$ time with $O(v)$ storage. This is the objective introduced by Mai, Sayyari and Mirarab [1]. Every tip has equal weight; the denominator is $n$, rather than the sample-variance denominator $n-1$.
+Subtree tip counts and distance sums provide the coefficients in constant time per edge. Propagating the quadratic to the child supplies the variance needed for the next edge. The global minimum is found in $O(v)$ time with $O(v)$ storage. This is the objective introduced by Mai, Sayyari and Mirarab [1]. Each tip has equal weight, giving the population variance with denominator $n$.
 
 ### Minimal ancestor deviation
 
@@ -120,7 +121,7 @@ The implemented MAD objective is the A1-B1 definition of Tria, Landan and Dagan 
 $$
 R(r)=\left[\frac{1}{|P|}\sum_{(i,j)\in P}\delta_{ij}(r)^2\right]^{1/2}.
 $$
-For strictly positive tip distances, $P$ contains all $\binom n2$ unordered pairs. On trees containing zero-length paths, Curupixa omits pairs with $d(i,j)=0$ from both the numerator and denominator. If no positive-distance pair remains, MAD returns `CRPX_ERROR_INVALID_ARGUMENT`. No small positive constant is substituted for a zero length. This convention makes the treatment of coincident tips explicit and need not match packages that regularise lengths before calculating MAD.
+For strictly positive tip distances, $P$ contains all $\binom n2$ unordered pairs. On trees containing zero-length paths, Curupixa omits pairs with $d(i,j)=0$ from both the numerator and denominator. If no positive-distance pair remains, MAD returns `CRPX_ERROR_INVALID_ARGUMENT`. Packages that replace zero lengths with a small constant can give different estimates for coincident tips.
 
 On an edge, pairs on the same side have constant deviations. For a pair straddling the edge, the difference of root-to-tip distances changes linearly with root position, so its squared deviation is quadratic. Summing these contributions gives
 $$
@@ -155,25 +156,35 @@ Lengths are internally divided by the maximum edge length, and accumulated quant
 
 ## Assigning branch lengths
 
-Include `<curupixa/tree_lengths.h>` or `<curupixa/phylogenetics.h>` and link `curupixa::phylogenetics`. These functions treat branch lengths as mechanical edge weights; their biological units remain the caller's responsibility. No statistical test or topology optimisation is bundled into length fitting. Topology-only RF, greedy dSPR, quartet objectives and combinatorial DL/ILS reconciliation intentionally ignore lengths under their documented scoring contracts; supplying or fitting lengths does not change those objectives. Weighted RF and branch-score comparisons are separate existing APIs. Length-weighted reconciliation requires a separately defined event objective; it is recorded in the roadmap rather than silently changing current event counts.
+Use `<curupixa/tree_lengths.h>` to assign weights to a fixed topology. Use a common unit across observations or normalise each tree first. [Weighted RF and branch scores](distances.md#tree-comparisons) use the resulting lengths. Topological RF, greedy dSPR, quartet agreement and DL/ILS count relationships or events independently of the assigned lengths.
 
 ### Normalisation and missing lengths
 
-`crpx_tree_lengths_normalise(tree,&copy,&original_total)` returns an independent tree whose non-root edges sum to one. The original remains unchanged, the stem annotation is preserved unchanged, and the optional total permits restoration of the original edge scale. No permanent original-scale field is added to the tree. Complete finite nonnegative edge lengths and a positive representable total are required; zero or partial totals return recoverable errors. Missing annotations differ from zero-length edges. `crpx_tree_lengths_uniform(tree,1,&copy)` explicitly replaces every non-root edge by one in a copy, retaining the stem and other annotations; it can supply unit weights before an analysis requiring complete lengths. This is a deliberate transformation, including when the input has existing weights. For optional reads, `crpx_tree_branch_length_or()` returns an explicit finite default or NaN without reporting absence as an error.
+`crpx_tree_lengths_normalise(tree,&copy,&original_total)` returns a copy whose non-root edges sum to one. The stem retains its annotation. Save the optional `original_total` to restore the scale. Every edge must have a finite non-negative length and the sum must be positive and representable.
 
-`crpx_tree_length_options_init()` enables per-input normalisation and requires supplied lengths. Set `missing=CRPX_LENGTHS_UNIT_IF_ABSENT` to explicitly use one per non-root stored edge for an entirely unannotated observation; an INFO diagnostic reports this choice. Partial annotations still fail. A unit edge is defined by storage: inserting a degree-two vertex and assigning one to both segments changes path lengths. Unit-edge patristic distances count stored edges and are not invariant to such subdivisions. Existing `crpx_tree_patristic_distance()` and `crpx_tree_patristic_matrix()` retain their explicit `missing_length` argument: pass NaN for strict checking or 1 to impute missing edges. A matrix of these distances is a path-length matrix; the path-difference distance is a subsequent comparison of two such matrices.
+`crpx_tree_lengths_uniform(tree,1,&copy)` sets every non-root length to one in a copy, including previously measured edges. It preserves the stem and other annotations. To supply a fallback for individual missing lengths, use `crpx_tree_branch_length_or()` with a finite default or NaN.
+
+`crpx_tree_length_options_init()` enables normalisation and requires complete lengths. Set `missing=CRPX_LENGTHS_UNIT_IF_ABSENT` to use one per stored edge when all lengths are absent. This choice emits an INFO diagnostic. Partial annotations return an error. Subdividing an edge with a degree-two vertex increases the unit path length by one.
+
+For `crpx_tree_patristic_distance()` and `crpx_tree_patristic_matrix()` pass NaN as `missing_length` to require complete lengths or 1 to fill individual gaps. Path difference compares two such distance matrices.
 
 ### Prepared distribution and assignment
 
 `crpx_tree_length_model_new()` prepares either `CRPX_LENGTHS_FEATURE_MEAN` or `CRPX_LENGTHS_OLS`. Inputs need the same unique taxa and logical rootedness. Multiplicity times an optional nonnegative likelihood factor defines each observation's mass; zero-mass observations are excluded. Normalisation divides each observation by its own total before pooling. Disable it only when raw input scales are comparable. A posterior sample ordinarily already includes likelihood through its sampling frequency; extra likelihood weighting is a deliberate change of distribution. The preparation owns its names and statistics and retains no input pointers. It is immutable and shareable; assignment scratch belongs to each call.
 
-`crpx_tree_length_model_assign(model,target,&copy)` clones the target, retaining its labels, logical rootedness and root stem. The supplied topology is never changed. This can be applied to consensus, HIPSTR, sampled topologies or representatives after their scores have been calculated. To fit a medoid to its cluster, build a tree space from the members identified by the representative's `assignments`, with their original weights, and fit only that cluster. An unmodified medoid is an observed member with its source lengths; an optionally fitted copy retains that topology but has derived lengths.
+`crpx_tree_length_model_assign(model,target,&copy)` clones the target, retaining its labels, logical rootedness and root stem. This can be applied to consensus, HIPSTR, sampled topologies or representatives after their scores have been calculated.
 
-For feature means, sum all segments of an identical feature within each observation, then average those totals conditional on that feature occurring. Features are clades for rooted collections and canonical bipartitions for unrooted collections; terminal features are included. Two root-child edges of an unrooted binary storage root represent one split, so their weights are summed. The conditional mean is $\bar l_f=\sum_{t:f\in t}w_t l_{tf}/\sum_{t:f\in t}w_t$. Duplicate segments in a target share this identifiable total equally. An unseen feature stays missing and generates a WARNING; it never inherits an arbitrary target annotation. Expected preparation work is $O(\sum_t V_t\lceil T/64\rceil)$ plus name lookup costs, with hash-indexed exact 64-bit feature masks. Retained statistics require $O(F\lceil T/64\rceil)$ storage for $F$ distinct features. Conditional means on different splits need not sum to one on an arbitrary target; call normalisation afterwards if that is wanted.
+To fit a medoid to its cluster, build a tree space from the members identified by the representative's `assignments`, with their original weights, and fit only that cluster. An unmodified medoid is an observed member with its source lengths; an optionally fitted copy retains that topology but has derived lengths.
 
-For OLS, first average the observations' patristic matrices on the common named taxa. On a fixed target topology fit $\min_l\sum_{i<j}(\bar d_{ij}-\sum_{e\in P(i,j)}l_e)^2$. The path-incidence matrix uses unrooted splits regardless of the target's biological rootedness. Root position and unary subdivisions cannot be separately identified from tip distances: identical columns are grouped and their fitted total shared equally. A unary edge above all taxa has zero contribution and receives zero; the root stem itself remains untouched. Multifurcations are supported. Pivoted Householder QR (`crpx_lstsq`) avoids normal equations and reports numerical rank failure. This is unconstrained OLS: negative estimates are allowed, reported with a WARNING and never silently clipped; algorithms requiring nonnegative weights may reject them. Check the fitted copy for negative lengths before using a model requiring positive time.
+For feature means, sum all segments of an identical feature within each observation, then average those totals conditional on that feature occurring. Features are clades for rooted collections and canonical bipartitions for unrooted collections; terminal features are included. Two root-child edges of an unrooted binary storage root represent one split, so their weights are summed. The conditional mean is $\bar l_f=\sum_{t:f\in t}w_t l_{tf}/\sum_{t:f\in t}w_t$. Duplicate segments in a target share this identifiable total equally. An unseen feature stays missing and generates a WARNING.
 
-OLS preparation computes weighted mean patristic distances without retaining a clade/split union in $O(\sum_t V_t T)$ work with $O(T^2)$ retained matrix storage. The current dense reference fit uses $O(T^2 E^2)$ work and $O(T^2 E)$ storage for $E$ distinct target splits, so it is optional fitting, not a calculation to repeat inside every fast score. All failures return statuses; constructors/assignment leave a NULL output. Use one preparation for repeated target assignments rather than rebuilding its observations.
+ Expected preparation work is $O(\sum_t V_t\lceil T/64\rceil)$ plus name lookup costs, with hash-indexed exact 64-bit feature masks. Retained statistics require $O(F\lceil T/64\rceil)$ storage for $F$ distinct features. Conditional means on different splits need not sum to one on an arbitrary target; call normalisation afterwards if that is wanted.
+
+For OLS, first average the observations' patristic matrices on the common named taxa. On a fixed target topology fit $\min_l\sum_{i<j}(\bar d_{ij}-\sum_{e\in P(i,j)}l_e)^2$. The path-incidence matrix uses unrooted splits regardless of the target's biological rootedness. Root position and unary subdivisions cannot be separately identified from tip distances: identical columns are grouped and their fitted total shared equally. A unary edge above all taxa has zero contribution and receives zero; the root stem itself remains untouched. Multifurcations are supported. Pivoted Householder QR (`crpx_lstsq`) avoids normal equations and reports numerical rank failure.
+
+The unconstrained OLS fit retains negative estimates and emits a WARNING. Check the fitted copy for negative lengths before using a model requiring positive time.
+
+Preparing the mean patristic matrix takes $O(\sum_t V_t T)$ work and $O(T^2)$ retained storage. Reuse it across target topologies. Each dense fit takes $O(T^2 E^2)$ work and $O(T^2 E)$ storage for $E$ distinct target splits. Construction and assignment return a status and set the output pointer to `NULL` on failure.
 
 ```c
 #include <curupixa/phylogenetics.h>
@@ -196,4 +207,4 @@ crpx_status fit_lengths (const crpx_tree_space *space, const crpx_tree *represen
 ```
 
 - Cavalli-Sforza and Edwards (1967), *Phylogenetic analysis: models and estimation procedures*, Evolution 21:550–570, doi:[10.1111/j.1558-5646.1967.tb03411.x](https://doi.org/10.1111/j.1558-5646.1967.tb03411.x): least-squares tree estimation.
-- [Linear algebra](core.md#linear-algebra) describes the full-rank pivoted QR solver used to fit lengths to a fixed topology.
+- [Linear algebra](numerics.md#linear-algebra) describes the full-rank pivoted QR solver used to fit lengths to a fixed topology.

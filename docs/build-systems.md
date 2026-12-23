@@ -1,6 +1,6 @@
 # Build and installation
 
-[First program](README.md#first-program) · [Core only](core.md#building-only-the-foundation) · [Shared libraries and Python](developer.md#calling-curupixa-from-python-and-other-languages)
+[First program](README.md#first-program) · [Core only](core.md#building-core) · [Shared libraries and Python](developer.md#calling-curupixa-from-python-and-other-languages)
 
 ## Install with CMake
 
@@ -31,31 +31,34 @@ Use `pkg-config --cflags --libs --static curupixa-phylogenetics` for a static ph
 
 Installed public headers live under `include/curupixa` in the prefix. The library directory contains `cmake/curupixa`, `pkgconfig` and the enabled archives or shared objects. The installed `curupixa.h` includes the enabled interfaces. [Library organisation](developer.md#library-organisation) gives the corresponding filenames.
 
-## Comparison for this library
+## Choosing a build system
 
 | Requirement | CMake | Autotools |
 | --- | --- | --- |
-| Fresh Git checkout | CMake and C17 compiler; no bootstrap. | Autoconf, Automake and Libtool generate the build scripts, then configure/make. |
-| Embed a submodule | `add_subdirectory()` and an imported-style target carrying usage requirements. | Recursive configuration or downstream Makefile integration with component libraries. |
+| Fresh Git checkout | CMake and a C17 compiler. | Autoconf, Automake and Libtool generate the build scripts, then configure/make. |
+| Embed a submodule | `add_subdirectory()` and a target that supplies include paths and libraries. | Recursive configuration or downstream Makefile integration with component libraries. |
 | Installed developer use | Exported CMake config/target plus pkg-config. | pkg-config and normal installed library/headers. |
 | Static/shared and Python extension linkage | Static PIC by default; shared switch; dependencies propagated by targets. | Libtool supplies static/shared and convenience libraries; use `--with-pic` when an archive will enter a shared extension. |
 | Conda, Galaxy dependency package or container prefix | Non-interactive configure/build/install with an explicit prefix; supports staging. | Non-interactive configure/make/install with an explicit prefix; supports staging. |
 | Source-release archive | Compiler and CMake required by the documented workflow. | Distributed generated `configure` supports compiler/make without installing bootstrap tools. |
 | Maintenance | Source/header/test lists and optional dependency switches. | Equivalent lists/switches plus generated-script bootstrap and distribution checks. |
 
-The component targets and package names are listed in [Library organisation](developer.md#library-organisation). Historical validation below predates the component split. Both systems compile the same implementation. The recommendation follows curupixa's developer/submodule use case, rather than a numerical performance difference: both compile the same C sources. New downstream projects should use CMake. Existing Autotools integrations do not need to migrate solely for this update. OpenMP is an optional private compilation feature. The current C implementation owns its worker state and calls no OpenMP runtime functions, so installed packages do not force OpenMP discovery, consumer compiler flags or an extra C compiler in a C++-only consuming project. Applications that use OpenMP select it in their own build. Introducing OpenMP runtime calls inside the library would require updating the exported link requirements.
+For a new project, CMake lets you embed Curupixá with `add_subdirectory()`. Existing Autotools projects can link the same C implementation through pkg-config.
+
+OpenMP compilation is optional. Curupixá keeps worker state in each calculation and calls no OpenMP runtime functions. The exported targets therefore leave OpenMP flags to the consuming project, including C++ projects that enable only the C++ compiler.
 
 ## Optional codecs
 
-The dependency-free default uses raw file streams. Enable individual codecs with `CURUPIXA_ENABLE_ZLIB`, `CURUPIXA_ENABLE_BZIP2` and `CURUPIXA_ENABLE_LZMA` in CMake, or `--enable-zlib`, `--enable-bzip2` and `--enable-lzma` in Autotools. The build checks for the selected development headers and libraries and fails clearly if they are unavailable. It downloads or installs nothing. Static installed consumers inherit codec link requirements. Shared CMake consumers require the codec runtime libraries but need no codec development headers: the codec types remain private to the implementation. pkg-config places codec requirements in `Libs.private`, used with `--static`.
+The default build reads and writes uncompressed files. Enable individual codecs with `CURUPIXA_ENABLE_ZLIB`, `CURUPIXA_ENABLE_BZIP2` and `CURUPIXA_ENABLE_LZMA` in CMake, or `--enable-zlib`, `--enable-bzip2` and `--enable-lzma` in Autotools. Install the selected development headers and libraries before configuring the build. Static consumers inherit the codec link requirements. Shared builds expose the stream interface and load the codec libraries at run time. pkg-config places codec requirements in `Libs.private`, used with `--static`.
 
 ## Verification
 
-CI builds static and shared libraries, runs functional tests, checks installed C17/C++17 headers and consumers, and retains an Autotools core build. The [historical verification records](history.md#local-validation) retain codec interoperability, source-release and sanitizer measurements. Their tool versions and test counts describe those dated checks, not a required local environment.
+CI builds static and shared libraries, runs functional tests, checks installed C17/C++17 headers and consumers, and builds core with Autotools. The [historical verification records](history.md#local-validation) give the tool versions and results for codec interoperability, source releases and sanitiser runs.
 
 ## Reproduce an Autotools release check
 
-From a disposable source snapshot inside the project's `build/` directory, bootstrap with `autoreconf -fi`, then configure into a separate objects directory:
+Run `autoreconf -fi` in a disposable source copy named `source`. Run the following commands in a separate build directory beside it.
+
 ```sh
 ../source/configure --prefix="$PWD/install" --enable-zlib --enable-bzip2 --enable-lzma
 make -j4
@@ -63,7 +66,8 @@ make -j4 check
 make install
 make -j4 distcheck DISTCHECK_CONFIGURE_FLAGS='--enable-zlib --enable-bzip2 --enable-lzma'
 ```
-Use a prefix inside the project or the package manager's staging area during local checks. Ordinary downstream builds need neither a system installation nor administrator privileges.
+
+The install prefix keeps the test installation inside the build directory.
 
 ## Primary references
 

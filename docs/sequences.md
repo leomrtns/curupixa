@@ -37,7 +37,7 @@ Choose `CRPX_DISTANCE_P` for the proportion $p$ of differences, `CRPX_DISTANCE_J
 
 ### NEXUS metadata and compatibility flags
 
-The `_with_options()` readers take an explicit mask. Zero selects the existing policy. `CRPX_ALIGNMENT_CAPTURE_CHARSETS` retains contiguous intervals from `SETS` or `ASSUMPTIONS` blocks in file order. `CRPX_ALIGNMENT_ALLOW_MISSING_GAP` accepts historical `MISSING=-` input. Combine flags when both behaviours are needed. Unsupported disjoint or stepped intervals return `CRPX_ERROR_UNSUPPORTED`, while malformed coordinates return `CRPX_ERROR_PARSE`. [Alignment interface](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/alignment.h)
+The `_with_options()` readers take an explicit mask. A zero mask disables both options. `CRPX_ALIGNMENT_CAPTURE_CHARSETS` retains contiguous intervals from `SETS` or `ASSUMPTIONS` blocks in file order. `CRPX_ALIGNMENT_ALLOW_MISSING_GAP` accepts historical `MISSING=-` input. Combine flags when both behaviours are needed. Unsupported disjoint or stepped intervals return `CRPX_ERROR_UNSUPPORTED`, while malformed coordinates return `CRPX_ERROR_PARSE`. [Alignment interface](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/alignment.h)
 
 ```c
 #include <curupixa/alignment.h>
@@ -67,25 +67,29 @@ int main(void)
 | `crpx_alignment_charset_count()` | Count declarations, with zero for a null alignment or disabled capture. |
 | `crpx_alignment_charset()` | Borrow a name and zero-based half-open `[start,end)` interval. Output pointers are required and stay unchanged on failure. A single site has `end=start+1`. |
 
+`crpx_nexus_strip_comments()` removes nested comments from text and preserves newlines, quoted labels and doubled apostrophes. It returns an owned string or a parse offset for unmatched brackets or quotes. Tree readers interpret rooting annotations before discarding comments.
+
 The example retains `first` with `[0,2)`, corresponding to NEXUS's inclusive one-based sites 1–2. Coordinates index original sites even when equal columns share a compact pattern. Names and intervals last until the alignment is freed. Capture preserves sequence data, pattern ordering and DNA ambiguity masks. [NEXUS, Maddison, Swofford and Maddison (1997)](https://doi.org/10.1093/sysbio/46.4.590)
 
 ## GFF3 annotations and compressed input
 
-Read with `crpx_gff3_read()` and visit `crpx_gff3_feature_count()` features using `crpx_gff3_feature_at()`. For example, find `ID` with `crpx_gff3_find_attribute()`, then call `crpx_gff3_attribute_value_count()` and `crpx_gff3_attribute_value()`. `crpx_gff3_sequence()` retrieves an associated sequence by identifier. Export with `crpx_gff3_write()` and release with `crpx_gff3_free()`.
+Read with `crpx_gff3_read()` and visit `crpx_gff3_feature_count()` features using `crpx_gff3_feature_at()`. For example, find `ID` with `crpx_gff3_find_attribute()`, then call `crpx_gff3_attribute_value_count()` and `crpx_gff3_attribute_value()`. `crpx_gff3_sequence()` retrieves an associated sequence by identifier. Attach external sequences with `crpx_gff3_set_sequences()` or parse an in-memory document with `crpx_gff3_from_text()`. Export with `crpx_gff3_write()` and release with `crpx_gff3_free()`.
 
-`gff3_format.h` owns parsed annotations and returns read-only feature views. It converts GFF3 one-based closed coordinates to zero-based half-open intervals, so a feature written as `1..10` has `start=0,end=10`. All overlap queries use that convention and include nested and overlapping features. Comma-separated attribute values remain distinct from percent-escaped commas within one value. The writer preserves comments and unknown directives in the annotation section; embedded FASTA is normalised by the alignment parser. External FASTA attachment copies data and links the exact first identifier in each description to the decoded sequence identifier. Duplicate first identifiers fail without replacing the existing sequences.
+The parsed annotation object owns the records. Each feature view remains valid until the object is freed. The reader converts GFF3 one-based closed coordinates to zero-based half-open intervals, so a feature written as `1..10` has `start=0,end=10`. All overlap queries use that convention and include nested and overlapping features. Comma-separated attribute values remain distinct from percent-escaped commas within one value.
 
-The parser follows the [Sequence Ontology GFF3 format specification](https://github.com/The-Sequence-Ontology/Specifications/blob/master/gff3.md) for field syntax, escaping, strands, phases and sequence regions. It requires `##gff-version 3` and a phase for `CDS`. The parser retains `Target` and `Gap` as attributes. Validate the ontology and parent graph separately if your analysis relies on them. `%00` returns `UNSUPPORTED` because public strings are NUL-terminated. Features crossing a circular origin may extend beyond a declared sequence region, as permitted by GFF3. Overlap queries currently scan the feature array and do not assume non-overlapping intervals.
+The writer preserves comments and unknown directives in the annotation section; embedded FASTA is normalised by the alignment parser. External FASTA attachment copies data and links the exact first identifier in each description to the decoded sequence identifier. Duplicate first identifiers fail without replacing the existing sequences.
 
-`file_compression.h` gives each worker an independent file handle. Raw files need no extra dependency; gzip, bzip2 and XZ support are optional build features. Compressed readers detect the format from magic bytes, process concatenated members, and report errors for truncation or trailing garbage when read to EOF. XZ permits standard stream padding. Opening an explicit compressed format requires valid compressed headers. Early close does not validate unread compressed input; callers requiring whole-file integrity should read to EOF and check every read and close status. A failed backend remains failed, so a later close cannot hide an earlier read/write error.
+The parser follows the [Sequence Ontology GFF3 format specification](https://github.com/The-Sequence-Ontology/Specifications/blob/master/gff3.md) for field syntax, escaping, strands, phases and sequence regions. It requires `##gff-version 3` and a phase for `CDS`. The parser retains `Target` and `Gap` as attributes. Validate the ontology and parent graph separately if your analysis relies on them. `%00` returns `UNSUPPORTED` because public strings are NUL-terminated. Features crossing a circular origin may extend beyond a declared sequence region, as permitted by GFF3. `crpx_gff3_query()` scans the feature array, including overlapping intervals.
 
-| Header | Entry points | Behaviour |
-| --- | --- | --- |
-| [file_compression.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/file_compression.h) | `crpx_file_open()`, `crpx_file_read()`, `crpx_file_write()`, `crpx_file_getline()`, `crpx_file_close()` | One stream per worker. AUTO reads magic bytes and writes by suffix. Unsupported codecs fail before output creation; compressed readers handle concatenated members and reject truncation/trailing garbage. Headers distinguish EOF, IO and allocation errors. |
-| [gff3_format.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/gff3_format.h) | `crpx_gff3_read()`, `crpx_gff3_from_text()`, `crpx_gff3_query()`, `crpx_gff3_set_sequences()`, `crpx_gff3_write()` | Owned GFF3 records use zero-based half-open coordinates internally. Percent escapes and comma-separated attribute values are distinct; comments/directives preserve order. FASTA association uses exact identifiers. Syntax is checked, not the ontology or Parent graph; query views live until free. |
-| [nexus_common.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/nexus_common.h) | `crpx_nexus_strip_comments()` | Strips nested comments while preserving newlines and quoted labels/doubled apostrophes. It returns an owned string; unmatched brackets or quotes report parse offsets. Tree readers interpret rooting annotations before discarding other comments. |
+### Compressed streams
 
-Use `crpx_file_format_available()` to check a codec before starting. The function below reads through the end of a stream to catch truncated compressed inputs.
+Open one handle per worker with `crpx_file_open()`. In automatic mode, reads use the file signature and writes use the suffix. Check [codec support](build-systems.md#optional-codecs) before requesting gzip, bzip2 or XZ. Unavailable formats fail before file creation. Explicit formats require matching headers.
+
+Compressed readers process concatenated members and allow standard XZ padding. Read to EOF and check every read and close status to detect truncation or trailing garbage. Closing early leaves the remaining bytes unchecked. Once a backend fails, closing the handle also reports failure.
+
+Use `crpx_file_read()` and `crpx_file_write()` for byte buffers or `crpx_file_getline()` for lines. `crpx_file_close()` releases the stream. The API distinguishes EOF, I/O errors and allocation failures.
+
+Use `crpx_file_format_available()` to check a codec before starting.
 
 ```c
 #include <curupixa/phylogenetics.h>
@@ -114,20 +118,17 @@ crpx_status count_lines (const char *path, size_t *out)
 
 `rolling_hash.h` provides a seeded polynomial hash for arbitrary byte windows, including embedded zero bytes. It computes the first window in linear time and updates successive windows in constant time. It borrows the input; keep the bytes unchanged until reset or destruction. Hashes are non-cryptographic.
 
-| Header | Entry points | Behaviour |
-| --- | --- | --- |
-| [rolling_hash.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/rolling_hash.h) | `crpx_rolling_hash_new()`, `crpx_rolling_hash_reset()`, `crpx_rolling_hash_next()` | A seeded polynomial byte-window hash has linear initialisation and constant-time updates. Input is borrowed, includes embedded zeros, and must remain unchanged. This interface differs from the separate split-rotation alternative described below. |
-| [kmerhash.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/kmerhash.h) | `crpx_kmer_iterator_new()`, `crpx_kmer_iterator_reset()`, `crpx_kmer_iterator_next()` | Exact two-bit DNA words for k=1–32, with forward/reverse-complement/canonical encodings and a seeded hash. A/C/G/T/U are case insensitive; other bytes break the window. Input is borrowed; NOT_FOUND means exhaustion. |
+Create each iterator with `crpx_rolling_hash_new()` or `crpx_kmer_iterator_new()`. Advance with `crpx_rolling_hash_next()` or `crpx_kmer_iterator_next()` until `CRPX_ERROR_NOT_FOUND`. To reuse the iterator on another sequence, call `crpx_rolling_hash_reset()` or `crpx_kmer_iterator_reset()`.
 
 ### Split-rotation alternative
 
-`sequence_hash.h` adds `crpx_sequence_hash_*`, using the 33/31-bit split rotation of [ntHash2 (Kazemi et al., 2022)](https://doi.org/10.1093/bioinformatics/btac564). Rotating the two subwords separately increases the rotation period from 64 to 1023. The initial window costs $O(k)$ and later valid windows $O(1)$, with fixed-size tables rather than a window-sized buffer. These remain finite 64-bit hashes with possible collisions; applications requiring exact identities should compare the underlying words when hashes match.
+The `crpx_sequence_hash_*` functions use the 33/31-bit split rotation of [ntHash2 (Kazemi et al., 2022)](https://doi.org/10.1093/bioinformatics/btac564). Rotating the two subwords separately increases the rotation period from 64 to 1023. The initial window costs $O(k)$ and later valid windows $O(1)$, with fixed-size tables. These remain finite 64-bit hashes with possible collisions; applications requiring exact identities should compare the underlying words when hashes match.
 
 Choose `CRPX_HASH_DNA`, `CRPX_HASH_PROTEIN` or `CRPX_HASH_BYTES` at construction. DNA accepts A/C/G/T/U in either case, treats U as T and breaks a window at any other byte. It updates forward and reverse-complement hashes together; their sum is invariant to strand orientation. The returned orientation flag records which strand hash is smaller, with ties assigned to forward. DNA windows can exceed 32 bases, whereas `kmerhash.h` retains its exact two-bit encoding for $k\leq32$.
 
 Protein mode maps ASCII letters to 26 case-insensitive codes. Other bytes, including gaps and stops, break the window. Byte mode accepts all 256 values literally, including zero. `crpx_sequence_hash_set_map` can define a reduced alphabet: equal codes share a symbol-table entry, and code 256 breaks the window. This allows protein grouping without embedding a particular biological scoring scheme. DNA maps retain the four complementary codes `0..3`; the complement is `3-code`.
 
-Like the existing rolling and k-mer iterators, the new iterator borrows the input. Keep it unchanged until reset or destruction and give each worker its own iterator. `next` returns `CRPX_ERROR_NOT_FOUND` at exhaustion and leaves the supplied result unchanged. All positions refer to the original byte sequence, including positions after an invalid character.
+The iterator borrows the input. Keep it unchanged until reset or destruction and give each worker its own iterator. `next` returns `CRPX_ERROR_NOT_FOUND` at exhaustion and leaves the supplied result unchanged. All positions refer to the original byte sequence, including positions after an invalid character.
 
 ```c
 #include <curupixa/phylogenetics.h>
@@ -153,25 +154,23 @@ crpx_status count_windows (const char *sequence, size_t size, size_t *out)
 }
 ```
 
-With DNA seed zero, the new iterator uses ntHash 2.4.0's original base constants and canonical sums. Other seeds and alphabets use Curupixa's reproducible SplitMix-derived symbol tables; those outputs have their own format. Protein mode uses the generic split-rotation recurrence and a supplied alphabet map; it does not claim aaHash's particular hash values or reduced-alphabet tables. [aaHash (Wong et al., 2023)](https://doi.org/10.1093/bioadv/vbad162) is a related protein-specific method.
+With DNA seed zero, the DNA iterator uses ntHash 2.4.0's original base constants and canonical sums. Other seeds and alphabets use Curupixa's reproducible SplitMix-derived symbol tables; those outputs have their own format. Protein mode uses the split-rotation recurrence and the selected alphabet map. [aaHash (Wong et al., 2023)](https://doi.org/10.1093/bioadv/vbad162) is a related protein-specific method.
 
 ### Provenance and checks
 
-The one-step rotations and DNA constants follow the MIT-licensed [ntHash source](https://github.com/bcgsc/ntHash), commit `c26bd4572a19de81e30d55042dbd33c1fd21d4b6`. Its notice is retained in `LICENSES/ntHash-MIT.txt` and installed with the library. The arbitrary-distance rotation, iterator, maps and protein/byte interfaces were written for Curupixa. No MMseqs2 source or GPL rolling-hash implementation was imported.
+The one-step rotations and DNA constants follow the MIT-licensed [ntHash source](https://github.com/bcgsc/ntHash), commit `c26bd4572a19de81e30d55042dbd33c1fd21d4b6`. Its notice is retained in `LICENSES/ntHash-MIT.txt` and installed with the library. The arbitrary-distance rotation, iterator, maps and protein/byte interfaces were written for Curupixa.
 
-Tests compare incremental updates with freshly initialised windows for all three alphabets, reverse-complement invariance, invalid-character gaps and reduced alphabets. Window lengths include 1, 2, 31–33, 64–65 and 1023–1024. A separate local comparison compiled the original ntHash implementation and checked 75,591 DNA hash values for tested lengths 3..2050. The ntHash API crashed at length one in that comparison; lengths one and two were checked from the recurrence and Curupixa's direct-window tests instead. This limitation of the external check does not restrict the Curupixa constructor.
+Tests compare incremental updates with freshly initialised windows for all three alphabets, reverse-complement invariance, invalid-character gaps and reduced alphabets. Window lengths include 1, 2, 31–33, 64–65 and 1023–1024. A separate local comparison compiled the original ntHash implementation and checked 75,591 DNA hash values for tested lengths 3..2050. The ntHash API crashed at length one in that comparison; lengths one and two were checked from the recurrence and Curupixa's direct-window tests instead.
 
 ## Substring and edit distance
 
-`suffix_tree.h` provides an immutable suffix-array/LCP index through `crpx_suffix_index_*`. It copies arbitrary input bytes and supports exact substring ranges, suffix coordinates, longest common prefixes and longest repeated substrings. Construction uses linear memory and $O(n\log^2 n)$ time; matching returns positions in suffix order. This API replaces the older pointer-heavy suffix-tree representation.
+For repeated substring queries use the `crpx_suffix_index_*` functions in `suffix_tree.h`. Build an immutable index with `crpx_suffix_index_new()`. It copies the input bytes and constructs a suffix array and longest-common-prefix table in $O(n\log^2 n)$ time and linear memory. Concurrent queries can share the index.
 
-| Header | Entry points | Behaviour |
-| --- | --- | --- |
-| [suffix_tree.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/suffix_tree.h) | `crpx_suffix_index_new()`, `crpx_suffix_index_find()`, `crpx_suffix_index_position()`, `crpx_suffix_index_lcp()`, `crpx_suffix_index_longest_repeat()` | A copied-byte suffix-array/LCP index replaces the historical suffix tree. Construction uses linear memory and O(n log² n) time. Match positions follow suffix order, not coordinate order; overlapping repeats are allowed. Immutable queries can run concurrently. |
+`crpx_suffix_index_find()` returns a range in suffix order. Use `crpx_suffix_index_position()` to recover byte offsets, `crpx_suffix_index_lcp()` for common prefixes and `crpx_suffix_index_longest_repeat()` for repeated substrings, including overlaps.
 
-For one literal search use `crpx_string_last_substring()` or `crpx_string_common_prefix()`. `crpx_levenshtein_distance()` compares byte sequences with explicit substitution and insertion/deletion costs. Set `free_ends` to allow trailing overhangs. Dynamic programming takes $O(nm)$ work and $O(\min(n,m))$ memory. For multiple substring queries, build the suffix index once, find the matching suffix range and recover offsets with `crpx_suffix_index_position()`.
+For one literal search use `crpx_string_last_substring()` or `crpx_string_common_prefix()`. `crpx_levenshtein_distance()` compares byte sequences with explicit substitution and insertion/deletion costs. Set `free_ends` to allow trailing overhangs. Dynamic programming takes $O(nm)$ work and $O(\min(n,m))$ memory.
 
-### References
+## References
 
 - Jukes and Cantor (1969), *Evolution of protein molecules*. Equal-rate correction for multiple substitutions.
 - [Kimura (1980)](https://doi.org/10.1007/BF01731581). Separate transition and transversion corrections.

@@ -2,7 +2,7 @@
 
 [Capability map](README.md) · [Phylogenetics](phylogenetics.md) · Include `<curupixa/phylogenetics.h>` and link `curupixa::phylogenetics`.
 
-Use a constructor for a new tree, an edit for a reversible change, or a proposal when you need a forward and reverse probability. [Tree search](inference.md#independent-optimisation-and-acceptance) minimises a supplied objective.
+Use a constructor for a new tree, an edit for a reversible change, or a proposal when you need a forward and reverse probability. [Tree search](tree-search.md#independent-optimisation-and-acceptance) minimises a supplied objective.
 
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
@@ -15,9 +15,9 @@ Use a constructor for a new tree, an edit for a reversible change, or a proposal
 
 ## A common random source
 
-Samplers in `sampling.h` take a `crpx_uniform_function` callback and its `void *state`. The callback must return a finite value in [0,1). You can pass a Curupixa random stream or your own generator; its state determines reproducibility. Each mutable stream belongs to one concurrent calculation. Invalid draws return an error. A failed operation may have consumed draws, so retrying does not restore the random stream.
+Samplers in `sampling.h` take a `crpx_uniform_function` callback and its `void *state`. The callback must return a finite value in [0,1). Give each worker a Curupixá stream or a generator of your choice. Invalid draws return an error. Save the generator state before a call if you need to reproduce its draws after a failure.
 
-`crpx_sample_log_weights()` samples a categorical outcome from log weights without underflowing their common scale. `crpx_sample_permutation()` fills an index permutation for shuffling observations. Both are available without linking inference. Constructors copy labels and return an owned tree through `out`; free it with `crpx_tree_free()`.
+`crpx_sample_log_weights()` samples a categorical outcome from log weights without underflowing their common scale. `crpx_sample_permutation()` fills an index permutation for shuffling observations. Constructors copy labels and return an owned tree through `out`; free it with `crpx_tree_free()`.
 
 ## Constructing trees and resolving constraints
 
@@ -57,7 +57,7 @@ Subtree exchange, rooted binary NNI and rooted binary SPR preserve node IDs. SPR
 
 On rooted trees, random NNI selects an eligible internal edge uniformly. Random SPR selects a legal prune node uniformly and then a legal target conditional on that prune. Clear the logical flag with `crpx_tree_unroot()` before requesting unrooted moves.
 
-Unrooted random NNI/SPR convenience functions use the transactional directed-edge kernels and require topology-only inputs: a general branch-length transport law for unrooted SPR is not silently supplied. Unsupported lengths return a diagnostic and leave the tree unchanged. `crpx_tree_nni()` is a specific local node exchange; it does not enumerate a complete unrooted neighbourhood by itself.
+Unrooted random NNI and SPR require trees without lengths. If lengths are present the call reports an error and preserves the tree. `crpx_tree_nni()` performs one specified local exchange. Use the [proposal functions](#proposal-representations-and-exact-reverse-accounting) to enumerate an unrooted neighbourhood.
 
 ## Optional state for repeated phylogenetic analyses
 
@@ -70,7 +70,7 @@ Unrooted random NNI/SPR convenience functions use the transactional directed-edg
 
 ### Exclusive reversible tree edits
 
-Create a separate `crpx_tree_edit` and pass `true` to enable journaling. `begin()` borrows the tree exclusively. Use edit wrappers to change connectivity, labels or lengths, then commit or roll back. IDs stay stable, and the caller keeps the tree alive while its handle is bound. Direct tree mutators reject an actively edited tree, so mutations follow the selected policy. [Tree edit interface](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_edit.h)
+Create a separate `crpx_tree_edit` and pass `true` to enable journalling. `begin()` borrows the tree exclusively. Use edit wrappers to change connectivity, labels or lengths, then commit or roll back. IDs stay stable, and the caller keeps the tree alive while its handle is bound. Direct tree mutators reject an actively edited tree, so mutations follow the selected policy. [Tree edit interface](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_edit.h)
 
 ```c
 #include <curupixa/tree_edit.h>
@@ -165,11 +165,11 @@ Incremental mode requires tracked tree revisions and rejects node-count and labe
 | `crpx_likelihood_session_commit()`, `crpx_likelihood_session_reject()` | Finish the numerical trial and any supplied edit. Either is a successful no-op without a pending trial. |
 | `crpx_likelihood_session_recomputed_nodes()` | Report node partials recomputed per pattern. |
 
-The session evaluates the supplied tree and observation/branch model. Applications define proposal probabilities, prior terms and acceptance rules. The existing prepared-binding interface continues to own its immutable snapshot. [Branch-model interpretation](characters.md#likelihood-and-parsimony) · [Hastings (1970)](https://doi.org/10.1093/biomet/57.1.97)
+For a fixed tree, a [prepared binding](characters.md#repeated-evaluation-and-reconstruction) owns its snapshot. For a trial edit, combine the session’s likelihood change with prior and proposal terms before the [acceptance decision](tree-search.md#acceptance-decisions). [Branch-model interpretation](characters.md#likelihood-and-parsimony) · [Hastings (1970)](https://doi.org/10.1093/biomet/57.1.97)
 
 ### Proposal representations and exact reverse accounting
 
-The additive `crpx_tree_proposal_*` interfaces work through an active tree edit. The four kinds select rooted or anchored-unrooted NNI/SPR. They require absent branch lengths, including the root stem. Existing `crpx_tree_random_*` functions retain their sampling laws and random-word sequences. [Proposal interface](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/topology_randomise.h)
+The `crpx_tree_proposal_*` interfaces work through an active tree edit. The four kinds select rooted or anchored-unrooted NNI/SPR. They require absent branch lengths, including the root stem. The `crpx_tree_random_*` functions draw moves under their own selection laws. [Proposal interface](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/topology_randomise.h)
 
 | Functions | Contract |
 | --- | --- |
@@ -186,7 +186,7 @@ Unrooted descriptors orient edges away from an explicit leaf anchor. A real trif
 
 Consider `(a,(b,c),(d,(e,(f,g))));` with anchor `a`. Around its central edge, write the four branches as `A=(b,c)`, `B=a`, `C=(e,(f,g))` and `D=d`. The rearrangement `AB|CD` to `AC|BD` has four eligible descriptions. With 11 first choices, the forward second-choice counts are `(2,4,4,4)` and the reverse counts are `(4,2,6,2)`. Summing these representations gives marginal probabilities `5/44` and `17/132`, with reverse/forward ratio `17/15`.
 
-A zero proposal correction therefore fails for this selection law. The new API reports the chosen representation's log probabilities and inverse descriptor. The application uses `log_reverse-log_forward` for that augmented proposal. The ratio `17/15` describes the summed topology pair in this example. It need not equal one selected descriptor's ratio. Tests enumerate and sum all descriptors independently to check the distinction. [Hastings (1970)](https://doi.org/10.1093/biomet/57.1.97) · [Green (1995)](https://doi.org/10.1093/biomet/82.4.711)
+The forward and reverse probabilities differ. The proposal record contains the chosen representation's log probabilities and inverse descriptor. Use `log_reverse-log_forward` for that augmented proposal. The ratio `17/15` describes the summed topology pair in this example. It need not equal one selected descriptor's ratio. Tests enumerate and sum all descriptors independently to check the distinction. [Hastings (1970)](https://doi.org/10.1093/biomet/57.1.97) · [Green (1995)](https://doi.org/10.1093/biomet/82.4.711)
 
 The biomc2 integration applies this correction to its inner NNI Metropolis step while retaining its candidate draws. Compound birth/death initial proposals retain their historical selection and separate proposal accounting. Those terms require their own derivation and validation. The existing Curupixa `random_*` functions continue to use their established laws.
 

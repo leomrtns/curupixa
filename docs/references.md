@@ -1,14 +1,14 @@
 # Source references and attribution
 
-Curupixa is licensed under MIT. Historical source references below retain their original licence descriptions; current incorporated third-party notices are in `LICENSES/`.
+Curupixá distributes its own code under MIT. See `LICENSES/` for the terms of the incorporated third-party code and [history](history.md) for earlier licence reviews.
 
-Copyright (C) 2022-today — Leonardo de Oliveira Martins. Entries identify a method or source and its role. Current contracts are in the component guides; historical provenance is in [history](history.md).
+Copyright (C) 2022–present Leonardo de Oliveira Martins.
 
 ## Methods by subject
 
-- [Random numbers and hashing](runtime.md#original-sources-and-licence-notices), [numerical distributions](core.md#source-provenance) and [clustering](graphs.md). Implementations, algorithms and attribution.
+- [Random numbers and hashing](generators.md#original-sources-and-licence-notices), [numerical distributions](probability.md#source-provenance) and [clustering](graphs.md). Implementations, algorithms and attribution.
 - [Tree distances](distances.md), [branch lengths](rooting.md#assigning-branch-lengths) and [root location](rooting.md#references). Definitions and numerical conventions.
-- [Tree summaries](summaries.md), [gene reconciliation](gene_species.md#references) and [transfer models](dtl.md). Optimisation objectives and search limits.
+- [Tree summaries](summaries.md), [gene reconciliation](reconciliation.md#references) and [transfer models](dtl.md). Optimisation objectives and search limits.
 - [Discrete models](characters.md#likelihood-reference-audit), [comparative methods](traits.md), [priors and clocks](priors.md#references). Assumptions and units.
 
 ### Trees and character models
@@ -25,7 +25,7 @@ Copyright (C) 2022-today — Leonardo de Oliveira Martins. Entries identify a me
 
 ## Source libraries and historical influences
 
-The following sources record the history of the algorithms. See [current notices and versions](runtime.md#original-sources-and-licence-notices) for the code distributed today.
+The following sources record the history of the algorithms. See [current notices and versions](generators.md#original-sources-and-licence-notices) for the code distributed today.
 
 - [TestingRNG](https://github.com/lemire/testingRNG) (Apache-2.0). Implementations for comparing generators.
 - [Jenkins](http://burtleburtle.net/bob/rand/smallprng.html) (CC0). Small-state generator design.
@@ -63,10 +63,10 @@ Historical sources include [biomcmc-lib](https://github.com/quadram-institute-bi
 
 ### Selection and quantiles
 
-- Nicolas Devillard (1998), public-domain selection code:  http://ndevilla.free.fr/median
+- [Devillard (1998)](http://ndevilla.free.fr/median). Public-domain selection routines.
 
-* Quickselect algorithm: described in "Numerical recipes in C" Section 8.5 (ISBN 0-521-43108-5)
-* Wirth algorithm: "Algorithms + data structures = programs". Englewood Cliffs: Prentice-Hall, 1976
+- *Numerical Recipes in C*, section 8.5 (ISBN 0-521-43108-5). Quickselect.
+- Wirth (1976), *Algorithms + Data Structures = Programs*, Prentice-Hall. Selection by partitioning.
 
 ### Line reading
 
@@ -76,7 +76,8 @@ Historical sources include [biomcmc-lib](https://github.com/quadram-institute-bi
 
 - Historical Hungarian implementation source: http://www.informatik.uni-freiburg.de/~stachnis/misc.html. The current checked rectangular assignment API uses a separate shortest-augmenting-path implementation.
 
-Original Hungarian permission statement:
+The original libhungarian distribution carried this permission statement.
+
 ```
  libhungarian by Cyrill Stachniss, 2004  Solving the Minimum Assignment Problem using the
  Hungarian Method.         ** This file may be freely copied and distributed! **
@@ -87,35 +88,35 @@ Original Hungarian permission statement:
 
 ### Probability distributions
 
-- Historical probability kernels: the [R project for Statistical Computing](https://www.r-project.org/), version 2.9.1, under GPL. The [current probability kernels](core.md#probability-kernels-and-provenance) use the later replacements and recorded permissive numerical sources.
+- Historical probability kernels: the [R project for Statistical Computing](https://www.r-project.org/), version 2.9.1, under GPL. The [current probability kernels](probability.md#probability-kernels-and-provenance) use the later replacements and recorded permissive numerical sources.
 - Historical discrete sampler: the [GNU Scientific Library](https://www.gnu.org/software/gsl/), version 1.14. The current opaque sampler builds a Walker alias table and uses an explicit caller-owned stream.
 
 ### Random number generation
 
 - [GSL 1.14](https://www.gnu.org/software/gsl/): historical RNG collection.
 - [SPRNG](http://www.sprng.org/): historical motivation for parallel streams; this is not a guarantee that arbitrary Curupixa seeds give disjoint sequences.
-- [Current RNG/hash sources](runtime.md#generators-and-hashes): replacements and recorded grants.
+- [Current RNG/hash sources](generators.md#generators-and-hashes): replacements and recorded grants.
 
-Other historical references:
+### Historical generator references
 
 * http://www.mcs.anl.gov/~itf/dbpp/text/node119.html (random tree method)
 * http://ianbullard.squarespace.com/journal/2009/4/28/why-you-should-never-use-rand.html (gamerand)
 * http://www.springerlink.com/content/ek34q1jwla5b6438
 * http://www.iro.umontreal.ca/~lecuyer/myftp/papers/tausme2.ps (L'ecuyer list of Tausworthe parameters)
-* http://wwwmaths.anu.edu.au/~brent/random.html (generalised Maraglia's xorshift)
+- [Richard Brent](http://wwwmaths.anu.edu.au/~brent/random.html). Generalisations of Marsaglia’s xorshift.
 * http://prng.di.unimi.it/xoroshiro128plusplus.c and http://xoroshiro.di.unimi.it/xoroshiro128plus.c (xoroshiro128)
 * https://github.com/FastFilter/xor_singleheader/blob/master/include/xorfilter.h (splitmix)
 * http://www.math.sci.hiroshima-u.ac.jp/~m-mat/MT/emt.html (MT19937)
 
-Most historical RNG algorithms listed above have public-domain grants; the current notices identify each incorporated source.
+See [original sources and licence notices](generators.md#original-sources-and-licence-notices) for the terms of each incorporated generator.
 
 ### Split distances and all-root reconciliation
 
-- Leonardo de Oliveira Martins's `topology_splitset.c` and `topology_mrca.c` from [guenomu](https://bitbucket.org/leomrtns/guenomu) and the newer [genefam-dist](https://github.com/leomrtns/genefam-dist), originally released under GPL-2.0-or-later and relicensed here under MIT with the author’s confirmed rights. Curupixa replaces attached scratch fields, the quadratic MRCA cache and all-pairs disagreement bitsets with separate analysis objects. The [distance guide](gene_species.md#mapped-tree-distances) records conventions, corrections and heuristic differences.
+- Leonardo de Oliveira Martins's `topology_splitset.c` and `topology_mrca.c` from [guenomu](https://bitbucket.org/leomrtns/guenomu) and the newer [genefam-dist](https://github.com/leomrtns/genefam-dist), originally released under GPL-2.0-or-later and relicensed here under MIT with the author’s confirmed rights. Curupixa replaces attached scratch fields, the quadratic MRCA cache and all-pairs disagreement bitsets with separate analysis objects. The [distance guide](paralogs.md#mapped-tree-distances) records conventions, corrections and heuristic differences.
 
 ### DL/ILS reconciliation
 
-Leonardo de Oliveira Martins implemented the reconciliation algorithms. See the [DL and ILS guide](gene_species.md#dlils-reconciliation) for the counting convention and independent root minima.
+Leonardo de Oliveira Martins implemented the reconciliation algorithms. See the [DL and ILS guide](reconciliation.md#dlils-reconciliation) for the counting convention and independent root minima.
 
 - [SIAM Journal on Computing (2000)](https://doi.org/10.1137/S0097539798343362) and [IEEE/ACM TCBB (2010)](http://dx.doi.org/10.1109/TCBB.2010.14). Duplication and loss counting.
 - [PLoS Computational Biology (2009)](http://dx.doi.org/10.1371/journal.pcbi.1000501) and [Molecular Phylogenetics and Evolution (1997)](http://dx.doi.org/10.1006/mpev.1997.0434). Deep coalescences and ancestral polymorphism.
@@ -123,7 +124,7 @@ Leonardo de Oliveira Martins implemented the reconciliation algorithms. See the 
 
 ### Substring indexing
 
-The current substring index uses an independent suffix-array/LCP implementation. Historical suffix-tree investigations consulted:
+The [substring index](sequences.md#substring-and-edit-distance) uses a suffix array and longest-common-prefix table. Earlier investigations reviewed the following suffix-tree repositories.
 
 - `git@github.com:JGAntunes/longest-substrings.git`
 - `git@github.com:ScottBogen/mcc.git`
@@ -161,7 +162,7 @@ The current substring index uses an independent suffix-array/LCP implementation.
 
 ### Comparative methods and sampling additions
 
-Current regression uses Cholesky whitening and Householder QR. Scoary pairing is independently implemented and checked against exhaustive pairings. `caper` supplied the adjusted-branch convention for D; its code was not incorporated.
+The [regression implementation](traits.md#continuous-traits-and-regression) uses Cholesky whitening and Householder QR. The pairing tests use exhaustive enumeration as a reference. The calculation of D follows the adjusted branch convention in `caper`.
 
 - Kendall–Colijn tree metric: [Kendall and Colijn (2016)](https://doi.org/10.1093/molbev/msw124).
 - Contrasting binary-trait pairs: [Brynildsrud et al. (2016), Scoary](https://doi.org/10.1186/s13059-016-1108-8).
@@ -172,7 +173,8 @@ Current regression uses Cholesky whitening and Householder QR. Scoary pairing is
 - Kingman coalescent: [Kingman (1982)](https://doi.org/10.1016/0304-4149(82)90011-4).
 - Sobol sequence direction numbers: [Bratley and Fox (1988)](https://doi.org/10.1145/42288.214372).
 
-The corresponding headers identify their references; [comparative methods](traits.md) and [sampling](priors.md#tree-priors) state the implemented conditioning and remaining limits.
+See [comparative methods](traits.md) and [tree sampling](priors.md#tree-priors) for conditioning assumptions and limits.
+
 [Curupixa source repository](https://github.com/leomrtns/curupixa)
 
 ### Optional branch-length assignment

@@ -1,29 +1,28 @@
 # Curupixá C library
 
-[Run a first program](#first-program) · [API conventions](#api-conventions) · [Build and install](build-systems.md) · [Python](developer.md#calling-curupixa-from-python-and-other-languages)
+[First program](#first-program) · [API conventions](#api-conventions) · [Build and installation](build-systems.md) · [Reference material](#reference-material)
 
 ## Capability map
 
-Choose a row by subject. Follow a topic for the calls, examples and method, or open the header for exact argument types. Include the component header and link the target on the same row.
+Include the header for the component you use and link its CMake target. For all enabled components, include [`<curupixa/curupixa.h>`](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/curupixa.h) and link `curupixa::curupixa`.
 
-| Component and CMake target | Topics |
-| --- | --- |
-| [core.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/core.h) · `curupixa::core` | [Linear algebra and regression](core.md#linear-algebra) · [Distributions](core.md#probability-kernels-and-provenance) · [Statistics](core.md#empirical-statistics) · [Random streams](core.md#random-streams-and-reproducibility) · [Status codes](#api-conventions) |
-| [global/global_variable.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/global/global_variable.h) · `curupixa::runtime` | [Context and logging](runtime.md) · [PRNGs, hashes and bit operations](runtime.md#generators-and-hashes) |
-| [phylogenetics.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/phylogenetics.h) · `curupixa::phylogenetics` | [All topics](phylogenetics.md) · [Trees and Newick](trees.md) · [Roots and lengths](rooting.md) · [Distances](distances.md) · [Consensus and tree sets](summaries.md) · [Moves and sampling](moves.md) |
-| Same `phylogenetics.h` | [Sequences and files](sequences.md) · [Likelihood and parsimony](characters.md) · [Ancestral states (ASR) and comparative methods (PCM)](traits.md) · [Hash tables](containers.md#hash-tables) · [Quantiles, permutations and optimisation](containers.md) · [Graphs and clustering](graphs.md) |
-| [gene_species.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/gene_species.h) · `curupixa::gene_species` | [DL and ILS](gene_species.md) · [DTL](dtl.md) · [Paralogs, maps and distances](gene_species.md#mapped-tree-distances) |
-| [inference.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/inference.h) · `curupixa::inference` | [Distributions and sampling](inference.md) · [Priors and molecular clocks](priors.md) · [Search and Metropolis acceptance](inference.md#independent-optimisation-and-acceptance) |
+| Component guide | What it provides | Header and CMake target |
+| --- | --- | --- |
+| [Core](core.md) | Fit regressions, solve matrix problems, evaluate distributions and draw from independent random streams. | [core.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/core.h) · `curupixa::core` |
+| [Runtime](runtime.md) | Configure logging, select a pseudo-random number generator, hash bytes or manipulate individual bits. | [global/global_variable.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/global/global_variable.h) · `curupixa::runtime` |
+| [General phylogenetics](phylogenetics.md) | Read, compare and summarise trees, analyse sequences and reconstruct ancestral states. Includes hash tables, graphs and clustering. | [phylogenetics.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/phylogenetics.h) · `curupixa::phylogenetics` |
+| [Gene and species trees](gene_species.md) | Map gene copies to species, reconcile duplications, losses and incomplete lineage sorting, and compare trees with paralogs. | [gene_species.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/gene_species.h) · `curupixa::gene_species` |
+| [Inference](inference.md) | Fit and sample tree distributions, specify tree priors and molecular clocks, search topologies and evaluate Metropolis proposals. | [inference.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/inference.h) · `curupixa::inference` |
 
 ### Dependencies
 
-Arrows show includes in a full installation. [curupixa.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/curupixa.h) and `curupixa::curupixa` select every enabled component. CMake links the prerequisites automatically. A numerical-only installation exposes core through the same umbrella.
+Arrows show which headers include others in a full installation. CMake links the prerequisites automatically. In a core-only build, `curupixa.h` exposes the numerical API.
 
 ![curupixa.h includes inference.h, then gene_species.h, then phylogenetics.h, which includes core.h and global/global_variable.h](dependencies.svg)
 
 ## First program
 
-Save this as `main.c`. The application chooses what to print. The [tree API](trees.md) gives it the number of tips, the number of nodes and the logical rootedness. [status.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/status.h) translates a failure code into a readable message.
+Save this example as `main.c`. It reads a Newick string and queries the [tree](trees.md) for its tip count, node count and logical rootedness. On a parse error, `crpx_status_string()` from [status.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/status.h) supplies the message and the reader reports the byte offset.
 
 ```c
 #include <curupixa/phylogenetics.h>
@@ -75,11 +74,11 @@ Build with `cmake -S . -B build` and `cmake --build build`. For an installed lib
 
 ## API conventions
 
-Start by calling the function you need. Initialisation is per object. A tree, hash table or matrix can be your first object. Use [`crpx_global_t`](runtime.md) for the shared logger, context generator and calls that take a context. For independent random draws initialise a [`crpx_rng_stream`](core.md#random-streams-and-reproducibility) per worker.
+Initialise each object when you create it. Reading a tree, creating a hash table and fitting a regression require no global setup. Create a [`crpx_global_t`](runtime.md) to configure logging or use the context generator. For independent random draws initialise one [`crpx_rng_stream`](probability.md#random-streams-and-reproducibility) per worker.
 
 | When you see | What to do |
 | --- | --- |
-| `crpx_status` | Check for `CRPX_OK` before reading a result. The application chooses how to recover. Scalar and pointer functions have individual failure values. [Diagnostics](runtime.md#recoverable-errors-and-logging) can explain a warning even on success. |
+| `crpx_status` | Check for `CRPX_OK` before reading a result. Scalar and pointer functions have individual failure values. [Diagnostics](context.md#recoverable-errors-and-logging) can explain a warning even on success. |
 | `_new`, `_init`, `_free` | A constructor usually fills a pointer passed by address. Release each owned result with its documented destructor. An initialiser fills caller storage, often an options structure. Initialise options before overriding individual fields. |
 | Borrowed pointer | Keep its owner alive. Check the header for invalidation on edit, resize or the next evaluation. Copy values you need to retain. |
 | Index, binding or workspace | Prepare fixed data once. Rebuild snapshots after changing their inputs. Give each concurrent calculation its own mutable buffers and streams. Share only documented read-only state. |
@@ -87,4 +86,7 @@ Start by calling the function you need. Initialisation is per object. A tree, ha
 
 ## Reference material
 
-[Method references](references.md) · [API migration](developer.md#public-api-naming-and-migration) · [Implementation and roadmap](developer.md) · [Historical validation](history.md) · [Benchmarks](https://github.com/leomrtns/curupixa/tree/main/benchmarks)
+- [Build and installation](build-systems.md) covers CMake, pkg-config, Autotools and optional compression libraries.
+- [Source references and attribution](references.md) connects methods to their publications and records code provenance.
+- [Development and migration](developer.md) covers linking, memory, Python bindings, API changes and the development roadmap.
+- [Historical validation and licence records](history.md) documents earlier numerical tests, [benchmarks](https://github.com/leomrtns/curupixa/tree/main/benchmarks) and licence reviews.

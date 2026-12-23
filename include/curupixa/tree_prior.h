@@ -34,7 +34,7 @@ crpx_status crpx_tree_prior_sample (const crpx_tree_prior *prior, size_t leaves,
 crpx_status crpx_tree_prior_sample_split (const crpx_tree_prior *prior, size_t leaves, const char *const *labels,
                                           const bool *side, crpx_uniform_function uniform, void *state,
                                           crpx_tree **out);
-/* Probability of one particular unordered root split, whose first side contains first_side tips. */
+/* Natural log probability of one particular unordered root split with first_side tips on one side. */
 crpx_status crpx_tree_prior_split_log_probability (const crpx_tree_prior *prior, size_t leaves, size_t first_side,
                                                    double *out);
 /* Density of labelled, non-plane trees with respect to ordered branching ages; child order contributes no factor. Inputs for dated priors

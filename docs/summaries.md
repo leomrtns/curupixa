@@ -2,7 +2,7 @@
 
 [Capability map](README.md) · [Phylogenetics](phylogenetics.md) · Include `<curupixa/phylogenetics.h>` and link `curupixa::phylogenetics`.
 
-Use one [collection](trees.md#newick-and-nexus) of trees with the same uniquely named tips. For one estimate choose a score below. For several trees, choose whether to retain observed trees, prune taxa or cover a fraction of the sample. For new draws see [fitted distributions](inference.md).
+Use one [collection](trees.md#newick-and-nexus) of trees with the same uniquely named tips. For one estimate choose a score below. For several trees, choose whether to retain observed trees, prune taxa or cover a fraction of the sample. For new draws see [fitted distributions](tree-search.md).
 
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ Use one [collection](trees.md#newick-and-nexus) of trees with the same uniquely 
 
 ## Point estimates
 
-[Public functions and declarations](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_summary.h). `crpx_tree_summary_new()` creates an immutable snapshot with a common alphabetical taxon order. Its effective entry weight is integer multiplicity multiplied by an optional finite non-negative likelihood factor. A posterior MCMC sample ordinarily already represents posterior mass through frequency and needs no additional likelihood weighting. Applying another likelihood factor changes that target distribution.
+`crpx_tree_summary_new()` creates an immutable snapshot with a common alphabetical taxon order. Its effective entry weight is integer multiplicity multiplied by an optional finite non-negative likelihood factor. For posterior MCMC draws, use multiplicity alone. Weighting again by the likelihood changes the target distribution.
 
 ```c
 #include <curupixa/phylogenetics.h>
@@ -55,7 +55,7 @@ $$
 S(C)=\log f(C)+\max_{A\mathbin{\dot\cup}B=C}\{S(A)+S(B)\}.
 $$
 
-A missing required binary division gives `CRPX_ERROR_UNSUPPORTED`. MrHIPSTR ranks solutions by their number of majority relationships before using $S$ to break ties. With unrooted input, the common reference tip orients each split for this recurrence. The output remains unrooted. A [CCP model](inference.md#fitted-treespace-distributions) multiplies conditional division probabilities and can therefore give a different most probable tree.
+A missing required binary division gives `CRPX_ERROR_UNSUPPORTED`. MrHIPSTR ranks solutions by their number of majority relationships before using $S$ to break ties. With unrooted input, the common reference tip orients each split for this recurrence. The output remains unrooted. A [CCP model](tree-search.md#fitted-treespace-distributions) multiplies conditional division probabilities and can therefore give a different most probable tree.
 
 ### Quartet search
 
@@ -67,7 +67,9 @@ Quartet agreement is invariant to rooting. `CRPX_SUMMARY_QUARTET` returns an unr
 
 Use `crpx_tree_summary_feature_count()` as the loop bound. `crpx_tree_summary_feature_words()` borrows a mask and `crpx_tree_summary_label()` identifies the taxon at each bit. `crpx_tree_summary_feature_log_support()` retains small positive probabilities that round to zero on the ordinary scale. `crpx_tree_summary_entry()` and `crpx_tree_summary_entry_weight()` give access to the original observations in the snapshot. The views last until `crpx_tree_summary_free()`.
 
-`crpx_tree_summary_from_features()` constructs a topology from explicitly selected compatible relationships. This supports downstream selection strategies without requiring access to private model storage. `crpx_tree_summary_diagnose()` reports compacted topology counts, leading mass, entropy in nats, $\exp(H)$ as an effective number of topologies, and the number and retained mass of an empirical credible-set prefix. These describe empirical diversity. Preparation caches topology masses, entropy and cumulative mass prefixes; a diagnostic call performs an allocation-free binary search. A mass-one request includes all positive-weight topology groups even if tiny probabilities underflow in ordinary normalised arithmetic. These quantities neither estimate temporal MCMC effective sample size nor decide universally whether one summary suffices for a later calculation.
+`crpx_tree_summary_from_features()` constructs a topology from explicitly selected compatible relationships.
+
+`crpx_tree_summary_diagnose()` reports compacted topology counts, leading mass, entropy in nats, $\exp(H)$ as an effective number of topologies, and the number and retained mass of an empirical credible-set prefix. Preparation caches topology masses, entropy and cumulative mass prefixes; a diagnostic call performs an allocation-free binary search. A mass-one request includes all positive-weight topology groups even if tiny probabilities underflow in ordinary normalised arithmetic. These statistics measure diversity across topologies. Estimating the effective sample size of an MCMC chain also requires the temporal ordering of draws.
 
 Clade and division interning use open-addressed hash tables with full packed-mask collision checks. Preparation sorts masks and per-entry feature signatures; complete-signature topology hashing aggregates duplicate masses without pairwise entry comparison. Sorting the $U$ unique masses costs $O(U\log U)$. Empirical diagnostics then reuse cached mass prefixes in $O(\log U)$ time, and MAP reuses its cached winner. Consensus compatibility and reconstruction can still require quadratic feature comparisons. Quartet scoring enumerates all four-tip subsets for every candidate; NNI multiplies that cost by the number of neighbours evaluated. Hashing improves preparation without removing those separate search costs.
 
@@ -90,7 +92,9 @@ Every collection entry must have the same uniquely named taxon set and the same 
 
 The implementation prepares descendant taxon sets in 64-bit words. For unrooted comparisons, each projected edge split is oriented away from the first retained taxon, and exact duplicates are removed. Thus a different storage root, a degree-two artificial root, and a reversed edge direction do not change a topology signature. Rooted comparisons retain directed descendant clades. Removing taxa contracts unary paths in either representation. Multifurcations remain unresolved; agreement means equality of the restricted topology, rather than compatibility with an arbitrary binary refinement.
 
-Successful calls return an owned `crpx_tree_representatives`; release it with `crpx_tree_representatives_free()`. Full observed representatives preserve their source tree, including lengths, internal labels and node IDs. Restricted witnesses retain surviving labels and sum lengths along contracted paths; a missing segment leaves the contracted path missing. Root stem annotations follow the contracted root path. These are source-tree edge weights and labels, not estimates of support or mean lengths over the reduced distribution. Kernel edge weights come from the source witness used to construct the kernel, not a fitted kernel model. The result retains no input pointers. Concurrent callers can share a read-only collection; all masks, grouping tables and output trees belong to the individual call.
+Release the owned `crpx_tree_representatives` with `crpx_tree_representatives_free()`. Each call owns its masks, grouping tables and trees. Concurrent callers can share a read-only collection and release it after the calls return.
+
+Full observed representatives preserve lengths, internal labels and node IDs. Restricted witnesses retain surviving labels and sum lengths along contracted paths. A missing segment leaves the contracted length missing. Root stem annotations follow the contracted root path. Kernel edge weights come from the source witness. These annotations describe individual trees. Estimate [support](#topology-mass-and-support) and [mean lengths](rooting.md#prepared-distribution-and-assignment) separately across the sample.
 
 For medoids, credible sets and MAPminer, entry mass is its integer collection multiplicity multiplied by an optional finite non-negative likelihood factor. Omit the factors to use multiplicity alone. The total mass must be positive. Factors are rescaled before multiplication and normalised without expanding repeated samples. A posterior MCMC sample already represents posterior probability through multiplicity; multiplying by likelihood again generally changes the target distribution. Likelihood factors are an explicit caller choice.
 
@@ -100,7 +104,7 @@ For medoids, credible sets and MAPminer, entry mass is its integer collection mu
 
 `exact` states whether the claimed global optimum or complete optimal subset layer was established. `converged` records completion of the relevant subset layer, or attainment of a medoid local optimum. For multiple medoids, convergence establishes only a PAM local optimum, and `exact` remains false. `truncated` states that the output cap omitted eligible results, or that a binary MAST witness list is not certified to enumerate the entire optimum DAG. An exact search can return a truncated list of optima; these are different limitations.
 
-An omitted options structure uses at most 1,000,000 subset/candidate evaluations and retains at most 1024 output rows; medoids return `k` rows instead. MAPminer uses exact layers of at most 4096 subsets and otherwise defaults to eight reproducible exchange-search starts. Set `max_evaluations` and `max_results` explicitly for a reproducible larger search. Limits on expensive combinatorial searches are part of the public contract. A usable partial result emits a warning through the diagnostic handler. An operation that cannot establish any usable result returns a recoverable error.
+An omitted options structure uses at most 1,000,000 subset/candidate evaluations and retains at most 1024 output rows; medoids return `k` rows instead. MAPminer uses exact layers of at most 4096 subsets and otherwise defaults to eight reproducible exchange-search starts. Set `max_evaluations` and `max_results` explicitly for a reproducible larger search. A usable partial result emits a warning through the diagnostic handler. An operation that cannot establish any usable result returns a recoverable error.
 
 ### Weighted medoids
 
@@ -131,19 +135,19 @@ The objective and exchange procedure follow PAM; see Schubert and Rousseeuw (202
 
 ### MAST and KAST
 
-`crpx_tree_space_mast()` searches retained taxon sets from largest to smallest. Each candidate projects the precomputed split vectors and checks exact agreement across every input topology. Once it finds an agreeing set, it completes that entire taxon-count layer. The returned trees are maximum agreement subtrees when `exact=true`; score is retained taxon count, and mass is one. Tied retained sets are returned separately, subject to the output cap.
+In exhaustive mode, `crpx_tree_space_mast()` searches retained taxon sets from largest to smallest. Each candidate projects the precomputed split vectors and checks exact agreement across every input topology. Once it finds an agreeing set, it completes that entire taxon-count layer. The returned trees are maximum agreement subtrees when `exact=true`; score is retained taxon count, and mass is one. Tied retained sets are returned separately, subject to the output cap.
 
-`crpx_tree_space_kast()` intersects the retained taxa across **all** maximum agreement subtrees in the completed optimal layer, including solutions omitted by the output cap. The output tree is their kernel agreement subtree. The kernel can contain fewer taxa than any MAST and can even be empty. An empty kernel is returned as an empty tree with score zero.
+`crpx_tree_space_kast()` intersects the retained taxa across all maximum agreement subtrees in the completed optimal layer, including solutions omitted by the output cap. The output tree is their kernel agreement subtree. The kernel can contain fewer taxa than any MAST and can even be empty. An empty kernel is returned as an empty tree with score zero.
 
-Small problems, up to `exhaustive_taxa_limit` taxa (default16), use retained-subset enumeration to return the complete tied list when the output cap permits. Multifurcating inputs also use this bounded exponential fallback. For larger binary inputs, the implementation instead uses a polynomial common-triple pair dynamic programme. For a pair `(a,b)`, the independent sides are defined by the triples `ax|b` and `by|a` common to every tree. Each side takes its maximum subsolution; tied kernels intersect before the two disjoint sides unite. Pairs are processed in increasing component size in the first input tree, ensuring dependencies are already computed. This follows the binary recurrence underlying Swenson et al.'s kernel construction.
+Small problems, up to `exhaustive_taxa_limit` taxa (default 16), use retained-subset enumeration to return the complete tied list when the output cap permits. Multifurcating inputs also use this bounded exponential fallback.
+
+For larger binary inputs a dynamic programme solves taxon pairs using rooted triples shared by all trees. For a pair `(a,b)`, the independent sides are defined by the triples `ax|b` and `by|a` common to every tree. Each side takes its maximum subsolution; tied kernels intersect before the two disjoint sides unite. Pairs are processed in increasing component size in the first input tree, ensuring dependencies are already computed. This follows the binary recurrence underlying Swenson et al.'s kernel construction.
 
 For unrooted input, each retained taxon is considered as an anchor. Storage-orientation LCAs identify the three-terminal median of `(a,b,anchor)` and the component towards each terminal. These components define common rooted triples without declaring a biological root. Maximising over anchors covers every unrooted optimum; intersecting all global tied kernels preserves taxa present in every unrooted MAST. The implementation stops checking further sample trees for a pair once both common sides contain only their mandatory terminal. This can save substantial work in dispersed tree collections.
 
 Binary preparation takes at most `O(samples * taxa² * height)` work per anchor; the pair recurrence takes `O(taxa³ * words)` work, with `words=ceil(taxa/64)`, and retains `O(taxa² * words)` scratch. Unrooted input repeats this for each anchor. The evaluation budget counts solved pair states; preparing common component masks for an anchor is additional polynomial work and is not a wall-clock deadline. Identical full topologies take a direct agreement path without building the pair table. The polynomial method returns a bounded collection of distinct witnesses from the optimal-solution DAG, with `truncated=true` whenever completeness of the witness list is not established. The exact KAST is computed from all tied subsolutions and does not depend on which witnesses were returned.
 
 A work-limited MAST search can return candidates with `exact=false`; their maximality has not been proved. KAST instead returns `CRPX_ERROR_CONVERGENCE` before an incomplete kernel could be mistaken for the intersection of all optima.
-
-References:
 
 - Finden and Gordon (1985), *Obtaining common pruned trees*, Journal of Classification 2:255–276: maximum agreement subtrees.
 - Swenson, Chen, Pattengale and Sankoff (2012), *The Kernel of Maximum Agreement Subtrees*, IEEE/ACM TCBB 9:1023–1030: kernels across tied MASTs and the ambiguity hidden by choosing one witness.
@@ -154,9 +158,13 @@ References:
 
 Set `protected_taxa` to preserve specified labels; the flags follow the result's lexical label order. If the probability target is unattainable within the requested removal range, the function returns the best results from the largest permitted removal count. Check `objective` against `target` to distinguish this outcome. A budget limit can return a usable candidate with `exact=false`, but cannot establish that its removal count is minimal.
 
-The method preserves all original taxon data during initial phylogenetic inference and only projects the resulting tree sample. Its mass is the summed probability of complete projected topologies, rather than a product of marginal clade supports. Several retained sets can have the same optimal score. Layers with at most `max_exact_subsets` candidate removal sets (default4096) are searched exhaustively. Larger layers use a reproducible multistart one-for-one exchange search: the first start extends the preceding layer's best removal set, and further starts use local deterministic SplitMix schedules. Each pass considers swapping a removed taxon with an unprotected retained taxon and accepts the best strict improvement. This avoids requiring an exhaustive scan of every four- or five-taxon removal set in an 85-taxon sample. `search_restarts` defaults to eight; all candidate evaluations count towards the total work limit. The heuristic fallback emits a warning and sets `exact=false`, because local optima cannot establish the globally smallest removal count. Protected taxa are excluded from combination generation, so skipped invalid subsets cannot evade the evaluation budget.
+Pruning acts on trees inferred with the full taxon set. The score sums the probabilities of trees that project to the same topology. Several retained sets can have the same optimal score.
 
-This implements the original posterior-supported pruning objective with a different search strategy from the paper's Metropolis–Hastings optimiser and threshold accepting. The public result distinguishes a proved optimum from a usable bounded or heuristic result.
+Layers with at most `max_exact_subsets` candidate removal sets (default 4096) are searched exhaustively. Larger layers use a reproducible multistart one-for-one exchange search: the first start extends the preceding layer's best removal set, and further starts use local deterministic SplitMix schedules. Each pass considers swapping a removed taxon with an unprotected retained taxon and accepts the best strict improvement. `search_restarts` defaults to eight; all candidate evaluations count towards the total work limit.
+
+The heuristic fallback emits a warning and sets `exact=false`, because local optima cannot establish the globally smallest removal count. Protected taxa are excluded from combination generation, so skipped invalid subsets cannot evade the evaluation budget.
+
+Cranston and Rannala used Metropolis–Hastings and threshold accepting for this pruning objective. Curupixá uses exhaustive enumeration or exchanges, depending on the number of candidate sets.
 
 - Cranston and Rannala (2007), *Summarizing a Posterior Distribution of Trees Using Agreement Subtrees*, Systematic Biology 56:578–590, doi:[10.1080/10635150701485091](https://doi.org/10.1080/10635150701485091).
 
@@ -170,6 +178,6 @@ Scores and masses are merged topology probabilities. `covered_mass` reports the 
 
 `crpx_tree_summary_orient()` returns a rooted clone for a calculation requiring a fixed orientation. With unrooted data it puts the root on the terminal edge of the alphabetically first taxon. The terminal edge selects the direction in which to read the other splits. Only non-trivial splits contribute to unrooted credibility.
 
-[Public function and declaration](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/treespace_rooting.h). `crpx_tree_space_root_compact()` gives independent copies a shared reference-tip rooting. It preserves input trees, labels and weights, reports existing biological roots through a warning, and marks the returned collection rooted because a common rooting was explicitly requested.
+`crpx_tree_space_root_compact()` copies the collection and roots each copy on the terminal edge of the same reference taxon. The returned collection preserves labels and weights. The function warns if the inputs already have biological roots. Release the result with `crpx_tree_space_free()`.
 
-Compactness alone cannot distinguish pendant reference tips. Every unrooted non-trivial split has exactly one side excluding any fixed anchor, giving a bijection to oriented clades. Apart from the shared all-but-anchor root clade, the number of distinct clades is therefore the same for every pendant anchor. The function reports this degeneracy and selects a caller-specified reference tip or the alphabetical first tip. Its exactness is restricted to this pendant-anchor family; it does not establish a biological root or optimise arbitrary internal edge choices. The [root-selection guide](rooting.md#root-selection-from-branch-lengths) describes midpoint, minimum-variance and MAD criteria when branch information is available.
+Compactness alone cannot distinguish pendant reference tips. Every unrooted non-trivial split has exactly one side excluding any fixed anchor, giving a bijection to oriented clades. Apart from the shared all-but-anchor root clade, the number of distinct clades is therefore the same for every pendant anchor. The function reports this degeneracy and selects a caller-specified reference tip or the alphabetical first tip. This criterion compares terminal edges only. Inferring a biological root requires additional information. The [root-selection guide](rooting.md#root-selection-from-branch-lengths) describes midpoint, minimum-variance and MAD criteria when branch information is available.

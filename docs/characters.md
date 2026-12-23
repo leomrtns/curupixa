@@ -43,7 +43,7 @@ crpx_status score_site (const crpx_tree *tree, double *log_likelihood)
 
 ### Constructing data
 
-Names are unique, nonempty taxon names. Tree leaves must match these names exactly, independently of their node IDs or ordering. Constructors copy input arrays and return an opaque owned object; constructor failure sets its output pointer to `NULL`. The tree, data, model and analysis workspace have separate destructors.
+Give every taxon a unique, non-empty name that matches a tree tip exactly. Tip and data order may differ. Constructors copy input arrays and return an opaque owned object; constructor failure sets its output pointer to `NULL`. The tree, data, model and analysis workspace have separate destructors.
 
 Use `crpx_character_data_from_states()` for arbitrary discrete state indices `0..states-1`, with `SIZE_MAX` for an unknown observation. `crpx_character_data_from_binary()` accepts `0`, `1` and `UINT8_MAX` for unknown. `crpx_character_data_from_masks()` accepts nonzero sets of allowed states for up to 64 states; the low bit denotes state zero. `crpx_character_data_from_tip_likelihoods()` accepts nonnegative finite observation weights for any positive state count, including counts above 64. At least one state per taxon/site must have positive weight. `crpx_character_data_from_alignment_dna()` converts an existing DNA alignment and preserves IUPAC ambiguities.
 
@@ -53,19 +53,19 @@ Optional compaction combines exactly equal columns and sums their nonnegative in
 
 Use `crpx_character_data_find_taxon()` to get a data index by name and `crpx_character_data_name()` for the reverse lookup. `crpx_character_data_map_tips()` fills one node ID per taxon in data order. Allocate `crpx_character_data_taxa()` entries. Use `crpx_character_data_sites()` for the input column count and `crpx_character_data_total_weight()` for the sum of site weights.
 
-Dense pattern storage costs $O(PNS)$ doubles for $P$ patterns, $N$ taxa and $S$ states. Construction can temporarily reserve space for every input column before shrinking to the distinct patterns. Large alphabets therefore have an explicit data-memory cost; the tree backbone remains independent of the alphabet.
+Dense pattern storage costs $O(PNS)$ doubles for $P$ patterns, $N$ taxa and $S$ states. Construction can temporarily reserve space for every input column before shrinking to the distinct patterns.
 
 ### One analysis workspace per worker
 
-Create an unbound `crpx_character_analysis`, then call `crpx_character_analysis_likelihood()` or `crpx_character_analysis_parsimony()`. Each call validates the taxon mapping. No input ownership transfers to the workspace, and it retains no borrowed input references between calls. Immutable data/models and a read-only tree can be shared across workers with separate analysis workspaces. Mutating or freeing a shared tree requires application-level synchronisation.
+Create an unbound `crpx_character_analysis`, then call `crpx_character_analysis_likelihood()` or `crpx_character_analysis_parsimony()`. Each call validates the taxon mapping. The workspace borrows the inputs for the duration of each call. Immutable data/models and a read-only tree can be shared across workers with separate analysis workspaces. Mutating or freeing a shared tree requires application-level synchronisation.
 
 The likelihood method accepts an immutable substitution model and branch options. NULL branch options use each non-root node's stored incoming-edge length. The numerical likelihood workspace is available through a borrowed accessor for per-pattern log likelihoods and scaled partial-vector inspection. Refreshing an evaluation invalidates previous borrowed numerical views.
 
-The branch options also support analytically averaging individual transition matrices under exponential length priors. This is a sitewise model: it averages each transition independently for each site. It differs from integrating the complete alignment likelihood with one random branch length shared across all sites. A sitewise calculation has the form
+In sitewise exponential mode, each edge length has an independent exponential prior at each site. The log likelihood for patterns $p$ with weights $w_p$ is
 $$
 \sum_p w_p\log\left[\sum_{\text{ancestral states}}\pi_{\text{root}}\prod_e\mathbb E_{t_e}\{P_e(t_e)\}\right].
 $$
-The model/likelihood headers specify parameter units, root treatment and explicit per-edge options. A caller should choose that statistical interpretation deliberately before using the exponential mode as a score for a tree without fixed lengths.
+Sharing a single random length per edge across an alignment changes the integral. See the [two-site example](#sitewise-and-shared-edge-marginal-likelihoods).
 
 `crpx_likelihood_options_init()` sets fixed-length defaults. Set `branch_mode=CRPX_BRANCH_SITEWISE_EXPONENTIAL` and `mean_branch_length` to average each supplied edge with the same exponential mean. Alternatively, `edge_values` gives one nonnegative value per node: fixed lengths or exponential means according to the selected mode. The root entry is ignored.
 
@@ -81,7 +81,7 @@ For general Sankoff costs, provide a row-major matrix `cost[parent_state][child_
 
 The returned total uses pattern weights; the per-pattern score accessor returns unweighted scores. Unit-cost totals are checked exactly up to $2^{53}$, the range of consecutive integers in `double`; larger totals return `CRPX_ERROR_OVERFLOW`. General floating-point costs use checked floating-point accumulation. Scalar outputs remain unchanged on failure, and a failed parsimony call clears the pattern-score view.
 
-`parsimony.h` remains available for the existing compact 64-state-mask API. The analysis wrapper shares the arbitrary-state data representation with likelihood and provides the additional cost-matrix interface.
+Use `parsimony.h` for compact masks of up to 64 states. Choose the analysis wrapper to share arbitrary-state data with likelihood or to supply a cost matrix.
 
 | Header | Entry points | Behaviour |
 | --- | --- | --- |
@@ -109,7 +109,7 @@ A binding can be shared read-only by workers with independent numerical workspac
 
 ## Likelihood design
 
-The current implementation uses the mathematical models in biomcmc-recomb and guenomu with new ownership, arbitrary-state data and recoverable errors. The [reference audit](#likelihood-reference-audit) identifies the original formulas and assumptions; the [developer guide](#likelihood-and-parsimony) gives the public calling interface and a complete binary example.
+The [reference audit](#likelihood-reference-audit) traces the transition formulae to biomcmc-recomb and guenomu. The [binary example](#likelihood-and-parsimony) shows how to score one site.
 
 ### Models and statistical assumptions
 
@@ -125,9 +125,9 @@ For DNA, choose `crpx_substitution_model_hky()` for a transition/transversion mu
 
 `crpx_substitution_model_gtr()` takes four base frequencies and six positive exchangeabilities in AC, AG, AT, CG, CT, GT order. The mean exit rate at stationarity is one. `crpx_substitution_model_rates4()` retains the scale of the supplied matrix, so branch lengths must use its time unit. `crpx_substitution_model_generator()` retrieves the generator. `crpx_substitution_model_transition()` forms a transition matrix and `crpx_substitution_model_apply()` applies a transition to a vector.
 
-`crpx_substitution_model_rates4()` adds supplied, potentially non-reversible generators and an explicit root distribution. Uniformisation with scaling and squaring computes fixed-length transitions; a four-by-four resolvent computes sitewise exponential integration. The analytic model paths above retain their specialised kernels. Joint reconstruction switches the same pruning traversal to max-product; marginal ASR and conditional sampling reuse its prepared kernels. See [comparative methods](traits.md) for reconstruction and correlated binary-trait models.
+`crpx_substitution_model_rates4()` accepts a potentially non-reversible generator and an explicit root distribution. Each row must sum to zero and off-diagonal rates must be non-negative. Fixed-length transitions use uniformisation with scaling and squaring. A four-by-four resolvent gives the sitewise exponential integral.
 
-`crpx_substitution_model_rates4()` accepts a four-state rate generator and a root distribution. Rows of the generator must sum to zero; off-diagonal rates are nonnegative. It need not be reversible. `crpx_substitution_model_binary_pair()` builds the four states 00,01,10,11 with eight conditional single-bit transition rates. Equal rates for a character across the other character's states give an independent model. Evaluating such models uses the ordinary likelihood interface; fitting parameters or comparing models belongs to your program.
+For two binary traits, `crpx_substitution_model_binary_pair()` builds states 00, 01, 10 and 11 with eight conditional rates for single-bit changes. A character evolves independently when its rates are the same in both states of the other character. Use the likelihood evaluator to score each set of rates and [reconstruction](traits.md) to infer ancestral states.
 
 ### Workspaces and partials
 
@@ -161,7 +161,7 @@ The example reports fixed-length log likelihood `-5.39209264`, sitewise exponent
 
 The character-analysis regression suite also runs four POSIX workers against the same read-only tree, data and model, with one analysis workspace per worker. Each worker repeats fixed-length likelihood, streaming sitewise likelihood and parsimony 100 times and compares the results with independently calculated serial scores. AddressSanitizer and UndefinedBehaviourSanitizer cover memory errors and undefined behaviour in this test. Detecting thread races requires separate checks.
 
-The regression suites include allocation-free repeated likelihood evaluation (100 warmed calls: zero allocations/maps/validations, versus 1,000/100/100 for the ordinary interface in the instrumented static test), snapshot destruction/interleaving/thread tests, exhaustive discrete-state enumeration, independent Gaussian covariance/precision checks, pairwise-distance invariance under root changes, allocator failures and wide-tree construction. Installed headers are checked separately as C17 and C++17. Existing branchtraits regressions run against the updated library without changing branchtraits source.
+In the instrumented static build, 100 evaluations after warm-up reused a binding without further allocation, mapping or validation. The one-off interface made 1,000 allocations, 100 mappings and 100 validations. Separate tests cover snapshot lifetimes, concurrent calls, Gaussian covariance and precision, root invariance of paths, allocation failure and wide trees. The branchtraits regression suite ran unchanged. Installed headers were checked in C17 and C++17.
 
 ## Likelihood reference audit
 
@@ -194,7 +194,7 @@ P(t)=\sum_k\Pi_k e^{-a_k t},\qquad
 \bar P(\mu)=\int_0^\infty P(t)\mu^{-1}e^{-t/\mu}\,dt
 =\sum_k\frac{\Pi_k}{1+a_k\mu}=(I-\mu Q)^{-1}.
 $$
-Here $\mu$ is an exponential **mean**, rather than its reciprocal rate. The zero-mean boundary is the identity. The reference documentation has an erroneous positive sign in the exponential density; the executable denominator uses the proper negative-density integral.
+Here $\mu$ is the mean length. At zero mean the transition matrix is the identity. The reference code uses the density $e^{-t/\mu}/\mu$ for positive $\mu$. Its accompanying text printed the exponent with the wrong sign.
 
 For arbitrary-state F81, $Q_{ij}=\pi_j/(1-\sum_s\pi_s^2)$ for $i\ne j$. Uniform frequencies give the equal-rates/Poisson model; with $K>1$ states its decay rate is $K/(K-1)$. The binary equal-rates case therefore has $P_{00}(t)=(1+e^{-2t})/2$. Curupixa handles the one-state constant process separately.
 
@@ -213,7 +213,7 @@ $$
 \mathbb E[f(T)^2]=\frac{1+2/(1+2\mu)+1/(1+4\mu)}{16},\qquad
 \mathbb E[f(T)]^2=\left[\frac{1+1/(1+2\mu)}{4}\right]^2.
 $$
-At $\mu=0.5$, these equal $7/48$ and $9/64$ respectively. The distinction concerns the model, rather than a numerical approximation.
+At $\mu=0.5$, these equal $7/48$ and $9/64$ respectively. The difference arises because the second model couples the two sites through their shared length.
 
 ### Root-edge convention
 
@@ -221,7 +221,7 @@ The references treat an artificial binary root as superfluous. Guenomu directly 
 
 The default curupixa convention attaches one process to each supplied non-root edge. The explicit binary-root collapse option instead uses one specified effective root-edge parameter and an identity process on the other half. This preserves the reference's single root-edge interpretation without silently inferring an exponential prior from two supplied half-edges. A root at a degree-three internal node avoids artificial edge splitting naturally. The root stem never contributes an additional transition.
 
-### Implementation hazards avoided
+### Numerical and concurrency checks
 
 - Biomcmc-recomb stores loop indices and partial-vector pointers at file scope (`likelihood.c:29–32`), so concurrent evaluations share mutable scratch state. Its pruning lacks scaling and can underflow on large trees.
 - Guenomu allocates `lnmax` arrays with `malloc` (`phylogeny.c:200–203`), then initialises tip scales only for category indices greater than zero (`phylogeny.c:49–55`). Category-zero tip scales are read uninitialised by likelihood evaluation.

@@ -16,6 +16,10 @@
     .markdown-section td, .markdown-section td code { overflow-wrap: anywhere; white-space: normal; }
     .markdown-section td code { padding: 0; }
     .markdown-section table:first-of-type td:first-child { min-width: 15em; }
+    @media (min-width: 961px) {
+      .markdown-section #capability-map + p + table td:first-child { min-width: 12em; }
+      .markdown-section #capability-map + p + table td:last-child { min-width: 14em; }
+    }
     /* On narrow screens stack the links, header names and calls for each topic. */
     @media (max-width: 960px) {
       .markdown-section { max-width: 95%; overflow-wrap: anywhere; }
@@ -30,7 +34,10 @@
       .markdown-section table:first-of-type:has(td:first-child > a) tr { padding: .5em 0; }
       .markdown-section table:first-of-type:has(td:first-child > a) td { padding: .25em .5em; }
     }
-    .sidebar li { margin: 1px; line-height: 1.7em; }
+    .sidebar li { margin: 2px 0; line-height: 1.4; }
+    .sidebar .sidebar-nav li a { white-space: normal; padding: 3px 0; }
+    .sidebar .sidebar-nav ul ul { margin-left: 0; padding-left: 1rem; }
+    .sidebar .sidebar-nav li:not(:has(> a)) { color: #334155; font-weight: 600; }
     .markdown-section .katex-display { overflow-x: auto; overflow-y: hidden; padding: 0.5em 0; }
   </style>
 </head>

@@ -12,11 +12,11 @@ Include the header for the highest component you use. Its CMake target links the
 
 | Public entry header | CMake target | Guide and examples |
 | --- | --- | --- |
-| [`<curupixa/core.h>`](include/curupixa/core.h) | `curupixa::core` | [Matrices, QR, SVD, regression](docs/core.md), [probability](docs/core.md#probability-kernels-and-provenance), [statistics](docs/core.md#empirical-statistics) and [random streams](docs/core.md#random-streams-and-reproducibility) |
-| [`<curupixa/global/global_variable.h>`](include/curupixa/global/global_variable.h) | `curupixa::runtime` | [Context, logging, PRNGs, hashes and bit operations](docs/runtime.md) |
+| [`<curupixa/core.h>`](include/curupixa/core.h) | `curupixa::core` | [Core](docs/core.md), [matrices, QR, SVD and regression](docs/numerics.md), [probability](docs/probability.md#probability-kernels-and-provenance), [statistics](docs/numerics.md#empirical-statistics) and [random streams](docs/probability.md#random-streams-and-reproducibility) |
+| [`<curupixa/global/global_variable.h>`](include/curupixa/global/global_variable.h) | `curupixa::runtime` | [Runtime](docs/runtime.md), [context and logging](docs/context.md), [PRNGs, hashes and bit operations](docs/generators.md) |
 | [`<curupixa/phylogenetics.h>`](include/curupixa/phylogenetics.h) | `curupixa::phylogenetics` | [General phylogenetics](docs/phylogenetics.md), [trees](docs/trees.md), [distances](docs/distances.md), [summaries](docs/summaries.md), [sequences](docs/sequences.md), [likelihood](docs/characters.md), [comparative methods](docs/traits.md), [hash tables](docs/containers.md#hash-tables) and [clustering](docs/graphs.md) |
-| [`<curupixa/gene_species.h>`](include/curupixa/gene_species.h) | `curupixa::gene_species` | [Copy maps, DL/ILS reconciliation and paralog comparisons](docs/gene_species.md), [DTL reconciliation](docs/dtl.md) |
-| [`<curupixa/inference.h>`](include/curupixa/inference.h) | `curupixa::inference` | [Tree distributions, sampling and optimisation](docs/inference.md), [priors, dates and molecular clocks](docs/priors.md) |
+| [`<curupixa/gene_species.h>`](include/curupixa/gene_species.h) | `curupixa::gene_species` | [Gene and species trees](docs/gene_species.md), [copy maps and DL/ILS reconciliation](docs/reconciliation.md), [paralog comparisons](docs/paralogs.md), [DTL reconciliation](docs/dtl.md) |
+| [`<curupixa/inference.h>`](include/curupixa/inference.h) | `curupixa::inference` | [Inference](docs/inference.md), [tree distributions, sampling and optimisation](docs/tree-search.md), [priors, dates and molecular clocks](docs/priors.md) |
 | [`<curupixa/curupixa.h>`](include/curupixa/curupixa.h) | `curupixa::curupixa` | [All enabled components](docs/README.md) |
 
 ## Dependencies
@@ -73,12 +73,14 @@ A wrapper must declare the C argument and return types, check returned status co
 
 ## Errors and logging
 
-Calculation APIs return recoverable status codes. The application decides whether to continue. Register `crpx_status_set_handler(crpx_logger_status_callback, context)` for returned-status reports and `crpx_diagnostic_set_handler(crpx_logger_diagnostic_callback, context)` for explanatory error, warning and information messages in each worker. Keep the context alive until both bindings are restored or disabled. See [errors and logging](docs/runtime.md#recoverable-errors-and-logging) for registration, ownership and legacy sentinel contracts.
+Check for `CRPX_OK` before reading a result from a function that returns `crpx_status`. To [log errors and diagnostics](docs/context.md#recoverable-errors-and-logging), register `crpx_status_set_handler(crpx_logger_status_callback, context)` and `crpx_diagnostic_set_handler(crpx_logger_diagnostic_callback, context)` in each worker. Keep the context alive until both handlers are restored or disabled.
 
 ## Repeated calculations and threads
 
-For repeated calculations, create a workspace once and pass it to each evaluation. A workspace stores temporary arrays so that later calls can reuse their memory. Free it when finished. Prepared species indices, quartet indices and likelihood bindings can also save repeated setup. Their headers explain when to rebuild them after changing a tree. Give each concurrent calculation its own mutable workspace. Read-only prepared objects can be shared where their headers permit it. [API guides](docs/README.md) describe the individual calculations and object lifetimes. The [validation report](docs/history.md#local-validation) records tested configurations and current limits.
+Allocate one mutable workspace per worker and reuse its temporary arrays across evaluations. Prepared species indices, quartet indices and likelihood bindings also save repeated setup. Check their [API guides](docs/README.md) for which preparations can be shared and which edits require rebuilding them. The [validation report](docs/history.md#local-validation) records tested configurations.
 
 ## About
-Written by Leonardo de Oliveira Martins, Signal Processing Group at University of Liverpool. UK. 
+
+Written by Leonardo de Oliveira Martins, Signal Processing Group, University of Liverpool, UK.
+
 Curupixá is a Brazilian tree, *Micropholis venulosa*. Copyright (C) 2022–today Leonardo de Oliveira Martins. Licensed under [MIT](LICENSE), with retained third-party notices in `LICENSES/`. See [references and attribution](docs/references.md) and the [migration inventory](docs/developer.md#migration-coverage). The [logo owl](https://www.flickr.com/photos/biodivlibrary/51267563412/in/album-72157719506234015/) comes from *Fauna japonica*, volume 4, made available by the Biodiversity Heritage Library in the public domain.

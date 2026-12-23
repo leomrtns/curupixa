@@ -15,13 +15,13 @@ For ancestral state reconstruction (ASR) start with discrete states or a Brownia
 
 ## Discrete ancestral reconstruction
 
-Include `reconstruction.h` for full-data marginal likelihood reconstructions and optimal parsimony reconstructions. These functions move the upward/outside contributions and ambiguity-set calculations from branchtraits into curupixa. Score-only callers continue using `likelihood.h` or `character_analysis.h`; their calls allocate no reconstruction arrays or run upward/traceback passes.
+Use `reconstruction.h` to infer node states from all observations. The outside pass incorporates data from the rest of the tree, including sister subtrees. For a score alone, call [likelihood or parsimony](characters.md#likelihood-and-parsimony).
 
 ### Ownership and basic use
 
-Construct a `crpx_reconstruction_workspace` for each concurrent worker. Construction allocates only a small control object. Each call returns an independently owned opaque result, with its own destructor. The result remains valid after another call, after destroying the workspace, or after destroying the input tree/data/model. Result node indices refer to the input tree at the time of calculation; labels are not copied into results. Rebuild a result after changing topology, observations or model parameters.
+Create one `crpx_reconstruction_workspace` per worker. Each result owns its arrays and survives later calls and destruction of the workspace, tree, data or model. Node indices refer to the input tree at evaluation time. Save the labels separately and recompute after changing the topology, observations or model parameters.
 
-Workspaces retain capacities but no borrowed tree/data/model identities between calls. `crpx_reconstruction_workspace_clear()` releases all retained buffers and nested workspaces without invalidating owned results; the next call allocates lazily again. All immutable inputs may be shared read-only by workers using separate mutable workspaces. Calls set their output pointer to `NULL` on failure, and leave previously returned results intact. As with other curupixa functions, the caller synchronises mutations and destruction of shared inputs.
+A workspace borrows inputs during the call and retains buffer capacity between calls. Use `crpx_reconstruction_workspace_clear()` to release its buffers and nested workspaces. Failure sets the output pointer to `NULL` and preserves earlier results. Workers can share immutable inputs. Synchronise edits and destruction.
 
 ```c
 #include <curupixa/phylogenetics.h>
@@ -53,9 +53,11 @@ The [character-analysis guide](characters.md#likelihood-and-parsimony) describes
 
 `crpx_likelihood_reconstruct()` returns $P(X_v=s\mid\text{all tip observations})$ for every node, state and pattern. It combines downward subtree likelihoods with an upward message containing the root prior and observations outside that subtree. Downward partials alone provide a different conditional quantity at non-root nodes. The supplied root distribution, finite-state model, ambiguity weights, fixed versus sitewise-exponential edges and artificial binary-root collapse have exactly the same interpretation as `crpx_likelihood_evaluate()`. Root stems remain excluded. The function ignores the retention flag because reconstruction requires downward partials.
 
-Poisson/F81 and HKY models are reversible. Their upward transition uses detailed balance, preserving linear work per state for Poisson/F81. HKY uses its four-state analytic log kernel. Supplied four-state generators may be non-reversible; their upward pass applies the transition transpose directly. Pruning and reconstruction share private transition-kernel code: adding a backend or improving its numerical implementation requires no corresponding downstream implementation of an upward transition. The public contract specifies probabilities and conditioning rather than exposing traversal order or numerical buffer layout.
+Poisson, F81 and HKY use detailed balance in the upward pass. Work per node and pattern is linear in the number of states for Poisson and F81. HKY uses a four-state analytic log kernel. For a general four-state generator the upward pass applies the transpose of the transition matrix directly.
 
-Messages remain in log space, and sibling exclusion counts impossible contributions explicitly rather than subtracting negative infinity. Zero-length edges, unary nodes and arbitrary polytomies are supported. An impossible pattern has no conditional distribution, so reconstruction returns `INVALID_ARGUMENT`, including for a zero-weight pattern. Scoring alone continues to allow impossible data with log likelihood `-INFINITY`. Marginal vectors do not identify a single joint maximum-posterior history; choosing each node's most probable state independently need not maximise a joint probability. For a coherent joint assignment, conditional ancestral draws and branch histories, see [the additional reconstruction interfaces](#discrete-ancestral-states-and-histories).
+Messages remain in log space, and sibling exclusion counts impossible contributions explicitly rather than subtracting negative infinity. Zero-length edges, unary nodes and arbitrary polytomies are supported. An impossible pattern has no conditional distribution, so reconstruction returns `INVALID_ARGUMENT`, including for a zero-weight pattern. Scoring alone continues to allow impossible data with log likelihood `-INFINITY`.
+
+The most probable state at each node can yield a jointly suboptimal assignment. For a coherent joint assignment, conditional ancestral draws and branch histories, see [the additional reconstruction interfaces](#discrete-ancestral-states-and-histories).
 
 The result score equals the likelihood scorer's weighted log likelihood. Pattern weights affect that score; they do not change a pattern's conditional node probabilities. Full output and retained likelihood partials require $O(PVK)$ memory, with $O(VK)$ extra worker scratch for $P$ patterns, $V$ nodes and $K$ states. Poisson/F81 passes use $O(PVK)$ time; no dense arbitrary-state transition matrices are allocated. A single-state model and alphabets above 64 states are supported.
 
@@ -63,16 +65,17 @@ The result score equals the likelihood scorer's weighted log likelihood. Pattern
 
 `crpx_parsimony_reconstruct()` computes the hard-polytomy Sankoff objective. Select `CRPX_PARSIMONY_UNORDERED` for unit change costs, `CRPX_PARSIMONY_ORDERED` for $|i-j|$, or `CRPX_PARSIMONY_CUSTOM` with an explicit row-major directed cost matrix. The first two use linear min-plus transforms, so ordered reconstruction needs no dense $K\times K$ matrix. Custom finite nonnegative costs require zero diagonal, allow asymmetry, and make rooting relevant. Branch lengths have no role in this objective. Positive observation entries identify allowed states; their magnitudes do not change parsimony costs.
 
-The result provides two different forms of reconstruction:
+Choose the result according to whether you need a complete assignment or the possible states at one node.
+
 - `crpx_parsimony_reconstruction_assignment()` gives one jointly coherent optimal assignment, choosing the smallest state on exact local ties. Its selected edge costs sum to the reported pattern score.
 - `crpx_parsimony_reconstruction_optimal_states()` gives, for each node, every state that occurs in some globally optimal assignment for that pattern. This uses downward plus outside costs. Choosing each node independently from these sets need not produce a jointly optimal assignment.
 
-Each pattern minimises its own unweighted objective, even when its weight is zero; weights affect the total score only. Globally admissible here refers to that full-tree pattern objective, rather than the local subtree objective. Integer unit/ordered scores are exact up to the checked $2^{53}$ weighted-total limit. With fractional custom costs, accumulation and sibling subtraction can introduce floating-point round-off. The explicit relative tolerance controls only the ambiguity-set comparison:
-$$
-
-|c_s-c_{\min}|\leq\epsilon\max(1,|c_s|,|c_{\min}|).
+Each pattern minimises its own unweighted objective, even when its weight is zero; weights affect the total score only. Globally admissible here refers to that full-tree pattern objective, rather than the local subtree objective. Integer unit/ordered scores are exact up to the checked $2^{53}$ weighted-total limit. With fractional custom costs, accumulation and sibling subtraction can introduce floating-point round-off. The explicit relative tolerance controls only the ambiguity-set comparison. A state qualifies when
 
 $$
+  |c_s-c_{\min}|\leq\epsilon\max(1,|c_s|,|c_{\min}|).
+$$
+
 Choose zero for exact representable integer costs, or a small tolerance appropriate to the number and scale of fractional operations. A larger tolerance can deliberately admit near-optimal states; it does not alter the optimum or coherent traceback. Output storage costs $O(PVK)$ for admissibility bytes and $O(PV)$ for the selected states, plus $O(VK)$ worker scratch. Ordered/unordered time costs $O(PVK)$; arbitrary directed costs require $O(PEK^2)$ for $E$ edges.
 
 ### Validation and downstream stability
@@ -85,7 +88,9 @@ Supply a logically rooted tree for joint reconstruction. `crpx_joint_reconstruct
 
 `crpx_likelihood_joint_states()` returns one state per node and pattern. Set `sample=false` for a joint maximum-probability assignment, or `true` for a conditional draw given the observations. A sampled assignment uses the same observation weights and root distribution as the likelihood. Pattern weights describe repeated observations of that pattern; the result contains one assignment per distinct pattern, so call again for independent histories of repeated sites.
 
-For stochastic histories, first sample ancestral endpoints, then call `crpx_substitution_bridge_sample()` for each branch and pattern. It returns real change times and visited states, omitting virtual self transitions. With likelihood overrides or a collapsed root, use the effective branch parameters from that likelihood rather than the original stored lengths. Uniformisation truncation has an explicit conditional error bound. Choose a tolerance and a virtual-event limit; insufficient capacity or numerical accuracy returns `CRPX_ERROR_CONVERGENCE`, without a history. Rare endpoints can require a larger limit or looser tolerance. This routine conditions on a fixed length; it does not sample a branch length integrated out by another likelihood calculation. See [Hobolth and Stone (2009)](https://doi.org/10.1214/09-AOAS247).
+For stochastic histories, first sample ancestral endpoints, then call `crpx_substitution_bridge_sample()` for each branch and pattern. It returns real change times and visited states, omitting virtual self transitions. With likelihood overrides or a collapsed root, use the effective branch parameters from that likelihood rather than the original stored lengths. Uniformisation truncation has an explicit conditional error bound. Choose a tolerance and a virtual-event limit; insufficient capacity or numerical accuracy returns `CRPX_ERROR_CONVERGENCE`, without a history. Rare endpoints can require a larger limit or looser tolerance.
+
+The bridge calculation requires a fixed length. If the likelihood integrated out that length, supply a conditional length draw before simulating the bridge. See [Hobolth and Stone (2009)](https://doi.org/10.1214/09-AOAS247).
 
 ### Shared calculations
 
@@ -93,15 +98,13 @@ Likelihood marginal reconstruction in `reconstruction.h` uses the evaluator in `
 
 Parsimony scoring in `character_analysis.h`, reconstruction in `reconstruction.h` and the integer scoring interface in `parsimony.h` share the private state-cost transformations in `parsimony_internal.h`. Unit costs and ordered costs have linear state transforms; custom costs retain the quadratic transform. The integer interface preserves its exact integer arithmetic. Brownian fitting and binary-trait dispersion share the Gaussian message calculation in `gaussian_internal.h`.
 
-Create a mutable workspace once for repeated evaluations. Its temporary arrays grow when necessary and are reused. Returned reconstruction, history and regression objects own their result arrays; release them with their matching destructor. Each concurrent calculation needs its own mutable workspace.
-
 ## Continuous traits
 
-`continuous_traits.h` adapts the compact Gaussian-pruning and independent-contrast core from branchtraits into a general curupixa module. It adds no node fields, external dependencies or dense tip-covariance matrix. Each call uses linear work/storage, and its opaque result owns all returned arrays independently of the tree. The application can release its tree after the call. Concurrent calls can read the same immutable tree; mutation and destruction remain caller-synchronised.
+`continuous_traits.h` implements Gaussian pruning and independent contrasts from branchtraits. Both take linear time and space in the number of nodes. The result owns its arrays, so the input tree may be freed after the call.
 
 ### Explicit observations and edge requirements
 
-Pass parallel arrays `tip_nodes[i]` and `values[i]`, with one finite observation for every tip. Node IDs identify the mapping, so names, duplicate names and internal labels are irrelevant. The functions validate count, uniqueness and tip identity. Missing/nonfinite observations are rejected. Each non-root edge must have a finite, strictly positive length; root stem values are ignored. Zero or negative lengths return an error because the current contrast/Gaussian recursions require positive evolutionary variances.
+Supply one finite observation for every tip of a logically rooted tree. Pair each `tip_nodes[i]` with `values[i]`. IDs must identify distinct leaves. Duplicate labels are permitted. Every non-root edge must have a finite, strictly positive length because the recursions divide by evolutionary variances. The root stem is ignored.
 
 ```c
 #include <curupixa/phylogenetics.h>

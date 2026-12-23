@@ -46,7 +46,7 @@ Version 0.3.1 supersedes 0.3.0's unrooted default while preserving the tree read
 
 ### Implementation roots and biological roots
 
-Every nonempty Curupixa tree has one ordinary vertex selected as its implementation root, with no parent. The first-child/next-sibling orientation permits any degree, including a bifurcation, trifurcation or unary vertex. Parsing preserves the vertices in the Newick input.
+The storage root is the one vertex without a parent. The first-child/next-sibling orientation permits any degree, including a bifurcation, trifurcation or unary vertex. Parsing preserves the vertices in the Newick input.
 
 A binary rooted tree has $2T-1$ vertices for $T$ tips. An unrooted binary tree with at least three tips can use a degree-three vertex as its storage root, giving $2T-2$ vertices. Inserting a storage root along an edge adds one vertex. Changing the logical flag alone preserves every vertex and polytomy.
 
@@ -54,7 +54,7 @@ RF takes an explicit comparison mode and checks the logical flag for rooted comp
 
 ### Reusable policy validation
 
-`crpx_tree_validate()` checks connectivity alone. The general tree can legitimately retain missing names, duplicate names and finite signed lengths. Combine the flags for `crpx_tree_validate_policy()` with bitwise OR (`|`).
+`crpx_tree_validate()` checks connectivity alone. A tree can store missing names, duplicate names and finite signed lengths. Combine the flags for `crpx_tree_validate_policy()` with bitwise OR (`|`).
 
 | Flag | Requirement |
 | --- | --- |
@@ -69,7 +69,7 @@ RF takes an explicit comparison mode and checks the logical flag for rooted comp
 
 Sign checks and completeness are independent. For example, combine complete/nonnegative lengths for discrete likelihood, or complete/positive lengths for a Brownian calculation that requires positive edges. The root stem is excluded by default. Missing required lengths return `NOT_FOUND`; naming/sign violations return `INVALID_ARGUMENT`; unsupported degrees under the binary policy return `UNSUPPORTED`. Structural errors retain the ordinary structural-validation status.
 
-Likelihood and data-mapping entry points continue to validate their own modelling requirements. An application can use the shared policy validator to report unsuitable input earlier, without maintaining its own tree walk. General storage and operation-specific validation serve different purposes: accepting signed lengths for distance-based estimation does not make a probabilistic transition valid at a negative evolutionary time.
+Use the policy validator immediately after reading a tree to detect unsuitable input. Distance estimation can produce signed lengths. A likelihood calculation interprets each length as evolutionary time and requires non-negative values.
 
 Directed calculations such as [clocks](priors.md) require rooted inputs. [Unrooted comparisons](distances.md) use paths or splits independently of storage orientation. See the [likelihood conditions](characters.md#likelihood-and-reconstruction) for the reversible case, [tree summaries](summaries.md) for the shared reference tip and [reconciliation](gene_species.md) for gene-root optimisation.
 
@@ -103,13 +103,11 @@ The iterative Newick parser and writer handle deep trees, multifurcations, unary
 
 `crpx_tree_space` reads lists incrementally, including compressed input when the optional codec is available. It recognises common NEXUS `TREES`, `TREE`, `UTREE` and `TRANSLATE` statements, skips other blocks, and handles statement boundaries inside quoted names and nested comments. It retains the supplied rooting and translated tip labels. Save tree names and posterior weights separately when importing NEXUS. For alignments use the [alignment reader](sequences.md).
 
-Collections store positive integer sample weights. Appending text, merging and compaction are transactional. Burn-in and thinning select original entry indices before compaction, preserving each selected entry's weight. Frequencies divide entry weights by total weight. Exact compaction merges rooted clades or unrooted splits and retains the first representative's labels and lengths; it performs up to a quadratic number of RF comparisons and suits modest collections. Writing Newick emits each representative once; callers save weights separately.
+Create a collection with `crpx_tree_space_new()` and call `crpx_tree_space_add()` to copy a tree with a positive integer weight. `crpx_tree_space_get()` borrows an entry. `crpx_tree_space_size()` counts entries and `crpx_tree_space_total_weight()` sums their weights. Divide each weight by the total to obtain an empirical frequency.
 
-| Header | Entry points | Behaviour |
-| --- | --- | --- |
-| [newick_space.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/newick_space.h) | `crpx_tree_space_new()`, `crpx_tree_space_add_trees_with_rooting()`, `crpx_tree_space_read_file_with_rooting()`, `crpx_tree_space_select()`, `crpx_tree_space_compact()` | Collections own copies with integer multiplicities. Reading is transactional and supports NEXUS TRANSLATE; names/posterior-weight annotations are not retained. Compaction keeps the first representative and uses exact RF comparisons; selection counts entries before compaction, not expanded multiplicities. |
+Apply burn-in and thinning with `crpx_tree_space_select()` before compaction. Selection counts original entries and preserves their weights. `crpx_tree_space_compact()` combines weights for identical rooted clade sets or unrooted split sets. It retains the first tree's labels and lengths. Keep the full sample for analyses of length variation within a topology.
 
-Call `crpx_tree_space_add()` to copy a tree with a specified positive weight. `crpx_tree_space_get()` borrows an entry. `crpx_tree_space_size()` counts entries and `crpx_tree_space_total_weight()` sums multiplicities. Select before compacting when discarding a burn-in period. Preserve the full sample if trees with identical topology have different lengths you need to study.
+Compaction can require a quadratic number of exact RF comparisons. Appending text, merging and compaction leave the collection unchanged on failure. Newick output writes each representative once, so save its weight separately.
 
 ```c
 #include <curupixa/phylogenetics.h>
@@ -138,9 +136,9 @@ Labels and incoming-edge lengths use separate arrays allocated only when request
 
 ### Changing size and retaining identities
 
-Trees own contiguous arrays with separate count and reserved capacity. `crpx_tree_reserve()` allocates replacement arrays only when capacity must grow, copies existing entries, and commits them together after all allocations succeed. Appending a node uses spare capacity when available and otherwise grows geometrically. Applications expecting fixed-size rearrangements can reserve once. Existing NNI and SPR rearrangements reuse vertices; they do not increase node count.
+`crpx_tree_reserve()` grows the arrays together. If an allocation fails, the original arrays remain valid. Appends use spare capacity and grow the arrays geometrically when full. NNI and SPR reuse vertices.
 
-Node IDs remain stable even when arrays move. Downstream code retains IDs and the tree owner, rather than addresses of private nodes. A tree revision changes after semantic mutations; optional workspaces must be refreshed, and immutable ancestry snapshots must be rebuilt for new connectivity. Stable IDs identify vertices, not a guarantee that a vertex keeps the same ancestors, descendants or biological interpretation after a rearrangement. There is no need to increment a reference counter for each node. The caller keeps borrowed input objects alive and synchronises mutation/destruction across threads.
+Retain the tree and its node IDs across reallocations. An ID continues to identify the same vertex after a rearrangement, but its ancestors, descendants and biological interpretation can change. Refresh workspaces and rebuild ancestry snapshots after topology changes.
 
 ## Traversal
 
@@ -171,15 +169,15 @@ crpx_status count_tips (const crpx_tree *tree, size_t *out)
 
 `crpx_tree_workspace` allocates only selected arrays. Traversal order costs two indices per node; depth and binary sister lookup each cost one index per node; upstream/downstream update flags share one byte per node. A multifurcation has no unique sister, so the sister array contains `CRPX_NODE_NONE` there. The backbone's sibling list represents all children without resolving polytomies artificially.
 
-Every semantic mutation increments the tree's 64-bit revision. A workspace records its bound tree and revision. Refresh preserves analysis flags when the revision is unchanged; after a change it rebuilds selected arrays and clears flags. This conservative invalidation provides a clear correctness boundary. Incremental likelihood sessions track affected calculations in their own workspace.
+Every semantic mutation increments the tree's 64-bit revision. A workspace records its bound tree and revision. Refresh preserves analysis flags when the revision is unchanged; after a change it rebuilds selected arrays and clears flags. Incremental likelihood sessions track affected calculations in their own workspace.
 
 A workspace borrows its bound tree. Keep that tree alive until destroying the workspace, rebinding it to another live tree, or calling `crpx_tree_workspace_reset()`. Reset releases the borrowed identity while retaining array capacity. Arrays returned by workspace getters remain owned by the workspace; check `crpx_tree_workspace_is_current()` before using cached data after a mutation.
 
 ### Threads, MPI and bindings
 
-Several threads can read the same tree using separate workspaces, and separate MPI ranks own ordinary local objects. The caller synchronises mutation and destruction. No tree operation modifies process-global caches or selects workers implicitly. Random tree/rearrangement functions accept a 64-bit RNG callback and caller-owned state, allowing the application to assign reproducible streams to ranks and threads.
+Several threads can read the same tree using separate workspaces, and separate MPI ranks own ordinary local objects. The caller synchronises mutation and destruction. Random tree/rearrangement functions accept a 64-bit RNG callback and caller-owned state, allowing the application to assign reproducible streams to ranks and threads.
 
-The opaque C types, fixed-width indices, explicit status values and exported destructors provide a straightforward boundary for C++, Python and other bindings. Constructors set their output pointer to `NULL` on failure. Scalar output arguments otherwise remain unchanged on failure. Release Newick strings with `crpx_tree_string_free()`, leaf-order arrays with `crpx_tree_node_ids_free()`, and objects with their corresponding destructor. Borrowed label pointers and collection views become invalid after relevant mutation or destruction.
+For [language bindings](developer.md#calling-curupixa-from-python-and-other-languages), preserve the widths of node IDs and use the exported destructors. Constructors set their output pointer to `NULL` on failure. Scalar output arguments otherwise remain unchanged on failure. Release Newick strings with `crpx_tree_string_free()`, leaf-order arrays with `crpx_tree_node_ids_free()`, and objects with their corresponding destructor. Borrowed label pointers and collection views become invalid after relevant mutation or destruction.
 
 ## Ancestry
 
@@ -189,7 +187,7 @@ A parent walk takes $O(h)$ time for height $h$. For many queries, `crpx_ancestry
 
 ## Building a star
 
-Ordinary `crpx_tree_add_node()` remains convenient for bounded-degree construction; appending to a parent scans its siblings. Newick parsing already tracks construction tails and remains linear. For public bulk construction, use an optional `crpx_tree_builder`.
+`crpx_tree_add_node()` scans the parent’s children to find the last sibling. For a star with thousands of tips, use a `crpx_tree_builder` to avoid scanning the growing list at each insertion.
 
 ```c
 #include <curupixa/phylogenetics.h>
@@ -214,9 +212,11 @@ crpx_status build_star (crpx_tree **out)
 }
 ```
 
-The first bind or external topology mutation requires an $O(V)$ validation/tail refresh. Appends through that builder then use the cached tail in constant sibling work, with amortised allocation growth. Child order is preserved. Geometric tail capacity belongs to the builder, never to every tree; `storage_size()` reports it. Keep the bound tree alive until resetting, rebinding or freeing the builder. Reset drops its borrowed identity while retaining tail capacity. A private topology generation (one 64-bit value per tree) separates connectivity changes from ordinary semantic revisions: interleaving label/length annotation with every append keeps the cached tail path. External reparenting/rerooting/rearrangement triggers a safe refresh. This adds no per-node storage.
+The builder validates the tree and records the last child of each node in $O(V)$ time. Appending then takes amortised constant time and preserves child order. A 64-bit topology counter tracks changes to connectivity. Reparenting, rerooting or rearranging the tree triggers a refresh. Adding labels or lengths between appends leaves the cached positions valid.
 
-Polytomies do not require a second tree class: the existing three-index representation also stores a binary node in 12 bytes, and traversing children across the whole tree remains $O(V)$. Optional sister lookup costs one index per node only when requested; a unique sister exists for binary parents. Binary-specific reconciliation/proposal/PIC algorithms may still enforce bifurcation. Automatically resolving polytomies with zero edges would change split-based distances and parsimony assumptions, and zero edges can make continuous-trait models singular. Curupixa therefore preserves the represented topology and lets each algorithm specify its biological requirements.
+Keep the tree alive until you reset, rebind or free the builder. Reset releases the borrowed tree and retains the builder's arrays for reuse. `crpx_tree_builder_storage_size()` reports the storage they occupy.
+
+A star and a binary tree use the same three-index representation. Resolving a polytomy changes the topology, even when the inserted edges have length zero. Check the [binary requirement](#reusable-policy-validation) before using independent contrasts, binary reconciliation or a binary proposal.
 
 ### Checks
 
