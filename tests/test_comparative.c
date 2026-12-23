@@ -4,6 +4,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 #define OK(call) assert ((call) == CRPX_OK)
 static crpx_node_id
 leaf (const crpx_tree *tree, const char *label)
@@ -23,6 +24,200 @@ map (const crpx_tree *tree, size_t count, crpx_node_id *tips)
     tips[i] = leaf (tree, name);
   }
 }
+/* Small local paths must survive a long shared root path, including representable paths whose root-distance subtraction overflows. */
+static void
+check_path_scales (void)
+{
+  crpx_tree *a, *b;
+  double distance;
+  OK (crpx_tree_from_newick ("((A:1,B:2):1e20,C:1);", &a, NULL));
+  OK (crpx_tree_from_newick ("((A:2,B:2):1e20,C:1);", &b, NULL));
+  OK (crpx_tree_path_difference (a, b, true, &distance));
+  assert (distance == 1);
+  crpx_tree_free (a);
+  crpx_tree_free (b);
+  OK (crpx_tree_from_newick ("((A:1,B:2):1e308,C:1);", &a, NULL));
+  OK (crpx_tree_path_difference (a, a, true, &distance));
+  assert (distance == 0);
+  OK (crpx_tree_kendall_colijn_distance (a, a, 1, &distance));
+  assert (distance == 0);
+  crpx_tree_free (a);
+  OK (crpx_tree_from_newick ("(((A:1,B:2):1e308):1e308);", &a, NULL));
+  crpx_distance_matrix_t metric;
+  OK (crpx_tree_patristic_matrix (a, NAN, &metric, NULL));
+  OK (crpx_distance_matrix_get (metric, 0, 1, &distance));
+  assert (distance == 3);
+  crpx_distance_matrix_free (metric);
+  crpx_tree_free (a);
+  /* Ancestors above the selected MRCA do not contribute to its paths. Duplicate selected tips remain invalid. */
+  OK (crpx_tree_from_newick ("(((A:1,B:2):1e308):1e308,C:1);", &a, NULL));
+  crpx_node_id tips[] = {leaf (a, "B"), leaf (a, "A")};
+  crpx_tree_comparison *index;
+  OK (crpx_tree_comparison_new (a, tips, 2, false, true, &index));
+  OK (crpx_tree_comparison_path_difference (index, index, true, &distance));
+  assert (distance == 0);
+  crpx_tree_comparison_free (index);
+  crpx_tree_free (a);
+}
+
+static void
+check_ou_scales (void)
+{
+  crpx_tree *tree;
+  OK (crpx_tree_from_newick ("[&U]((A:1,B:2):1e20,C:1);", &tree, NULL));
+  crpx_node_id tips[] = {leaf (tree, "A"), leaf (tree, "B")};
+  crpx_trait_covariance_options options;
+  crpx_trait_covariance_options_init (&options);
+  options.kind = CRPX_TRAIT_OU_STATIONARY;
+  options.alpha = 1;
+  crpx_covariance *covariance;
+  OK (crpx_phylogenetic_covariance (tree, tips, 2, &options, &covariance));
+  assert (fabs (covariance->lower[0] * covariance->lower[2] - .5 * exp (-3)) < 1e-14);
+  crpx_covariance_free (covariance);
+  crpx_gaussian_prediction *prediction;
+  OK (crpx_phylogenetic_prediction (tree, tips, 2, &options, &prediction));
+  size_t nodes = crpx_tree_node_count (tree);
+  double *zero = calloc (nodes, sizeof (double)), *means = calloc (nodes, sizeof (double)),
+         *variances = calloc (nodes, sizeof (double));
+  assert (zero && means && variances);
+  double response[] = {1, 3}, observed_zero[] = {0, 0};
+  OK (crpx_gaussian_predict (prediction, response, observed_zero, zero, means, variances));
+  assert (fabs (means[tips[0]] - 1) < 1e-12 && fabs (means[tips[1]] - 3) < 1e-12 && means[leaf (tree, "C")] == 0);
+  free (zero);
+  free (means);
+  free (variances);
+  crpx_gaussian_prediction_free (prediction);
+  crpx_tree_free (tree);
+  /* Scale alpha and lengths inversely: raw path overflow must not change stationary correlations. */
+  OK (crpx_tree_from_newick ("(A:1e308,B:1e308);", &tree, NULL));
+  tips[0] = leaf (tree, "A");
+  tips[1] = leaf (tree, "B");
+  options.alpha = 1e-308;
+  OK (crpx_phylogenetic_covariance (tree, tips, 2, &options, &covariance));
+  double diagonal = covariance->lower[0] * covariance->lower[0];
+  assert (fabs ((covariance->lower[0] * covariance->lower[2]) / diagonal - exp (-2)) < 1e-12);
+  crpx_covariance_free (covariance);
+  crpx_tree_free (tree);
+  OK (crpx_tree_from_newick ("(A:1,B:1);", &tree, NULL));
+  tips[0] = leaf (tree, "A");
+  tips[1] = leaf (tree, "B");
+  options.alpha = 1e308;
+  OK (crpx_phylogenetic_covariance (tree, tips, 2, &options, &covariance));
+  assert (covariance->lower[0] > 0 && covariance->lower[2] == 0);
+  crpx_covariance_free (covariance);
+  crpx_tree_free (tree);
+  /* A representable covariance can survive exp(-distance) underflow through a large stationary variance. */
+  OK (crpx_tree_new (&tree));
+  crpx_node_id root, current;
+  OK (crpx_tree_add_node (tree, CRPX_NODE_NONE, &root));
+  current = root;
+  for (size_t i = 0; i < 1000; i++) {
+    crpx_node_id next;
+    OK (crpx_tree_add_node (tree, current, &next));
+    OK (crpx_tree_set_branch_length (tree, next, 1e308));
+    current = next;
+  }
+  tips[0] = current;
+  OK (crpx_tree_set_label (tree, current, "A"));
+  OK (crpx_tree_add_node (tree, root, tips + 1));
+  OK (crpx_tree_set_label (tree, tips[1], "B"));
+  OK (crpx_tree_set_branch_length (tree, tips[1], 1e308));
+  options.alpha = 1e-308;
+  OK (crpx_phylogenetic_covariance (tree, tips, 2, &options, &covariance));
+  double actual = covariance->lower[0] * covariance->lower[2];
+  double expected = exp (log (0.5 / 1e-308) - 1001);
+  assert (actual > 0 && fabs (actual / expected - 1) < 1e-11);
+  crpx_covariance_free (covariance);
+  crpx_tree_free (tree);
+}
+
+/* Direct edge walks are independent of the batched coordinate constructor. Exercise shuffled/subset tip orders and both interpretations. */
+static double
+walk_coordinate (const crpx_tree *tree, crpx_node_id a, crpx_node_id b, bool weighted, bool rooted)
+{
+  crpx_node_id ancestor;
+  OK (crpx_tree_lca (tree, a, b, &ancestor));
+  double value = 0;
+  for (size_t side = 0; side < 2; side++)
+    for (crpx_node_id v = side ? b : a; v != ancestor; v = crpx_tree_parent (tree, v)) {
+      double edge = 1;
+      if (weighted) OK (crpx_tree_branch_length (tree, v, &edge));
+      value += edge;
+    }
+  crpx_node_id first = crpx_tree_first_child (tree, crpx_tree_root (tree));
+  crpx_node_id second = first == CRPX_NODE_NONE ? CRPX_NODE_NONE : crpx_tree_next_sibling (tree, first);
+  if (!weighted && !rooted && ancestor == crpx_tree_root (tree) && second != CRPX_NODE_NONE &&
+      crpx_tree_next_sibling (tree, second) == CRPX_NODE_NONE)
+    value--;
+  return value;
+}
+static void
+check_coordinate_cases (void)
+{
+  crpx_rng_stream rng;
+  crpx_rng_stream_init (&rng, 715, 0);
+  for (size_t trial = 0; trial < 90; trial++) {
+    size_t n = 2 + trial % 17, children[34], active[18];
+    crpx_node_id tips[18];
+    for (size_t i = 0; i < n; i++) active[i] = i;
+    for (size_t count = n, next = n; count > 1; count--, next++) {
+      uint64_t draw;
+      OK (crpx_rng_stream_range (&rng, count, &draw));
+      size_t a = active[draw];
+      active[draw] = active[count - 1];
+      OK (crpx_rng_stream_range (&rng, count - 1, &draw));
+      children[2 * (next - n)] = a;
+      children[2 * (next - n) + 1] = active[draw];
+      active[draw] = next;
+    }
+    crpx_tree *tree, *peer;
+    OK (crpx_tree_from_binary_history (n, children, 2 * n - 2, NULL, NULL, &tree));
+    size_t at = 0;
+    for (crpx_node_id v = 0; v < crpx_tree_node_count (tree); v++) {
+      if (v != crpx_tree_root (tree)) OK (crpx_tree_set_branch_length (tree, v, 1 + (v % 7)));
+      if (crpx_tree_first_child (tree, v) == CRPX_NODE_NONE) tips[at++] = v;
+    }
+    for (size_t i = n; i > 1; i--) {
+      uint64_t draw;
+      OK (crpx_rng_stream_range (&rng, i, &draw));
+      crpx_node_id swap = tips[i - 1];
+      tips[i - 1] = tips[draw];
+      tips[draw] = swap;
+    }
+    OK (crpx_tree_clone (tree, &peer));
+    OK (crpx_tree_swap_subtrees (peer, tips[0], tips[n - 1]));
+    OK (crpx_tree_set_branch_length (peer, tips[0], .75));
+    size_t count = trial % 2 ? n : (n > 2 ? n - 1 : n);
+    for (unsigned rooted = 0; rooted < 2; rooted++)
+      for (unsigned weighted = 0; weighted < 2; weighted++) {
+        crpx_tree_comparison *x, *y;
+        OK (crpx_tree_comparison_new (tree, tips, count, rooted, weighted, &x));
+        OK (crpx_tree_comparison_new (peer, tips, count, rooted, weighted, &y));
+        long double square = 0;
+        for (size_t i = 0; i < count; i++)
+          for (size_t j = 0; j < i; j++) {
+            double d = walk_coordinate (tree, tips[i], tips[j], weighted, rooted) -
+                       walk_coordinate (peer, tips[i], tips[j], weighted, rooted);
+            square += (long double)d * d;
+          }
+        double actual;
+        OK (crpx_tree_comparison_path_difference (x, y, weighted, &actual));
+        assert (fabs (actual - (double)sqrtl (square)) < 1e-10);
+        if (count == n) {
+          size_t expected;
+          crpx_tree_distance_result result;
+          OK (crpx_tree_rf_distance (tree, peer, rooted, &expected));
+          OK (crpx_tree_comparison_distance (x, y, &result));
+          assert (result.rf == expected);
+        }
+        crpx_tree_comparison_free (x);
+        crpx_tree_comparison_free (y);
+      }
+    crpx_tree_free (tree);
+    crpx_tree_free (peer);
+  }
+}
+
 static void
 compare_distances (void)
 {
@@ -240,6 +435,9 @@ int
 main (void)
 {
   compare_distances ();
+  check_path_scales ();
+  check_ou_scales ();
+  check_coordinate_cases ();
   regression ();
   gaussian_predictions ();
   quasi ();

@@ -2,7 +2,8 @@
    SPDX-License-Identifier: MIT */
 /*! \file phylogenetic_regression.h
    \brief Construct Brownian/OU trait covariances for the shared Gaussian regression API.
-   Felsenstein (1985), doi:10.1086/284325; Pagel (1999), doi:10.1038/44766. */
+   Felsenstein (1985), doi:10.1086/284325; Pagel (1999), doi:10.1038/44766; Hansen and Martins (1996), Evolution 50:1404–1417 (stationary OU
+   covariance). */
 #ifndef CURUPIXA_PHYLOGENETIC_REGRESSION_H
 #define CURUPIXA_PHYLOGENETIC_REGRESSION_H
 #include "tree.h"
@@ -21,7 +22,10 @@ typedef struct {
    Cij=root-to-MRCA length. lambda in [0,1] scales off-diagonals only. Optional errors add to the diagonal in units relative to the overall
    fitted diffusion variance. Tips are explicitly ordered, distinct leaves; subsets allow omission of missing observations without changing
    the tree. Errors and lengths must be finite and nonnegative. Reuse the returned factor in crpx_gaussian_regression() across
-   markers/responses. */
+   markers/responses. OU uses dimensionless alpha-scaled path sums, never subtraction of root heights; large shared ancestral lengths
+   therefore do not erase short local paths. Variance and correlation are combined in log space to retain representable extreme covariances.
+   OU observed covariance uses the same postorder pair accumulator as tree distances; prediction uses positive observation-to-node walks. OU
+   path preparation costs O(nodes*count + count^2) work and O(nodes + count^2) storage before the Gaussian factorisation. */
 void crpx_trait_covariance_options_init (crpx_trait_covariance_options *options);
 crpx_status crpx_phylogenetic_covariance (const crpx_tree *tree, const crpx_node_id *tips, size_t count,
                                           const crpx_trait_covariance_options *options, crpx_covariance **out);

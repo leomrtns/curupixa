@@ -2,7 +2,7 @@
    SPDX-License-Identifier: MIT */
 #include "tree_comparison.h"
 #include "tip_correspondence.h"
-#include "ancestry_index.h"
+#include "tree_paths_internal.h"
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
@@ -10,24 +10,73 @@ struct crpx_tree_comparison {
   size_t taxa, tree_tips, words, count;
   bool rooted, lengths;
   uint64_t *splits;
+  uint8_t *nontrivial;
   double *edge_lengths, *mrca_depth, *mrca_length, *path_depth, *path_length, *pendants;
 };
 typedef struct {
   const uint64_t *bits;
   size_t words;
   double length;
+  bool nontrivial;
 } split_record;
 static int compare_record (const void *first, const void *second);
 static crpx_status prepare_pair (const crpx_tree *first, const crpx_tree *second, bool rooted, bool lengths,
                                  crpx_tree_comparison **left, crpx_tree_comparison **right);
 static size_t bit_count (const uint64_t *bits, size_t words);
-static bool trivial (const crpx_tree_comparison *index, size_t row);
+
+/* Pack only off-diagonal coordinates: scoring never uses duplicated upper triangles or diagonal MRCA entries. */
+static size_t
+pair_index (size_t a, size_t b)
+{
+  if (a < b) { size_t swap = a; a = b; b = swap; }
+  return a % 2 ? a * ((a - 1) / 2) + b : (a / 2) * (a - 1) + b;
+}
+
+typedef struct {
+  crpx_tree_comparison *index;
+  const crpx_node_id *tips;
+  const uint32_t *depth;
+  const double *heights;
+  crpx_node_id root;
+  bool bridge;
+} comparison_paths;
+/* Coordinate storage is separate from the shared path traversal. No ancestry snapshot or per-pair ancestor query is needed. */
+static crpx_status
+store_coordinates (void *state, size_t a, size_t b, crpx_node_id ancestor, double length)
+{
+  comparison_paths *paths = state;
+  crpx_tree_comparison *index = paths->index;
+  size_t pair = pair_index (a, b);
+  index->path_depth[pair] = (double)paths->depth[paths->tips[a]] + paths->depth[paths->tips[b]] -
+                            2 * (double)paths->depth[ancestor] - (paths->bridge && ancestor == paths->root);
+  if (index->mrca_depth) index->mrca_depth[pair] = paths->depth[ancestor];
+  if (index->mrca_length) index->mrca_length[pair] = paths->heights[ancestor];
+  if (index->path_length) index->path_length[pair] = length;
+  return CRPX_OK;
+}
+static crpx_status
+prepare_paths (const crpx_tree *tree, const crpx_node_id *tips, const double *lengths, const double *heights,
+               const crpx_tree_workspace *traversal, crpx_tree_comparison *index)
+{
+  crpx_node_id root = crpx_tree_root (tree), first = crpx_tree_first_child (tree, root);
+  crpx_node_id second = first == CRPX_NODE_NONE ? CRPX_NODE_NONE : crpx_tree_next_sibling (tree, first);
+  comparison_paths paths = {
+      index,
+      tips,
+      crpx_tree_workspace_depth (traversal),
+      heights,
+      root,
+      !index->rooted && second != CRPX_NODE_NONE && crpx_tree_next_sibling (tree, second) == CRPX_NODE_NONE};
+  return crpx_private_tree_paths (tree, traversal, tips, index->taxa, lengths, NAN,
+                                  index->lengths ? CRPX_PATH_LENGTHS : 0, store_coordinates, &paths);
+}
 
 void
 crpx_tree_comparison_free (crpx_tree_comparison *index)
 {
   if (!index) return;
   free (index->splits);
+  free (index->nontrivial);
   free (index->edge_lengths);
   free (index->mrca_depth);
   free (index->mrca_length);
@@ -42,7 +91,6 @@ crpx_tree_comparison_new (const crpx_tree *tree, const crpx_node_id *tips, size_
 { /* Prepare coordinates once; none of the comparison functions below allocates memory. */
   crpx_tree_comparison *index = NULL;
   crpx_tree_workspace *traversal = NULL;
-  crpx_ancestry_index *ancestry = NULL;
   uint64_t *descendants = NULL;
   split_record *records = NULL;
   double *heights = NULL, *lengths = NULL;
@@ -59,12 +107,17 @@ crpx_tree_comparison_new (const crpx_tree *tree, const crpx_node_id *tips, size_
   if (!nodes || nodes > SIZE_MAX / sizeof (split_record) || nodes > SIZE_MAX / words / sizeof (uint64_t) ||
       taxa > SIZE_MAX / taxa / sizeof (double))
     return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
-  status = crpx_ancestry_index_new (tree, &ancestry);
-  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
+  status = crpx_tree_workspace_new (CRPX_TREE_WORKSPACE_TRAVERSAL | CRPX_TREE_WORKSPACE_DEPTH, &traversal);
+  if (status == CRPX_OK) status = crpx_tree_workspace_refresh (traversal, tree);
+  if (status != CRPX_OK) goto done;
   for (size_t i = 0; i < taxa; i++) {
-    if (!crpx_ancestry_index_is_leaf (ancestry, tips[i])) { status = CRPX_ERROR_INVALID_ARGUMENT; goto done; }
+    if (tips[i] >= nodes || crpx_tree_first_child (tree, tips[i]) != CRPX_NODE_NONE) {
+      status = CRPX_ERROR_INVALID_ARGUMENT;
+      goto done;
+    }
     for (size_t j = 0; j < i; j++) if (tips[i] == tips[j]) { status = CRPX_ERROR_INVALID_ARGUMENT; goto done; }
   }
+  size_t pairs = taxa % 2 ? taxa * ((taxa - 1) / 2) : (taxa / 2) * (taxa - 1);
   index = calloc (1, sizeof (*index));
   if (!index) { status = CRPX_ERROR_ALLOCATION; goto done; }
   index->taxa = taxa;
@@ -74,23 +127,24 @@ crpx_tree_comparison_new (const crpx_tree *tree, const crpx_node_id *tips, size_
   index->lengths = with_lengths;
   index->splits = calloc (nodes * words, sizeof (uint64_t));
   index->edge_lengths = calloc (nodes, sizeof (double));
-  index->mrca_depth = calloc (taxa * taxa, sizeof (double));
-  index->mrca_length = calloc (taxa * taxa, sizeof (double));
-  index->path_depth = calloc (taxa * taxa, sizeof (double));
-  index->path_length = calloc (taxa * taxa, sizeof (double));
-  index->pendants = calloc (taxa, sizeof (double));
+  index->nontrivial = calloc (nodes, 1);
+  if (rooted) index->mrca_depth = calloc (pairs ? pairs : 1, sizeof (double));
+  if (rooted && with_lengths) {
+    index->mrca_length = calloc (pairs ? pairs : 1, sizeof (double));
+    index->pendants = calloc (taxa, sizeof (double));
+  }
+  index->path_depth = calloc (pairs ? pairs : 1, sizeof (double));
+  if (with_lengths) index->path_length = calloc (pairs ? pairs : 1, sizeof (double));
   descendants = calloc (nodes * words, sizeof (uint64_t));
   records = calloc (nodes, sizeof (*records));
-  heights = calloc (nodes, sizeof (double));
+  if (rooted && with_lengths) heights = calloc (nodes, sizeof (double));
   lengths = calloc (nodes, sizeof (double));
-  if (!index->splits || !index->edge_lengths || !index->mrca_depth || !index->mrca_length || !index->path_depth ||
-      !index->path_length || !index->pendants || !descendants || !records || !heights || !lengths) {
+  if (!index->splits || !index->nontrivial || !index->edge_lengths || !index->path_depth || !descendants || !records ||
+      !lengths || (rooted && !index->mrca_depth) || (with_lengths && !index->path_length) ||
+      (rooted && with_lengths && (!index->mrca_length || !index->pendants || !heights))) {
     status = CRPX_ERROR_ALLOCATION;
     goto done;
   }
-  status = crpx_tree_workspace_new (CRPX_TREE_WORKSPACE_TRAVERSAL, &traversal);
-  if (status == CRPX_OK) status = crpx_tree_workspace_refresh (traversal, tree);
-  if (status != CRPX_OK) goto done;
   const crpx_node_id *preorder = crpx_tree_workspace_preorder (traversal);
   const crpx_node_id *postorder = crpx_tree_workspace_postorder (traversal);
   for (size_t i = 0; i < nodes; i++) {
@@ -101,30 +155,17 @@ crpx_tree_comparison_new (const crpx_tree *tree, const crpx_node_id *tips, size_
       if (status != CRPX_OK) goto done;
       if (!isfinite (lengths[node]) || lengths[node] < 0) { status = CRPX_ERROR_INVALID_ARGUMENT; goto done; }
     }
-    heights[node] = heights[parent] + lengths[node];
-    if (!isfinite (heights[node])) { status = CRPX_ERROR_OVERFLOW; goto done; }
+    if (heights) {
+      heights[node] = heights[parent] + lengths[node];
+      if (!isfinite (heights[node])) { status = CRPX_ERROR_OVERFLOW; goto done; }
+    }
   }
   for (size_t i = 0; i < taxa; i++) {
     descendants[(size_t)tips[i] * words + i / 64] |= UINT64_C (1) << (i % 64);
-    index->pendants[i] = lengths[tips[i]];
-    for (size_t j = 0; j <= i; j++) {
-      crpx_node_id ancestor;
-      status = crpx_ancestry_index_lca (ancestry, tips[i], tips[j], &ancestor);
-      if (status != CRPX_OK) goto done;
-      size_t coordinate = i * taxa + j;
-      index->mrca_depth[coordinate] = crpx_ancestry_index_depth (ancestry, ancestor);
-      index->mrca_length[coordinate] = heights[ancestor];
-      index->path_depth[coordinate] = (double)crpx_ancestry_index_depth (ancestry, tips[i]) +
-                                      crpx_ancestry_index_depth (ancestry, tips[j]) - 2 * index->mrca_depth[coordinate];
-      if (!rooted && i != j && ancestor == crpx_tree_root (tree)) {
-        crpx_node_id child = crpx_tree_first_child (tree, ancestor);
-        crpx_node_id sibling = crpx_tree_next_sibling (tree, child);
-        if (sibling != CRPX_NODE_NONE && crpx_tree_next_sibling (tree, sibling) == CRPX_NODE_NONE)
-          index->path_depth[coordinate] -= 1;
-      }
-      index->path_length[coordinate] = heights[tips[i]] + heights[tips[j]] - 2 * heights[ancestor];
-    }
+    if (index->pendants) index->pendants[i] = lengths[tips[i]];
   }
+  status = prepare_paths (tree, tips, lengths, heights, traversal, index);
+  if (status != CRPX_OK) goto done;
   for (size_t i = 0; i < nodes; i++) {
     crpx_node_id node = postorder[i], parent = crpx_tree_parent (tree, node);
     if (parent != CRPX_NODE_NONE)
@@ -141,7 +182,7 @@ crpx_tree_comparison_new (const crpx_tree *tree, const crpx_node_id *tips, size_
       for (size_t word = 0; word < words; word++) bits[word] = ~bits[word];
       if (taxa % 64) bits[words - 1] &= (UINT64_C (1) << (taxa % 64)) - 1;
     }
-    records[record_count++] = (split_record){bits, words, lengths[node]};
+    records[record_count++] = (split_record){bits, words, lengths[node], ones > 1 && (rooted || ones < taxa - 1)};
   }
   /* Sort once, combine unary/root duplicates, then merge ordered rows during scoring. */
   qsort (records, record_count, sizeof (*records), compare_record);
@@ -149,6 +190,7 @@ crpx_tree_comparison_new (const crpx_tree *tree, const crpx_node_id *tips, size_
     split_record record = records[position];
     if (!index->count || memcmp (index->splits + (index->count - 1) * words, record.bits, words * sizeof (uint64_t))) {
       memcpy (index->splits + index->count * words, record.bits, words * sizeof (uint64_t));
+      index->nontrivial[index->count] = record.nontrivial;
       index->count++;
     }
     index->edge_lengths[index->count - 1] += record.length;
@@ -158,7 +200,6 @@ crpx_tree_comparison_new (const crpx_tree *tree, const crpx_node_id *tips, size_
 done:
   crpx_tree_comparison_free (index);
   crpx_tree_workspace_free (traversal);
-  crpx_ancestry_index_free (ancestry);
   free (descendants);
   free (records);
   free (heights);
@@ -185,13 +226,13 @@ crpx_tree_comparison_distance (const crpx_tree_comparison *first, const crpx_tre
                               first->words * sizeof (uint64_t));
     double first_length = 0, second_length = 0;
     if (order <= 0) {
-      bool nontrivial = !trivial (first, left);
+      bool nontrivial = first->nontrivial[left];
       distance.first_splits += nontrivial;
       distance.rf += nontrivial && order < 0;
       first_length = first->edge_lengths[left++];
     }
     if (order >= 0) {
-      bool nontrivial = !trivial (second, right);
+      bool nontrivial = second->nontrivial[right];
       distance.second_splits += nontrivial;
       distance.rf += nontrivial && order > 0;
       second_length = second->edge_lengths[right++];
@@ -222,12 +263,12 @@ crpx_tree_comparison_kendall_colijn (const crpx_tree_comparison *first, const cr
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   long double squared = 0;
   for (size_t i = 0; i < first->taxa; i++) {
-    double terminal = lambda * (first->pendants[i] - second->pendants[i]);
+    double terminal = lambda ? lambda * (first->pendants[i] - second->pendants[i]) : 0;
     squared += (long double)terminal * terminal;
     for (size_t j = 0; j < i; j++) {
-      size_t position = i * first->taxa + j;
+      size_t position = pair_index (i, j);
       double difference = (1 - lambda) * (first->mrca_depth[position] - second->mrca_depth[position]) +
-                          lambda * (first->mrca_length[position] - second->mrca_length[position]);
+                          (lambda ? lambda * (first->mrca_length[position] - second->mrca_length[position]) : 0);
       squared += (long double)difference * difference;
     }
   }
@@ -248,7 +289,7 @@ crpx_tree_comparison_path_difference (const crpx_tree_comparison *first, const c
   const double *right = weighted ? second->path_length : second->path_depth;
   for (size_t i = 0; i < first->taxa; i++)
     for (size_t j = 0; j < i; j++) {
-      long double difference = left[i * first->taxa + j] - right[i * first->taxa + j];
+      long double difference = (long double)left[pair_index (i, j)] - right[pair_index (i, j)];
       squared += difference * difference;
     }
   double value = (double)sqrtl (squared);
@@ -316,10 +357,4 @@ bit_count (const uint64_t *bits, size_t words)
   for (size_t i = 0; i < words; i++)
     for (uint64_t word = bits[i]; word; word &= word - 1) count++;
   return count;
-}
-static bool
-trivial (const crpx_tree_comparison *index, size_t row)
-{
-  size_t count = bit_count (index->splits + row * index->words, index->words);
-  return count <= 1 || (!index->rooted && count >= index->taxa - 1);
 }

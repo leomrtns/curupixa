@@ -105,3 +105,34 @@ LCA queries now return directly for equal nodes or the storage root, without cha
 All completed paired score fields match the frozen baseline. Differential checks additionally matched 900 binary/polytomous tree pairs and 4,800 arbitrary packed-input comparisons, including recorded pruning traces and cutoff policies. The final root-only reconciliation shortcut separately matched all 292 corpus comparisons. Patristic values match independent path sums within floating-point tolerance; summation order can change rounding.
 dSPR/reconciliation retained heap size and allocation counts are unchanged. For a 500-tip random-tree matrix, peak usable heap fell from 1,028,032 to 1,022,176 bytes; its output matrix dominates both measurements. Matrix construction makes 12 allocation calls instead of 8 per evaluation, while running substantially faster. Nothing is added to ordinary tree objects. The independent 500-tip dSPR cases still exceed the 20-second process budget in both versions: this change does not solve that remaining problem.
 [Selected results](improvements/summary.csv) · [All initial trials](improvements/raw.csv) · [LCA ablation trials](improvements/reconciliation-trials.csv) · [Verification](improvements/verification.json) · [Commands](improvements/commands.jsonl). The score archive preserves repeated scientific outputs. The [patch](improvements/changes.diff.gz) and [source archive](improvements/comparison-source.tar.gz) preserve the comparison drivers and retained implementation; tests, installed-header checks and sanitizer results are recorded in the repository history.
+
+## Calculation review
+This follow-up compares revision `d3ea880` with the retained path/comparison review. It targets prepared tree comparisons, stationary OU numerical robustness and recoverable errors; it does not claim that every library algorithm was audited or accelerated. Public function signatures, rootedness policies and score definitions remain unchanged. Tests additionally cover huge shared ancestral lengths, explicit unit defaults, unary prefixes, alpha/length scale changes, observations-to-node prediction and dated-prior age overflow.
+
+The [calculation-review archive](improvements/calculation-review.tar.gz) contains the exact driver and implementation sources, input Newicks, build/run commands, five-repeat raw timings, medians/MADs, allocation measurements, score checks and regression examples. Compile the same `native-library-comparison/comparison-preparation.c` against the baseline and candidate static libraries; the archived `run.py` records the commands and CPU affinity. All 66 completed benchmark groups agree within the stated floating-point tolerance; 18 weighted cases also compare directly summed paths. The C suite independently exercises 360 shuffled/subset coordinate cases, existing polytomy fixtures and extreme scales.
+
+The figures below are medians in microseconds for 500 tips and weighted unrooted preparations. They are native API timings on one shared host and one generated corpus per shape (seed 983), with five process repetitions pinned to one CPU. Preparation constructs/frees one comparison snapshot; comparison reuses two snapshots. Allocation-wrapped runs are separate and their timings are excluded. Small time differences and any apparent general speedup in standalone matrix/OU controls should not be generalised.
+
+| Operation | Shape | Baseline µs | Retained µs | Speedup |
+| --- | --- | ---: | ---: | ---: |
+| Prepare comparison | balanced | 6763.31 | 2409.94 | 2.81× |
+| Prepare comparison | random | 11009.23 | 2643.17 | 4.17× |
+| Prepare comparison | caterpillar | 9054.22 | 3743.23 | 2.42× |
+| Compare prepared splits | balanced | 36.67 | 14.70 | 2.49× |
+| Compare prepared splits | random | 47.60 | 15.84 | 3.00× |
+| Compare prepared splits | caterpillar | 175.19 | 19.17 | 9.14× |
+| Compare prepared paths | balanced | 401.34 | 358.93 | 1.12× |
+| Compare prepared paths | random | 374.06 | 434.26 | 0.86× |
+| Compare prepared paths | caterpillar | 416.63 | 393.91 | 1.06× |
+| Patristic matrix control | balanced | 614.54 | 443.66 | 1.39× |
+| Patristic matrix control | random | 579.31 | 587.62 | 0.99× |
+| Patristic matrix control | caterpillar | 1077.22 | 1083.55 | 0.99× |
+| OU covariance/factor control | balanced | 67018.14 | 58614.29 | 1.14× |
+| OU covariance/factor control | random | 74545.80 | 53359.39 | 1.40× |
+| OU covariance/factor control | caterpillar | 66006.33 | 58528.43 | 1.13× |
+
+For the 500-tip random case, the two retained weighted unrooted indices occupy about 16.18 MB → 4.14 MB after subtracting the common input footprint. Additional peak heap during one preparation is 8.23 MB → 2.20 MB. Packed off-diagonal coordinates and omission of unused KC/length arrays account for this reduction; ordinary tree structs are unchanged. Cached trivial-split classification removes repeated bit counting from comparisons. These are GNU allocation-wrapper usable-byte observations, excluding allocator metadata and RSS.
+
+The rejected consolidation trials are retained as exploratory timing records in the archive. Routing ordinary patristic matrices through the general selected-node collector caused regressions; their dedicated direct-write loop was kept, with the common collector used for unary-prefix handling. The final driver excludes unrelated comparison preparations from matrix/OU controls, because freeing their differently sized arrays changes glibc's mmap threshold and confounds allocation timings. The standalone controls are mixed, and packed path-norm scoring is not claimed uniformly faster.
+
+Numerically, the baseline returned a path difference of zero instead of one below a `1e20` shared edge, and an OU covariance of 0.5 instead of `0.5*exp(-3)`. Explicit unit-length fallback also emitted error callbacks despite returning success. These regressions are corrected and reproduced by the archived small C consumer. Allocation-failure injection checks that constructors return NULL and free partial state. GCC's analyser reported no findings in the changed comparison/covariance units; full regression, installed-header and sanitizer checks complement this targeted analysis. Remaining performance priorities include reusable patristic scratch, proposal-local preparations and the separately documented distant-tree dSPR cases.

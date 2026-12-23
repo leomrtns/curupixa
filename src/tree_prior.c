@@ -136,6 +136,7 @@ crpx_tree_prior_log_density (const crpx_tree_prior *prior, const crpx_tree *tree
       if (status != CRPX_OK) goto done;
       if (length <= 0 || !isfinite (length)) { status = CRPX_ERROR_INVALID_ARGUMENT; goto done; }
       double candidate = ages[child] + length;
+      if (!isfinite (candidate)) { status = CRPX_ERROR_OVERFLOW; goto done; }
       if (!first && fabs (candidate - ages[node]) > 1e-9 * fmax (1, candidate)) {
         status = CRPX_ERROR_INVALID_ARGUMENT;
         goto done;

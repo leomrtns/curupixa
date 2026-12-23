@@ -17,7 +17,12 @@ typedef struct {
 } crpx_tree_distance_result;
 /* tips lists distinct leaves in common taxon order. Other leaves remain in the input tree but do not contribute coordinates; this choice is
    explicit, never inferred by intersecting labels. Complete nonnegative lengths required when with_lengths=true. root stem ignored. Unary
-   split lengths are summed; the two sides of a binary storage root are combined for unrooted comparisons. */
+   split lengths are summed; the two sides of a binary storage root are combined for unrooted comparisons. Pair coordinates are computed
+   together in postorder using direct nonnegative path sums, avoiding cancellation below large shared root paths. Requested-pair arrays use
+   packed off-diagonal storage; unrooted preparations omit rooted KC coordinates, and with_lengths=false omits weighted coordinates.
+   Preparation takes O(nodes*taxa + taxa^2 + nodes*log(nodes)*ceil(taxa/64)) worst-case work and O(nodes*ceil(taxa/64) + taxa^2) storage.
+   Unrooted preparations need representable selected path lengths, not representable absolute root distances. Rooted preparations also need
+   representable root distances for KC. Input trees are not retained or modified. */
 crpx_status crpx_tree_comparison_new (const crpx_tree *tree, const crpx_node_id *tips, size_t taxa, bool rooted,
                                       bool with_lengths, crpx_tree_comparison **out);
 void crpx_tree_comparison_free (crpx_tree_comparison *comparison);

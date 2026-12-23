@@ -4,6 +4,7 @@
 /* Calculate ancestor queries, path lengths and rooted or unrooted RF distances. */
 #include "topology_distance.h"
 #include "hashtable.h"
+#include "tree_paths_internal.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -39,9 +40,7 @@ crpx_tree_lca (const crpx_tree *tree, crpx_node_id first, crpx_node_id second, c
 static crpx_status
 edge_length (const crpx_tree *tree, crpx_node_id node, double missing_length, double *result)
 {
-  crpx_status status = crpx_tree_branch_length (tree, node, result);
-  if (status == CRPX_ERROR_NOT_FOUND && isfinite (missing_length)) { *result = missing_length; return CRPX_OK; }
-  return CRPX_REPORT_STATUS (status);
+  return crpx_private_tree_edge (tree, node, missing_length, result);
 }
 
 crpx_status
@@ -70,11 +69,55 @@ crpx_tree_patristic_distance (const crpx_tree *tree, crpx_node_id first, crpx_no
   return CRPX_OK;
 }
 
+static crpx_status
+store_patristic (void *matrix, size_t a, size_t b, crpx_node_id ancestor, double length)
+{
+  (void)ancestor;
+  return crpx_distance_matrix_set (matrix, a, b, length);
+}
+/* Unary storage-root prefixes do not contribute to pair distances. The general collector validates their annotations but does not
+   accumulate those irrelevant lengths. Ordinary trees keep the dedicated direct-write loop, avoiding a measured consolidation cost. */
+static crpx_status
+patristic_unary_root (const crpx_tree *tree, double missing_length, crpx_distance_matrix_t *result,
+                      crpx_node_id **leaf_order)
+{
+  size_t tips = crpx_tree_leaf_count (tree);
+  if (tips > SIZE_MAX / sizeof (crpx_node_id)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  crpx_tree_workspace *workspace = NULL;
+  crpx_node_id *leaves = NULL;
+  crpx_distance_matrix_t matrix = NULL;
+  crpx_status status = crpx_tree_workspace_new (CRPX_TREE_WORKSPACE_TRAVERSAL, &workspace);
+  if (status == CRPX_OK) status = crpx_tree_workspace_refresh (workspace, tree);
+  if (status != CRPX_OK) goto done;
+  leaves = malloc (tips * sizeof (*leaves));
+  if (!leaves) { status = CRPX_ERROR_ALLOCATION; goto done; }
+  for (size_t v = 0, i = 0; v < crpx_tree_node_count (tree); v++)
+    if (crpx_tree_first_child (tree, (crpx_node_id)v) == CRPX_NODE_NONE) leaves[i++] = (crpx_node_id)v;
+  status = crpx_distance_matrix_new (tips, &matrix);
+  if (status == CRPX_OK)
+    status = crpx_private_tree_paths (tree, workspace, leaves, tips, NULL, missing_length, CRPX_PATH_LENGTHS,
+                                      store_patristic, matrix);
+  if (status == CRPX_OK) {
+    *result = matrix;
+    matrix = NULL;
+    if (leaf_order) { *leaf_order = leaves; leaves = NULL; }
+  }
+done:
+  crpx_tree_workspace_free (workspace);
+  free (leaves);
+  crpx_distance_matrix_free (matrix);
+  return CRPX_REPORT_STATUS (status);
+}
+
 /* Descendant leaf lists let each tip pair be written exactly once, where its two paths first meet. A list's stored tail bounds it even
    after a later ancestor concatenates it with another subtree. Distances belong to active lists and are advanced by one incoming edge. */
-crpx_status
-crpx_tree_patristic_matrix (const crpx_tree *tree, double missing_length, crpx_distance_matrix_t *result,
-                            crpx_node_id **leaf_order)
+/* Isolate the measured all-tip loop from uncommon dispatch paths; this hint does not change correctness. */
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__ ((noinline))
+#endif
+static crpx_status
+patristic_all_tips (const crpx_tree *tree, double missing_length, crpx_distance_matrix_t *result,
+                    crpx_node_id **leaf_order)
 {
   crpx_distance_matrix_t matrix = NULL;
   crpx_tree_workspace *workspace = NULL;
@@ -155,6 +198,21 @@ finished:
     free (leaves);
   }
   return CRPX_REPORT_STATUS (status);
+}
+
+crpx_status
+crpx_tree_patristic_matrix (const crpx_tree *tree, double missing_length, crpx_distance_matrix_t *result,
+                            crpx_node_id **leaf_order)
+{
+  if (!result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  *result = NULL;
+  if (leaf_order) *leaf_order = NULL;
+  if (!tree || isinf (missing_length) || (!isnan (missing_length) && missing_length < 0))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  crpx_node_id first = crpx_tree_first_child (tree, crpx_tree_root (tree));
+  if (first != CRPX_NODE_NONE && crpx_tree_next_sibling (tree, first) == CRPX_NODE_NONE)
+    return patristic_unary_root (tree, missing_length, result, leaf_order);
+  return patristic_all_tips (tree, missing_length, result, leaf_order);
 }
 
 void

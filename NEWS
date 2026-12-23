@@ -1,3 +1,13 @@
+Stable path calculations and leaner prepared comparisons
+
+Prepared comparisons and stationary OU covariance now share a specialised
+positive-path accumulator; patristic matrices retain their measured hot loop. Packed, mode-specific comparison coordinates
+reduce memory; cached split classifications avoid repeated bit counting. Public
+signatures and score definitions are unchanged. Short local paths below large
+ancestral edges are retained, and OU scales/combines lengths and variance safely.
+Explicit patristic defaults no longer log errors on successful imputation. Dated
+tree-prior age overflow now returns an error without publishing a score.
+
 Branch-length assignment and representative preservation
 
 Added tree_lengths.h: copy-based unit/sum-one transformations, prepared conditional

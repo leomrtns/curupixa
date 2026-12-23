@@ -547,9 +547,37 @@ test_patristic_merges (void)
     }
 }
 
+static size_t fallback_errors;
+static void
+record_fallback_error (void *state, crpx_status status, const char *file, int line, const char *function)
+{
+  (void)state;
+  (void)file;
+  (void)line;
+  (void)function;
+  if (status != CRPX_OK) fallback_errors++;
+}
+static void
+check_explicit_fallback (void)
+{
+  crpx_tree *tree;
+  OK (crpx_tree_from_newick ("(A,B,C);", &tree, NULL));
+  crpx_status_handler old = crpx_status_set_handler (record_fallback_error, NULL);
+  double distance;
+  crpx_distance_matrix_t matrix;
+  OK (crpx_tree_patristic_distance (tree, 1, 2, 1, &distance));
+  CHECK (distance == 2);
+  OK (crpx_tree_patristic_matrix (tree, 1, &matrix, NULL));
+  crpx_distance_matrix_free (matrix);
+  CHECK (fallback_errors == 0);
+  crpx_status_set_handler (old.callback, old.user_data);
+  crpx_tree_free (tree);
+}
+
 int
 main (void)
 {
+  check_explicit_fallback ();
   test_patristic_merges ();
   test_rf ();
   test_distances ();

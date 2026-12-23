@@ -81,4 +81,4 @@ if BUILD_INFERENCE
 otherinclude_HEADERS += $(inference_headers)
 endif
 
-EXTRA_DIST = reconciliation_graph_internal.h
+EXTRA_DIST = reconciliation_graph_internal.h tree_paths_internal.h

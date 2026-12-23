@@ -12,9 +12,21 @@ uniform (void *state)
 {
   return crpx_rng_stream_double (state);
 }
+static void
+check_age_overflow (void)
+{
+  crpx_tree *tree;
+  OK (crpx_tree_from_newick ("((A:1e308,B:1e308):1e308,(C:1e308,D:1e308):1e308);", &tree, NULL));
+  crpx_tree_prior prior = {CRPX_TREE_PRIOR_YULE, 1, 0, 1e308, 1};
+  double score = 17;
+  assert (crpx_tree_prior_log_density (&prior, tree, &score) == CRPX_ERROR_OVERFLOW && score == 17);
+  crpx_tree_free (tree);
+}
+
 int
 main (void)
 {
+  check_age_overflow ();
   crpx_rng_stream stream;
   crpx_rng_stream_init (&stream, 42, 0);
   for (unsigned kind = 0; kind < 4; kind++)
