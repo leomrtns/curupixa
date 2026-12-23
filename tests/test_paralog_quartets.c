@@ -71,9 +71,89 @@ check_family (const char *newick, bool two_loci, bool pectinate)
   crpx_tree_free (star);
 }
 
+#include "species_projection.h"
+#include <math.h>
+static void
+projection (void)
+{
+  size_t map[] = {0, 1, 2, 3, 4, 4};
+  crpx_bipartition_t bits;
+  OK (crpx_bipartition_new (6, &bits));
+  OK (crpx_bipartition_set (bits, 0, true));
+  OK (crpx_bipartition_set (bits, 1, true));
+  OK (crpx_bipartition_set (bits, 4, true));
+  crpx_species_splits *s;
+  OK (crpx_species_split_project (bits, map, 6, CRPX_SPLIT_OMIT_SHARED, &s));
+  assert (s->count == 1 && crpx_bipartition_count (s->rows[0].first) == 2 &&
+          crpx_bipartition_count (s->rows[0].second) == 2);
+  crpx_species_splits_free (s);
+  OK (crpx_species_split_project (bits, map, 6, CRPX_SPLIT_REJECT_SHARED, &s));
+  assert (!s->count);
+  crpx_species_splits_free (s);
+  crpx_bipartition_free (bits);
+  crpx_tree *t;
+  OK (crpx_tree_from_newick ("[&U](((A,B),E1),E2,(C,D));", &t, NULL));
+  crpx_node_id tips[] = {leaf (t, "A"), leaf (t, "B"), leaf (t, "C"), leaf (t, "D"), leaf (t, "E1"), leaf (t, "E2")};
+  crpx_splitset *set;
+  OK (crpx_splitset_from_tree (t, tips, 6, &set));
+  OK (crpx_species_splits_project (set, map, 6, CRPX_SPLIT_OMIT_SHARED, &s));
+  assert (s->count == 3);
+  crpx_species_splits_free (s);
+  map[4] = map[5] = SIZE_MAX;
+  OK (crpx_species_splits_project (set, map, 6, CRPX_SPLIT_OMIT_SHARED, &s));
+  assert (s->count == 1 && s->rows[0].multiplicity == 3);
+  crpx_species_splits_free (s);
+  crpx_splitset_free (set);
+  crpx_tree_free (t);
+  crpx_family_distances *f;
+  OK (crpx_family_distances_new (3, &f));
+  crpx_distance_matrix_t g, h, m;
+  OK (crpx_distance_matrix_new (4, &g));
+  OK (crpx_distance_matrix_new (2, &h));
+  OK (crpx_distance_matrix_new (3, &m));
+  size_t copies[] = {0, 0, 1, 1};
+  for (size_t i = 2; i < 4; i++)
+    for (size_t j = 0; j < 2; j++) OK (crpx_distance_matrix_set (g, i, j, 2 * (2 * (i - 2) + j + 1)));
+  OK (crpx_distance_matrix_set (h, 0, 1, 10));
+  bool paralogs;
+  OK (crpx_family_distances_add (f, g, copies, 1, &paralogs));
+  assert (paralogs);
+  OK (crpx_family_distances_add (f, h, map, 1, &paralogs));
+  assert (!paralogs);
+  double expected[] = {7.5, 5, 6, 2, 6, 2};
+  for (int i = 0; i < 6; i++) {
+    size_t coverage[3];
+    double v;
+    OK (crpx_family_distances_export (f, i / 2, i % 2, m, coverage));
+    assert (coverage[0] == 2 && coverage[1] == 0);
+    OK (crpx_distance_matrix_get (m, 0, 1, &v));
+    assert (v == expected[i]);
+    OK (crpx_distance_matrix_get (m, 2, 1, &v));
+    assert (isnan (v));
+  }
+  crpx_family_distances_free (f);
+  /* The single-copy history must survive the first allocation of copy-specific statistics. */
+  OK (crpx_family_distances_new (3, &f));
+  OK (crpx_family_distances_add (f, h, map, 3, NULL));
+  OK (crpx_family_distances_add (f, g, copies, 1, NULL));
+  OK (crpx_family_distances_add (f, g, copies, 0, NULL));
+  OK (crpx_family_distances_export (f, CRPX_FAMILY_MINIMUM, CRPX_ACROSS_MEAN, m, NULL));
+  double value;
+  OK (crpx_distance_matrix_get (m, 1, 0, &value));
+  assert (value == 8);
+  OK (crpx_family_distances_export (f, CRPX_FAMILY_POOLED, CRPX_ACROSS_MEAN, m, NULL));
+  OK (crpx_distance_matrix_get (m, 1, 0, &value));
+  assert (fabs (value - 50.0 / 7) < 1e-12);
+  crpx_family_distances_free (f);
+  crpx_distance_matrix_free (m);
+  crpx_distance_matrix_free (g);
+  crpx_distance_matrix_free (h);
+}
+
 int
 main (void)
 {
+  projection ();
   check_family ("(((A1,A2),B),(C,D));", false, false);
   check_family ("((((A1,A2),B),C),D);", false, true);
   check_family ("(((A1,B1),(C1,D1)),((A2,B2),(C2,D2)));", true, false);

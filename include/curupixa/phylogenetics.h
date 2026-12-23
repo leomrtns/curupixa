@@ -26,6 +26,7 @@
 #include "tree_representatives.h"
 #include "gff3_format.h"
 #include "kmerhash.h"
+#include "minimum_evolution.h"
 #include "dna.h"
 #include "sequence_io.h"
 #include "sequence_hash.h"

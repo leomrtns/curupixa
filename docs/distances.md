@@ -6,6 +6,7 @@ For one pair with matching labels start with RF. Use [mapped distances](paralogs
 
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
+| [Balanced minimum evolution](#balanced-minimum-evolution) | [minimum_evolution.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/minimum_evolution.h) | `crpx_bme_score()`, `crpx_bme_optimise_nni()` |
 | [RF and path lengths](#path-matrices) | [topology_distance.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/topology_distance.h), [distance_matrix.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/distance_matrix.h) | `crpx_tree_rf_distance()`, `crpx_tree_patristic_matrix()` |
 | [Branch scores, path difference and KC](#tree-comparisons) | [tree_comparison.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_comparison.h), [tip_correspondence.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tip_correspondence.h) | `crpx_tip_correspondence_new()`, `crpx_tree_comparison_new()` |
 | [Split RF and assignment](#choosing-a-distance) | [bipartition.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/bipartition.h), [splitset_distances.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/splitset_distances.h) | `crpx_splitset_from_tree()`, `crpx_splitset_compare()` |
@@ -187,3 +188,26 @@ BioNJ follows the variance reduction in [Gascuel (1997)](https://academic.oup.co
 | Header | Entry points | Behaviour |
 | --- | --- | --- |
 | [upgma.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/upgma.h) | `crpx_tree_upgma()`, `crpx_tree_single_linkage()`, `crpx_tree_complete_linkage()`, `crpx_tree_from_dendrogram()`, `crpx_tree_neighbour_joining()`, `crpx_tree_bionj()` | Read-only complete finite matrices and copied labels. All three linkage methods return rooted hierarchies in quadratic time/storage; NJ/BioNJ return unrooted trees in cubic time/quadratic storage. Negative-limb preservation or clamping is explicit; clamping can change patristic distances. |
+
+## Balanced minimum evolution
+
+Supply a complete finite distance matrix and one leaf ID per row. Both calls use unrooted topology, accepting either logical rooting. Internal vertices must have degree three except for an optional degree-two storage root. A multifurcation gives UNSUPPORTED. The Pauplin score sums $2^{-h_{ij}}d_{ij}$ over unordered leaf pairs, where $h_{ij}$ counts internal vertices on the path after suppressing the storage root. Existing lengths do not enter this criterion.
+
+```c
+#include <curupixa/phylogenetics.h>
+
+/* Query a fixed topology before deciding whether to search its NNI neighbourhood. */
+crpx_status improve (const crpx_tree *tree, const crpx_node_id *order,
+                     crpx_distance_matrix_t matrix, double *initial,
+                     crpx_tree **best, crpx_bme_result *result)
+{
+  crpx_status s = crpx_bme_score (tree, order, matrix, initial);
+  if (s) return s;
+  return crpx_bme_optimise_nni (tree, order, matrix, 20, best, result);
+}
+```
+
+Balanced averages give both children weight one half. For an edge AB|CD, interchanging A and C decreases the score by $(D_{AB}+D_{CD}-D_{BC}-D_{AD})/4$, where D averages over the adjacent subtrees. A postorder table supplies descendant averages and the ancestor path supplies the outside average. Each pass costs $O(n^2)$ time and storage. Search takes the best improving move until the move budget or a local optimum within numerical tolerance. Inspect `result->local_optimum`. The owned output is unrooted with stable IDs and labels. Reassess internal labels after rearrangement and [fit lengths](rooting.md#fitting-a-fixed-topology) separately. Free the output with `crpx_tree_free()`.
+
+- [Pauplin (2000)](https://doi.org/10.1007/s002390010075) derives tree length from leaf distances.
+- [Lefort et al. (2015)](https://doi.org/10.1093/molbev/msv150) discuss balanced minimum evolution and topology search in FastME.

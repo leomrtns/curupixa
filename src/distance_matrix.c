@@ -4,6 +4,7 @@
 /* Store symmetric pairwise distances and summarise observations from gene copies by species. */
 #include "distance_matrix.h"
 #include <math.h>
+#include <float.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -228,5 +229,69 @@ crpx_species_distances_export (const struct crpx_species_distances_struct *dista
     matrix->values[i] = !distances->pairs[i].count ? NAN
                         : use_minimum              ? distances->pairs[i].minimum
                                                    : distances->pairs[i].mean;
+  return CRPX_OK;
+}
+
+static double
+completion (const struct crpx_distance_matrix_struct *d, size_t i, size_t j, crpx_completion_method method)
+{
+  long double best = INFINITY;
+  for (size_t k = 0; k < d->size; k++) {
+    if (k == i || k == j) continue;
+    double a = d->values[pair_index (i, k)], b = d->values[pair_index (j, k)];
+    if (isnan (a) || isnan (b)) continue;
+    if (method != CRPX_COMPLETE_FOUR_POINT) {
+      long double candidate = method == CRPX_COMPLETE_PATH ? (long double)a + b : fmax (a, b);
+      if (candidate < best) best = candidate;
+      continue;
+    }
+    /* For additive data the two largest quartet sums coincide. Each witnessed
+   quartet bounds ij from above. A resolving witness attains the bound. */
+    for (size_t l = 0; l < k; l++) {
+      if (l == i || l == j) continue;
+      double c = d->values[pair_index (i, l)], e = d->values[pair_index (j, l)], f = d->values[pair_index (k, l)];
+      if (isnan (c) || isnan (e) || isnan (f)) continue;
+      long double upper = fmaxl ((long double)a + e, (long double)b + c) - f;
+      if (upper >= 0 && upper < best) best = upper;
+    }
+  }
+  return best > DBL_MAX ? NAN : (double)best;
+}
+crpx_status
+crpx_distance_matrix_complete (const struct crpx_distance_matrix_struct *source, crpx_completion_method method,
+                               size_t rounds, crpx_distance_matrix_t *out, size_t *remaining)
+{
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  *out = NULL;
+  if (!source || !remaining || !rounds || (unsigned)method > CRPX_COMPLETE_PATH)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  crpx_distance_matrix_t copy;
+  crpx_status s = crpx_distance_matrix_clone (source, &copy);
+  if (s) return s;
+  double *next = copy->count ? malloc (copy->count * sizeof (double)) : NULL;
+  if (copy->count && !next) {
+    crpx_distance_matrix_free (copy);
+    return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+  }
+  size_t missing = 0;
+  for (size_t t = 0; t < copy->count; t++) missing += isnan (copy->values[t]);
+  while (rounds-- && missing) {
+    size_t before = missing;
+    for (size_t i = 1, t = 0; i < copy->size; i++)
+      for (size_t j = 0; j < i; j++, t++) {
+        next[t] = copy->values[t];
+        if (isnan (next[t])) {
+          next[t] = completion (copy, i, j, method);
+          if (isfinite (next[t])) missing--;
+        }
+      }
+    double *old = copy->values;
+    copy->values = next;
+    next = old;
+    if (before == missing) break;
+  }
+  free (next);
+  *remaining = missing;
+  *out = copy;
   return CRPX_OK;
 }

@@ -45,6 +45,17 @@ crpx_status crpx_species_distances_add_genes (crpx_species_distances_t distances
 crpx_status crpx_species_distances_export (const struct crpx_species_distances_struct *distances,
                                            crpx_distance_matrix_t matrix, int use_minimum);
 
+
+typedef enum { CRPX_COMPLETE_ULTRAMETRIC, CRPX_COMPLETE_FOUR_POINT, CRPX_COMPLETE_PATH } crpx_completion_method;
+/* Clone the matrix and fill NaN entries in synchronous rounds, preserving observations.
+   For a missing ij use common neighbours k. ULTRAMETRIC minimises max(ik,jk),
+   PATH minimises ik+jk. FOUR_POINT uses quartet upper bounds and needs a second
+   neighbour l with known kl. O(rounds*n^3) or O(rounds*n^4) for quartets.
+   Unresolved entries remain NaN. Inspect *remaining before reconstruction. */
+crpx_status crpx_distance_matrix_complete (const struct crpx_distance_matrix_struct *source,
+                                           crpx_completion_method method, size_t rounds, crpx_distance_matrix_t *out,
+                                           size_t *remaining);
+
 #ifdef __cplusplus
 }
 #endif

@@ -11,7 +11,7 @@
 
 struct crpx_tree_length_model {
   size_t taxa, words, features, capacity;
-  bool rooted, from_matrix;
+  bool rooted, from_matrix, incomplete;
   crpx_tree_length_method method;
   char **names;
   crpx_hashtable_t table;
@@ -89,7 +89,7 @@ metric (const crpx_tree *t, crpx_tree_length_policy policy, bool *unit, double *
     *unit = true;
     sum = edges;
     crpx_diagnostic_message (CRPX_DIAGNOSTIC_INFO, __FILE__, __LINE__, __func__,
-                             "No edge lengths supplied: explicitly using one per stored non-root edge");
+                             "Using the requested unit-length fallback for a tree without edge lengths");
   }
   if (sum > DBL_MAX) return CRPX_ERROR_OVERFLOW;
   *total = (double)sum;
@@ -237,6 +237,11 @@ add_distances (crpx_tree_length_model *m, const struct crpx_distance_matrix_stru
       double value, previous;
       status = crpx_distance_matrix_get (d, i, j, &value);
       if (status != CRPX_OK) break;
+      if (m->incomplete && isnan (value)) {
+        status = crpx_distance_matrix_set (m->distances, id[i], id[j], NAN);
+        if (status != CRPX_OK) break;
+        continue;
+      }
       if (!isfinite (value)) { status = CRPX_ERROR_INVALID_ARGUMENT; break; }
       status = crpx_distance_matrix_get (m->distances, id[i], id[j], &previous);
       if (status != CRPX_OK) break;
@@ -259,8 +264,8 @@ prepare_distances (crpx_tree_length_model *m)
   return status;
 }
 
-crpx_status
-crpx_tree_length_model_new_from_distances (const struct crpx_distance_matrix_struct *d,
+static crpx_status
+prepare_matrix_model (bool incomplete, const struct crpx_distance_matrix_struct *d,
                                            const char *const *labels, crpx_tree_length_method method,
                                            crpx_tree_length_model **out)
 {
@@ -273,6 +278,7 @@ crpx_tree_length_model_new_from_distances (const struct crpx_distance_matrix_str
   if (!m) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   m->method = method;
   m->from_matrix = true;
+  m->incomplete = incomplete;
   m->taxa = crpx_distance_matrix_size (d);
   m->words = (m->taxa + 63) / 64;
   m->names = calloc (m->taxa, sizeof (*m->names));
@@ -293,6 +299,20 @@ crpx_tree_length_model_new_from_distances (const struct crpx_distance_matrix_str
   if (status == CRPX_OK) *out = m;
   else crpx_tree_length_model_free (m);
   return CRPX_REPORT_STATUS (status);
+}
+
+crpx_status
+crpx_tree_length_model_new_from_distances (const struct crpx_distance_matrix_struct *d, const char *const *labels,
+                                           crpx_tree_length_method method, crpx_tree_length_model **out)
+{
+  return prepare_matrix_model (false, d, labels, method, out);
+}
+
+crpx_status
+crpx_tree_length_model_new_from_observations (const struct crpx_distance_matrix_struct *d, const char *const *labels,
+                                              crpx_tree_length_method method, crpx_tree_length_model **out)
+{
+  return prepare_matrix_model (true, d, labels, method, out);
 }
 
 crpx_status
@@ -441,22 +461,34 @@ crpx_tree_length_model_assign (const crpx_tree_length_model *m, const crpx_tree 
   } else {
     if (m->taxa > SIZE_MAX / (m->taxa - 1 ? m->taxa - 1 : 1)) { status = CRPX_ERROR_OVERFLOW; goto done; }
     size_t rows = m->taxa * (m->taxa - 1) / 2;
+    const double *y = crpx_distance_matrix_data (m->distances, NULL);
+    size_t pairs = rows;
+    if (m->incomplete)
+      for (size_t i = 0; i < pairs; ++i) if (isnan (y[i])) --rows;
     if (!f.groups || rows < f.groups) { status = CRPX_ERROR_UNSUPPORTED; goto done; }
     if (rows > SIZE_MAX / f.groups / sizeof (double)) { status = CRPX_ERROR_OVERFLOW; goto done; }
     a = malloc (rows * f.groups * sizeof (*a));
-    const double *y = crpx_distance_matrix_data (m->distances, NULL);
-    if (!a || !y) { status = CRPX_ERROR_ALLOCATION; goto done; }
+    double *observed = NULL;
+    if (rows < pairs) observed = malloc (rows * sizeof (*observed));
+    if ((rows < pairs && !observed) || !a || !y) { free (observed); status = CRPX_ERROR_ALLOCATION; goto done; }
     /* A column is the cut indicator for one identifiable split. Grouping removed root/unary duplicate columns before QR. */
-    size_t row = 0;
+    size_t row = 0, pair = 0;
     for (size_t i = 0; i < m->taxa; i++)
-      for (size_t j = 0; j < i; j++, row++) {
+      for (size_t j = 0; j < i; j++, pair++) {
+        if (observed) {
+          if (isnan (y[pair])) continue;
+          observed[row] = y[pair];
+        }
         for (size_t g = 0; g < f.groups; g++) {
           const uint64_t *bits = f.masks + g * m->words;
           a[row * f.groups + g] = ((bits[i / 64] >> (i % 64)) & 1) != ((bits[j / 64] >> (j % 64)) & 1);
         }
+        ++row;
       }
+    if (observed) y = observed;
     status = m->method == CRPX_LENGTHS_NNLS ? crpx_nnls (a, rows, f.groups, y, fit)
                                             : crpx_lstsq (a, rows, f.groups, y, fit);
+    free (observed);
     if (status != CRPX_OK) goto done;
     bool negative = false;
     for (size_t g = 0; g < f.groups; g++) if (fit[g] < 0) negative = true;
@@ -478,4 +510,74 @@ done:
   free (fit);
   free (a);
   return CRPX_REPORT_STATUS (status);
+}
+
+crpx_status
+crpx_tree_lengths_transform (const crpx_tree *tree, crpx_tree_scale mode, double epsilon,
+                             crpx_tree_length_policy missing, crpx_tree **out, double *divisor)
+{
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  *out = NULL;
+  if (!tree || (unsigned)mode > CRPX_SCALE_BOUNDED || (unsigned)missing > CRPX_LENGTHS_UNIT_IF_ABSENT || epsilon < 0 ||
+      !isfinite (epsilon))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  double total = 0;
+  bool unit = false;
+  crpx_status s = metric (tree, missing, &unit, &total);
+  if (s) return CRPX_REPORT_STATUS (s);
+  size_t nodes = crpx_tree_node_count (tree);
+  crpx_node_id root = crpx_tree_root (tree);
+  crpx_node_id a = crpx_tree_first_child (tree, root),
+               b = a == CRPX_NODE_NONE ? CRPX_NODE_NONE : crpx_tree_next_sibling (tree, a);
+  bool split = !crpx_tree_is_rooted (tree) && b != CRPX_NODE_NONE && crpx_tree_next_sibling (tree, b) == CRPX_NODE_NONE;
+  if (!split) a = b = CRPX_NODE_NONE;
+  if (unit && split) {
+    total -= 1;
+    crpx_diagnostic_message (CRPX_DIAGNOSTIC_INFO, __FILE__, __LINE__, __func__,
+                             "Dividing one unit equally across the unrooted storage edge");
+  }
+  size_t edges = nodes - 1 - split;
+  double *values = calloc (nodes, sizeof (double));
+  if (!values) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+  for (crpx_node_id i = 0; i < nodes; i++)
+    if (i != root) {
+      if (unit) values[i] = i == a || i == b ? 0.5 : 1;
+      else if ((s = crpx_tree_branch_length (tree, i, values + i))) goto done;
+    }
+  double scale = 1;
+  if (mode == CRPX_SCALE_TOTAL) scale = total;
+  if (mode == CRPX_SCALE_AVERAGE) scale = edges ? total / edges : 0;
+  if (mode == CRPX_SCALE_RESIZED) scale = (double)(nodes - split);
+  if (mode == CRPX_SCALE_BOUNDED) {
+    scale = INFINITY;
+    for (crpx_node_id i = 0; i < nodes; i++)
+      if (i != root && i != b) {
+        double v = values[i] + (i == a ? values[b] : 0);
+        if (v > epsilon && v < scale) scale = v;
+      }
+  }
+  if (!isfinite (scale) || scale <= 0) {
+    s = CRPX_ERROR_INVALID_ARGUMENT;
+    goto done;
+  }
+  crpx_tree *copy = NULL;
+  s = crpx_tree_clone (tree, &copy);
+  for (crpx_node_id i = 0; !s && i < nodes; i++)
+    if (i != root) {
+      double v = values[i];
+      bool half = i == a || i == b;
+      double full = half ? values[a] + values[b] : v;
+      /* Preserve the location of the storage root as a fraction of the edge. */
+      if (mode == CRPX_SCALE_NODAL) v = full > epsilon ? (half ? v / full : 1) : 0;
+      else if (mode != CRPX_SCALE_BOUNDED || full > epsilon) v /= scale;
+      s = isfinite (v) ? crpx_tree_set_branch_length (copy, i, v) : CRPX_ERROR_OVERFLOW;
+    }
+  if (s) crpx_tree_free (copy);
+  else {
+    *out = copy;
+    if (divisor) *divisor = scale;
+  }
+done:
+  free (values);
+  return CRPX_REPORT_STATUS (s);
 }

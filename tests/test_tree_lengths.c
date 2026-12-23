@@ -22,9 +22,7 @@ distance (const crpx_tree *t, const char *a, const char *b)
 }
 static void
 near (double a, double b)
-{
-  assert (fabs (a - b) < 1e-10 * fmax (1, fabs (b)));
-}
+{ assert (fabs (a - b) < 1e-10 * fmax (1, fabs (b))); }
 static int errors;
 static void
 error (void *state, crpx_status status, const char *file, int line, const char *function)
@@ -35,9 +33,122 @@ error (void *state, crpx_status status, const char *file, int line, const char *
   (void)function;
   if (status != CRPX_OK) errors++;
 }
+static void
+evolution (void)
+{
+  crpx_tree *truth, *t, *u;
+  OK (crpx_tree_from_newick ("[&U]((A:1,B:2):3,C:4,D:5);", &truth, NULL));
+  crpx_distance_matrix_t d;
+  OK (crpx_tree_patristic_matrix (truth, NAN, &d, NULL));
+  const char *names[] = {"A", "B", "C", "D"};
+  const char *forms[] = {"((A,C),(B,D));", "[&U](A,B,(C,D));", "[&U]((A,C),B,D);", "[&U](D,((A,C),B));"};
+  for (int i = 0; i < 4; i++) {
+    OK (crpx_tree_from_newick (forms[i], &t, NULL));
+    crpx_node_id tips[4];
+    for (int j = 0; j < 4; j++) tips[j] = tip (t, names[j]);
+    crpx_bme_result result;
+    double score;
+    OK (crpx_bme_score (t, tips, d, &score));
+    near (score, i == 1 ? 15 : 16.5);
+    OK (crpx_bme_optimise_nni (t, tips, d, 10, &u, &result));
+    near (result.score, 15);
+    assert (result.local_optimum && !crpx_tree_is_rooted (u));
+    size_t rf;
+    OK (crpx_tree_rf_distance (u, truth, false, &rf));
+    assert (!rf);
+    crpx_tree_free (u);
+    crpx_tree_free (t);
+  }
+  OK (crpx_distance_matrix_set (d, 0, 2, NAN));
+  size_t left;
+  double v;
+  for (int i = 0; i < 3; i++) {
+    crpx_distance_matrix_t completed;
+    OK (crpx_distance_matrix_complete (d, i, 2, &completed, &left));
+    assert (!left);
+    OK (crpx_distance_matrix_get (completed, 0, 2, &v));
+    near (v, i == 0 ? 9 : i == 1 ? 8 : 12);
+    crpx_distance_matrix_free (completed);
+  }
+  for (int i = 1; i <= 2; i++) {
+    crpx_tree_length_model *m;
+    OK (crpx_tree_length_model_new_from_observations (d, names, i, &m));
+    OK (crpx_tree_length_model_assign (m, truth, &u));
+    near (distance (u, "A", "C"), 8);
+    crpx_tree_free (u);
+    crpx_tree_length_model_free (m);
+  }
+  crpx_distance_matrix_free (d);
+  crpx_tree_free (truth);
+  OK (crpx_tree_from_newick ("[&U]((A:1,B:2):1,(C:4,D:5):2);", &t, NULL));
+  double expected[] = {8, 3, 8.0 / 3, 8.0 / 6, 8.0 / 15, 8};
+  for (int i = 0; i <= 5; i++) {
+    OK (crpx_tree_lengths_transform (t, i, 0, CRPX_LENGTHS_REQUIRE, &u, &v));
+    near (distance (u, "A", "C"), expected[i]);
+    crpx_tree_free (u);
+  }
+  crpx_tree_free (t);
+}
+
+/* Independent Pauplin weights for a degree-three storage root. */
+static double
+direct_bme (const crpx_tree *tree, const crpx_node_id *tips, crpx_distance_matrix_t d)
+{
+  double score = 0;
+  for (size_t i = 1; i < 6; i++)
+    for (size_t j = 0; j < i; j++) {
+      double length, distance;
+      OK (crpx_tree_patristic_distance (tree, tips[i], tips[j], 1, &length));
+      OK (crpx_distance_matrix_get (d, i, j, &distance));
+      score += ldexp (distance, 1 - (int)length);
+    }
+  return score;
+}
+static void
+check_bme_moves (void)
+{
+  const char *names[] = {"A", "B", "C", "D", "E", "F"};
+  /* Each adjacent interchange of (A,B,(C,(D,(E,F)))) represented by one
+   * neighbour. */
+  const char *forms[] = {"(A,B,(C,(D,(E,F))));", "(C,B,(A,(D,(E,F))));", "(A,C,(B,(D,(E,F))));", "(A,B,(D,(C,(E,F))));",
+                         "(A,B,((E,F),(D,C)));", "(A,B,(C,(E,(D,F))));", "(A,B,(C,(F,(D,E))));"};
+  crpx_tree *trees[7];
+  crpx_node_id tips[7][6];
+  for (int i = 0; i < 7; i++) {
+    OK (crpx_tree_from_newick (forms[i], trees + i, NULL));
+    OK (crpx_tree_unroot (trees[i]));
+    for (int j = 0; j < 6; j++) tips[i][j] = tip (trees[i], names[j]);
+  }
+  crpx_distance_matrix_t d;
+  OK (crpx_distance_matrix_new (6, &d));
+  crpx_rng_stream rng;
+  crpx_rng_stream_init (&rng, 11, 4);
+  for (int r = 0; r < 128; r++) {
+    for (size_t i = 1; i < 6; i++)
+      for (size_t j = 0; j < i; j++) OK (crpx_distance_matrix_set (d, i, j, crpx_rng_stream_double (&rng)));
+    double best = INFINITY;
+    for (int i = 0; i < 7; i++) {
+      double score;
+      OK (crpx_bme_score (trees[i], tips[i], d, &score));
+      near (score, direct_bme (trees[i], tips[i], d));
+      best = fmin (best, score);
+    }
+    crpx_bme_result result;
+    crpx_tree *chosen;
+    OK (crpx_bme_optimise_nni (trees[0], tips[0], d, 1, &chosen, &result));
+    near (result.score, best);
+    near (direct_bme (chosen, tips[0], d), best);
+    crpx_tree_free (chosen);
+  }
+  for (int i = 0; i < 7; i++) crpx_tree_free (trees[i]);
+  crpx_distance_matrix_free (d);
+}
+
 int
 main (void)
 {
+  check_bme_moves ();
+  evolution ();
   crpx_tree *t = NULL, *scaled = NULL, *fitted = NULL;
   double original = -1, v;
   OK (crpx_tree_from_newick ("[&U]((A:1,B:2):3,(C:4,D:5):6):99;", &t, NULL));
@@ -81,10 +192,11 @@ main (void)
   /* Weighted means normalise each input before pooling, rather than normalising a pooled raw tree. */
   crpx_tree *large = NULL;
   OK (crpx_tree_clone (t, &large));
-  for (crpx_node_id n = 0; n < crpx_tree_node_count (large); n++) if (n != crpx_tree_root (large)) {
-    OK (crpx_tree_branch_length (large, n, &v));
-    OK (crpx_tree_set_branch_length (large, n, 10 * v));
-  }
+  for (crpx_node_id n = 0; n < crpx_tree_node_count (large); n++)
+    if (n != crpx_tree_root (large)) {
+      OK (crpx_tree_branch_length (large, n, &v));
+      OK (crpx_tree_set_branch_length (large, n, 10 * v));
+    }
   OK (crpx_tree_space_add (space, large, 3));
   for (int method = 0; method <= CRPX_LENGTHS_NNLS; method++) {
     crpx_tree_length_model *raw = NULL;
@@ -125,10 +237,11 @@ main (void)
     const crpx_tree *witness = r->trees[k];
     for (crpx_node_id a = 0; a < crpx_tree_node_count (witness); a++)
       if (crpx_tree_first_child (witness, a) == CRPX_NODE_NONE)
-        for (crpx_node_id b = 0; b < a; b++) if (crpx_tree_first_child (witness, b) == CRPX_NODE_NONE) {
-          const char *x = crpx_tree_label (witness, a), *y = crpx_tree_label (witness, b);
-          near (distance (witness, x, y), distance (crpx_tree_space_get (space, 0), x, y));
-        }
+        for (crpx_node_id b = 0; b < a; b++)
+          if (crpx_tree_first_child (witness, b) == CRPX_NODE_NONE) {
+            const char *x = crpx_tree_label (witness, a), *y = crpx_tree_label (witness, b);
+            near (distance (witness, x, y), distance (crpx_tree_space_get (space, 0), x, y));
+          }
   }
   crpx_tree_representatives_free (r);
   crpx_tree_space_free (space);
@@ -164,10 +277,11 @@ main (void)
   OK (crpx_tree_length_model_new (space, NULL, CRPX_LENGTHS_OLS, &o, &model));
   OK (crpx_tree_length_model_assign (model, t, &fitted));
   bool negative = false;
-  for (crpx_node_id node = 0; node < crpx_tree_node_count (fitted); node++) if (node != crpx_tree_root (fitted)) {
-    OK (crpx_tree_branch_length (fitted, node, &v));
-    if (v < 0) negative = true;
-  }
+  for (crpx_node_id node = 0; node < crpx_tree_node_count (fitted); node++)
+    if (node != crpx_tree_root (fitted)) {
+      OK (crpx_tree_branch_length (fitted, node, &v));
+      if (v < 0) negative = true;
+    }
   assert (negative);
   crpx_tree_free (fitted);
   crpx_tree_length_model_free (model);
@@ -176,10 +290,11 @@ main (void)
   OK (crpx_tree_length_model_new (space, NULL, CRPX_LENGTHS_NNLS, &o, &model));
   OK (crpx_tree_length_model_assign (model, t, &fitted));
   assert (!crpx_tree_is_rooted (fitted));
-  for (crpx_node_id n = 0; n < crpx_tree_node_count (fitted); ++n) if (n != crpx_tree_root (fitted)) {
-    OK (crpx_tree_branch_length (fitted, n, &v));
-    near (v, crpx_tree_first_child (fitted, n) == CRPX_NODE_NONE ? 5.0 / 3 : 0);
-  }
+  for (crpx_node_id n = 0; n < crpx_tree_node_count (fitted); ++n)
+    if (n != crpx_tree_root (fitted)) {
+      OK (crpx_tree_branch_length (fitted, n, &v));
+      near (v, crpx_tree_first_child (fitted, n) == CRPX_NODE_NONE ? 5.0 / 3 : 0);
+    }
   crpx_tree_free (fitted);
   crpx_tree_free (t);
   crpx_tree_length_model_free (model);

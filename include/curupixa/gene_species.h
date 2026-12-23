@@ -7,5 +7,6 @@
 #include "reconciliation.h"
 #include "taxon_map.h"
 #include "paralog_quartets.h"
+#include "species_projection.h"
 #include "gene_species_distances.h"
 #endif

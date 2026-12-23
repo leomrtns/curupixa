@@ -53,12 +53,12 @@ set(curupixa_phylogenetics_sources
   src/dtl.c src/alignment.c src/nexus_common.c src/gff3_format.c src/parsimony.c src/upgma.c
   src/newick_space.c src/spr_distance.c src/ancestry_index.c src/splitset_distances.c src/character_data.c
   src/character_analysis.c src/substitution_model.c src/likelihood.c src/likelihood_kernel_internal.c
-  src/continuous_traits.c src/reconstruction.c src/sequence_io.c src/dna.c src/kmerhash.c src/sequence_hash.c src/topology_distance.c
+  src/continuous_traits.c src/reconstruction.c src/sequence_io.c src/dna.c src/minimum_evolution.c src/kmerhash.c src/sequence_hash.c src/topology_distance.c
   src/topology_randomise.c src/clock.c src/particle_weights.c src/tip_correspondence.c src/stochastic_mapping.c
   src/sampling.c src/tree_comparison.c src/triplet_distance.c src/phylogenetic_regression.c src/trait_association.c
   src/tree_lengths.c src/tree_summary.c src/tree_representatives.c src/treespace_rooting.c)
 set(curupixa_gene_species_sources
-  src/reconciliation.c src/reconciliation_dli.c src/taxon_map.c src/gene_species_distances.c src/paralog_quartets.c)
+  src/reconciliation.c src/reconciliation_dli.c src/taxon_map.c src/gene_species_distances.c src/species_projection.c src/paralog_quartets.c)
 set(curupixa_inference_sources
   src/inference.c src/amalgamation.c src/tree_search.c src/tree_prior.c src/molecular_clock.c src/treespace_sampling.c)
 
@@ -77,10 +77,10 @@ if(CURUPIXA_BUILD_PHYLOGENETICS)
   list(APPEND curupixa_headers
     include/curupixa/curupixa.h include/curupixa/phylogenetics.h include/curupixa/gene_species.h
     include/curupixa/inference.h include/curupixa/amalgamation.h include/curupixa/tree_search.h
-    include/curupixa/paralog_quartets.h include/curupixa/gene_species_distances.h include/curupixa/quartet_distance.h
+    include/curupixa/species_projection.h include/curupixa/paralog_quartets.h include/curupixa/gene_species_distances.h include/curupixa/quartet_distance.h
     include/curupixa/tanglegram.h include/curupixa/dtl.h include/curupixa/rooting.h include/curupixa/tree.h
     include/curupixa/index_arrangement.h include/curupixa/quasi_random.h
-    include/curupixa/sequence_io.h include/curupixa/dna.h include/curupixa/kmerhash.h include/curupixa/sequence_hash.h include/curupixa/topology_distance.h
+    include/curupixa/sequence_io.h include/curupixa/dna.h include/curupixa/minimum_evolution.h include/curupixa/kmerhash.h include/curupixa/sequence_hash.h include/curupixa/topology_distance.h
     include/curupixa/topology_randomise.h include/curupixa/alignment.h include/curupixa/nexus_common.h
     include/curupixa/gff3_format.h include/curupixa/parsimony.h include/curupixa/reconciliation.h
     include/curupixa/upgma.h include/curupixa/newick_space.h include/curupixa/splitset_distances.h
@@ -116,7 +116,7 @@ list(APPEND curupixa_headers "${PROJECT_BINARY_DIR}/include/curupixa/curupixa.h"
 if(NOT CURUPIXA_BUILD_GENE_SPECIES)
   list(REMOVE_ITEM curupixa_headers include/curupixa/gene_species.h include/curupixa/taxon_map.h
     include/curupixa/reconciliation.h
-    include/curupixa/gene_species_distances.h include/curupixa/paralog_quartets.h)
+    include/curupixa/gene_species_distances.h include/curupixa/species_projection.h include/curupixa/paralog_quartets.h)
 endif()
 if(NOT CURUPIXA_BUILD_INFERENCE)
   list(REMOVE_ITEM curupixa_headers include/curupixa/inference.h include/curupixa/amalgamation.h

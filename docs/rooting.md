@@ -6,6 +6,7 @@
 
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
+| [Transform edges](#edge-transformations) · [Fit observed pairs](#incomplete-pair-observations) | [tree_lengths.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_lengths.h) | `crpx_tree_lengths_transform()`, `crpx_tree_length_model_new_from_observations()` |
 | [Select an edge](#root-selection-from-branch-lengths) | [rooting.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/rooting.h) | `crpx_tree_root_midpoint()`, `crpx_tree_root_minvar()`, `crpx_tree_root_mad()` |
 | [Move the root](#rooting-inside-an-edge) | [tree.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree.h) | `crpx_tree_reroot()`, `crpx_tree_reroot_edge()` |
 | [Use a common reference](summaries.md#shared-rooting) | [treespace_rooting.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/treespace_rooting.h) | `crpx_tree_space_root_compact()` |
@@ -233,3 +234,24 @@ crpx_status fit_lengths (const crpx_tree_space *space, const crpx_tree *represen
 - Cavalli-Sforza and Edwards (1967), *Phylogenetic analysis: models and estimation procedures*, Evolution 21:550–570, doi:[10.1111/j.1558-5646.1967.tb03411.x](https://doi.org/10.1111/j.1558-5646.1967.tb03411.x): least-squares tree estimation.
 - [Desper and Gascuel (2002)](https://doi.org/10.1089/106652702761034136). Ordinary and balanced minimum-evolution tree searches.
 - [Linear algebra](numerics.md#linear-algebra) describes the full-rank pivoted QR solver used to fit lengths to a fixed topology.
+
+## Edge transformations
+
+`crpx_tree_lengths_transform(tree, mode, epsilon, missing, &copy, &divisor)` returns an independent copy in linear time and space. Use `crpx_tree_free()` afterwards. The optional divisor reports the applied scale. All modes preserve polytomies, logical rootedness and the root stem. Use CRPX_LENGTHS_REQUIRE for complete nonnegative edges. CRPX_LENGTHS_UNIT_IF_ABSENT supplies unit lengths if all are absent. Partial annotations fail.
+
+| Mode | Operation |
+| --- | --- |
+| CRPX_SCALE_ORIGINAL | Retain values |
+| CRPX_SCALE_NODAL | Replace lengths above epsilon by one and the rest by zero |
+| CRPX_SCALE_AVERAGE | Divide by the mean metric edge length |
+| CRPX_SCALE_RESIZED | Divide by the number of metric vertices |
+| CRPX_SCALE_TOTAL | Divide by total length |
+| CRPX_SCALE_BOUNDED | Divide lengths above epsilon by the smallest such length, retaining shorter lengths |
+
+The first two modes report divisor one. Undefined divisors return INVALID_ARGUMENT. In an unrooted tree a degree-two storage root divides one edge. Sum its two lengths before applying a threshold or counting edges and preserve their proportions on output. Other unary subdivisions remain separate. A declared rooted tree counts its root as a vertex. To count unrooted internodes, unroot a copy first. Unit path length counts edges, so subtract one for the number of intervening vertices on an ordinary unsuppressed tip path.
+
+- [super_distance](https://github.com/leomrtns/super_distance) motivates these alternative scalings for combining gene trees.
+
+## Incomplete pair observations
+
+Use `crpx_tree_length_model_new_from_observations()` with a labelled distance matrix and CRPX_LENGTHS_OLS or CRPX_LENGTHS_NNLS. Pass the model to `crpx_tree_length_model_assign()` as above. The least-squares design contains only finite pairs, so a missing distance has zero influence. Assignment needs at least as many observations as distinct fitted edges. A rank-deficient design can fail to identify the lengths even then. For nonnegative fitted lengths use `crpx_tree_patristic_matrix()` to predict missing pairs in the returned leaf order. Preserve measured values if filling the original matrix.

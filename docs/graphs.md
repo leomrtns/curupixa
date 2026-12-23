@@ -6,6 +6,7 @@ Use row-major costs to pair objects, a graph for explicit edges or a distance ge
 
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
+| [Complete missing pairs](#incomplete-distances) | [distance_matrix.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/distance_matrix.h) | `crpx_distance_matrix_complete()` |
 | [Centroids and exemplars](#centroids-and-exemplars) | [partition.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/partition.h) | `crpx_kmeans_run()`, `crpx_kmeans_bisect()`, `crpx_affinity_propagation()` |
 | [Nearest neighbours and landmarks](#nearest-neighbours-and-landmarks) | [neighbours.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/neighbours.h) | `crpx_queue_new()`, `crpx_neighbours_scan()`, `crpx_landmark_row()` |
 | [Minimum-cost pairing](#assignment) | [assignment.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/assignment.h), [lowlevel_algorithms.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/lowlevel_algorithms.h) | `crpx_assignment_jv()`, `crpx_assignment_solve()` |
@@ -224,3 +225,20 @@ For restricted search provide row offsets and sorted candidate IDs, including ea
 - [Lloyd (1982)](https://doi.org/10.1109/TIT.1982.1056489) describes nearest-centre iteration.
 - [Arthur and Vassilvitskii (2007)](https://theory.stanford.edu/~sergei/papers/kMeansPP-soda.pdf) describe squared-distance seeding.
 - [Frey and Dueck (2007)](https://doi.org/10.1126/science.1136800) derive the exemplar messages.
+
+## Incomplete distances
+
+`crpx_distance_matrix_complete(source, method, rounds, &copy, &remaining)` returns an owned matrix. Each synchronous round uses observations and earlier rounds to fill NaN pairs. Measured distances stay fixed. Stop on completion, lack of progress or the requested round limit. Inspect remaining before reconstruction. Free the copy with `crpx_distance_matrix_free()`.
+
+For missing $d_{ij}$ choose the smallest candidate over distinct witnesses with all required values present.
+
+| Rule | Candidate | Worst-case time per round |
+| --- | --- | --- |
+| CRPX_COMPLETE_ULTRAMETRIC | $\max(d_{ik},d_{jk})$ | $O(n^3)$ |
+| CRPX_COMPLETE_PATH | $d_{ik}+d_{jk}$ | $O(n^3)$ |
+| CRPX_COMPLETE_FOUR_POINT | $\max(d_{ik}+d_{jl},d_{il}+d_{jk})-d_{kl}$ | $O(n^4)$ |
+
+Each rule uses quadratic storage. The first adapts the [biomcmc-lib](https://github.com/leomrtns/biomcmc-lib/blob/master/lib/distance_matrix.c) ultrametric witness. Unsupported pairs remain missing. The path sum bounds a metric distance from above. For additive distances the two largest quartet sums coincide, so a quartet gives an upper bound and a resolving witness with unequal cross sums gives equality. Negative candidates are skipped. Noise and repeated imputation can bias estimates. Compare held-out errors before selecting a rule. A known topology permits [least squares on observed entries](rooting.md#incomplete-pair-observations).
+
+- Buneman (1971), *The recovery of trees from measures of dissimilarity*, describes tree metrics and the four-point condition.
+- [Criscuolo and Gascuel (2008)](https://doi.org/10.1186/1471-2105-9-166) describe NJ-like reconstruction directly from incomplete distances, an alternative to completion.

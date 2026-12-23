@@ -55,6 +55,29 @@ void crpx_tree_length_model_free (crpx_tree_length_model *model);
    implied. References: Cavalli-Sforza & Edwards (1967), doi:10.1111/j.1558-5646.1967.tb03411.x; QR solver contract in numerics.h. Failure
    sets out=NULL; on success ownership belongs to caller. */
 crpx_status crpx_tree_length_model_assign (const crpx_tree_length_model *model, const crpx_tree *tree, crpx_tree **out);
+
+typedef enum {
+  CRPX_SCALE_ORIGINAL,
+  CRPX_SCALE_NODAL,
+  CRPX_SCALE_AVERAGE,
+  CRPX_SCALE_RESIZED,
+  CRPX_SCALE_TOTAL,
+  CRPX_SCALE_BOUNDED
+} crpx_tree_scale;
+/* Transform a copy preserving metadata and the stem. Average divides by mean edge length,
+   resized by node count, total by edge sum, bounded by shortest edge > epsilon.
+   Nodal replaces each edge by the indicator length > epsilon. Unrooted degree-two
+   storage roots split one edge whose halves are transformed jointly. Unary chains
+   retain separate edges. missing controls wholly absent lengths. Optional divisor
+   reports 1 for original/nodal. O(nodes) time and space. */
+crpx_status crpx_tree_lengths_transform (const crpx_tree *tree, crpx_tree_scale mode, double epsilon,
+                                         crpx_tree_length_policy missing, crpx_tree **out, double *divisor);
+/* Like new_from_distances but drop NaN pairs from the least-squares design.
+   OLS requires enough independent rows. NNLS solutions can be nonunique. */
+crpx_status crpx_tree_length_model_new_from_observations (const struct crpx_distance_matrix_struct *distances,
+                                                          const char *const *labels, crpx_tree_length_method method,
+                                                          crpx_tree_length_model **out);
+
 #ifdef __cplusplus
 }
 #endif

@@ -10,7 +10,7 @@ AM_CFLAGS = @AM_CFLAGS@ @OPENMP_CFLAGS@
 
 phylogenetics_headers = $(top_srcdir)/include/curupixa/rooting.h $(top_srcdir)/include/curupixa/index_arrangement.h \
   $(top_srcdir)/include/curupixa/quasi_random.h $(top_srcdir)/include/curupixa/tree.h \
-  $(top_srcdir)/include/curupixa/sequence_io.h $(top_srcdir)/include/curupixa/dna.h $(top_srcdir)/include/curupixa/kmerhash.h \
+  $(top_srcdir)/include/curupixa/sequence_io.h $(top_srcdir)/include/curupixa/dna.h $(top_srcdir)/include/curupixa/minimum_evolution.h $(top_srcdir)/include/curupixa/kmerhash.h \
   $(top_srcdir)/include/curupixa/sequence_hash.h $(top_srcdir)/include/curupixa/topology_distance.h \
   $(top_srcdir)/include/curupixa/topology_randomise.h $(top_srcdir)/include/curupixa/alignment.h \
   $(top_srcdir)/include/curupixa/nexus_common.h $(top_srcdir)/include/curupixa/gff3_format.h \
@@ -27,7 +27,7 @@ phylogenetics_headers = $(top_srcdir)/include/curupixa/rooting.h $(top_srcdir)/i
   $(top_srcdir)/include/curupixa/triplet_distance.h $(top_srcdir)/include/curupixa/phylogenetic_regression.h \
   $(top_srcdir)/include/curupixa/trait_association.h $(top_srcdir)/include/curupixa/stochastic_mapping.h \
   $(top_srcdir)/include/curupixa/tip_correspondence.h
-phylogenetics_sources = rooting.c tree.c sequence_io.c dna.c kmerhash.c sequence_hash.c \
+phylogenetics_sources = rooting.c tree.c sequence_io.c dna.c minimum_evolution.c kmerhash.c sequence_hash.c \
   topology_distance.c topology_randomise.c alignment.c nexus_common.c gff3_format.c parsimony.c upgma.c newick_space.c \
   splitset_distances.c spr_distance.c ancestry_index.c character_data.c character_analysis.c substitution_model.c \
   likelihood.c likelihood_kernel_internal.c continuous_traits.c reconstruction.c quartet_distance.c tanglegram.c dtl.c \
@@ -36,8 +36,8 @@ phylogenetics_sources = rooting.c tree.c sequence_io.c dna.c kmerhash.c sequence
 phylogenetics_sources += tree_lengths.c tree_summary.c tree_representatives.c treespace_rooting.c
 phylogenetics_headers += $(top_srcdir)/include/curupixa/tree_lengths.h $(top_srcdir)/include/curupixa/tree_summary.h $(top_srcdir)/include/curupixa/tree_representatives.h $(top_srcdir)/include/curupixa/treespace_rooting.h
 phylogenetics_headers += $(top_srcdir)/include/curupixa/tree_edit.h $(top_srcdir)/include/curupixa/likelihood_session.h
-gene_species_headers = $(top_srcdir)/include/curupixa/reconciliation.h $(top_srcdir)/include/curupixa/taxon_map.h $(top_srcdir)/include/curupixa/gene_species_distances.h $(top_srcdir)/include/curupixa/paralog_quartets.h $(top_srcdir)/include/curupixa/gene_species.h
-gene_species_sources = reconciliation.c reconciliation_dli.c taxon_map.c gene_species_distances.c paralog_quartets.c
+gene_species_headers = $(top_srcdir)/include/curupixa/reconciliation.h $(top_srcdir)/include/curupixa/taxon_map.h $(top_srcdir)/include/curupixa/gene_species_distances.h $(top_srcdir)/include/curupixa/species_projection.h $(top_srcdir)/include/curupixa/paralog_quartets.h $(top_srcdir)/include/curupixa/gene_species.h
+gene_species_sources = reconciliation.c reconciliation_dli.c taxon_map.c gene_species_distances.c species_projection.c paralog_quartets.c
 inference_headers = $(top_srcdir)/include/curupixa/inference.h $(top_srcdir)/include/curupixa/amalgamation.h $(top_srcdir)/include/curupixa/tree_search.h $(top_srcdir)/include/curupixa/tree_prior.h $(top_srcdir)/include/curupixa/molecular_clock.h
 inference_headers += $(top_srcdir)/include/curupixa/treespace_sampling.h
 inference_sources = treespace_sampling.c  inference.c amalgamation.c tree_search.c tree_prior.c molecular_clock.c
