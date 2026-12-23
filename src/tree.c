@@ -660,6 +660,15 @@ crpx_tree_clear_branch_length_impl (crpx_tree *tree, crpx_node_id node, crpx_tre
 }
 
 crpx_status
+crpx_tree_branch_length_or (const crpx_tree *tree, crpx_node_id node, double fallback, double *length)
+{
+  if (!tree || !length || isinf (fallback)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!valid_node (tree, node)) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
+  *length = tree->lengths && !isnan (tree->lengths[node]) ? tree->lengths[node] : fallback;
+  return CRPX_OK;
+}
+
+crpx_status
 crpx_tree_branch_length (const crpx_tree *tree, crpx_node_id node, double *length)
 {
   if (!tree || !length) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);

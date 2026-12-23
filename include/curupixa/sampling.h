@@ -34,7 +34,7 @@ crpx_status crpx_tree_resolve_random (const crpx_tree *tree, crpx_uniform_functi
 /* Insert a new labelled tip on edge child's incoming edge; child=root inserts above the biological root and requires rooted input. Non-root
    edge length is split by fraction measured from parent. At a root insertion stem_length supplies the new edge to the old root. The pendant
    length is supplied separately. Input is unchanged; output retains logical rootedness and node IDs may differ. All existing non-root
-   lengths must be finite and nonnegative. */
+   lengths must be finite and nonnegative. The original root stem annotation follows the output root, including above-root insertion. */
 crpx_status crpx_tree_insert_tip (const crpx_tree *tree, crpx_node_id child, double fraction, double pendant_length,
                                   double stem_length, const char *label, crpx_tree **out);
 #ifdef __cplusplus

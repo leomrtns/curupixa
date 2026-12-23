@@ -112,6 +112,9 @@ crpx_status crpx_tree_set_branch_length (crpx_tree *tree, crpx_node_id node, dou
 crpx_status crpx_tree_clear_branch_length (crpx_tree *tree, crpx_node_id node);
 crpx_status crpx_tree_branch_length (const crpx_tree *tree, crpx_node_id node, double *length);
 /* Side-effect-free presence query, including a present root stem. */
+/* Read an optional annotation without treating absence as an error: return fallback for an absent edge, otherwise its stored value.
+   fallback may be NaN to retain missingness, or finite to explicitly impute a value. Invalid nodes/pointers/infinite fallback are errors. */
+crpx_status crpx_tree_branch_length_or (const crpx_tree *tree, crpx_node_id node, double fallback, double *length);
 bool crpx_tree_has_branch_lengths (const crpx_tree *tree);
 
 /* Reading policy only; tree objects continue to expose a single logical-rootedness boolean. FROM_INPUT honours an explicit leading

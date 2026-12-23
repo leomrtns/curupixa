@@ -13,6 +13,7 @@
 #include "hashtable.h"
 #include "distance_matrix.h"
 #include "tree.h"
+#include "tree_lengths.h"
 #include "tree_edit.h"
 #include "rooting.h"
 #include "quickselect_quantile.h"

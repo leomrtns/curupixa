@@ -43,6 +43,9 @@ typedef struct {
   bool truncated;          /**< The list may omit optimal DAG witnesses, or max_results capped eligible results. */
 } crpx_tree_representatives;
 
+/* Full observed representatives are cloned with labels and lengths. Restricted witnesses retain labels on surviving vertices and sum
+   lengths along contracted paths; any missing segment keeps that path missing. Node labels/supports are inherited annotations, never
+   re-estimated supports for the reduced distribution. No length fitting occurs inside topology selection. */
 /*! Release all returned trees, names and arrays; NULL is accepted. Results retain no input pointers. */
 void crpx_tree_representatives_free (crpx_tree_representatives *result);
 

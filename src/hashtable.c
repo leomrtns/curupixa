@@ -154,6 +154,18 @@ crpx_hashtable_put (crpx_hashtable_t table, const void *key, size_t length, uint
 }
 
 crpx_status
+crpx_hashtable_find (const struct crpx_hashtable_struct *table, const void *key, size_t length, bool *found,
+                     uint64_t *value)
+{
+  if (!table || (!key && length) || !found || !value) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  bool present;
+  size_t position = locate (table, key, length, hash_key (key, length, table->seed), &present);
+  *found = present;
+  if (present) *value = table->entries[position].value;
+  return CRPX_OK;
+}
+
+crpx_status
 crpx_hashtable_get (const struct crpx_hashtable_struct *table, const void *key, size_t length, uint64_t *value)
 {
   bool found;

@@ -67,7 +67,10 @@ crpx_status crpx_tree_summary_from_features (const crpx_tree_summary *model, con
    objective supplies no root constraint; an INFO diagnostic reports this for rooted inputs. QUARTET_OBSERVED preserves the sampled root.
    Quartet reconstruction requires binary observations and can be expensive: each candidate enumerates all taxa-choose-four quartets. These
    objectives differ and scores must not be compared across methods. MAP aggregates duplicate topology weights and returns the highest mass
-   observed topology, with its probability mass as score. Stable label/mask ordering resolves ties. Output owns a tree. */
+   observed topology, with its probability mass as score. Stable label/mask ordering resolves ties. Output owns a tree. MAP/MCC and observed
+   quartet outputs retain sampled annotations. Reconstructed quartet output transports starting-tree lengths with node IDs; these are
+   inherited weights, not fitted estimates. Other reconstructions have no estimated lengths. Use tree_lengths.h explicitly if fitting is
+   wanted; it does not affect the topology score. */
 crpx_status crpx_tree_summary_estimate (const crpx_tree_summary *model, crpx_tree_summary_method method,
                                         crpx_tree **out, double *score);
 /*! Bounded quartet NNI counterpart. max_moves=0 searches until a local optimum; otherwise local_optimum=false means that the accepted-move

@@ -302,15 +302,20 @@ crpx_tree_insert_tip (const crpx_tree *source, crpx_node_id child, double fracti
   for (size_t node = 0; node < nodes; node++) {
     parents[node] = crpx_tree_parent (source, (crpx_node_id)node);
     labels[node] = crpx_tree_label (source, (crpx_node_id)node);
-    if (parents[node] != CRPX_NODE_NONE) (void)crpx_tree_branch_length (source, (crpx_node_id)node, lengths + node);
+    (void)crpx_tree_branch_length_or (source, (crpx_node_id)node, NAN, lengths + node);
   }
   parents[nodes] = parents[child];
   parents[child] = (crpx_node_id)nodes;
   parents[nodes + 1] = (crpx_node_id)nodes;
   labels[nodes + 1] = label;
   lengths[nodes + 1] = pendant_length;
-  if (parents[nodes] == CRPX_NODE_NONE) lengths[child] = stem_length;
-  else { lengths[nodes] = lengths[child] * fraction; lengths[child] *= 1 - fraction; }
+  if (parents[nodes] == CRPX_NODE_NONE) {
+    lengths[nodes] = lengths[child];
+    lengths[child] = stem_length;
+  } else {
+    lengths[nodes] = lengths[child] * fraction;
+    lengths[child] *= 1 - fraction;
+  }
   status = crpx_tree_from_parents (parents, nodes + 2, labels, lengths, out);
   if (status == CRPX_OK) status = crpx_tree_set_rooted (*out, crpx_tree_is_rooted (source));
 done:

@@ -1,3 +1,16 @@
+Branch-length assignment and representative preservation
+
+Added tree_lengths.h: copy-based unit/sum-one transformations, prepared conditional
+clade/split means and optional fixed-topology OLS using pivoted QR. Reference trees
+can be normalised before pooling; unit fallback is explicit and partial annotations
+remain errors. Unconstrained OLS may produce negative lengths. Existing scoring
+signatures and weighting objectives are unchanged.
+
+Observed medoids/credible representatives now retain their source annotations;
+pruned witnesses sum contracted paths with missingness propagation. Tip insertion
+preserves root stems. Quartet reconstruction's inherited weights are documented.
+Added rogue taxa and phylogenetic-diversity pruning to the development roadmap.
+
 Version 0.4.0 — consistent reconciliation APIs and scientific documentation
 
 Prepared crpx_dli_reconcile() and crpx_dtl_reconcile() are the primary calls,

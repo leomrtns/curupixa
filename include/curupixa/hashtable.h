@@ -23,6 +23,10 @@ size_t crpx_hashtable_size (const struct crpx_hashtable_struct *table);
 crpx_status crpx_hashtable_put (crpx_hashtable_t table, const void *key, size_t length, uint64_t value, bool *replaced);
 crpx_status crpx_hashtable_get (const struct crpx_hashtable_struct *table, const void *key, size_t length,
                                 uint64_t *value);
+/* Lookup with an explicit presence output. Missing keys return OK, found=false, leaving value unchanged; no error diagnostic is emitted.
+   All pointers except a zero-length key are required. Invalid arguments remain recoverable errors. */
+crpx_status crpx_hashtable_find (const struct crpx_hashtable_struct *table, const void *key, size_t length, bool *found,
+                                 uint64_t *value);
 crpx_status crpx_hashtable_remove (crpx_hashtable_t table, const void *key, size_t length);
 /* cursor must initially be zero. Key remains owned by the table and valid until mutation/free; iteration order is unspecified. NOT_FOUND
    means end. */

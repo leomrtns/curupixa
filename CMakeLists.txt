@@ -126,8 +126,8 @@ list(APPEND curupixa_headers
   include/curupixa/sampling.h include/curupixa/quasi_sequence.h include/curupixa/tree_comparison.h
   include/curupixa/triplet_distance.h include/curupixa/gaussian.h include/curupixa/phylogenetic_regression.h include/curupixa/trait_association.h include/curupixa/tree_prior.h)
 
-list(APPEND curupixa_phylogenetics_sources src/tree_summary.c src/tree_representatives.c src/treespace_rooting.c)
-list(APPEND curupixa_headers include/curupixa/tree_summary.h include/curupixa/tree_representatives.h include/curupixa/treespace_rooting.h include/curupixa/treespace_sampling.h)
+list(APPEND curupixa_phylogenetics_sources src/tree_lengths.c src/tree_summary.c src/tree_representatives.c src/treespace_rooting.c)
+list(APPEND curupixa_headers include/curupixa/tree_lengths.h include/curupixa/tree_summary.h include/curupixa/tree_representatives.h include/curupixa/treespace_rooting.h include/curupixa/treespace_sampling.h)
 list(APPEND curupixa_inference_sources src/treespace_sampling.c)
 
 # The portable foundation has no tree or OS-context dependency. Runtime retains
@@ -312,7 +312,7 @@ if(CURUPIXA_BUILD_TESTS)
   endforeach()
   if(CURUPIXA_BUILD_PHYLOGENETICS)
   find_package(Threads REQUIRED)
-  foreach(test_name rooting core tree tree_edit rootedness tree_summary tree_representatives agreement_reference rootedness_phylo summary_review treespace_sampling runtime concurrency statistics probability hashing rng_hash graph assignment kmedoids density_clustering sequence_hash suffix_index topology topology_proposal alignment
+  foreach(test_name tree_lengths rooting core tree tree_edit rootedness tree_summary tree_representatives agreement_reference rootedness_phylo summary_review treespace_sampling runtime concurrency statistics probability hashing rng_hash graph assignment kmedoids density_clustering sequence_hash suffix_index topology topology_proposal alignment
       compression gff3 phylogenetics minimiser svd clustering algorithms
       character_analysis substitution_model likelihood likelihood_prepared likelihood_session continuous_traits reconstruction tree_extensions tree_allocation
       spr reconciliation quartet tanglegram dtl amalgamation inference tree_search paralog_quartets comparative tree_priors asr_sampling clocks)

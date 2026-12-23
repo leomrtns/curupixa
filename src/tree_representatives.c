@@ -22,7 +22,7 @@ typedef struct {
 } rep_sample;
 typedef struct {
   size_t taxa, words, samples;
-  bool rooted;
+  bool rooted, preserve_observed;
   const char **names;
   double *weights;
   rep_sample *sample;
@@ -281,11 +281,14 @@ result_new (rep_input *input, crpx_representative_method method, size_t capacity
   return CRPX_OK;
 }
 
-/* Copy only retained branching vertices/tips. Unary paths are contracted; branch lengths are deliberately not estimated. */
+/* Observed representatives are exact copies. Pruned witnesses contract path lengths, propagating missing annotations. */
 static crpx_status
 restricted_tree (rep_input *input, size_t sample, crpx_tree **out)
 {
   rep_sample *s = input->sample + sample;
+  bool all = true;
+  for (size_t i = 0; i < input->taxa; i++) if (!(input->keep[i / 64] & (UINT64_C (1) << (i % 64)))) all = false;
+  if (all && input->preserve_observed) return crpx_tree_clone (s->tree, out);
   crpx_tree *tree = NULL;
   crpx_tree_workspace *traversal = NULL;
   crpx_node_id *mapped = malloc (s->nodes * sizeof (*mapped));
@@ -320,7 +323,18 @@ restricted_tree (rep_input *input, size_t sample, crpx_tree **out)
     if (!branching[node]) continue;
     status = crpx_tree_add_node (tree, parent == CRPX_NODE_NONE ? CRPX_NODE_NONE : mapped[parent], mapped + node);
     if (status != CRPX_OK) goto done;
-    if (!children) status = crpx_tree_set_label (tree, mapped[node], crpx_tree_label (s->tree, node));
+    status = crpx_tree_set_label (tree, mapped[node], crpx_tree_label (s->tree, node));
+    /* The edge above a retained vertex represents the entire contracted source path. At the new root it is the inherited stem. */
+    double length = 0;
+    crpx_node_id walk = node;
+    while (status == CRPX_OK && walk != parent) {
+      double edge;
+      status = crpx_tree_branch_length_or (s->tree, walk, NAN, &edge);
+      length += edge;
+      if (isinf (length)) { status = CRPX_ERROR_OVERFLOW; break; }
+      walk = crpx_tree_parent (s->tree, walk);
+    }
+    if (status == CRPX_OK && !isnan (length)) status = crpx_tree_set_branch_length (tree, mapped[node], length);
     if (status != CRPX_OK) goto done;
   }
 done:
@@ -807,6 +821,7 @@ crpx_tree_space_mapminer (const crpx_tree_space *space, double target, size_t ma
   if (!isfinite (target) || target <= 0 || target > 1) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   rep_input input;
   crpx_status status = input_new (space, likelihoods, &input);
+  input.preserve_observed = true;
   crpx_tree_representatives *r = NULL;
   size_t *indices = NULL, *available = NULL, *representatives = NULL, *shuffle = NULL;
   double *masses = NULL;
@@ -976,6 +991,7 @@ crpx_tree_space_medoids (const crpx_tree_space *space, size_t k, const double *l
   *out = NULL;
   rep_input input;
   crpx_status status = input_new (space, likelihoods, &input);
+  input.preserve_observed = true;
   crpx_tree_representatives *r = NULL;
   double *distance = NULL, *masses = NULL;
   size_t *medoids = NULL, *ordering = NULL;
@@ -1110,6 +1126,7 @@ crpx_tree_space_credible_set (const crpx_tree_space *space, double target, const
   if (!isfinite (target) || target <= 0 || target > 1) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   rep_input input;
   crpx_status status = input_new (space, likelihoods, &input);
+  input.preserve_observed = true;
   crpx_tree_representatives *r = NULL;
   size_t *representatives = NULL, *ordering = NULL;
   double *masses = NULL;

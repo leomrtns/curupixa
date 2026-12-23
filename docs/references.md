@@ -163,3 +163,7 @@ Current regression uses Cholesky whitening and Householder QR. Scoary pairing is
 The corresponding headers identify their references; [comparative methods](phylogenetics.md#comparisons-ancestral-states-and-comparative-methods) and [sampling](inference.md#tree-priors) state the implemented conditioning and remaining limits.
 ### Github page
 [https://github.com/leomrtns/curupixa](https://github.com/leomrtns/curupixa)
+
+### Optional branch-length assignment
+
+- Cavalli-Sforza and Edwards (1967), doi:[10.1111/j.1558-5646.1967.tb03411.x](https://doi.org/10.1111/j.1558-5646.1967.tb03411.x): least-squares tree estimation; fixed-topology QR fitting and conditional feature means are described in [tree_lengths.h](phylogenetics.md#tree_lengthsh--normalisation-and-optional-length-assignment).
