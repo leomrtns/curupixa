@@ -3,7 +3,7 @@
 /*! \file hash_metro.c
     MetroHash 64/128 v1/v2 from J. Andrew Rogers' original Apache-2.0 source (2015-2018).
     Modified for Curupixa: C17, unaligned little-endian reads, native uint64_t seeds and optional 128-bit output.
-    Copyright 2015-2018 J. Andrew Rogers. See LICENSES/Apache-2.0.txt and docs/phylogenetics.md. */
+    Copyright 2015-2018 J. Andrew Rogers. See LICENSES/Apache-2.0.txt and docs/runtime.md. */
 #include "hash_functions_generators.h"
 #include "hash_bytes_internal.h"
 #include "internal_random_constants.h"

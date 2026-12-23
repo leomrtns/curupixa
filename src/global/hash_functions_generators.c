@@ -4,7 +4,7 @@
    Integer permutations and multiplication mixers used to construct hashes. */
 
 /* Modified C17 adapters: integer permutations retain their mathematical constants and Curupixa's historical offsets. Wellons: Unlicense;
-   Stafford/SplitMix: public domain; Appleby: public domain; Pelican: Apache-2.0. See docs/phylogenetics.md for the original sources and
+   Stafford/SplitMix: public domain; Appleby: public domain; Pelican: Apache-2.0. See docs/runtime.md for the original sources and
    scope of the provenance review. */
 #include "lowlevel.h"
 #include "hash_functions_generators.h"

@@ -1,24 +1,59 @@
-# gene_species.h — gene/species calculations
-Include `<curupixa/gene_species.h>` and link `curupixa::gene_species`. This umbrella includes phylogenetics and its numerical prerequisites. Start with the prepared reconciliation API below for repeated DL/ILS calculations; the same interface scores a supplied gene root or searches all gene-root edges according to logical rootedness. Paralogs use an explicit gene-copy-to-species map.
+# Gene and species trees
 
-| Public header | Main API and purpose |
-| --- | --- |
-| [reconciliation.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/reconciliation.h) | `crpx_dli_reconcile()` for optimum records; `crpx_dli_reconcile_all_roots()` when the complete candidate vector is needed. |
-| [taxon_map.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/taxon_map.h) | `crpx_gene_species_map_labels()` for exact, explicit correspondence. |
-| [gene_species_distances.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/gene_species_distances.h) | Mapped RF, assignment and approximate SPR distances using shared phylogenetics kernels. |
-| [paralog_quartets.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/paralog_quartets.h) | Prepared paralogy-aware quartet objectives. |
-| [dtl.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/dtl.h), included from phylogenetics | `crpx_dtl_reconcile()` for minimum-cost DTL; see [DTL reconciliation](phylogenetics.md#dtl-reconciliation). |
+[Capability map](README.md) · Include `<curupixa/gene_species.h>` and link `curupixa::gene_species`.
 
-For a representative 500-tip paralogous family, prepared DLI took 27 µs at the supplied root and 58 µs over all roots, versus 46 µs and 80 µs in the preserved benchmark. These are measured API calls on one corpus, not complexity guarantees. The [saved experiment](../benchmarks/reconciliation-alternatives/README.md) includes other shapes, repeated runs and memory costs. The superseded all-root implementation has been removed: complete candidate scores now use the same fast recurrence as optimum-only calls.
+Each gene tip identifies one copy. Several copies can map to the same species. Prepare the species tree once and give each worker a workspace. The [complete example](https://github.com/leomrtns/curupixa/blob/main/examples/gene_species_distances.c) maps names, computes dSPR and searches gene roots.
+
+| Guide | Public headers | Calls to start with |
+| --- | --- | --- |
+| [Map copies](#explicit-taxon-mapping) | [taxon_map.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/taxon_map.h) | `crpx_gene_species_map_labels()` |
+| [Optimise DL and ILS](#dlils-reconciliation) | [reconciliation.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/reconciliation.h) | `crpx_dli_species_new()`, `crpx_dli_reconcile()` |
+| [Inspect every root](#complete-root-scores-and-arbitrary-mappings) | [reconciliation.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/reconciliation.h) | `crpx_dli_reconcile_all_roots()`, `crpx_dli_get_root_mapping()` |
+| [Per-node counts](#detailed-fixed-root-results) | [reconciliation.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/reconciliation.h) | `crpx_dli_reconcile_detailed()` |
+| [Optimise DTL](dtl.md) | [dtl.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/dtl.h) | `crpx_dtl_reconcile()` |
+| [Mapped distances and tanglegrams](#mapped-tree-distances) | [gene_species_distances.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/gene_species_distances.h) | `crpx_gene_species_split_distances()`, `crpx_gene_species_spr_distance()` |
+| [Paralogy-aware quartets](#paralogy-aware-quartet-objective) | [paralog_quartets.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/paralog_quartets.h) | `crpx_paralog_quartets_new()`, `crpx_paralog_quartets_score()` |
+
+## Explicit taxon mapping
+
+`crpx_gene_species_map_labels()` matches whole labels or one zero-based delimited field exactly and case-sensitively. For `Homo_sapiens|copy7`, delimiter `'|'` and field `0` select `Homo_sapiens`. Delimiter zero requires field zero and matches the whole label. Duplicate species tip names, empty fields and unmatched names return errors. On failure the caller's output map remains unchanged. On success internal gene entries contain `CRPX_NODE_NONE`; leaf entries identify species node IDs.
+
+Applications can also construct this map themselves, for example from an annotation table. Each map must have one entry per gene node. Curupixa deliberately replaces the old case-insensitive longest-substring name guessing with explicit fields or caller-supplied identities. Species with overlapping names consequently cannot acquire silent accidental matches.
 
 ## DL/ILS reconciliation
+
 Include `<curupixa/reconciliation.h>` or the umbrella `<curupixa/gene_species.h>` and link `curupixa::gene_species`. `crpx_dli_species_new()` prepares an immutable rooted binary species snapshot; `crpx_dli_workspace_new()` creates mutable worker storage. Call `crpx_dli_reconcile()` with a gene-node-indexed tip map, a loss scope and these objects. Several gene copies may identify the same species tip. Labels and lengths are ignored. Species preparation can be shared between workers; each simultaneous evaluation needs its own workspace.
 
 A logically rooted gene is scored only at its supplied root. A logically unrooted gene is scored at every edge, including pendant edges. An unrooted binary topology may have a degree-two storage root, which is suppressed, or a degree-three storage root, which remains an ordinary vertex. Other multifurcations and unary nodes return `CRPX_ERROR_UNSUPPORTED`; singleton genes are supported. No root or polytomy is silently chosen or resolved, and input trees are unchanged.
 
 `crpx_dli_result` contains three complete records: `duplication`, `loss` and `ils`. Each records its own root endpoints and D/L/I scores. The duplication objective breaks duplication ties by loss, followed by edge IDs; the other objectives break ties by edge IDs. These records are independent optima. In particular the ILS optimum can have a different gene root from the DL optimum. Combining D from one record and I from another does not describe one reconciliation. `rootings` reports the number of candidates examined.
 
+```c
+#include <curupixa/gene_species.h>
+
+crpx_status score_family (const crpx_tree *gene, const crpx_tree *species,
+                         const crpx_node_id *tip_map, crpx_dli_result *out)
+{
+  /* species is rooted; gene's logical flag selects fixed-root or all-edge optimisation.
+     tip_map has one entry per gene node, with species tip IDs at gene leaves. */
+  crpx_dli_species *prepared = NULL;
+  crpx_dli_workspace *worker = NULL;
+  crpx_status status = crpx_dli_species_new(species, &prepared);
+  if (status == CRPX_OK) status = crpx_dli_workspace_new(&worker);
+  if (status == CRPX_OK)
+    status = crpx_dli_reconcile(gene, prepared, tip_map,
+                              CRPX_DLI_REPRESENTED_SPECIES, worker, out);
+  /* Inspect the three result records only when status == CRPX_OK. */
+  crpx_dli_workspace_free(worker);
+  crpx_dli_species_free(prepared);
+  return status;
+}
+```
+
+For a representative 500-tip paralogous family, prepared DLI took 27 µs at the supplied root and 58 µs over all roots, versus 46 µs and 80 µs in the preserved benchmark. These are measured API calls on one corpus, not complexity guarantees. The [saved experiment](https://github.com/leomrtns/curupixa/blob/main/benchmarks/reconciliation-alternatives/README.md) includes other shapes, repeated runs and memory costs.
+
 ### Recurrence and lineage identity
+
 For child component mappings $a,b$, let $m=\mathrm{LCA}(a,b)$ and $d=\mathbf{1}[m=a\ \mathrm{or}\ m=b]$. Combining their messages adds $d$ duplications and $h(a)+h(b)-2h(m)-2(1-d)$ losses, where $h$ is species depth. With `CRPX_DLI_ALL_SPECIES`, losses use the full species topology below the family's mapped MRCA; species above that MRCA contribute no losses. With `CRPX_DLI_REPRESENTED_SPECIES`, absent species are removed and unary paths contracted before counting depth. The original topology and node IDs remain available in the snapshot for mappings.
 
 ![Directional reconciliation: one downward pass and one complementary pass supply the two components at every candidate root edge](reconciliation-messages.svg)
@@ -30,29 +65,15 @@ Let $N_g$ be gene-copy count, $N_r$ the number of distinct represented species, 
 This ILS/ancestral-polymorphism score is combinatorial. It imposes no population sizes, coalescent likelihood or prior. With paralogs, it describes lineage crossings under the supplied LCA convention; it does not identify which observed discordances were biologically caused by duplication rather than ILS.
 
 ### Ownership, mappings and cost
+
 The default species preparation takes $O(S\log S)$ time and storage, using an Euler tour and a sparse range-minimum table. Evaluation takes $O(S+G)$ work and worker storage for $S$ species and $G$ gene vertices. The family-specific represented depths require two linear species sweeps. Validation and connectivity snapshots are included in evaluation; repeated calls retain capacities but still perform structural validation. No permanent fields or links are added to tree nodes. The saved benchmark reports preparation separately and includes complete API evaluation costs.
 
 When a program already owns an immutable ancestry index, `crpx_dli_species_new_from_index()` reuses it with $O(S)$ owned auxiliary storage and $O(\log S)$ LCA queries. Its reconciliation cost is $O(S+G\log S)$, and the borrowed index must outlive the DLI preparation. This retains the shared-index/preparation-memory use case without retaining a second all-root traversal implementation. The default independent RMQ preparation supplies constant-time queries without an external index lifetime; storage-size queries exclude a borrowed index.
 
 Mappings are optional caller-owned outputs. After success, query `crpx_dli_mapping_size()`, allocate that many node IDs only if needed, and call `crpx_dli_get_mapping()` with `CRPX_DLI_DUPLICATIONS`, `CRPX_DLI_LOSSES` or `CRPX_DLI_ILS`. Original gene IDs identify the mapped vertices. An unrooted degree-two storage root is reused as the virtual root; a degree-three storage root needs one extra entry at index `gene_nodes`. Mapping extraction is linear, does not allocate, and does not require the input trees or species snapshot to remain alive. A subsequent evaluation invalidates the preceding mapping preparation. Errors leave the result/output arrays unchanged and report a recoverable status through the diagnostic facility.
 
-```c
-/* species is rooted; gene's logical flag selects fixed-root or all-edge optimisation.
-   tip_map has one entry per gene node, with species tip IDs at gene leaves. */
-crpx_dli_species *prepared = NULL;
-crpx_dli_workspace *worker = NULL;
-crpx_dli_result result;
-crpx_status status = crpx_dli_species_new(species, &prepared);
-if (status == CRPX_OK) status = crpx_dli_workspace_new(&worker);
-if (status == CRPX_OK)
-  status = crpx_dli_reconcile(gene, prepared, tip_map,
-                            CRPX_DLI_REPRESENTED_SPECIES, worker, &result);
-/* Inspect the three result records only when status == CRPX_OK. */
-crpx_dli_workspace_free(worker);
-crpx_dli_species_free(prepared);
-```
-
 ## Complete root scores and arbitrary mappings
+
 `crpx_dli_reconcile_all_roots()` uses the same prepared species and worker types as `crpx_dli_reconcile()`. It deliberately examines every edge even if the gene is logically rooted, emitting a warning when it ignores the supplied biological root. It never changes either input. The returned `const crpx_dli_root_scores *` is a borrowed workspace view: `count` and `scores` describe every candidate; `best` contains the same independent optimum records as the main API. Keep each candidate's D/L/I counts together when defining another joint objective.
 
 Complete-vector storage is allocated only when this operation is requested, retained for reuse, and released by `crpx_dli_workspace_clear()` or `free()`. The view becomes invalid at the next reconciliation, clear or free; do not free it yourself. Singleton genes return one record `(tip,NONE)` with zero scores. Binary degree-two and unrooted degree-three storage roots are supported. Other multifurcations require a specified biological model and return `UNSUPPORTED`.
@@ -60,34 +81,37 @@ Complete-vector storage is allocated only when this operation is requested, reta
 `crpx_dli_get_root_mapping()` accepts an edge from this view and writes its species-node mapping into caller-owned storage. It supports any candidate, rather than only the three optimum records. The virtual-root convention, capacity query and original gene-node identities are the same as `crpx_dli_get_mapping()`. No input tree or species-snapshot pointer survives reconciliation, so copied mappings and result records are independent of their input lifetimes. Changing a tree's connectivity or interpretation requires another reconciliation.
 
 ## Detailed fixed-root results
+
 Choose `crpx_dli_reconcile_detailed()` when you need per-node duplication flags/loss counts and per-species lineage counts, or a one-off calculation with lower retained memory. Both inputs must be rooted and binary. This stateless interface returns an owned `crpx_dli_details`, released with `crpx_dli_details_free()`. Its mapping and arrays are borrowed from that result until destruction. The `crpx_dli_details_*()` accessors expose totals, node mappings, duplication flags, node losses and species-edge lineage counts.
 
 This method uses full-species losses and explicit edge crossings below the mapped gene root. Its extra-lineage count includes occupied unary paths through unrepresented species, so it can differ from the prepared API's contracted represented-species ILS convention. This distinction is a scientific use case, not merely a speed difference. On the saved 500-tip corpus its working heap was about 36 kB versus 136 kB for prepared fixed-root DLI, which retains a species index and reusable buffers. Prepared DLI remains the recommended repeated-scoring interface; minimum-only prepared DLI used less working heap than the removed all-root implementation; a complete vector adds storage. Reusing an existing ancestry index can reduce preparation memory.
 
 ## Mapped tree distances
-Include `<curupixa/gene_species_distances.h>` for explicitly mapped splitsets, RF/assignment and greedy dSPR. Gene copies remain distinct bits. Repeated species IDs expand species into its gene copies; absent species contribute no bits. `crpx_gene_species_splitsets()` returns owned comparable splitsets for reuse by the ordinary split/distance APIs. The [distance conventions](phylogenetics.md#choosing-a-distance) specify RF units, unequal-resolution penalties and the approximate SPR tie policy. The [complete C example](https://github.com/leomrtns/curupixa/blob/main/examples/gene_species_distances.c) combines mapping, distances and the recommended reconciliation call.
 
-## Explicit taxon mapping
-`crpx_gene_species_map_labels()` matches whole labels or one zero-based delimited field exactly and case-sensitively. For `Homo_sapiens|copy7`, delimiter `'|'` and field `0` select `Homo_sapiens`. Delimiter zero requires field zero and matches the whole label. Duplicate species tip names, empty fields and unmatched names return errors. On failure the caller's output map remains unchanged. On success internal gene entries contain `CRPX_NODE_NONE`; leaf entries identify species node IDs.
+Include `<curupixa/gene_species_distances.h>` for explicitly mapped splitsets, RF/assignment and greedy dSPR. Gene copies remain distinct bits. Repeated species IDs expand species into its gene copies; absent species contribute no bits. `crpx_gene_species_splitsets()` returns owned comparable splitsets for reuse by the ordinary split/distance APIs. The [distance conventions](distances.md#choosing-a-distance) specify RF units, unequal-resolution penalties and the approximate SPR tie policy. The [complete C example](https://github.com/leomrtns/curupixa/blob/main/examples/gene_species_distances.c) combines mapping, distances and the recommended reconciliation call.
 
-Applications can also construct this map themselves, for example from an annotation table. Each map must have one entry per gene node. Curupixa deliberately replaces the old case-insensitive longest-substring name guessing with explicit fields or caller-supplied identities. Species with overlapping names consequently cannot acquire silent accidental matches.
+Use `crpx_gene_species_comparison_new()` to prepare both trees in copy order for path, branch and Kendall–Colijn distances. A species with several copies becomes a polytomy with zero-length terminal edges. Inspect `represented_species` and `total_species` for coverage. Release the pair with `crpx_gene_species_comparison_free()`.
+
+`crpx_gene_species_tanglegram_new()` links each gene tip to its mapped species. Pass the resulting workspace to [`crpx_tanglegram_optimise()`](distances.md#tanglegrams-with-unequal-sizes), then release it with `crpx_tanglegram_workspace_free()`.
 
 ## Paralogy-aware quartet objective
+
 `crpx_paralog_quartets_new()` accepts a rooted binary gene tree, an explicit gene-copy-to-species map and caller-supplied duplication/speciation tags. Speciation tags must separate disjoint species sets. Eligible quartets contain four distinct species and have speciation at every triple LCA. Records with the same species quartet and anchor LCA form one equivalence class. `crpx_paralog_quartets_score()` counts how many prepared classes agree with a candidate species-tree quartet index. Duplicated copies within one class contribute once; independently duplicated loci may contribute different classes. Absent species contribute no quartets.
 
 This implements the per-locus objective in Definitions 1–5 of [Zhang et al. (2020)](https://doi.org/10.1093/molbev/msaa139), independently of rooting, tagging and species-tree search. Preparation explicitly enumerates gene-copy quartets and sorts eligible records. Candidate scoring is allocation-free and linear in the number of retained classes. Curupixa does not implement ASTRAL-Pro's constrained bipartition dynamic programme, search-space construction or automatic rooting/tagging. The [generic NNI optimiser](inference.md#independent-optimisation-and-acceptance) can use this objective, with a different search procedure.
 
 ### Source algorithms and boundaries
+
 | Reference material | Curupixa position |
 | --- | --- |
 | guenomu/genefam splitsets, RF, assignment, dSPR, MRCA and reconciliation | Covered by the modules above, with explicit mapping and separate analysis ownership. |
-| guenomu branch-integrated likelihood, patterns and phylogeny buffers | Redesigned as arbitrary-state character/model/likelihood objects; see [character analysis](phylogenetics.md#likelihood-and-parsimony) and the [reference likelihood audit](phylogenetics.md#likelihood-reference-audit). |
+| guenomu branch-integrated likelihood, patterns and phylogeny buffers | Redesigned as arbitrary-state character/model/likelihood objects; see [character analysis](characters.md#likelihood-and-parsimony) and the [reference likelihood audit](characters.md#likelihood-reference-audit). |
 | Tree parsing, collections, distance construction, RNG, distributions, histograms and assignment | Already represented by independent curupixa modules; see the [migration inventory](developer.md#migration-coverage). |
 | Tree-sample consensus/support, credible-set summaries and indexed collection deduplication | Implemented in general phylogenetics; see the summary and representative interfaces in phylogenetics.h. Fitted generative sampling is in inference.h. |
-| guenomu chain proposals, checkpoint layout, control parser and posterior hierarchy | Application-specific. A future reusable sampler or proposal layer should define its own state and callback contracts rather than attaching chain fields to trees. |
+
+| guenomu proposals, checkpoints, control parser and posterior hierarchy | The application owns chain state and the acceptance decision. See [proposal probabilities](moves.md#proposal-representations-and-exact-reverse-accounting). |
 
 The local reference source files are `guenomu/src/topology_splitset.c`, `guenomu/src/topology_mrca.c` and their newer `genefam-dist/lib/` counterparts. Original authorship remains in the adapted files; the author has authorised MIT relicensing of these contributions. The implementations operate on the curupixa backbone and retain no dependency on either reference software.
-
 
 ## References
 

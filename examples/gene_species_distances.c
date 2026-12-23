@@ -1,10 +1,7 @@
-#include "gene_species_distances.h"
 /* Compile against an installed package:
- * cc -std=c17 gene_species_distances.c $(pkg-config --cflags --libs --static curupixa)
+ * cc -std=c17 gene_species_distances.c $(pkg-config --cflags --libs --static curupixa-gene-species)
  * SPDX-License-Identifier: MIT */
-#include <curupixa/spr_distance.h>
-#include <curupixa/reconciliation.h>
-#include <curupixa/taxon_map.h>
+#include <curupixa/gene_species.h>
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -25,6 +22,7 @@ main (void)
     size_t nodes = crpx_tree_node_count (gene);
     map = (crpx_node_id *)malloc (nodes * sizeof (*map));
     if (!map) { status = CRPX_ERROR_ALLOCATION; goto done; }
+    /* Use the field before the delimiter. Both A copies map to the same species tip. */
     status = crpx_gene_species_map_labels (gene, species, '|', 0, map, nodes);
     if (status != CRPX_OK) goto done;
   }
@@ -36,6 +34,7 @@ main (void)
       printf ("RF=%zu dSPR=%zu crossing-prunes=%zu hdist=%" PRIu64 "\n", distances.rf, distances.spr,
               distances.spr_extra, distances.hdist);
   }
+  /* Reuse this species index and the worker for other families on the same species tree. */
   if (status == CRPX_OK) status = crpx_dli_species_new (species, &index);
   if (status == CRPX_OK) status = crpx_dli_workspace_new (&reconciliation);
   if (status == CRPX_OK) {

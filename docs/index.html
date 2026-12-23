@@ -8,6 +8,28 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/docsify@4.13.1/lib/themes/vue.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.css">
   <style>
+    :root { --theme-color: #087153; }
+    .markdown-section :not(pre) > code { color: #964413; }
+    .sidebar-toggle { width: auto; }
+    .markdown-section table { display: table; width: 100%; }
+    .markdown-section th, .markdown-section td { text-align: left; vertical-align: top; }
+    .markdown-section td, .markdown-section td code { overflow-wrap: anywhere; white-space: normal; }
+    .markdown-section td code { padding: 0; }
+    .markdown-section table:first-of-type td:first-child { min-width: 15em; }
+    /* On narrow screens stack the links, header names and calls for each topic. */
+    @media (max-width: 960px) {
+      .markdown-section { max-width: 95%; overflow-wrap: anywhere; }
+      .markdown-section table { display: block; overflow-x: auto; }
+      .markdown-section td { min-width: 10em; }
+      .markdown-section table:first-of-type:has(td:first-child > a) :is(tbody, tr, td) {
+        display: block; min-width: 0; border: 0;
+      }
+      .markdown-section table:first-of-type:has(td:first-child > a) thead {
+        position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+      }
+      .markdown-section table:first-of-type:has(td:first-child > a) tr { padding: .5em 0; }
+      .markdown-section table:first-of-type:has(td:first-child > a) td { padding: .25em .5em; }
+    }
     .sidebar li { margin: 1px; line-height: 1.7em; }
     .markdown-section .katex-display { overflow-x: auto; overflow-y: hidden; padding: 0.5em 0; }
   </style>
@@ -20,16 +42,27 @@
       repo: 'https://github.com/leomrtns/curupixa',
       loadSidebar: true,
       auto2top: true,
+      search: {
+        paths: 'auto',
+        placeholder: 'Search methods, headers and functions',
+        namespace: 'curupixa',
+        maxAge: 3600000,
+        depth: 4
+      },
       subMaxLevel: 0
     };
   </script>
   <!-- Exact versions keep deployments reproducible; update and check these together. -->
   <script src="https://cdn.jsdelivr.net/npm/docsify@4.13.1/lib/docsify.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/docsify@4.13.1/lib/plugins/search.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/prismjs@1.30.0/components/prism-bash.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/prismjs@1.30.0/components/prism-c.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/prismjs@1.30.0/components/prism-cmake.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.js"></script>
+  <!-- The search index reads Docsify's table tokens. KaTeX captures its own newer parser. -->
+  <script>const docsifyParser = window.marked</script>
   <script src="https://cdn.jsdelivr.net/npm/marked@3.0.8/marked.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/docsify-katex@2.0.2/dist/docsify-katex.js"></script>
+  <script>window.marked = docsifyParser</script>
 </body>
 </html>

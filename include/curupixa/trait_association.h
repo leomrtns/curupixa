@@ -17,14 +17,15 @@ typedef struct {
 crpx_status crpx_association_workspace_new (crpx_association_workspace **out);
 void crpx_association_workspace_free (crpx_association_workspace *workspace);
 /* Maximise edge-disjoint tip pairs differing in both binary characters; report support extremes among ALL maximum pairings. 00/11 supports
-   positive association, 01/10 opposes it. Strictly binary rooted tree; branch lengths ignored. tips lists every tree leaf exactly once;
-   values are 0/1, UINT8_MAX excludes a tip. O(nodes) time and retained worker memory; no permutations or multiple-testing policy. */
+   positive association, 01/10 opposes it. Each internal node must have two children, including the storage root.
+   Paths are independent of logical rootedness and lengths. Supply every leaf exactly once in tips.
+   Use 0 or 1 for observed values and UINT8_MAX to exclude a tip. O(nodes) time and retained worker memory. */
 crpx_status crpx_trait_contrasting_pairs (const crpx_tree *tree, const crpx_node_id *tips, size_t count,
                                           const uint8_t *first, const uint8_t *second,
                                           crpx_association_workspace *workspace, crpx_pairing_result *result);
-/* Raw sum of absolute child-to-parent changes using inverse adjusted-branch-length nodal means, as in caper phylo.d. Requires complete
-   binary observations and strictly positive lengths. Reuses the Brownian Gaussian-message primitive. This raw dispersion is NOT normalised
-   D. */
+/* Raw sum of absolute child-to-parent changes using inverse adjusted-branch-length nodal means, as in caper phylo.d.
+   Requires a logically rooted binary tree, complete binary observations and strictly positive lengths.
+   Reuses the Brownian Gaussian-message primitive. Use crpx_trait_d_statistic() for normalisation. */
 crpx_status crpx_trait_binary_dispersion (const crpx_tree *tree, const crpx_node_id *tips, size_t count,
                                           const uint8_t *values, crpx_association_workspace *workspace, double *score);
 /* D=(observed-brownian_mean)/(random_mean-brownian_mean). Reference means are explicit: a downstream program can obtain them by repeated

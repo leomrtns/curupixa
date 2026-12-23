@@ -4,39 +4,50 @@ Curupixa is licensed under MIT. Historical source references below retain their 
 
 Copyright (C) 2022-today — Leonardo de Oliveira Martins. Entries identify a method or source and its role. Current contracts are in the component guides; historical provenance is in [history](history.md).
 
+## Methods by subject
+
+- [Random numbers and hashing](runtime.md#original-sources-and-licence-notices), [numerical distributions](core.md#source-provenance) and [clustering](graphs.md). Implementations, algorithms and attribution.
+- [Tree distances](distances.md), [branch lengths](rooting.md#assigning-branch-lengths) and [root location](rooting.md#references). Definitions and numerical conventions.
+- [Tree summaries](summaries.md), [gene reconciliation](gene_species.md#references) and [transfer models](dtl.md). Optimisation objectives and search limits.
+- [Discrete models](characters.md#likelihood-reference-audit), [comparative methods](traits.md), [priors and clocks](priors.md#references). Assumptions and units.
+
+### Trees and character models
+
+- [Robinson and Foulds (1981)](https://doi.org/10.1016/0025-5564(81)90043-2). Symmetric difference between sets of tree relationships.
+- [Saitou and Nei (1987)](https://doi.org/10.1093/oxfordjournals.molbev.a040454). Neighbour joining.
+- [Felsenstein (1981)](https://doi.org/10.1007/BF01734359). Pruning and the pulley principle for reversible likelihoods.
+- [Hasegawa, Kishino and Yano (1985)](https://doi.org/10.1007/BF02101694). Transition and transversion rates in HKY.
+- Tavaré (1986), *Some probabilistic and statistical problems in the analysis of DNA sequences*, Lectures on Mathematics in the Life Sciences 17, 57–86. General time-reversible nucleotide substitution models.
+- Sankoff (1975), *Minimal mutation trees of sequences*, SIAM Journal on Applied Mathematics 28, 35–42. Dynamic programming for state-change costs.
+- [Felsenstein (1985)](https://doi.org/10.1086/284325). Phylogenetically independent contrasts.
+- [Maddison, Swofford and Maddison (1997)](https://doi.org/10.1093/sysbio/46.4.590). NEXUS data blocks.
+- Semple and Steel (2003), *Phylogenetics*, Oxford University Press. Tree counts and topology rearrangements.
+
 ## Source libraries and historical influences
 
-* https://github.com/lemire/testingRNG (Apache License 2.0)
-* http://burtleburtle.net/bob/rand/smallprng.html (CC0)
-* http://prng.di.unimi.it/xoroshiro128plusplus.c (CC0)
-* https://github.com/opencoff/portable-lib (GPL-2.0)
-* https://github.com/veorq/SipHash (CC0)
-* https://github.com/maciejczyzewski/retter (CC0)
-* https://github.com/mailund/hash/ (GPL-3.0)
-* https://graphics.stanford.edu/~seander/bithacks.html (CC0)
-* https://prng.di.unimi.it (CC0)
-* https://github.com/PeterScott/murmur3 (CC0)
-* https://github.com/wolkykim/qlibc/blob/master/src/utilities/qhash.c (BSD-like)
-* https://github.com/yinqiwen/geohash-int/blob/master/geohash.c (BSD3)
-* https://github.com/skeeto/hash-prospector (CC0)
+The following sources record the history of the algorithms. See [current notices and versions](runtime.md#original-sources-and-licence-notices) for the code distributed today.
 
-* https://www.gnu.org/software/gsl/ (GPL-3.0)
-* https://github.com/cran/qrng/ (GPL-3.0)
+- [TestingRNG](https://github.com/lemire/testingRNG) (Apache-2.0). Implementations for comparing generators.
+- [Jenkins](http://burtleburtle.net/bob/rand/smallprng.html) (CC0). Small-state generator design.
+- [Blackman and Vigna](https://prng.di.unimi.it) (CC0). Generator family and [xoroshiro128++](http://prng.di.unimi.it/xoroshiro128plusplus.c) reference implementation.
+- [Portable-lib](https://github.com/opencoff/portable-lib) (GPL-2.0) and [Mailund](https://github.com/mailund/hash/) (GPL-3.0). Historical byte-hash implementations.
+- [SipHash](https://github.com/veorq/SipHash), [retter](https://github.com/maciejczyzewski/retter) and [Murmur3](https://github.com/PeterScott/murmur3) (CC0). Keyed and unkeyed byte hashes.
+- [Bit Twiddling Hacks](https://graphics.stanford.edu/~seander/bithacks.html) (CC0) and [geohash-int](https://github.com/yinqiwen/geohash-int/blob/master/geohash.c) (BSD-3-Clause). Bit manipulation and interleaving.
+- [qlibc](https://github.com/wolkykim/qlibc/blob/master/src/utilities/qhash.c) (BSD-like). Hash routines.
+- [Hash-prospector](https://github.com/skeeto/hash-prospector) (historically listed as CC0). Integer permutations and inverses.
+- [GSL](https://www.gnu.org/software/gsl/) and [qrng](https://github.com/cran/qrng/) (GPL-3.0). Historical numerical and quasi-random references.
 
 ## Algorithm and historical references
+
 Historical sources include [biomcmc-lib](https://github.com/quadram-institute-bioscience/biomcmc-lib). The [migration inventory](developer.md#migration-coverage) distinguishes current implementations from source influences; incorporated-code notices remain in the source and `LICENSES/`.
 
 ### Hash functions
 
-* http://www.cs.hmc.edu/~geoff/classes/hmc.cs070.200101/homework10/hashfuncs.html
-* http://burtleburtle.net/bob/hash/integer.html
-* http://www.cse.yorku.ca/~oz/hash.html
-* https://lemire.me/blog/2018/08/15/fast-strongly-universal-64-bit-hashing-everywhere/
-* https://github.com/Cyan4973/smhasher
-* http://www.concentric.net/~Ttwang/tech/inthash.htm (now available at https://gist.github.com/badboy/6267743)
-* http://burtleburtle.net/bob/hash/integer.html
-
-- [Linclust / MMseqs2](https://github.com/soedinglab/MMseqs2): historical rolling-hash influence. Its reduced-amino-acid alphabet did not compute a reverse strand when consulted. Curupixa exposes byte rolling hashes and a separate canonical DNA k-mer iterator.
+- [Harvey Mudd College](http://www.cs.hmc.edu/~geoff/classes/hmc.cs070.200101/homework10/hashfuncs.html) and [York University](http://www.cse.yorku.ca/~oz/hash.html). Examples of string and integer hashes.
+- [Jenkins](http://burtleburtle.net/bob/hash/integer.html) and [Wang](http://www.concentric.net/~Ttwang/tech/inthash.htm) ([archived text](https://gist.github.com/badboy/6267743)). Integer mixing.
+- [Lemire](https://lemire.me/blog/2018/08/15/fast-strongly-universal-64-bit-hashing-everywhere/). Strongly universal 64-bit hashing.
+- [SMHasher](https://github.com/Cyan4973/smhasher). Empirical checks of distribution and collisions.
+- [Linclust / MMseqs2](https://github.com/soedinglab/MMseqs2). Rolling hashes over a reduced amino-acid alphabet. Curupixa provides separate interfaces for [byte hashes and canonical DNA windows](sequences.md).
 
 ### Hash table
 
@@ -48,9 +59,10 @@ Historical sources include [biomcmc-lib](https://github.com/quadram-institute-bi
 
 ### Clustering
 
-*  OPTICS algorithm based on https://github.com/guineri/GOPTICS
+- [GOPTICS](https://github.com/guineri/GOPTICS). Source of the OPTICS clustering approach.
 
 ### Selection and quantiles
+
 - Nicolas Devillard (1998), public-domain selection code:  http://ndevilla.free.fr/median
 
 * Quickselect algorithm: described in "Numerical recipes in C" Section 8.5 (ISBN 0-521-43108-5)
@@ -82,7 +94,7 @@ Original Hungarian permission statement:
 
 - [GSL 1.14](https://www.gnu.org/software/gsl/): historical RNG collection.
 - [SPRNG](http://www.sprng.org/): historical motivation for parallel streams; this is not a guarantee that arbitrary Curupixa seeds give disjoint sequences.
-- [Current RNG/hash sources](phylogenetics.md#random-generators-and-hashes): replacements and recorded grants.
+- [Current RNG/hash sources](runtime.md#generators-and-hashes): replacements and recorded grants.
 
 Other historical references:
 
@@ -98,19 +110,16 @@ Other historical references:
 Most historical RNG algorithms listed above have public-domain grants; the current notices identify each incorporated source.
 
 ### Split distances and all-root reconciliation
+
 - Leonardo de Oliveira Martins's `topology_splitset.c` and `topology_mrca.c` from [guenomu](https://bitbucket.org/leomrtns/guenomu) and the newer [genefam-dist](https://github.com/leomrtns/genefam-dist), originally released under GPL-2.0-or-later and relicensed here under MIT with the author’s confirmed rights. Curupixa replaces attached scratch fields, the quadratic MRCA cache and all-pairs disagreement bitsets with separate analysis objects. The [distance guide](gene_species.md#mapped-tree-distances) records conventions, corrections and heuristic differences.
 
 ### DL/ILS reconciliation
 
-Leo Martins implemented the reconciliation algorithms. The original method references are:
+Leonardo de Oliveira Martins implemented the reconciliation algorithms. See the [DL and ILS guide](gene_species.md#dlils-reconciliation) for the counting convention and independent root minima.
 
-* https://doi.org/10.1137/S0097539798343362 (SIAM J. Comput, 2000)
-* http://dx.doi.org/10.1109/TCBB.2010.14 (IEEE/ACM Trans. Comput. Biol. Bioinform., 2010)
-* http://dx.doi.org/10.1371/journal.pcbi.1000501 (PLoS Comput. Biol., 2009)
-* http://dx.doi.org/10.1006/mpev.1997.0434 (Mol. Phylogenet. Evol., 1997)
-* http://dx.doi.org/10.1093/bioinformatics/17.9.821 (Bioinformatics, 2001)
-
-Additional implementation-specific references appear in the headers and guides.
+- [SIAM Journal on Computing (2000)](https://doi.org/10.1137/S0097539798343362) and [IEEE/ACM TCBB (2010)](http://dx.doi.org/10.1109/TCBB.2010.14). Duplication and loss counting.
+- [PLoS Computational Biology (2009)](http://dx.doi.org/10.1371/journal.pcbi.1000501) and [Molecular Phylogenetics and Evolution (1997)](http://dx.doi.org/10.1006/mpev.1997.0434). Deep coalescences and ancestral polymorphism.
+- [Zmasek and Eddy (2001)](http://dx.doi.org/10.1093/bioinformatics/17.9.821). Classifying duplications and speciations using the least common ancestor.
 
 ### Substring indexing
 
@@ -121,6 +130,7 @@ The current substring index uses an independent suffix-array/LCP implementation.
 - `git@github.com:shysaur/shysaur-suffixtrees.git`
 - `git@github.com:mattporritt/suffix_tree.git`
 - `git@github.com:Jodh/Ukkonen_Algorithm.git`
+
 ### SVD
 
 - [SVDLIBC](https://github.com/lucasmaystre/svdlibc): Doug Rohde's historical sparse SVD implementation; BSD licence recorded from version 1.4.
@@ -131,8 +141,9 @@ The current substring index uses an independent suffix-array/LCP implementation.
 - Historical sketch investigation: Ivan Vitjuk's [libhll](https://github.com/ivitjuk/libhll), released under an ISC licence. The current implementation follows the classic estimator in [Flajolet, Fusy, Gandouet and Meunier (2007)](https://algo.inria.fr/flajolet/Publications/FlFuGaMe07.pdf).
 
 ### File formats and tree construction
+
 - [Sequence Ontology GFF3 specification](https://github.com/The-Sequence-Ontology/Specifications/blob/master/gff3.md) defines GFF coordinates, attributes and escaping. The parser implements the subset and validation limits described in its public header.
-- [Gascuel (1997)](https://academic.oup.com/mbe/article-pdf/14/7/685/11165731/1gasc.pdf): BioNJ; the [tree design](phylogenetics.md#tree-design) records corrections to the local legacy implementation.
+- [Gascuel (1997)](https://academic.oup.com/mbe/article-pdf/14/7/685/11165731/1gasc.pdf): BioNJ; the [distance-based construction guide](distances.md#distance-based-construction) records corrections to the local legacy implementation.
 
 ### Tree summaries, rooting and minimum-cost DTL
 
@@ -143,12 +154,13 @@ The current substring index uses an independent suffix-array/LCP implementation.
 - [Cranston and Rannala (2007)](https://doi.org/10.1080/10635150701485091): posterior-supported agreement-subtree pruning / MAPminer.
 - [Schubert and Rousseeuw (2021)](https://doi.org/10.1016/j.is.2021.101804): medoid exchange methods; the guide distinguishes weighted RF PAM from the generic FastPAM implementation.
 - Bender and Farach-Colton (2000), *The LCA Problem Revisited*: Euler-tour LCA/RMQ reduction. The prepared DLI interface uses a sparse table or a caller-shared ancestry index.
-- Doyon, Scornavacca, Gorbunov, Szöllősi, Ranwez and Berry (2010), *An Efficient Algorithm for Gene/Species Trees Parsimonious Reconciliation with Losses, Duplications and Transfers*, WABI: DTL dynamic programming. The implemented event space and origin convention are explicit in [dtl.h's guide](phylogenetics.md#dtl-reconciliation).
+- Doyon, Scornavacca, Gorbunov, Szöllősi, Ranwez and Berry (2010), *An Efficient Algorithm for Gene/Species Trees Parsimonious Reconciliation with Losses, Duplications and Transfers*, WABI: DTL dynamic programming. The implemented event space and origin convention are explicit in [dtl.h's guide](dtl.md).
 - [Mai, Sayyari and Mirarab (2017)](https://doi.org/10.1371/journal.pone.0182238): midpoint/minimum-variance rooting.
 - [Tria, Landan and Dagan (2017)](https://doi.org/10.1038/s41559-017-0193): minimal ancestor deviation; [authors' algorithm manuscript](https://www.mikrobio.uni-kiel.de/de/ag-dagan/ressourcen/mad-preprint.pdf).
 - [Szöllősi et al. (2013)](https://doi.org/10.1093/sysbio/syt054): conditional-clade amalgamation used for fitted generative tree distributions.
 
 ### Comparative methods and sampling additions
+
 Current regression uses Cholesky whitening and Householder QR. Scoary pairing is independently implemented and checked against exhaustive pairings. `caper` supplied the adjusted-branch convention for D; its code was not incorporated.
 
 - Kendall–Colijn tree metric: [Kendall and Colijn (2016)](https://doi.org/10.1093/molbev/msw124).
@@ -160,14 +172,13 @@ Current regression uses Cholesky whitening and Householder QR. Scoary pairing is
 - Kingman coalescent: [Kingman (1982)](https://doi.org/10.1016/0304-4149(82)90011-4).
 - Sobol sequence direction numbers: [Bratley and Fox (1988)](https://doi.org/10.1145/42288.214372).
 
-The corresponding headers identify their references; [comparative methods](phylogenetics.md#comparisons-ancestral-states-and-comparative-methods) and [sampling](inference.md#tree-priors) state the implemented conditioning and remaining limits.
-### Github page
-[https://github.com/leomrtns/curupixa](https://github.com/leomrtns/curupixa)
+The corresponding headers identify their references; [comparative methods](traits.md) and [sampling](priors.md#tree-priors) state the implemented conditioning and remaining limits.
+[Curupixa source repository](https://github.com/leomrtns/curupixa)
 
 ### Optional branch-length assignment
 
-- Cavalli-Sforza and Edwards (1967), doi:[10.1111/j.1558-5646.1967.tb03411.x](https://doi.org/10.1111/j.1558-5646.1967.tb03411.x): least-squares tree estimation; fixed-topology QR fitting and conditional feature means are described in [tree_lengths.h](phylogenetics.md#tree_lengthsh--normalisation-and-optional-length-assignment).
+- Cavalli-Sforza and Edwards (1967), doi:[10.1111/j.1558-5646.1967.tb03411.x](https://doi.org/10.1111/j.1558-5646.1967.tb03411.x): least-squares tree estimation; fixed-topology QR fitting and conditional feature means are described in [tree_lengths.h](rooting.md#assigning-branch-lengths).
 
 ### Stationary trait covariance
 
-- Hansen and Martins (1996), *Translating between microevolutionary process and macroevolutionary patterns: the correlation structure of interspecific data*, Evolution 50:1404–1417: OU covariance interpretation. The [implementation guide](phylogenetics.md#stable-path-coordinates-and-repeated-comparisons) specifies positive-path evaluation, scaling and numerical limits.
+- Hansen and Martins (1996), *Translating between microevolutionary process and macroevolutionary patterns: the correlation structure of interspecific data*, Evolution 50:1404–1417: OU covariance interpretation. The [implementation guide](distances.md#stable-path-coordinates-and-repeated-comparisons) specifies positive-path evaluation, scaling and numerical limits.

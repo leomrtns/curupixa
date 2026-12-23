@@ -1,13 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="360" height="390" viewBox="0 0 360 390" role="img" aria-labelledby="title desc">
-<title id="title">Public header dependencies</title><desc id="desc">Each header includes the next: curupixa, inference, gene_species, phylogenetics, core.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="526" height="390" viewBox="0 0 526 390" role="img" aria-labelledby="title desc">
+<title id="title">Public header dependencies</title><desc id="desc">Each header includes the next: curupixa, inference, gene_species, phylogenetics, then core and global/global_variable.</desc>
 <defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="none" stroke="#334155"/></marker></defs>
-<rect x="60" y="10" width="240" height="48" rx="6" fill="#e8f3fc" stroke="#334155"/><text x="180" y="40" text-anchor="middle" font-family="monospace" font-size="18">curupixa.h</text>
-<path d="M180,58 V84" stroke="#334155" marker-end="url(#arrow)"/>
-<rect x="60" y="86" width="240" height="48" rx="6" fill="#e8f3fc" stroke="#334155"/><text x="180" y="116" text-anchor="middle" font-family="monospace" font-size="18">inference.h</text>
-<path d="M180,134 V160" stroke="#334155" marker-end="url(#arrow)"/>
-<rect x="60" y="162" width="240" height="48" rx="6" fill="#e8f3fc" stroke="#334155"/><text x="180" y="192" text-anchor="middle" font-family="monospace" font-size="18">gene_species.h</text>
-<path d="M180,210 V236" stroke="#334155" marker-end="url(#arrow)"/>
-<rect x="60" y="238" width="240" height="48" rx="6" fill="#e8f3fc" stroke="#334155"/><text x="180" y="268" text-anchor="middle" font-family="monospace" font-size="18">phylogenetics.h</text>
-<path d="M180,286 V312" stroke="#334155" marker-end="url(#arrow)"/>
-<rect x="60" y="314" width="240" height="48" rx="6" fill="#e8f3fc" stroke="#334155"/><text x="180" y="344" text-anchor="middle" font-family="monospace" font-size="18">core.h</text>
+<rect x="143" y="10" width="240" height="48" rx="6" fill="#e8f3fc" stroke="#334155"/><text x="263" y="40" text-anchor="middle" font-family="monospace" font-size="18">curupixa.h</text>
+<path d="M263,58 V84" stroke="#334155" marker-end="url(#arrow)"/>
+<rect x="143" y="86" width="240" height="48" rx="6" fill="#e8f3fc" stroke="#334155"/><text x="263" y="116" text-anchor="middle" font-family="monospace" font-size="18">inference.h</text>
+<path d="M263,134 V160" stroke="#334155" marker-end="url(#arrow)"/>
+<rect x="143" y="162" width="240" height="48" rx="6" fill="#e8f3fc" stroke="#334155"/><text x="263" y="192" text-anchor="middle" font-family="monospace" font-size="18">gene_species.h</text>
+<path d="M263,210 V236" stroke="#334155" marker-end="url(#arrow)"/>
+<rect x="143" y="238" width="240" height="48" rx="6" fill="#e8f3fc" stroke="#334155"/><text x="263" y="268" text-anchor="middle" font-family="monospace" font-size="18">phylogenetics.h</text>
+<path d="M263,286 V298 H92 V312" stroke="#334155" fill="none" marker-end="url(#arrow)"/><path d="M263,298 H350 V312" fill="none" stroke="#334155" marker-end="url(#arrow)"/>
+<rect x="12" y="314" width="160" height="48" rx="6" fill="#e8f3fc" stroke="#334155"/><text x="92" y="344" text-anchor="middle" font-family="monospace" font-size="18">core.h</text>
+<rect x="184" y="314" width="332" height="48" rx="6" fill="#e8f3fc" stroke="#334155"/><text x="350" y="344" text-anchor="middle" font-family="monospace" font-size="18">global/global_variable.h</text>
 </svg>

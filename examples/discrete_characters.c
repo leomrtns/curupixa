@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-#include "curupixa.h"
+#include <curupixa/phylogenetics.h>
 #include <stdio.h>
 
 int
@@ -17,11 +17,12 @@ main (void)
   if (status == CRPX_OK) status = crpx_character_data_from_binary (names, 3, 3, observations, NULL, true, &data);
   if (status == CRPX_OK) status = crpx_substitution_model_poisson (2, &model);
   if (status == CRPX_OK) status = crpx_character_analysis_new (&analysis);
-  /* NULL likelihood options uses the individual lengths stored on the tree. */
+  /* Passing NULL for likelihood options uses the individual lengths stored on the tree. */
   if (status == CRPX_OK)
     status = crpx_character_analysis_likelihood (tree, data, model, NULL, analysis, &log_likelihood);
   crpx_likelihood_options options;
   crpx_likelihood_options_init (&options);
+  /* Integrate an independent exponential length for each edge at each site. */
   options.branch_mode = CRPX_BRANCH_SITEWISE_EXPONENTIAL;
   options.mean_branch_length = 0.2;
   if (status == CRPX_OK) status = crpx_character_analysis_likelihood (tree, data, model, &options, analysis, &sitewise);
@@ -30,7 +31,7 @@ main (void)
   options.root_edge_value = 0.2;
   if (status == CRPX_OK)
     status = crpx_character_analysis_likelihood (tree, data, model, &options, analysis, &unrooted_sitewise);
-  /* NULL costs uses unordered unit changes; the tree/data/workspace stay the same. */
+  /* Passing NULL for costs selects unordered unit changes; the tree/data/workspace stay the same. */
   if (status == CRPX_OK) status = crpx_character_analysis_parsimony (tree, data, NULL, 0, analysis, &parsimony);
   if (status == CRPX_OK)
     printf ("fixed log likelihood = %.9g; sitewise = %.9g; collapsed-root sitewise = %.9g; parsimony = %.9g\n",

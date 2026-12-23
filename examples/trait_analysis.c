@@ -38,6 +38,7 @@ main (void)
     status = crpx_likelihood_evaluate_prepared (binding, model, &options, likelihood, &log_likelihood);
     if (status == CRPX_OK) printf ("log likelihood: %.12g\n", log_likelihood);
   }
+  /* Reconstruct states conditional on both observations, using the same fitted model. */
   if (status == CRPX_OK) status = crpx_reconstruction_workspace_new (&reconstruction);
   if (status == CRPX_OK) status = crpx_likelihood_reconstruct (tree, data, model, NULL, reconstruction, &asr);
   if (status == CRPX_OK) {
@@ -47,6 +48,7 @@ main (void)
   }
   if (status == CRPX_OK) {
     printf ("parsimony: %.12g\n", crpx_parsimony_reconstruction_score (parsimony));
+    /* Order tip IDs like the data rows before passing the continuous trait vector. */
     status = crpx_character_data_map_tips (data, tree, tips, 2);
   }
   if (status == CRPX_OK) status = crpx_brownian_fit (tree, tips, traits, 2, NULL, &brownian); /* fit-only */
