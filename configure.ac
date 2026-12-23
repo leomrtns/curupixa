@@ -74,6 +74,12 @@ AS_IF([test "x$enable_bzip2" = xyes], [
   AC_CHECK_LIB([bz2], [BZ2_bzopen], [], [AC_MSG_ERROR([bzip2 is required for --enable-bzip2])])
   AC_DEFINE([HAVE_BZIP2], [1], [Enable bzip2 file streams])
 ])
+AC_ARG_ENABLE([zstd], AS_HELP_STRING([--enable-zstd], [enable Zstandard streams]), [], [enable_zstd=no])
+AS_IF([test "x$enable_zstd" = xyes], [
+  AC_CHECK_HEADER([zstd.h], [], [AC_MSG_ERROR([zstd.h required])])
+  AC_CHECK_LIB([zstd], [ZSTD_compressStream2], [], [AC_MSG_ERROR([libzstd >= 1.4 required])])
+  AC_DEFINE([HAVE_ZSTD], [1], [Enable Zstandard streams])
+])
 AC_ARG_ENABLE([lzma], AS_HELP_STRING([--enable-lzma], [enable XZ file streams]), [], [enable_lzma=no])
 AS_IF([test "x$enable_lzma" = xyes], [
   AC_CHECK_HEADER([lzma.h], [], [AC_MSG_ERROR([liblzma headers are required for --enable-lzma])])

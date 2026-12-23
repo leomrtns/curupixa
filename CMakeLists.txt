@@ -31,6 +31,7 @@ option(CURUPIXA_ENABLE_AVX2 "Require AVX2 and FMA on the target CPU" OFF)
 option(CURUPIXA_ENABLE_RDRAND "Require RDRAND on the target CPU" OFF)
 option(CURUPIXA_ENABLE_ZLIB "Enable gzip file streams" OFF)
 option(CURUPIXA_ENABLE_BZIP2 "Enable bzip2 file streams" OFF)
+option(CURUPIXA_ENABLE_ZSTD "Enable Zstandard streams" OFF)
 option(CURUPIXA_ENABLE_LZMA "Enable XZ file streams" OFF)
 option(CURUPIXA_INSTALL "Generate installation rules" ${CURUPIXA_TOP_LEVEL})
 
@@ -40,7 +41,7 @@ set(curupixa_core_sources
   src/empirical_statistics.c src/bipartition.c src/char_vector.c src/hashtable.c src/hll.c src/rolling_hash.c src/suffix_tree.c
   src/lowlevel_algorithms.c src/file_compression.c src/quickselect_quantile.c src/empirical_frequency.c
   src/minimiser_simplex.c src/quasi_sequence.c src/distance_matrix.c src/distance_generator.c src/assignment.c
-  src/graph.c src/kmedoids.c src/hdbscan.c src/clustering_goptics.c src/dendrogram.c src/global/hash_bytes.c
+  src/graph.c src/kmedoids.c src/hdbscan.c src/clustering_goptics.c src/neighbours.c src/dendrogram.c src/global/hash_bytes.c
   src/global/hash_metro.c src/global/hash_functions_generators.c)
 set(curupixa_runtime_sources
   src/index_arrangement.c src/quasi_random.c
@@ -52,7 +53,7 @@ set(curupixa_phylogenetics_sources
   src/dtl.c src/alignment.c src/nexus_common.c src/gff3_format.c src/parsimony.c src/upgma.c
   src/newick_space.c src/spr_distance.c src/ancestry_index.c src/splitset_distances.c src/character_data.c
   src/character_analysis.c src/substitution_model.c src/likelihood.c src/likelihood_kernel_internal.c
-  src/continuous_traits.c src/reconstruction.c src/kmerhash.c src/sequence_hash.c src/topology_distance.c
+  src/continuous_traits.c src/reconstruction.c src/sequence_io.c src/dna.c src/kmerhash.c src/sequence_hash.c src/topology_distance.c
   src/topology_randomise.c src/clock.c src/particle_weights.c src/tip_correspondence.c src/stochastic_mapping.c
   src/sampling.c src/tree_comparison.c src/triplet_distance.c src/phylogenetic_regression.c src/trait_association.c
   src/tree_lengths.c src/tree_summary.c src/tree_representatives.c src/treespace_rooting.c)
@@ -71,7 +72,7 @@ set(curupixa_headers
   include/curupixa/empirical_frequency.h include/curupixa/minimiser_simplex.h include/curupixa/quasi_sequence.h
   include/curupixa/distance_matrix.h include/curupixa/distance_generator.h include/curupixa/assignment.h
   include/curupixa/graph.h include/curupixa/kmedoids.h include/curupixa/hdbscan.h
-  include/curupixa/clustering_goptics.h include/curupixa/dendrogram.h)
+  include/curupixa/clustering_goptics.h include/curupixa/neighbours.h include/curupixa/dendrogram.h)
 if(CURUPIXA_BUILD_PHYLOGENETICS)
   list(APPEND curupixa_headers
     include/curupixa/curupixa.h include/curupixa/phylogenetics.h include/curupixa/gene_species.h
@@ -79,7 +80,7 @@ if(CURUPIXA_BUILD_PHYLOGENETICS)
     include/curupixa/paralog_quartets.h include/curupixa/gene_species_distances.h include/curupixa/quartet_distance.h
     include/curupixa/tanglegram.h include/curupixa/dtl.h include/curupixa/rooting.h include/curupixa/tree.h
     include/curupixa/index_arrangement.h include/curupixa/quasi_random.h
-    include/curupixa/kmerhash.h include/curupixa/sequence_hash.h include/curupixa/topology_distance.h
+    include/curupixa/sequence_io.h include/curupixa/dna.h include/curupixa/kmerhash.h include/curupixa/sequence_hash.h include/curupixa/topology_distance.h
     include/curupixa/topology_randomise.h include/curupixa/alignment.h include/curupixa/nexus_common.h
     include/curupixa/gff3_format.h include/curupixa/parsimony.h include/curupixa/reconciliation.h
     include/curupixa/upgma.h include/curupixa/newick_space.h include/curupixa/splitset_distances.h
@@ -202,6 +203,13 @@ if(CURUPIXA_ENABLE_BZIP2)
   set(HAVE_BZIP2 1)
   target_link_libraries(curupixa_core PRIVATE BZip2::BZip2)
   string(APPEND CURUPIXA_PC_LIBS_PRIVATE " -lbz2")
+endif()
+if(CURUPIXA_ENABLE_ZSTD)
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(ZSTD REQUIRED IMPORTED_TARGET libzstd>=1.4)
+  set(HAVE_ZSTD 1)
+  target_link_libraries(curupixa_core PRIVATE PkgConfig::ZSTD)
+  string(APPEND CURUPIXA_PC_LIBS_PRIVATE " -lzstd")
 endif()
 if(CURUPIXA_ENABLE_LZMA)
   find_package(LibLZMA REQUIRED)

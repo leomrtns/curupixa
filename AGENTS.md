@@ -32,6 +32,7 @@ For every tree operation, explicitly consider logical rootedness, branch-length 
 
 Prefer compact phylogenetic tree data structures, reusable bitset operations and separate, reusable workspaces; let benchmarks guide implementation choices.
 Each worker owns mutable scratch and its random stream; share immutable preparations only as documented.
+Compose algorithms freely across Curupixa targets in dependency order. Expose reusable operations individually and leave application-specific workflow choices to client programs.
 Expose scientific capabilities through public APIs; keep implementation details private. Report errors and warnings through statuses and diagnostics/logger; never exit or abort inside the library. Validate binary-tree requirements without silently resolving polytomies.
 
 Distinguish heuristics, bounds and exact results. Document unsupported cases and downstream compatibility changes in the component guide. Keep uploaded papers outside the repo, with paper-specific figure prefixes for reading copies.

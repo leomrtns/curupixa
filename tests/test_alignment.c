@@ -192,9 +192,71 @@ test_io (void)
 }
 
 /*! Execute independent pattern, parser, metadata and file-interface regressions. */
+#include "dna.h"
+#include "sequence_io.h"
+static void records(void) {
+  const char *path = "wrapped.fastq";
+  crpx_file *f;
+  crpx_sequence_reader *r;
+  crpx_sequence_record row;
+  const char *text = "@a xyz\r\nAC\nGT\n+\n@@\n++\n@b\nT\n+\n";
+  OK(crpx_file_open(path, "w", CRPX_FILE_RAW, &f));
+  OK(crpx_file_write(f, text, strlen(text)));
+  OK(crpx_file_close(f));
+  OK(crpx_file_open(path, "r", CRPX_FILE_AUTO, &f));
+  OK(crpx_sequence_reader_new(f, &r));
+  OK(crpx_sequence_reader_next(r, &row));
+  assert(!strcmp(row.description, "xyz") && !strcmp(row.sequence, "ACGT") &&
+         !strcmp(row.quality, "@@++"));
+  assert(crpx_sequence_reader_next(r, &row) == CRPX_ERROR_PARSE);
+  crpx_sequence_reader_free(r);
+  OK(crpx_file_close(f));
+  remove(path);
+  char buf[50], back[50];
+  const char *symbols = "ACGTRYSWKMBDHVN";
+  OK(crpx_dna_reverse_complement(symbols, 15, buf));
+  OK(crpx_dna_reverse_complement(buf, 15, back));
+  assert(!strcmp(symbols, back));
+  OK(crpx_dna_translate("ATGGCNTARNNN", 12, 0, false, NULL, buf));
+  assert(!strcmp(buf, "MA*X"));
+  OK(crpx_dna_translate("CAT", 3, 0, true, NULL, buf));
+  assert(!strcmp(buf, "M"));
+  unsigned d;
+  OK(crpx_dna_packed_distance(0, UINT64_MAX, 32, &d));
+  assert(d == 32);
+  crpx_alignment *a;
+  OK(crpx_alignment_from_text(">a\nARN-?\n>b\nAYNAT\n", true, &a));
+  crpx_dna_queries *q;
+  OK(crpx_dna_queries_new(a, &q));
+  crpx_dna_score scores[2], one;
+  for (int policy = 0; policy < 4; policy++) {
+    OK(crpx_dna_queries_compare(q, "AGTAG", 5, policy, true, INFINITY, scores));
+    for (int i = 0; i < 2; i++) {
+      OK(crpx_dna_compare(crpx_alignment_sequence(a, i), "AGTAG", 5, policy,
+                          true, INFINITY, &one));
+      assert(fabs(one.differences - scores[i].differences) < 1e-9 &&
+             one.compared == scores[i].compared);
+    }
+  }
+  crpx_dna_queries_free(q);
+  crpx_alignment_free(a);
+  crpx_gff3 *doc;
+  char *cds;
+  size_t ids[] = {0, 1};
+  OK(crpx_gff3_from_text("##gff-version "
+                         "3\nx\t.\tCDS\t1\t4\t.\t+\t0\t.\nx\t.\tCDS\t7\t8\t.\t+"
+                         "\t2\t.\n##FASTA\n>x\nATGAAGCC\n",
+                         &doc));
+  OK(crpx_gff3_cds_new(doc, ids, 2, &cds));
+  assert(!strcmp(cds, "ATGACC"));
+  free(cds);
+  crpx_gff3_free(doc);
+}
+
 int
 main (void)
 {
+  records ();
   test_patterns ();
   test_nexus ();
   test_nexus_partitions ();

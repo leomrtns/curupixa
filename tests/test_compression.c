@@ -140,7 +140,7 @@ main (void)
   CHECK (crpx_file_open (NULL, "r", CRPX_FILE_AUTO, &invalid) == CRPX_ERROR_INVALID_ARGUMENT && !invalid);
   invalid = (crpx_file *)&sentinel;
   CHECK (crpx_file_open ("unused", "invalid", CRPX_FILE_AUTO, &invalid) == CRPX_ERROR_INVALID_ARGUMENT && !invalid);
-  for (int format = CRPX_FILE_RAW; format <= CRPX_FILE_XZ; format++)
+  for (int format = CRPX_FILE_RAW; format <= CRPX_FILE_ZSTD; format++)
     CHECK (test_format ((crpx_file_format)format) == 0);
   remove (one);
   remove (two);

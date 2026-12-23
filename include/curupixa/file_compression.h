@@ -12,7 +12,7 @@ extern "C" {
 #endif
 
 typedef struct crpx_file crpx_file;
-typedef enum { CRPX_FILE_AUTO, CRPX_FILE_RAW, CRPX_FILE_GZIP, CRPX_FILE_BZIP2, CRPX_FILE_XZ } crpx_file_format;
+typedef enum { CRPX_FILE_AUTO, CRPX_FILE_RAW, CRPX_FILE_GZIP, CRPX_FILE_BZIP2, CRPX_FILE_XZ, CRPX_FILE_ZSTD } crpx_file_format;
 /* mode is "r" or "w". Read AUTO detects magic bytes, write AUTO uses suffix. Unavailable compression returns UNSUPPORTED before creating
    output. Each handle belongs to one worker. Compressed readers process concatenated members and reject truncated streams and trailing
    garbage when read to EOF. XZ permits standard stream padding. Explicit compression formats require valid headers. No shell commands,

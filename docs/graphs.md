@@ -6,6 +6,7 @@ Use row-major costs to pair objects, a graph for explicit edges or a distance ge
 
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
+| [Nearest neighbours and landmarks](#nearest-neighbours-and-landmarks) | [neighbours.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/neighbours.h) | `crpx_queue_new()`, `crpx_neighbours_scan()`, `crpx_landmark_row()` |
 | [Minimum-cost pairing](#assignment) | [assignment.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/assignment.h), [lowlevel_algorithms.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/lowlevel_algorithms.h) | `crpx_assignment_jv()`, `crpx_assignment_solve()` |
 | [Cached pair queries](#distance-callbacks) | [distance_generator.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/distance_generator.h) | `crpx_distance_generator_new()`, `crpx_distance_generator_get()` |
 | [Paths and spanning forests](#shortest-paths-and-spanning-forests) | [graph.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/graph.h) | `crpx_graph_new()`, `crpx_dijkstra()`, `crpx_prim()`, `crpx_kruskal()` |
@@ -156,3 +157,32 @@ The C tests compare rectangular assignment with exhaustive enumeration and the r
 Pass the path to the shared Core library to `tests/check_graph_clustering_reference.py`. It needs NumPy, SciPy and scikit-learn in its Python environment. It checks 500 assignments against SciPy and 480 HDBSCAN configurations against a separate calculation that repeatedly cuts a SciPy MST and finds connected components. In the recorded run all 480 agreed with the simultaneous-cut calculation; 401 also agreed exactly with scikit-learn's labels and membership strengths. Differences occurred at tied splits. All tested configurations without tied core-distance merges agreed, including both selection methods. The reference packages used were SciPy 1.18.1 and scikit-learn 1.9.1.
 
 Local release-build timings, after warm-up, put 256-by-256 integer-cost assignments at about 4.5–4.6 ms for the retained Hungarian solver and 2.7 ms for JV with a retained workspace. On 2,500 evenly spaced one-dimensional points, radius two and `min_points=3`, the previous uncached OPTICS implementation took about 172–179 ms and the revised full scan 88–91 ms. A direct indexed radius callback took about 0.14–0.29 ms. These timings describe those inputs and this machine; index construction and other distance functions can change the comparison.
+
+## Nearest neighbours and landmarks
+
+A bounded heap keeps the best $k$ numeric scores and IDs. A comparator can change their priority. `crpx_queue_push()` replaces the worst retained item only when the new item improves the set. Peek and pop expose that worst item. Empty queues return NOT_FOUND. Clear a worker's queue between queries and free it after the last scan. Scanning $n$ references costs at most $O(n\\log(k+1))$ heap work and $O(k)$ storage plus distance evaluations.
+
+```c
+#include <curupixa/core.h>
+#include <math.h>
+
+crpx_status nearest (crpx_bounded_distance distance, void *data, size_t n, crpx_neighbour *hit)
+{
+  crpx_queue *q;
+  crpx_status s = crpx_queue_new (1, NULL, NULL, &q);
+  if (s) return s;
+  /* Query 0 can belong to an external set. Retain zero distances. */
+  s = crpx_neighbours_scan (q, 0, 0, n, INFINITY, false, distance, data, NULL, NULL);
+  if (!s) s = crpx_queue_pop (q, hit);
+  crpx_queue_free (q);
+  return s;
+}
+```
+
+Scan successive blocks into the same default queue. A callback may truncate only when the distance strictly exceeds its bound. Equal scores favour smaller IDs. For every hit within an inclusive radius, pass a NULL queue and a visitor. On callback failure earlier updates remain visible.
+
+`crpx_landmark_row()` computes $m$ exact distances to arbitrary reference IDs in caller order. Generate one row at a time or fill an $n$ by $m$ feature matrix. Euclidean separation between rows is a surrogate. For metrics the largest absolute coordinate difference lower-bounds the original distance by the triangle inequality. Approximate dSPR requires separate justification.
+
+`crpx_landmarks_select()` draws distinct internal IDs using a worker's RNG. Uniform, farthest-first and squared-distance sampling need $O(n)$ scratch and at most $O(nm)$ work. The latter two update nearest distances incrementally.
+
+- [Gonzalez (1985)](https://doi.org/10.1016/0304-3975(85)90224-5) describes farthest-first traversal for metric clustering.

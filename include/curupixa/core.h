@@ -34,4 +34,5 @@
 #include "hdbscan.h"
 #include "clustering_goptics.h"
 #include "dendrogram.h"
+#include "neighbours.h"
 #endif

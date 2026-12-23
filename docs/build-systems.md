@@ -49,7 +49,7 @@ OpenMP compilation is optional. Curupixá keeps worker state in each calculation
 
 ## Optional codecs
 
-Core provides [file streams](files.md) in every build. The default build reads and writes uncompressed files. Enable individual codecs with `CURUPIXA_ENABLE_ZLIB`, `CURUPIXA_ENABLE_BZIP2` and `CURUPIXA_ENABLE_LZMA` in CMake, or `--enable-zlib`, `--enable-bzip2` and `--enable-lzma` in Autotools. Install the selected development headers and libraries before configuring the build. Static consumers inherit the codec link requirements. Shared builds expose the stream interface and load the codec libraries at run time. pkg-config places codec requirements in `Libs.private`, used with `--static`.
+Core provides [file streams](files.md) in every build. The default build reads and writes uncompressed files. Enable individual codecs with `CURUPIXA_ENABLE_ZLIB`, `CURUPIXA_ENABLE_BZIP2` `CURUPIXA_ENABLE_LZMA` and `CURUPIXA_ENABLE_ZSTD` in CMake, or `--enable-zlib`, `--enable-bzip2` `--enable-lzma` and `--enable-zstd` in Autotools. Install the selected development headers and libraries before configuring the build. Static consumers inherit the codec link requirements. Shared builds expose the stream interface and load the codec libraries at run time. pkg-config places codec requirements in `Libs.private`, used with `--static`.
 
 ## Verification
 

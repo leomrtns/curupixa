@@ -5,6 +5,9 @@
 #include "file_compression.h"
 #include "config.h"
 #include <limits.h>
+#ifdef HAVE_ZSTD
+#include <zstd.h>
+#endif
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -25,6 +28,10 @@ struct crpx_file {
   bool writing, input_eof, read_finished, member_end, codec_initialised;
   crpx_status failure;
   FILE *raw;
+#ifdef HAVE_ZSTD
+  ZSTD_CCtx *encoder;
+  ZSTD_DCtx *decoder;
+#endif
 #ifdef HAVE_ZLIB
   z_stream gzip;
 #endif
@@ -42,6 +49,9 @@ int
 crpx_file_format_available (crpx_file_format format)
 {
   switch (format) {
+#ifdef HAVE_ZSTD
+  case CRPX_FILE_ZSTD:
+#endif
   case CRPX_FILE_AUTO:
   case CRPX_FILE_RAW:
     return 1;
@@ -75,6 +85,21 @@ initialise_codec (crpx_file *file)
   switch (file->format) {
   case CRPX_FILE_RAW:
     return CRPX_OK;
+#ifdef HAVE_ZSTD
+  case CRPX_FILE_ZSTD:
+    if (file->writing) {
+      file->encoder = ZSTD_createCCtx ();
+      if (!file->encoder) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+      if (ZSTD_isError (ZSTD_CCtx_setParameter (file->encoder, ZSTD_c_checksumFlag, 1))) {
+        ZSTD_freeCCtx (file->encoder);
+        return CRPX_REPORT_STATUS (CRPX_ERROR_IO);
+      }
+    } else {
+      file->decoder = ZSTD_createDCtx ();
+      if (!file->decoder) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+    }
+    break;
+#endif
 #ifdef HAVE_ZLIB
   case CRPX_FILE_GZIP: {
     int code = file->writing ? deflateInit2 (&file->gzip, Z_DEFAULT_COMPRESSION, Z_DEFLATED, 31, 8, Z_DEFAULT_STRATEGY)
@@ -127,6 +152,12 @@ destroy_codec (crpx_file *file)
     lzma_end (&file->xz);
     break;
 #endif
+#ifdef HAVE_ZSTD
+  case CRPX_FILE_ZSTD:
+    ZSTD_freeCCtx (file->encoder);
+    ZSTD_freeDCtx (file->decoder);
+    break;
+#endif
   default:
     break;
   }
@@ -138,12 +169,13 @@ crpx_file_open (const char *path, const char *mode, crpx_file_format format, crp
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!path || !mode || (strcmp (mode, "r") && strcmp (mode, "w")) || format < CRPX_FILE_AUTO || format > CRPX_FILE_XZ)
+  if (!path || !mode || (strcmp (mode, "r") && strcmp (mode, "w")) || format < CRPX_FILE_AUTO || format > CRPX_FILE_ZSTD)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   bool writing = mode[0] == 'w';
   if (format == CRPX_FILE_AUTO && writing)
     format = has_suffix (path, ".gz")    ? CRPX_FILE_GZIP
              : has_suffix (path, ".bz2") ? CRPX_FILE_BZIP2
+             : has_suffix (path, ".zst") || has_suffix (path, ".zstd") ? CRPX_FILE_ZSTD
              : has_suffix (path, ".xz")  ? CRPX_FILE_XZ
                                          : CRPX_FILE_RAW;
   if (format != CRPX_FILE_AUTO && !crpx_file_format_available (format))
@@ -160,6 +192,8 @@ crpx_file_open (const char *path, const char *mode, crpx_file_format format, crp
     size_t count = file->input_size;
     format = count >= 2 && magic[0] == 0x1f && magic[1] == 0x8b ? CRPX_FILE_GZIP
              : count >= 3 && !memcmp (magic, "BZh", 3)          ? CRPX_FILE_BZIP2
+             : count >= 4 && (!memcmp (magic, "\x28\xb5\x2f\xfd", 4) ||
+                              ((magic[0] & 0xf0) == 0x50 && !memcmp (magic + 1, "\x2a\x4d\x18", 3))) ? CRPX_FILE_ZSTD
              : count >= 6 && !memcmp (magic,
                                       "\xfd"
                                       "7zXZ\0",
@@ -192,6 +226,19 @@ codec_step (crpx_file *file, const unsigned char *input, size_t input_size, unsi
   if (input_size > UINT_MAX) input_size = UINT_MAX;
   if (output_size > UINT_MAX) output_size = UINT_MAX;
   switch (file->format) {
+#ifdef HAVE_ZSTD
+  case CRPX_FILE_ZSTD: {
+    ZSTD_inBuffer in = {input, input_size, 0};
+    ZSTD_outBuffer out = {output, output_size, 0};
+    size_t code = file->writing ? ZSTD_compressStream2 (file->encoder, &out, &in, finish ? ZSTD_e_end : ZSTD_e_continue)
+                                : ZSTD_decompressStream (file->decoder, &out, &in);
+    if (ZSTD_isError (code)) return CRPX_REPORT_STATUS (CRPX_ERROR_IO);
+    *consumed = in.pos;
+    *produced = out.pos;
+    *ended = code == 0 && (!file->writing || finish);
+    return CRPX_OK;
+  }
+#endif
 #ifdef HAVE_ZLIB
   case CRPX_FILE_GZIP: {
     file->gzip.next_in = (Bytef *)input;

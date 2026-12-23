@@ -6,6 +6,8 @@ Read an alignment for site patterns and distances, an annotation for genomic int
 
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
+| [Stream FASTA or FASTQ](#streaming-records) | [sequence_io.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/sequence_io.h) | `crpx_sequence_reader_next()` |
+| [Compare and translate IUPAC DNA](#iupac-comparison-and-translation) | [dna.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/dna.h) | `crpx_dna_compare()`, `crpx_dna_translate()` |
 | [Read FASTA and NEXUS](#alignments) | [alignment.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/alignment.h), [nexus_common.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/nexus_common.h) | `crpx_alignment_read()`, `crpx_alignment_from_text()` |
 | [Calculate DNA distances](#alignments) | [alignment.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/alignment.h) | `crpx_alignment_pairwise_distance()`, `crpx_alignment_distance_matrix()` |
 | [Read GFF3 or compressed streams](#gff3-annotations-and-compressed-input) | [gff3_format.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/gff3_format.h), [file_compression.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/file_compression.h) | `crpx_gff3_read()`, `crpx_gff3_query()`, `crpx_file_open()` |
@@ -138,3 +140,49 @@ Tests compare incremental updates with freshly initialised windows for all three
 - [Kimura (1980)](https://doi.org/10.1007/BF01731581). Separate transition and transversion corrections.
 - [Maddison, Swofford and Maddison (1997)](https://doi.org/10.1093/sysbio/46.4.590). NEXUS format.
 - [File formats and sequence indexing](references.md). Format specifications, method sources and attributions.
+
+## Streaming records
+
+Open a [Core stream](files.md) in read mode. The reader borrows it exclusively and reuses storage proportional to the longest record. Copy fields before passing them to asynchronous workers. The parser accepts wrapped sequences and wrapped printable FASTQ qualities, including lines beginning with @ or +. Blank lines, missing identifiers, empty sequences and mismatched quality lengths give PARSE. FASTA records have a NULL quality. Reading takes linear time in the input size.
+
+```c
+#include <curupixa/phylogenetics.h>
+
+crpx_status count_bases (crpx_file *input, size_t *total)
+{
+  crpx_sequence_reader *reader;
+  crpx_sequence_record record;
+  crpx_status s = crpx_sequence_reader_new (input, &reader);
+  if (s) return s;
+  *total = 0;
+  while ((s = crpx_sequence_reader_next (reader, &record)) == CRPX_OK) {
+    /* Each view expires on the next call. */
+    if (record.length > SIZE_MAX - *total) { s = CRPX_ERROR_OVERFLOW; break; }
+    *total += record.length;
+  }
+  crpx_sequence_reader_free (reader);
+  return s == CRPX_ERROR_NOT_FOUND ? CRPX_OK : s;
+}
+```
+
+## IUPAC comparison and translation
+
+Likelihood and parsimony expand IUPAC sets using `crpx_dna_state_mask()`. N, X, ? and gaps allow all four bases there. Conventional p, JC69 and K2P distances delete ambiguous pairs. Exact k-mer and DNA rolling windows restart after ambiguity. The general polynomial byte hash and split-rotation sequence hash use different recurrences from the historical biomcmc-lib salted rotation. Rebuild stored hashes when changing algorithms.
+
+`crpx_dna_compare()` counts mismatches and comparable sites in linear time. EXACT compares masks, COMPATIBLE tests disjointness, DELETE_AMBIGUOUS omits multi-base symbols and FRACTIONAL adds $1-|A\\cap B|/(|A||B|)$ per site. Thus R against A contributes 1, 0, no observation or 0.5 respectively. Gaps can form a fifth state. A question mark always skips the pair. A score exceeding the bound is partial. For packed unambiguous words use `crpx_dna_packed_distance()` to count differing two-bit pairs in a machine word.
+
+For repeated scans, `crpx_dna_queries_new()` copies $q$ aligned rows of length $L$ and partitions sites by equality of masks in $O(qL)$ time and space. Share this index read-only. Each `crpx_dna_queries_compare()` call writes $q$ caller-owned scores, evaluating shared columns once and $v$ variable columns per row in $O(L+q(v+1))$ time. Release the index with `crpx_dna_queries_free()`.
+
+```c
+/* GCN encodes alanine for every third base. */
+char peptide[4];
+crpx_status s = crpx_dna_translate ("ATGGCNTAA", 9, 0, false, NULL, peptide);
+/* On success peptide contains MA*. */
+```
+
+Use `crpx_dna_reverse_complement()` with a separate output buffer. Translation accepts either strand and a zero-based frame. A codon with several possible products yields X. Supply a 64-character TCAG-ordered table to change genetic code. Translation takes linear time and constant scratch space.
+
+For a spliced coding sequence pass CDS indices in transcription order to `crpx_gff3_cds_new()`. Select one transcript using the Parent attributes. Provide embedded or attached sequence data. The function checks intervals, strand and phases, trims the initial phase and keeps bases completing codons at later junctions. Free the joined coding sequence with `free()`.
+
+- [NCBI genetic codes](https://www.ncbi.nlm.nih.gov/Taxonomy/Utils/wprintgc.cgi) gives the standard and alternative translation tables.
+- [GFF3 specification](https://github.com/The-Sequence-Ontology/Specifications/blob/master/gff3.md) defines strand-relative CDS phase.

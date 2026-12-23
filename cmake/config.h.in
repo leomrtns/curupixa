@@ -6,5 +6,6 @@
 #cmakedefine HAVE_RDRND 1
 #cmakedefine HAVE_ZLIB 1
 #cmakedefine HAVE_BZIP2 1
+#cmakedefine HAVE_ZSTD 1
 #cmakedefine HAVE_LZMA 1
 #endif

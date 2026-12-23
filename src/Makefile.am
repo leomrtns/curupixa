@@ -10,7 +10,7 @@ AM_CFLAGS = @AM_CFLAGS@ @OPENMP_CFLAGS@
 
 phylogenetics_headers = $(top_srcdir)/include/curupixa/rooting.h $(top_srcdir)/include/curupixa/index_arrangement.h \
   $(top_srcdir)/include/curupixa/quasi_random.h $(top_srcdir)/include/curupixa/tree.h \
-  $(top_srcdir)/include/curupixa/kmerhash.h \
+  $(top_srcdir)/include/curupixa/sequence_io.h $(top_srcdir)/include/curupixa/dna.h $(top_srcdir)/include/curupixa/kmerhash.h \
   $(top_srcdir)/include/curupixa/sequence_hash.h $(top_srcdir)/include/curupixa/topology_distance.h \
   $(top_srcdir)/include/curupixa/topology_randomise.h $(top_srcdir)/include/curupixa/alignment.h \
   $(top_srcdir)/include/curupixa/nexus_common.h $(top_srcdir)/include/curupixa/gff3_format.h \
@@ -27,7 +27,7 @@ phylogenetics_headers = $(top_srcdir)/include/curupixa/rooting.h $(top_srcdir)/i
   $(top_srcdir)/include/curupixa/triplet_distance.h $(top_srcdir)/include/curupixa/phylogenetic_regression.h \
   $(top_srcdir)/include/curupixa/trait_association.h $(top_srcdir)/include/curupixa/stochastic_mapping.h \
   $(top_srcdir)/include/curupixa/tip_correspondence.h
-phylogenetics_sources = rooting.c tree.c kmerhash.c sequence_hash.c \
+phylogenetics_sources = rooting.c tree.c sequence_io.c dna.c kmerhash.c sequence_hash.c \
   topology_distance.c topology_randomise.c alignment.c nexus_common.c gff3_format.c parsimony.c upgma.c newick_space.c \
   splitset_distances.c spr_distance.c ancestry_index.c character_data.c character_analysis.c substitution_model.c \
   likelihood.c likelihood_kernel_internal.c continuous_traits.c reconstruction.c quartet_distance.c tanglegram.c dtl.c \
@@ -59,7 +59,7 @@ otherinclude_HEADERS = $(top_srcdir)/include/curupixa/bipartition.h \
   $(top_srcdir)/include/curupixa/distance_generator.h $(top_srcdir)/include/curupixa/assignment.h \
   $(top_srcdir)/include/curupixa/graph.h $(top_srcdir)/include/curupixa/kmedoids.h \
   $(top_srcdir)/include/curupixa/hdbscan.h $(top_srcdir)/include/curupixa/clustering_goptics.h \
-  $(top_srcdir)/include/curupixa/dendrogram.h
+  $(top_srcdir)/include/curupixa/neighbours.h $(top_srcdir)/include/curupixa/dendrogram.h
 hashincludedir = $(includedir)/curupixa/global
 hashinclude_HEADERS = $(top_srcdir)/include/curupixa/global/hash_functions_generators.h
 if BUILD_PHYLOGENETICS
@@ -71,7 +71,7 @@ libcurupixa_core_la_SOURCES = bipartition.c status.c numerics_qr.c numerics_svd.
   probability_sampling.c probability_extra.c probability_special_internal.c gaussian.c empirical_statistics.c \
   char_vector.c hashtable.c hll.c rolling_hash.c suffix_tree.c lowlevel_algorithms.c file_compression.c \
   quickselect_quantile.c empirical_frequency.c minimiser_simplex.c quasi_sequence.c distance_matrix.c \
-  distance_generator.c assignment.c graph.c kmedoids.c hdbscan.c clustering_goptics.c dendrogram.c global/hash_bytes.c \
+  distance_generator.c assignment.c graph.c kmedoids.c hdbscan.c clustering_goptics.c neighbours.c dendrogram.c global/hash_bytes.c \
   global/hash_metro.c global/hash_functions_generators.c
 libcurupixa_core_la_LDFLAGS = -version-info 0:0:0
 if BUILD_PHYLOGENETICS

@@ -38,9 +38,45 @@ check_merges (const crpx_dendrogram *d, const double expected[6])
   assert (sets[6] == 15);
 }
 
+static crpx_status line_distance(void *data, size_t a, size_t b, double bound,
+                                 double *d) {
+  (void)data;
+  *d = fabs((double)a - (double)b);
+  if (*d > bound)
+    *d = INFINITY;
+  return CRPX_OK;
+}
+static void neighbours(void) {
+  crpx_queue *q;
+  OK(crpx_queue_new(3, NULL, NULL, &q));
+  OK(crpx_neighbours_scan(q, 8, 0, 20, INFINITY, true, line_distance, NULL,
+                          NULL, NULL));
+  crpx_neighbour item;
+  size_t ids[] = {6, 9, 7};
+  for (size_t i = 0; i < 3; i++) {
+    OK(crpx_queue_pop(q, &item));
+    assert(item.id == ids[i]);
+  }
+  crpx_queue_free(q);
+  crpx_rng_stream rng;
+  crpx_rng_stream_init(&rng, 0, 1);
+  for (int mode = 0; mode < 3; mode++) {
+    size_t ref[5];
+    double row[5];
+    OK(crpx_landmarks_select(5, 5, mode, &rng, line_distance, NULL, ref));
+    OK(crpx_landmark_row(10, ref, 5, line_distance, NULL, row));
+    for (int i = 0; i < 5; i++) {
+      assert(row[i] == 10 - ref[i]);
+      for (int j = 0; j < i; j++)
+        assert(ref[i] != ref[j]);
+    }
+  }
+}
+
 int
 main (void)
 {
+  neighbours ();
   /* Points at 0,1,3,7. The final average is (7+6+4)/3. */
   const double distances[] = {1, 3, 2, 7, 6, 4};
   const double single[] = {1, 2, 2, 4, 4, 4};

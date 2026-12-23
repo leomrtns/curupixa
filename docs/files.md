@@ -12,7 +12,7 @@ Use a stream for sequential access, a rolling hash for successive windows and a 
 
 ## Compressed streams
 
-Open one handle per worker with `crpx_file_open()`. In automatic mode, reads use the file signature and writes use the suffix. Check [codec support](build-systems.md#optional-codecs) before requesting gzip, bzip2 or XZ. Unavailable formats fail before file creation. Explicit formats require matching headers.
+Open one handle per worker with `crpx_file_open()`. In automatic mode, reads use the file signature and writes use the suffix. Check [codec support](build-systems.md#optional-codecs) before requesting gzip, bzip2, XZ or Zstandard (.zst or .zstd, CRPX_FILE_ZSTD, libzstd ≥ 1.4 via pkg-config in CMake). Zstandard writes include a frame checksum. Unavailable formats fail before file creation. Explicit formats require matching headers.
 
 Compressed readers process concatenated members and allow standard XZ padding. Read to EOF and check every read and close status to detect truncation or trailing garbage. Closing early leaves the remaining bytes unchecked. Once a backend fails, closing the handle also reports failure.
 
