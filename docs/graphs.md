@@ -213,7 +213,7 @@ Scan successive blocks into the same default queue. A callback may truncate only
 
 `crpx_landmark_row()` computes $m$ exact distances to arbitrary reference IDs in caller order. Generate one row at a time or fill an $n$ by $m$ feature matrix. Euclidean separation between rows is a surrogate. For metrics the largest absolute coordinate difference lower-bounds the original distance by the triangle inequality. Approximate dSPR requires separate justification.
 
-`crpx_landmarks_select()` draws distinct internal IDs using a worker's RNG. Uniform, farthest-first and squared-distance sampling need $O(n)$ scratch and at most $O(nm)$ work. The latter two update nearest distances incrementally.
+`crpx_landmarks_select()` draws distinct internal IDs using a worker's RNG. Uniform, farthest-first and squared-distance sampling need $O(n)$ scratch and at most $O(nm)$ work. The latter two update nearest distances incrementally. For a fixed starting point, a curve of covering radii or a budget for outliers, see [Choosing subsets](diversity.md#distances).
 
 - [Gonzalez (1985)](https://doi.org/10.1016/0304-3975(85)90224-5) describes farthest-first traversal for metric clustering.
 
@@ -258,7 +258,7 @@ For missing $d_{ij}$ choose the smallest candidate over distinct witnesses with 
 | CRPX_COMPLETE_PATH | $d_{ik}+d_{jk}$ | $O(n^3)$ |
 | CRPX_COMPLETE_FOUR_POINT | $\max(d_{ik}+d_{jl},d_{il}+d_{jk})-d_{kl}$ | $O(n^4)$ |
 
-For approximately additive distances, start with four-point completion. In the [20-tip additive benchmark](developer.md#distance-kernel-experiments), holding out one pair at a time gave mean absolute errors of 0.021 for four-point, 2.684 for path and 4.011 for ultrametric completion. Four-point took about four to five times as long on this example. These results cover one additive matrix and one missing pair per trial.
+For approximately additive distances, start with four-point completion. In the [20-tip additive benchmark](tree-algorithms.md#distance-kernel-experiments), holding out one pair at a time gave mean absolute errors of 0.021 for four-point, 2.684 for path and 4.011 for ultrametric completion. Four-point took about four to five times as long on this example. These results cover one additive matrix and one missing pair per trial.
 
 Each rule uses quadratic storage. The first adapts the [biomcmc-lib](https://github.com/leomrtns/biomcmc-lib/blob/master/lib/distance_matrix.c) ultrametric witness. Unsupported pairs remain missing. The path sum bounds a metric distance from above. For additive distances the two largest quartet sums coincide, so a quartet gives an upper bound and a resolving witness with unequal cross sums gives equality. Negative candidates are skipped. Noise and repeated imputation can bias estimates. Compare held-out errors before selecting a rule. A known topology permits [least squares on observed entries](rooting.md#incomplete-pair-observations).
 

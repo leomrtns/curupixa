@@ -4,13 +4,18 @@
 
 The [repository instructions](https://github.com/leomrtns/curupixa/blob/main/AGENTS.md) describe maintenance conventions. To inspect every source and header dependency, run `python3 tools/dependency_graph.py` in a checkout and open `build/dependencies.svg`. The [component diagram](README.md#dependencies) shows the public entry points.
 
+## Technical appendices
+
+- [Subset selection methods](selection-methods.md) derives the objectives and exchange updates, explains the assumptions behind sampling and compares search costs.
+- [Tree algorithms and performance](tree-algorithms.md) traces storage, rooting, distance, reconciliation and taxon selection decisions to their algorithms and measurements.
+
 ## Library organisation
 
 Curupixá builds a portable [general-purpose library](core.md#building-core), a runtime library and three domain libraries. Each source module belongs to one target. The CMake target `curupixa::curupixa` and pkg-config package `curupixa` select all enabled components.
 
 | Component | CMake target | Library | Scope |
 | --- | --- | --- | --- |
-| Portable foundation | `curupixa::core` | `libcurupixa_core` | Numerics, statistics, random streams, hashing, containers, files, distances, assignment, graphs and clustering. |
+| Portable foundation | `curupixa::core` | `libcurupixa_core` | Numerics, statistics, random streams, hashing, containers, files, distances, assignment, graphs, clustering and subset selection. |
 | Context runtime | `curupixa::runtime` | `libcurupixa_runtime` | Context logging, terminal formatting, allocation, context generators, index iterators, entropy and timers. |
 | General phylogenetics | `curupixa::phylogenetics` | `libcurupixa_phylogenetics` | Trees, sequence data, likelihood, PCM, ASR, parsimony and shared comparison/reconciliation kernels. |
 | Gene/species methods | `curupixa::gene_species` | `libcurupixa_gene_species` | Explicit copy-to-species correspondence, LCA reconciliation and paralogy-aware comparison interfaces. |
@@ -37,6 +42,7 @@ These distances assume a specified correspondence. Finding the correspondence th
 | `numerics.h`, `quasi_sequence.h`, `random_stream.h` | Core | Dense numerical methods and caller-owned streams. |
 | `hashtable.h`, `global/hash_functions_generators.h`, `file_compression.h` | Core | Byte keys, integer mixers and streams with optional codecs. |
 | `distance_matrix.h`, `assignment.h`, `graph.h`, `dendrogram.h` | Core | Packed distances, explicit costs and numbered observations. |
+| [`diversity.h`](diversity.md), `neighbours.h` | Core | Distance callbacks, bit sets, similarity matrices, feature rows, positive semidefinite kernels and worker-owned random streams. |
 | `global/global_variable.h`, `index_arrangement.h`, `quasi_random.h` | Runtime | Logging, generators and iterators with a context. |
 | `tree.h`, `ancestry_index.h`, `topology_randomise.h`, `newick_space.h` | General phylogenetics | Status codes; topology workspaces and numerical primitives where needed. |
 | `topology_distance.h`, `splitset_distances.h`, `spr_distance.h`, `quartet_distance.h`, `triplet_distance.h`, `tree_comparison.h`, `tanglegram.h`, `taxon_scores.h` | General phylogenetics | Tree connectivity, split/bit operations, assignment or ancestry primitives. |
@@ -369,8 +375,9 @@ To obtain just the independent minima, call `crpx_dli_reconcile()`. If you need 
 
 ## Development roadmap
 
-Compare [landmark selection](graphs.md#nearest-neighbours-and-landmarks) with external references in genefam-dist, length-stratified anchors in Cumaru, PDA and itauba. Evaluate canopy clustering, Kohonen maps and landmark multidimensional scaling for large tree samples. Measure representation error against full distances. Test whether subsampling preserves rare modes and the rankings of representative trees.
-The "reference tip" used in unrooted versions of `crpx_tree_cophenetic_length_distance()` and others may be used in rogue taxa and PDA, since we can use some information about them to rank taxa. 
+Compare [Core subset selection](diversity.md) and [landmarks](graphs.md#nearest-neighbours-and-landmarks) with external references in genefam-dist, length-stratified anchors in Cumaru and tree-specific phylogenetic diversity. Assess multiple starts and projection choices on Itauba data. Evaluate canopy clustering, Kohonen maps and landmark multidimensional scaling for large tree samples. Measure representation error against full distances. Test whether subsampling preserves rare modes and the rankings of representative trees.
+
+Investigate whether the contribution of each reference tip to unrooted cophenetic distances can inform rogue taxon rankings or diversity selection.
 
 Compare direct NJ*/BioNJ* reconstruction of incomplete matrices with masked-pair imputation and observed-pair least squares. Test noisy, non-additive distances and clade-specific patterns of gene absence. Evaluate OLS minimum-evolution rearrangements and balanced SPR beyond the current NNI search. Species-tree search over projected splits and ASTRAL-Pro quartet classes remains separate from scoring.
 
@@ -408,20 +415,8 @@ Compatible-split and quartet-guided generative modes are stochastic greedy const
 
 Empirical topology entropy, effective topology counts and credible-set sizes describe diversity. They do not estimate temporal MCMC effective sample size or universally determine whether one, several or many trees suffice for a downstream calculation. Benchmark scale limits and keep those distinctions visible as the diagnostic API expands.
 
-### Distance kernel experiments
+### Performance experiments
 
-The [distance benchmark](https://github.com/leomrtns/curupixa/blob/main/benchmarks/distance-kernels.c) generates deterministic inputs for the [saved results](https://github.com/leomrtns/curupixa/blob/main/benchmarks/distance-kernels.tsv). It checks all six aggregation choices on equivalent single-copy and multicopy paths, compares the ten nearest sequences with and without truncation and masks each pair of a 20-tip additive matrix. The sequence scan deliberately encounters near neighbours early. Allocation counts come from the explicit allocation sites in the timed loops. Times are process CPU seconds for one Linux x86-64 GCC release build. The additive example favours four-point estimates. Test the relevant missingness and noise patterns before choosing a completion rule.
+The [tree appendix](tree-algorithms.md) records the traversal, distance, reconciliation and selection results. Profile independent 500-tip dSPR pairs separately from nearby pairs and measure recurring costs for split storage, taxon correspondence and assignment. Test reusable patristic scratch and fixed taxon orders. For traversal, compare a temporary validated binary view and inlining against the archived link-time optimisation build. For MCMC, measure repeated traversals of one tree, rollback and likelihood updates across independent corpora. Record hardware counters alongside elapsed time.
 
-### Performance experiments from the native-tree benchmark
-
-The [saved benchmark and profiles](https://github.com/leomrtns/curupixa/blob/main/benchmarks/tree-pairs-2026-12-21/REPORT.md) record memory use and traversal times for single trees and collections. Use the saved corpora, score vectors and O3/LTO baselines to compare changes to the compact tree representation.
-
-Tree-derived dSPR batches restriction and deduplication during common-cherry collapse. The resulting scores and pruning traces match the earlier implementation. Arbitrary packed rows still use eager reduction. Independent 500-tip pairs exceeded the time budget. Profile these separately from nearby pairs and measure recurring costs for split storage, taxon correspondence and assignment.
-
-Prepared comparison indices and OU covariance share a traversal over descendant lists. Comparison indices cache split classifications and packed coordinates, avoiding per-pair LCA queries. Stationary OU scales positive path lengths by the decay rate to avoid cancellation. Standalone patristic matrices write directly to the output. The benchmark records the cost of replacing this loop with callbacks. Test reusable workspaces for patristic distances and comparisons with fixed taxon order.
-
-LCA queries handle equal nodes and roots directly. The benchmark records the cost of an alternative that bounded the search by depth. For traversal, compare a temporary validated binary view and inlining with the saved LTO build. To assess MCMC throughput, measure repeated traversals of one tree, rollback after rejected moves and likelihood updates across independent corpora. Record hardware counters as well as elapsed time.
-
-The [reconciliation benchmark](https://github.com/leomrtns/curupixa/blob/main/benchmarks/reconciliation-alternatives/README.md) reports timings and allocations for rooted and unrooted genes with duplicated copies and absent species. DLI uses a read-only Euler tour with range minima and two sweeps for unrooted genes. Dated and undated DTL reuse directed component rows and cached recipient minima.
-
-Future experiments could reuse gene-family preparations across proposals and extend DTL to other origin conventions, hidden duplications and transfer-loss chains. Investigate the recorded dSPR discrepancies separately from the matching RF and reconciliation scores.
+Investigate reuse of gene-family preparations across proposals and the cost of adding other DTL origin conventions, hidden duplications and transfer-loss chains. Investigate dSPR discrepancies separately from matching RF and reconciliation scores.

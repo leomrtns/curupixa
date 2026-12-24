@@ -21,6 +21,8 @@ An empirical draw chooses an entry, including its annotations. The probability o
 
 ## Conditional clade probabilities
 
+See [relationships and divisions](tree-algorithms.md#relationships-and-divisions) for how the same directed graph supports several optimisation and sampling objectives.
+
 A clade frequency measures how often a set of descendants occurs. A conditional clade probability (CCP) measures how often a particular division occurs among trees containing that set. A conditional clade distribution (CCD) assigns probabilities to complete trees. In CCD1 the probability of each division depends only on its parent set.
 
 For a binary tree, the two child sets $A,B$ are disjoint and cover the parent $C$. Let $w(C)$ sum the weights of trees containing $C$, and $w(C\to A,B)$ sum those displaying this division. Starting at the full set, draw a division, repeat for each child and stop at singletons.

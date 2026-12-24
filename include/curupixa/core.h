@@ -37,4 +37,5 @@
 #include "sketch.h"
 #include "partition.h"
 #include "neighbours.h"
+#include "diversity.h"
 #endif

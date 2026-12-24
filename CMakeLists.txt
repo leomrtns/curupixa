@@ -41,7 +41,7 @@ set(curupixa_core_sources
   src/empirical_statistics.c src/bipartition.c src/char_vector.c src/hashtable.c src/hll.c src/rolling_hash.c src/suffix_tree.c
   src/lowlevel_algorithms.c src/file_compression.c src/quickselect_quantile.c src/empirical_frequency.c
   src/minimiser_simplex.c src/quasi_sequence.c src/distance_matrix.c src/distance_generator.c src/assignment.c
-  src/graph.c src/kmedoids.c src/hdbscan.c src/clustering_goptics.c src/neighbours.c src/partition.c src/sketch.c src/dendrogram.c src/global/hash_bytes.c
+  src/graph.c src/kmedoids.c src/hdbscan.c src/clustering_goptics.c src/neighbours.c src/diversity.c src/volume.c src/partition.c src/sketch.c src/dendrogram.c src/global/hash_bytes.c
   src/global/hash_metro.c src/global/hash_functions_generators.c)
 set(curupixa_runtime_sources
   src/index_arrangement.c src/quasi_random.c
@@ -72,7 +72,7 @@ set(curupixa_headers
   include/curupixa/empirical_frequency.h include/curupixa/minimiser_simplex.h include/curupixa/quasi_sequence.h
   include/curupixa/distance_matrix.h include/curupixa/distance_generator.h include/curupixa/assignment.h
   include/curupixa/graph.h include/curupixa/kmedoids.h include/curupixa/hdbscan.h
-  include/curupixa/clustering_goptics.h include/curupixa/neighbours.h include/curupixa/partition.h include/curupixa/sketch.h include/curupixa/dendrogram.h)
+  include/curupixa/clustering_goptics.h include/curupixa/neighbours.h include/curupixa/diversity.h include/curupixa/partition.h include/curupixa/sketch.h include/curupixa/dendrogram.h)
 if(CURUPIXA_BUILD_PHYLOGENETICS)
   list(APPEND curupixa_headers
     include/curupixa/curupixa.h include/curupixa/phylogenetics.h include/curupixa/gene_species.h
@@ -255,7 +255,7 @@ if(CURUPIXA_BUILD_TESTS)
     target_compile_options(test_numerics PRIVATE -UNDEBUG)
   endif()
   add_test(NAME numerics COMMAND test_numerics)
-  foreach(foundation_test svd probability empirical_statistics dendrogram density_clustering suffix_index minimiser compression)
+  foreach(foundation_test svd probability empirical_statistics dendrogram density_clustering diversity suffix_index minimiser compression)
     add_executable(test_foundation_${foundation_test} tests/test_${foundation_test}.c)
     target_link_libraries(test_foundation_${foundation_test} PRIVATE curupixa::core)
     if(MSVC)

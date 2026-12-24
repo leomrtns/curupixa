@@ -4,13 +4,21 @@
 
 Core works with arrays, byte strings and numbered observations. Its routines use caller-owned data or explicit objects. For a shared logger or context-based generator see [Runtime](runtime.md).
 
+## Numerical methods and data structures
+
 | Topic | Methods |
 | --- | --- |
 | [Numerics and statistics](numerics.md) | OLS, non-negative least squares, SVD, Gaussian regression, tail estimation and empirical Bayes shrinkage |
 | [Probability and random streams](probability.md) | Densities, tail probabilities, quantiles, simulation and reproducible parallel streams |
 | [Hash tables, containers and statistics](containers.md) | Byte hashes, integer mixers, string vectors, bit sets, HyperLogLog, MinHash, Count-Min, frequency tables, ranks, quantiles, minimisation and quasi-random points |
+
+## Files and observations
+
+| Topic | Methods |
+| --- | --- |
 | [Files and byte strings](files.md) | Raw, gzip, bzip2, XZ and Zstandard streams, rolling hashes, suffix arrays and edit distance |
 | [Graphs, assignment and clustering](graphs.md) | Pairwise distances and completion, bipartite matching, longest increasing subsequences, shortest paths, spanning trees, dendrograms, neighbour joining, nearest neighbours, landmarks, affinity propagation, OPTICS, HDBSCAN*, k-means and k-medoids |
+| [Choosing subsets](diversity.md) | Farthest-first, max-sum, robust k-centre, weighted coverage, facility location, projection extremes, simplex volume, log determinants and fixed-size determinantal sampling |
 
 Use [status.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/status.h) for [status codes and error handling](README.md#api-conventions). `crpx_status_string()` describes a status and `crpx_status_set_handler()` registers a callback for the calling thread.
 

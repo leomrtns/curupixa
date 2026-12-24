@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: MIT */
 /* Bounded priority queues, streaming neighbours and landmark coordinates. */
-#include "neighbours.h"
+#include "diversity.h"
 #include <stdlib.h>
+#include <float.h>
 #include <math.h>
 #include <string.h>
 
@@ -123,6 +124,32 @@ crpx_landmark_row (size_t query, const size_t *refs, size_t m, crpx_bounded_dist
   }
   return CRPX_OK;
 }
+/* Maintain nearest distances to a growing set. A non-NULL sum requests exact distances for every update.
+   Selected points carry a negative sentinel, distinct from an unselected duplicate at distance zero. */
+static crpx_status
+update_distances (size_t n, size_t centre, crpx_bounded_distance distance, void *data, double *near, double *sum,
+                  size_t *farthest, double *radius)
+{
+  *radius = -1;
+  for (size_t i = 0; i < n; ++i)
+    if (near[i] >= 0) {
+      double bound = sum ? INFINITY : near[i], d = NAN;
+      crpx_status s = distance (data, i, centre, bound, &d);
+      if (s) return s;
+      if (!(d >= 0) || (!isfinite (d) && !isfinite (bound))) return CRPX_ERROR_NUMERIC;
+      if (sum) {
+        sum[i] += d;
+        if (!isfinite (sum[i])) return CRPX_ERROR_OVERFLOW;
+      }
+      near[i] = fmin (d, near[i]);
+      if (near[i] > *radius) {
+        *radius = near[i];
+        *farthest = i;
+      }
+    }
+  return CRPX_OK;
+}
+
 crpx_status
 crpx_landmarks_select (size_t n, size_t m, crpx_landmark_method method, crpx_rng_stream *rng,
                        crpx_bounded_distance distance, void *data, size_t *refs)
@@ -138,22 +165,10 @@ crpx_landmarks_select (size_t n, size_t m, crpx_landmark_method method, crpx_rng
     size_t best = 0;
     double largest = -1;
     /* Negative entries mark selected points, including identical observations. */
-    if (k && method != CRPX_LANDMARK_UNIFORM)
-      for (size_t i = 0; i < n; i++)
-        if (near[i] >= 0) {
-          double d = NAN;
-          s = distance (data, i, refs[k - 1], near[i], &d);
-          if (s) goto done;
-          if (!(d >= 0) || (!isfinite (d) && !isfinite (near[i]))) {
-            s = CRPX_ERROR_NUMERIC;
-            goto done;
-          }
-          near[i] = fmin (d, near[i]);
-          if (near[i] > largest) {
-            largest = near[i];
-            best = i;
-          }
-        }
+    if (k && method != CRPX_LANDMARK_UNIFORM) {
+      s = update_distances (n, refs[k - 1], distance, data, near, NULL, &best, &largest);
+      if (s) goto done;
+    }
     if (largest <= 0) {
       uint64_t r;
       crpx_rng_stream_range (rng, n - k, &r);
@@ -178,5 +193,188 @@ crpx_landmarks_select (size_t n, size_t m, crpx_landmark_method method, crpx_rng
   }
 done:
   free (near);
+  return CRPX_REPORT_STATUS (s);
+}
+
+crpx_status
+crpx_matrix_distance (void *data, size_t i, size_t j, double bound, double *distance)
+{
+  (void)bound;
+  crpx_status s = crpx_distance_matrix_get (data, i, j, distance);
+  if (!s && isnan (*distance)) s = CRPX_ERROR_NOT_FOUND;
+  return CRPX_REPORT_STATUS (s);
+}
+
+static int
+compare_distance (const void *a, const void *b)
+{
+  double x = *(const double *)a, y = *(const double *)b;
+  return (x > y) - (x < y);
+}
+
+/* The distance of the next chosen point to the prefix updates its minimum separation.
+   The sum to that prefix counts each unordered pair exactly once. */
+static crpx_status
+distance_prefixes (size_t n, size_t k, size_t first, crpx_distance_objective objective, crpx_bounded_distance distance,
+                   void *data, size_t *ids, crpx_distance_scores *curve, const size_t *fixed, size_t outliers,
+                   double *nearest)
+{
+  if (n > SIZE_MAX / sizeof (double) || k > SIZE_MAX / sizeof (crpx_distance_scores)) return CRPX_ERROR_OVERFLOW;
+  bool need_sum = curve || objective == CRPX_MAX_SUM;
+  double *near = malloc (n * sizeof (*near)), *sum = need_sum ? calloc (n, sizeof (*sum)) : NULL;
+  crpx_status status = CRPX_ERROR_ALLOCATION;
+  if (!near || (need_sum && !sum)) goto done;
+  for (size_t i = 0; i < n; ++i) near[i] = INFINITY;
+  size_t next = first;
+  crpx_distance_scores result = {0};
+  for (size_t j = 0; j < k; ++j) {
+    size_t id = fixed ? fixed[j] : next;
+    if (id >= n || near[id] < 0) {
+      status = CRPX_ERROR_INVALID_ARGUMENT;
+      goto done;
+    }
+    if (ids) ids[j] = id;
+    if (j) result.minimum = j == 1 ? near[id] : fmin (near[id], result.minimum);
+    if (curve) {
+      result.sum += sum[id];
+      if (!isfinite (result.sum)) {
+        status = CRPX_ERROR_OVERFLOW;
+        goto done;
+      }
+    }
+    near[id] = -1;
+    if (j + 1 == k && !curve) {
+      status = CRPX_OK;
+      break;
+    }
+    status = update_distances (n, id, distance, data, near, sum, &next, &result.radius);
+    if (status != CRPX_OK) goto done;
+    if (result.radius < 0) result.radius = 0;
+    if (objective == CRPX_MAX_SUM && j + 1 < k) {
+      for (size_t i = 0; i < n; ++i)
+        if (near[i] >= 0 && (sum[i] > sum[next] || (sum[i] == sum[next] && i < next))) next = i;
+    }
+    if (curve && !fixed) curve[j] = result;
+  }
+  if (fixed) {
+    for (size_t i = 0; i < n; ++i)
+      if (near[i] < 0) near[i] = 0;
+    if (nearest) memcpy (nearest, near, n * sizeof (*near));
+    if (outliers) {
+      qsort (near, n, sizeof (*near), compare_distance);
+      result.radius = near[n - 1 - outliers];
+    }
+    *curve = result;
+  }
+done:
+  free (near);
+  free (sum);
+  return status;
+}
+
+crpx_status
+crpx_distance_select (size_t n, size_t k, size_t first, crpx_distance_objective objective,
+                      crpx_bounded_distance distance, void *data, size_t *ids, crpx_distance_scores *curve)
+{
+  if (!distance || !ids || !k || k > n || first >= n || (unsigned)objective > CRPX_MAX_SUM)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  return CRPX_REPORT_STATUS (distance_prefixes (n, k, first, objective, distance, data, ids, curve, NULL, 0, NULL));
+}
+
+crpx_status
+crpx_distance_subset_score (size_t n, size_t k, const size_t *ids, size_t outliers, crpx_bounded_distance distance,
+                            void *data, crpx_distance_scores *scores, double *nearest)
+{
+  if (!distance || !ids || !scores || !k || k > n || outliers > n - k)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  return CRPX_REPORT_STATUS (
+      distance_prefixes (n, k, 0, CRPX_MAXIMIN, distance, data, NULL, scores, ids, outliers, nearest));
+}
+
+/* The packed matrix has already passed the pair-count and finite-value checks. */
+static double
+packed_distance (const double *d, size_t i, size_t j)
+{
+  if (i == j) return 0;
+  size_t hi = i > j ? i : j, lo = i > j ? j : i;
+  return d[hi * (hi - 1) / 2 + lo];
+}
+
+/* Pick a ball with the largest remaining population, then cover its triple-radius neighbourhood.
+   Each observation is removed once, so all population updates together take quadratic time. */
+static bool
+cover_balls (const double *d, size_t n, size_t k, size_t outliers, double radius, size_t *counts, double *near,
+             size_t *centres)
+{
+  for (size_t i = 0; i < n; ++i) {
+    counts[i] = 0;
+    near[i] = INFINITY;
+    for (size_t j = 0; j < n; ++j) counts[i] += packed_distance (d, i, j) <= radius;
+  }
+  double reach = radius > DBL_MAX / 3 ? DBL_MAX : 3 * radius;
+  size_t left = n;
+  for (size_t t = 0; t < k; ++t) {
+    size_t best = SIZE_MAX;
+    for (size_t i = 0; i < n; ++i)
+      if (counts[i] != SIZE_MAX && (best == SIZE_MAX || counts[i] > counts[best])) best = i;
+    centres[t] = best;
+    counts[best] = SIZE_MAX;
+    for (size_t i = 0; i < n; ++i) {
+      double before = near[i];
+      near[i] = fmin (before, packed_distance (d, i, best));
+      if (before > reach && near[i] <= reach) {
+        --left;
+        for (size_t j = 0; j < n; ++j)
+          if (counts[j] != SIZE_MAX && packed_distance (d, i, j) <= radius) --counts[j];
+      }
+    }
+  }
+  return left <= outliers;
+}
+
+crpx_status
+crpx_robust_kcenter_select (const struct crpx_distance_matrix_struct *distances, size_t k, size_t outliers, size_t *ids,
+                            double *radius, double *nearest)
+{
+  size_t n = crpx_distance_matrix_size (distances), pairs;
+  if (!distances || !k || k > n || outliers > n - k || !ids || !radius)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  const double *d = crpx_distance_matrix_data (distances, &pairs);
+  if (pairs >= SIZE_MAX / sizeof (double)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  double *trial = malloc ((pairs + 1) * sizeof (*trial)), *near = malloc (n * sizeof (*near));
+  size_t *counts = malloc (n * sizeof (*counts)), *centres = malloc (k * sizeof (*centres));
+  crpx_status s = CRPX_ERROR_ALLOCATION;
+  if (!trial || !near || !counts || !centres) goto done;
+  trial[0] = 0;
+  for (size_t i = 0; i < pairs; ++i) {
+    if (!isfinite (d[i])) {
+      s = CRPX_ERROR_NOT_FOUND;
+      goto done;
+    }
+    trial[i + 1] = d[i];
+  }
+  qsort (trial, pairs + 1, sizeof (*trial), compare_distance);
+  /* Every radius at or above the optimum succeeds. Smaller radii can also succeed.
+     Only a failure certifies that we can discard all smaller radii. */
+  size_t low = 0, high = pairs;
+  while (low < high) {
+    size_t mid = low + (high - low) / 2;
+    if (cover_balls (d, n, k, outliers, trial[mid], counts, near, centres)) high = mid;
+    else low = mid + 1;
+  }
+  if (!cover_balls (d, n, k, outliers, trial[low], counts, near, centres)) {
+    s = CRPX_ERROR_NUMERIC;
+    goto done;
+  }
+  memcpy (ids, centres, k * sizeof (*ids));
+  if (nearest) memcpy (nearest, near, n * sizeof (*near));
+  qsort (near, n, sizeof (*near), compare_distance);
+  *radius = near[n - 1 - outliers];
+  s = CRPX_OK;
+done:
+  free (trial);
+  free (near);
+  free (counts);
+  free (centres);
   return CRPX_REPORT_STATUS (s);
 }

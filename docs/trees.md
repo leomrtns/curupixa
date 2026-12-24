@@ -126,6 +126,8 @@ crpx_status read_sample (const char *path, crpx_tree_space **kept)
 
 ## Tree design
 
+For the storage costs and comparisons with binary trees in biomcmc-lib, see [connectivity and traversal](tree-algorithms.md#connectivity-and-traversal).
+
 ### Compact backbone
 
 Each node stores three `uint32_t` indices: parent, first child and next sibling. This occupies 12 bytes on the tested ABI. `CRPX_NODE_NONE` denotes an absent index; a tree can contain at most `UINT32_MAX` nodes. The tree owns one contiguous node allocation. IDs remain stable through reparenting, rerooting, NNI and SPR. Leaves and internal nodes can occur at any ID, and the root can change ID.

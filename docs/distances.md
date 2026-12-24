@@ -121,6 +121,8 @@ The identity combines all reference tips in quadratic time. The packed preparati
 
 #### Choosing storage for repeated comparisons
 
+The [tree appendix](tree-algorithms.md#all-possible-reference-tips) derives the quadratic formula and explains the precision trade-off between cached sums and pairwise subtraction.
+
 Use `crpx_tree_comparison_new()` when both preparations fit in memory and will be scored repeatedly. Each off-diagonal tip pair occupies four bytes per topology coordinate and eight more per requested length coordinate. Rooted indices store both paths and ancestor coordinates. Unrooted indices store paths alone. Allow additional space for the split rows.
 
 For large trees, prepare a `crpx_cophenetic_index` per tree and endpoint. This is also the implementation of the two one-off cophenetic functions. A preorder interval identifies every ancestor of the source tip. On rooted trees, a side branch inherits the height where it joins that path. On unrooted trees, accumulate the distance up to the joining vertex and down the side branch. Each pass produces one row, which can be discarded as soon as the sums above have been updated. For $V$ nodes, preparation and space are $O(V)$ and a comparison takes $O(nV)$ time. Reuse the immutable reference with any number of partners.
@@ -185,6 +187,8 @@ Each preparation sorts pointers to its canonical rows once. Repeated RF merges t
 `crpx_splitset_get()` gives access to individual bipartitions. Iterate from zero to `crpx_splitset_count() - 1` using a strict less-than test on the count. Keep the taxon-to-bit order identical when preparing a second tree. Release each set with `crpx_splitset_free()`.
 
 ### Greedy dSPR and hdist conventions
+
+See [splits and pruning](tree-algorithms.md#splits-and-pruning) for the effect of common-cherry collapse on runtime and assignment ties.
 
 The heuristic removes common splits, compresses common cherries, finds a minimum-cost matching between remaining splits, chooses a small matched disagreement, prunes it, and repeats. `spr` counts these pruning rounds. `spr_extra` counts rounds in which the selected prune straddles both sides of a remaining gene split.
 

@@ -8,7 +8,7 @@ Include the header for the component you use and link its CMake target. For all 
 
 | Component guide | What it provides | Header and CMake target |
 | --- | --- | --- |
-| [Core](core.md) | Fit models, draw random samples, sketch sets, find neighbours, read compressed files, solve assignments and cluster observations. | [core.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/core.h) · `curupixa::core` |
+| [Core](core.md) | Fit models, draw random samples, sketch sets, find neighbours, read compressed files, solve assignments, cluster observations and select diverse subsets. | [core.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/core.h) · `curupixa::core` |
 | [Runtime](runtime.md) | Configure logging, select a pseudo-random number generator, enumerate combinations or manipulate individual bits. | [global/global_variable.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/global/global_variable.h) · `curupixa::runtime` |
 | [General phylogenetics](phylogenetics.md) | Read, compare and summarise trees, stream FASTQ, translate DNA and reconstruct ancestral states. Convert dendrograms into labelled trees. | [phylogenetics.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/phylogenetics.h) · `curupixa::phylogenetics` |
 | [Gene and species trees](gene_species.md) | Map gene splits to species, aggregate family distances, reconcile duplications, losses and incomplete lineage sorting, and compare trees with paralogs. | [gene_species.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/gene_species.h) · `curupixa::gene_species` |
@@ -88,5 +88,5 @@ Initialise each object when you create it. Reading a tree, creating a hash table
 
 - [Build and installation](build-systems.md) covers CMake, pkg-config, Autotools and optional compression libraries.
 - [Source references and attribution](references.md) connects methods to their publications and records code provenance.
-- [Development and migration](developer.md) covers linking, memory, Python bindings, API changes and the development roadmap.
+- [Development and migration](developer.md) covers linking, memory, Python bindings, API changes, the development roadmap and technical appendices on subset selection and tree algorithms.
 - [Historical validation and licence records](history.md) documents earlier numerical tests, [benchmarks](https://github.com/leomrtns/curupixa/tree/main/benchmarks) and licence reviews.

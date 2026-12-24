@@ -38,6 +38,8 @@ crpx_status score_dtl (const crpx_tree *gene, const crpx_tree *species, const cr
 
 ### Event space and optimisation
 
+The [reconciliation measurements](tree-algorithms.md#measured-effect-of-reuse) separate the effect of recipient minima from that of reusing directed gene components.
+
 For a gene component $g$ entering species state $s$, the dynamic programme minimises the costs of speciation, duplication, transfer and descent with loss. A transfer combines one child continuing in $s$ and the other entering an admissible recipient. Undated recipients are incomparable species branches. Dated recipients lie in the same open time interval; species branches are sliced at species divergence ages.
 
 Each duplication or transfer consumes an observed gene branching. Hidden duplication subtrees and transfer-loss chains along an unsplit gene edge are excluded. The optimum is exact within this finite event space. Undated solutions need not admit one globally consistent chronology.

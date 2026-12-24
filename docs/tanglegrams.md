@@ -73,19 +73,7 @@ The default `starts=0` selects two initial directions for CERTIFY and one for th
 
 ### How a pass works
 
-For a fixed opposite order, let $r(a)$ be the opposite rank of link $a$. Putting child block $A$ before $B$ costs
-
-$$
-C(A,B)=\sum_{a\in A}\sum_{b\in B} [r(a)>r(b)].
-$$
-
-Each link pair with distinct source tips contributes at exactly one node, their lowest common ancestor. Rotations below that node leave the two descendant sets unchanged. A binary node can therefore choose the cheaper of $C(A,B)$ and $C(B,A)$ independently. Ties preserve its current orientation. A traversal from descendants to ancestors merges sorted rank lists and counts inversions during each merge.
-
-With $V$ nodes, $E$ links and height $h$, a binary pass takes $O(V+Eh)$ time and $O(V+E)$ storage. Balanced trees give logarithmic height. A caterpillar can require quadratic work. Initial scoring and mean-rank passes on binary trees use a Fenwick tree in $O(V+E\log V)$ time.
-
-At a polytomy of degree $d$ the exact pass computes all block-pair costs and tries each child as the last member of each subset. The recurrence is $F(S)=\min_{j\in S}[F(S\setminus\{j\})+\sum_{i\in S\setminus\{j\}}C(i,j)]$ with $F(\varnothing)=0$. The subset step takes $O(d^2 2^d)$ time and $O(2^d+d^2)$ storage. For $m$ descendant links, block comparisons and sorting for the next ancestor cost $O(dm+m\log m)$. If any node on the moving side has more than ten children, that side uses mean ranks during heuristic passes. Unary vertices and polytomies retain their degrees.
-
-A one-sided pass solves the rooted problem exactly up to that degree limit. Two-sided global search can then enumerate just the other side. On a rooted enumerated tree, assigning tied ranks within undecided subtrees omits their internal crossings and gives a lower bound. Branches with bounds at least as high as the best score can be skipped. When neither side has an exact one-sided solver, the full search enumerates both sets of permutations and includes cuts on unrooted sides. Worst-case search is exponential for binary trees and factorial in node degrees.
+With the other order fixed, each binary node can place its two descendant blocks in whichever order contributes fewer crossings. A postorder pass merges opposite ranks and counts inversions. At a polytomy the exact pass searches child orders by subset. If a node has more than ten children, heuristic passes on that side use mean ranks. See the [recurrence and search bounds](tree-algorithms.md#tanglegram-passes).
 
 ## One reference and many families
 
@@ -190,23 +178,7 @@ This ranking measures ordering conflict. Different optimal layouts can place the
 
 ## Benchmark
 
-Median search time in microseconds per pair, excluding preparation, across five passes on an AMD EPYC 9V74 with GCC 14.2 and `-O3`. The [driver and reproduction commands](https://github.com/leomrtns/curupixa/blob/main/benchmarks/tanglegram.c) generate fixed-seed binary trees. The [TSV](https://github.com/leomrtns/curupixa/blob/main/benchmarks/tanglegram.tsv) includes preparation, allocation requests, totals and pairwise comparisons with commit `db85aaf`.
-
-| First tips / reference tips | Pairs | Previous | Mean rank | Alternate | Certify |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 7 / 7 | 64 | 616 | 1.1 | 1.6 | 5.7 |
-| 50 / 50 | 80 | 443 | 12.8 | 14.3 | 48.9 |
-| 50 / 25 | 80 | 326 | 10.8 | 15.4 | 36.3 |
-| 500 / 500 | 20 | 39,935 | 163 | 243 | 722 |
-| 500 / 250 | 20 | 36,464 | 162 | 226 | 710 |
-| 500 / 500, caterpillars | 12 | 45,881 | 154 | 393 | 966 |
-| 500 / 500, five label swaps | 12 | 42,341 | 71 | 72 | 214 |
-
-The Certify column records the former AUTO policy. CERTIFY and the previous exhaustive solver agreed on all 64 seven-tip optima. The other runs used a budget of eight times the first tree’s tip count. Mean rank was fastest overall but gave higher counts than the previous method on 17 of 20 random 500-tip pairs. ALTERNATE reproduced all 224 larger baseline counts. CERTIFY improved 169 and tied 55. These larger comparisons establish heuristic quality on this sample. Their global minima remain unknown.
-
-A separate [fixed-order benchmark](https://github.com/leomrtns/curupixa/blob/main/benchmarks/taxon-scores.tsv) used a fixed permutation of 500 links. Scoring the supplied rooted layout took 4.5 µs and gave 61,575 crossings. Alternating to convergence took 182 µs and reduced the count to 56,330. Neither call allocated memory after preparation.
-
-For 500 copies against 250 species, a fresh pair requested about 99.5 kB versus 67.7 kB previously. Sharing the reference and rebinding the workspace reduced amortised requests to 25.0 kB and 4.8 allocations per family over 20 families. These figures sum requested bytes, excluding allocator overhead and internal library allocations. Live memory and elapsed time can vary independently of allocation volume.
+At 500 tips on each side, alternating search took 243 µs per random pair after preparation, compared with 163 µs for mean ranks and 722 µs for the certification policy. Mean ranks often gave more crossings. See the [timings, allocation costs and solution comparisons](tree-algorithms.md#tanglegram-measurements).
 
 ## References
 

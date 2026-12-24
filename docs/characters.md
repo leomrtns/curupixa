@@ -113,6 +113,8 @@ The [reference audit](#likelihood-reference-audit) traces the transition formula
 
 ### Models and statistical assumptions
 
+The [branch integral](tree-algorithms.md#integrating-a-branch-parameter) explains why splitting an edge at the storage root or sharing one length across sites changes the integrated model.
+
 Poisson/equal-rates and F81 support arbitrary positive state counts; HKY supports DNA in A,C,G,T order. The stationary mean substitution rate is one, except for the constant one-state process. Frequency weights must be positive and finite. Constructors normalise them with checked arithmetic. Fixed transition matrices use analytic exponential decays; the sitewise exponential-prior mode replaces each decay by its analytic Laplace transform. No numerical eigensystem is used.
 
 The exponential parameter is a mean length in expected substitutions per site. Integration is independent per supplied edge and per site. Integer pattern weights remain exact repetitions of that sitewise model. An alignment-wide integral with one length per edge shared by all sites defines a different statistical model and is not implemented by averaging transition matrices.

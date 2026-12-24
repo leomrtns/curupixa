@@ -104,11 +104,7 @@ The default example requires measured lengths. `CRPX_LENGTHS_UNIT_IF_ABSENT` all
 
 ### Why one ordering works
 
-For rooted selection, start at the root. For unrooted selection with a mandatory tip, start at that tip. Otherwise a farthest eligible tip from any eligible tip is a diameter endpoint. Start there with gain zero. The next choice completes a diameter. An optimum of every size of at least two can include this endpoint.
-
-Within each rooted subtree the first selected path earns its incoming edge. Further selections earn only previously uncovered lengths. Merge the child sequences in decreasing marginal gain and add the incoming length to the first choice. Non-negative lengths preserve this order. With mandatory tips, allocate the connecting paths to those tips first, then apply the same rule to the remaining branches. This gives the maximum sum for every feasible prefix. Ties use original tip IDs.
-
-Only the best path at each node can still gain length from the parent edge. One reverse traversal propagates those paths. A single sort of the resulting tip gains replaces rescanning after each addition. Time is $O(V+n\log n)$ and space is $O(V)$, including temporary storage.
+Only the best remaining path through a subtree can gain its incoming edge. Propagating those paths and sorting the gains yields an optimal prefix for every feasible size in $O(V+n\log n)$ time and $O(V)$ space. Ties use original tip IDs. See the [derivation for rooted, unrooted and mandatory selections](tree-algorithms.md#phylogenetic-diversity).
 
 ### Which tips are indispensable?
 
@@ -118,17 +114,7 @@ The calculation first finds one optimum. For each free tip it then forces the op
 
 ## Measurements and references
 
-Median CPU time in microseconds at 500 tips, from five timed blocks on an AMD EPYC 9V74 with GCC 14.2 and `-O3`. The [benchmark source](https://github.com/leomrtns/curupixa/blob/main/benchmarks/taxon-scores.c) includes reproduction commands. The [measurements](https://github.com/leomrtns/curupixa/blob/main/benchmarks/taxon-scores.tsv) include 50 tips, allocation requests and checksums. Each size uses one fixed-seed pair of independent histories. These are implementation comparisons on those inputs.
-
-| Calculation | Comparison method | Current method |
-| --- | ---: | ---: |
-| All RF decreases | Rebuild induced splitsets 322,212 | Compare original rows 1,398 |
-| Prepared RF | Previous hash matching 106 | Merge sorted rows 6.7 |
-| Assignment distance | Previous implementation 149,724 | Direct XOR and Jonker–Volgenant 37,702 |
-| Rooted PD for every size | Rescan remaining paths 448 | Propagate and sort 57 |
-| Unrooted PD for every size | Rescan remaining paths 399 | Propagate and sort 68 |
-
-PD ordering uses a prepared snapshot, which cost another 15–16 microseconds. At 50 rooted tips the simple rescan was faster (3 versus 7 microseconds). For independent 50-tip trees bidirectional dSPR took 4,661 microseconds against 14 for RF decreases. At 500 tips the dSPR trial used one label swap (4,397 microseconds). It gives no timing for independent 500-tip histories. The [tests](https://github.com/leomrtns/curupixa/blob/main/tests/test_taxon_scores.c) check individual RF decreases by rebuilding and compare PD prefixes and mandatory membership with exhaustive small subsets.
+At 500 tips, ordering every rooted subset size took 57 µs after preparation, against 448 µs for repeated path scans. At 50 tips the simpler scan was faster. See [taxon score measurements](tree-algorithms.md#taxon-score-measurements) for the input trees, preparation costs, distance comparisons and limitations.
 
 - Faith (1992), [Conservation evaluation and phylogenetic diversity](https://doi.org/10.1016/0006-3207(92)91201-3), defines the length criterion.
 - Steel (2005), *Phylogenetic diversity and the greedy algorithm*, and Pardi and Goldman (2005), *Species choice for comparative genomics: being greedy works*, establish greedy optimality for tree diversity.

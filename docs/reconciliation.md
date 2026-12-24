@@ -68,6 +68,8 @@ With paralogs, the ILS score counts extra lineages under the stated LCA mapping.
 
 ### Ownership, mappings and cost
 
+For the lineage correction with paralogs, examples of tied root scores and comparisons with earlier implementations, see [directional reconciliation](tree-algorithms.md#directional-reconciliation).
+
 The default species preparation takes $O(S\log S)$ time and storage, using an Euler tour and a sparse range-minimum table. Evaluation takes $O(S+G)$ work and worker storage for $S$ species and $G$ gene vertices. The family-specific represented depths require two linear species sweeps. Validation and connectivity snapshots are included in evaluation; repeated calls retain capacities but still perform structural validation. No permanent fields or links are added to tree nodes. The saved benchmark reports preparation separately and includes complete API evaluation costs.
 
 When a program already owns an immutable ancestry index, `crpx_dli_species_new_from_index()` reuses it with $O(S)$ owned auxiliary storage and $O(\log S)$ LCA queries. Its reconciliation cost is $O(S+G\log S)$, and the borrowed index must outlive the DLI preparation. Storage measurements exclude the borrowed index.
