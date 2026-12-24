@@ -277,6 +277,67 @@ crpx_tree_comparison_kendall_colijn (const crpx_tree_comparison *first, const cr
   *distance = value;
   return CRPX_OK;
 }
+/* For each reference k use the shared path (d_ik + d_jk - d_ij)/2. Expanding the squared differences over all triples reduces the cross
+   terms to squared row sums. The resulting expression is symmetric in all tips and requires no rerooting. */
+static crpx_status
+cophenetic (const crpx_tree_comparison *first, const crpx_tree_comparison *second, bool lengths, double *distance)
+{
+  if (!first || !second || !distance || first->taxa != second->taxa || first->rooted != second->rooted ||
+      (lengths && (!first->lengths || !second->lengths)))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (first->rooted) return crpx_tree_comparison_kendall_colijn (first, second, lengths ? 1 : 0, distance);
+  size_t n = first->taxa;
+  if (n < 3) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
+  const double *a = lengths ? first->path_length : first->path_depth;
+  const double *b = lengths ? second->path_length : second->path_depth;
+  long double squares = 0, row_squares = 0;
+  for (size_t i = 0; i < n; ++i) {
+    long double row = 0;
+    for (size_t j = 0; j < n; ++j) {
+      if (i == j) continue;
+      size_t p = pair_index (i, j);
+      long double delta = (long double)a[p] - b[p];
+      row += delta;
+      if (i > j) squares += delta * delta;
+    }
+    row_squares += row * row;
+  }
+  double value = (double)sqrtl (((3.0L * n - 4) * squares - row_squares) / (4.0L * n));
+  if (!isfinite (value)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  *distance = value;
+  return CRPX_OK;
+}
+
+crpx_status
+crpx_tree_comparison_cophenetic_topology (const crpx_tree_comparison *a, const crpx_tree_comparison *b,
+                                          double *distance)
+{ return cophenetic (a, b, false, distance); }
+
+crpx_status
+crpx_tree_comparison_cophenetic_length (const crpx_tree_comparison *a, const crpx_tree_comparison *b, double *distance)
+{ return cophenetic (a, b, true, distance); }
+
+static crpx_status
+cophenetic_pair (const crpx_tree *a, const crpx_tree *b, bool lengths, double *distance)
+{
+  if (!a || !b || !distance || crpx_tree_is_rooted (a) != crpx_tree_is_rooted (b))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  crpx_tree_comparison *x = NULL, *y = NULL;
+  crpx_status status = prepare_pair (a, b, crpx_tree_is_rooted (a), lengths, &x, &y);
+  if (status == CRPX_OK) status = cophenetic (x, y, lengths, distance);
+  crpx_tree_comparison_free (x);
+  crpx_tree_comparison_free (y);
+  return CRPX_REPORT_STATUS (status);
+}
+
+crpx_status
+crpx_tree_cophenetic_topology_distance (const crpx_tree *a, const crpx_tree *b, double *distance)
+{ return cophenetic_pair (a, b, false, distance); }
+
+crpx_status
+crpx_tree_cophenetic_length_distance (const crpx_tree *a, const crpx_tree *b, double *distance)
+{ return cophenetic_pair (a, b, true, distance); }
+
 crpx_status
 crpx_tree_comparison_path_difference (const crpx_tree_comparison *first, const crpx_tree_comparison *second,
                                       bool weighted, double *distance)

@@ -10,8 +10,8 @@ Include [`<curupixa/phylogenetics.h>`](https://github.com/leomrtns/curupixa/blob
 | --- | --- |
 | [Trees and collections](trees.md) | Newick, NEXUS, rooting declarations, validation, traversal, node IDs, weighted samples |
 | [Roots and branch lengths](rooting.md) | Rerooting, midpoint, minimum variance, MAD, normalisation, split means, OLS and NNLS |
-| [Tree distances and reconstruction](distances.md) | RF, dSPR, assignment, branch scores, path and Kendall–Colijn distances, triplets, quartets, tanglegrams, single and complete linkage, UPGMA, NJ, BioNJ and balanced minimum evolution |
-| [Consensus and representative trees](summaries.md) | Consensus, MAP, MCC, HIPSTR, quartet search, medoids, credible sets, MAST, KAST and MAPminer |
+| [Tree distances and reconstruction](distances.md) | RF, dSPR, assignment, branch scores, path and cophenetic distances (rooted and unrooted), triplets, quartets, tanglegrams, single and complete linkage, UPGMA, NJ, BioNJ and balanced minimum evolution |
+| [Consensus and representative trees](summaries.md) | Extended consensus, empirical and CCD1 MAP, MCC, HIPSTR, quartet search, medoid distances, credible sets, MAST, KAST and MAPminer |
 | [Sampling, tree moves and trial likelihoods](moves.md) | Random histories, resolution, NNI, SPR, proposal probabilities, rollback and incremental likelihood |
 
 ## Data and models

@@ -15,7 +15,7 @@ struct crpx_tree_length_model {
   crpx_tree_length_method method;
   char **names;
   crpx_hashtable_t table;
-  double *means, *mass;
+  double *means, *feature_weight;
   crpx_distance_matrix_t distances;
 };
 typedef struct {
@@ -199,7 +199,7 @@ crpx_tree_length_model_free (crpx_tree_length_model *m)
     for (size_t i = 0; i < m->taxa; i++) free (m->names[i]);
   free (m->names);
   free (m->means);
-  free (m->mass);
+  free (m->feature_weight);
   crpx_distance_matrix_free (m->distances);
   crpx_hashtable_free (m->table);
   free (m);
@@ -212,11 +212,11 @@ reserve (crpx_tree_length_model *m)
   if (cap < m->capacity || cap > SIZE_MAX / sizeof (double)) return CRPX_ERROR_OVERFLOW;
   double *a = calloc (cap, sizeof (*a)), *b = calloc (cap, sizeof (*b));
   if (!a || !b) { free (a); free (b); return CRPX_ERROR_ALLOCATION; }
-  if (m->features) { memcpy (a, m->means, m->features * sizeof (*a)); memcpy (b, m->mass, m->features * sizeof (*b)); }
+  if (m->features) { memcpy (a, m->means, m->features * sizeof (*a)); memcpy (b, m->feature_weight, m->features * sizeof (*b)); }
   free (m->means);
-  free (m->mass);
+  free (m->feature_weight);
   m->means = a;
-  m->mass = b;
+  m->feature_weight = b;
   m->capacity = cap;
   return CRPX_OK;
 }
@@ -351,7 +351,7 @@ crpx_tree_length_model_new (const crpx_tree_space *space, const double *likeliho
   if (status == CRPX_OK) qsort (m->names, m->taxa, sizeof (*m->names), compare_names);
   if (status == CRPX_OK && method == CRPX_LENGTHS_FEATURE_MEAN) status = crpx_hashtable_new (16, 0, &m->table);
   if (status == CRPX_OK && method != CRPX_LENGTHS_FEATURE_MEAN) status = prepare_distances (m);
-  /* Rescale actual effective masses in log space: neither multiplicity*likelihood overflow nor an irrelevant zero-mass row sets scale. */
+  /* Rescale positive weights in log space to avoid overflow. */
   double maxlog = -INFINITY;
   for (size_t i = 0; status == CRPX_OK && i < crpx_tree_space_size (space); i++) {
     uint64_t w;
@@ -361,7 +361,7 @@ crpx_tree_length_model_new (const crpx_tree_space *space, const double *likeliho
     if (!isfinite (factor) || factor < 0) { status = CRPX_ERROR_INVALID_ARGUMENT; break; }
     if (w && factor) maxlog = fmax (maxlog, log ((double)w) + log (factor));
   }
-  double mass = 0;
+  double total_weight = 0;
   for (size_t i = 0; status == CRPX_OK && i < crpx_tree_space_size (space); i++) {
     uint64_t multiplicity;
     status = crpx_tree_space_weight (space, i, &multiplicity);
@@ -399,10 +399,10 @@ crpx_tree_length_model_new (const crpx_tree_space *space, const double *likeliho
           }
         }
         if (status != CRPX_OK) break;
-        /* Per-feature mass conditions on occurrence; absent features contribute neither a zero length nor denominator mass. */
-        double next = m->mass[id] + weight;
+        /* Only trees displaying the feature contribute to its mean length. */
+        double next = m->feature_weight[id] + weight;
         m->means[id] += (weight / next) * (f.length[g] - m->means[id]);
-        m->mass[id] = next;
+        m->feature_weight[id] = next;
       }
       features_free (&f);
     } else {
@@ -418,13 +418,13 @@ crpx_tree_length_model_new (const crpx_tree_space *space, const double *likeliho
       crpx_distance_matrix_t d = NULL;
       crpx_node_id *order = NULL;
       status = crpx_tree_patristic_matrix (t, unit ? 1 : NAN, &d, &order);
-      if (status == CRPX_OK) status = add_distances (m, d, NULL, t, order, weight / (mass + weight), scale);
+      if (status == CRPX_OK) status = add_distances (m, d, NULL, t, order, weight / (total_weight + weight), scale);
       crpx_distance_matrix_free (d);
       crpx_tree_node_ids_free (order);
     }
-    mass += weight;
+    total_weight += weight;
   }
-  if (status == CRPX_OK && !mass) status = CRPX_ERROR_INVALID_ARGUMENT;
+  if (status == CRPX_OK && !total_weight) status = CRPX_ERROR_INVALID_ARGUMENT;
   if (status == CRPX_OK) *out = m;
   else crpx_tree_length_model_free (m);
   return CRPX_REPORT_STATUS (status);

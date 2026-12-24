@@ -13,9 +13,7 @@ struct crpx_bipartition_struct {
 
 static uint64_t
 last_mask (size_t size)
-{
-  return size % 64 ? (UINT64_C (1) << (size % 64)) - 1 : UINT64_MAX;
-}
+{ return size % 64 ? (UINT64_C (1) << (size % 64)) - 1 : UINT64_MAX; }
 
 crpx_status
 crpx_bipartition_new (size_t size, crpx_bipartition_t *out)
@@ -57,9 +55,7 @@ crpx_bipartition_free (crpx_bipartition_t bits)
 
 size_t
 crpx_bipartition_size (const struct crpx_bipartition_struct *bits)
-{
-  return bits ? bits->size : 0;
-}
+{ return bits ? bits->size : 0; }
 
 size_t
 crpx_bipartition_count (const struct crpx_bipartition_struct *bits)
@@ -182,9 +178,7 @@ crpx_bipartition_complement (crpx_bipartition_t out, const struct crpx_bipartiti
 
 bool
 crpx_bipartition_equal (const struct crpx_bipartition_struct *a, const struct crpx_bipartition_struct *b)
-{
-  return a && b && a->size == b->size && (!a->nwords || !memcmp (a->words, b->words, a->nwords * sizeof (uint64_t)));
-}
+{ return a && b && a->size == b->size && (!a->nwords || !memcmp (a->words, b->words, a->nwords * sizeof (uint64_t))); }
 
 bool
 crpx_bipartition_same_split (const struct crpx_bipartition_struct *a, const struct crpx_bipartition_struct *b)
@@ -220,6 +214,37 @@ crpx_bipartition_compatible (const struct crpx_bipartition_struct *a, const stru
     nonempty[3] |= (~x & ~y & mask) != 0;
   }
   return !nonempty[0] || !nonempty[1] || !nonempty[2] || !nonempty[3];
+}
+
+bool
+crpx_bipartition_same_split_masked (const struct crpx_bipartition_struct *a, const struct crpx_bipartition_struct *b,
+                                    const struct crpx_bipartition_struct *present)
+{
+  if (!a || !b || !present || a->size != present->size || b->size != present->size) return false;
+  bool equal = true, opposite = true;
+  for (size_t w = 0; w < present->nwords; ++w) {
+    uint64_t different = (a->words[w] ^ b->words[w]) & present->words[w];
+    equal &= !different;
+    opposite &= different == present->words[w];
+    if (!equal && !opposite) return false;
+  }
+  return true;
+}
+
+crpx_status
+crpx_bipartition_canonicalise_masked (crpx_bipartition_t bits, const struct crpx_bipartition_struct *present)
+{
+  if (!bits || !present || bits == present || bits->size != present->size)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  crpx_bipartition_combine (bits, bits, present, CRPX_BITS_AND);
+  size_t total = crpx_bipartition_count (present), count = crpx_bipartition_count (bits);
+  if (!total || count < total - count) return CRPX_OK;
+  size_t first = 0;
+  while (!present->words[first]) ++first;
+  uint64_t lowest = present->words[first] & (UINT64_C (0) - present->words[first]);
+  if (count > total - count || (bits->words[first] & lowest))
+    return crpx_bipartition_combine (bits, present, bits, CRPX_BITS_ANDNOT);
+  return CRPX_OK;
 }
 
 void

@@ -16,7 +16,7 @@ Include the header for the highest component you use. Its CMake target links the
 | [`<curupixa/global/global_variable.h>`](include/curupixa/global/global_variable.h) | `curupixa::runtime` | [Runtime](docs/runtime.md), [context and logging](docs/context.md), [PRNGs, iterators and bit operations](docs/generators.md) |
 | [`<curupixa/phylogenetics.h>`](include/curupixa/phylogenetics.h) | `curupixa::phylogenetics` | [General phylogenetics](docs/phylogenetics.md), [trees](docs/trees.md), [distances](docs/distances.md), [summaries](docs/summaries.md), [FASTA, FASTQ and translation](docs/sequences.md), [likelihood](docs/characters.md) and [comparative methods](docs/traits.md) |
 | [`<curupixa/gene_species.h>`](include/curupixa/gene_species.h) | `curupixa::gene_species` | [Gene and species trees](docs/gene_species.md), [copy maps and DL/ILS reconciliation](docs/reconciliation.md), [species splits, family distances and paralog comparisons](docs/paralogs.md), [DTL reconciliation](docs/dtl.md) |
-| [`<curupixa/inference.h>`](include/curupixa/inference.h) | `curupixa::inference` | [Inference](docs/inference.md), [tree distributions, sampling and optimisation](docs/tree-search.md), [priors, dates and molecular clocks](docs/priors.md) |
+| [`<curupixa/inference.h>`](include/curupixa/inference.h) | `curupixa::inference` | [Inference](docs/inference.md), [tree distributions and sampling](docs/tree-distributions.md), [optimisation](docs/tree-search.md), [priors, dates and molecular clocks](docs/priors.md) |
 | [`<curupixa/curupixa.h>`](include/curupixa/curupixa.h) | `curupixa::curupixa` | [All enabled components](docs/README.md) |
 
 ## Dependencies
@@ -25,7 +25,7 @@ An arrow means “includes” in the full build.
 
 ![curupixa.h includes inference.h, then gene_species.h, then phylogenetics.h, which includes core.h and global/global_variable.h](docs/dependencies.svg)
 
-Trees default to logically rooted, including `(A,B,C)` as an unresolved trifurcation. Explicit unrooted declarations take precedence. See [reading policies](docs/trees.md#logical-rootedness-and-downstream-migration), [rerooting and branch lengths](docs/rooting.md) and the [0.5.0 migration notes](docs/developer.md#public-api-naming-and-migration).
+Trees default to logically rooted, including `(A,B,C)` as an unresolved trifurcation. Explicit unrooted declarations take precedence. See [reading policies](docs/trees.md#logical-rootedness-and-downstream-migration), [rerooting and branch lengths](docs/rooting.md) and the [0.6.0 migration notes](docs/developer.md#public-api-naming-and-migration).
 
 ## Source layout
 

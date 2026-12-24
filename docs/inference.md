@@ -6,5 +6,6 @@ Use a tree prior to generate trees from model parameters or fit a distribution t
 
 | Topic | Methods |
 | --- | --- |
-| [Tree distributions and search](tree-search.md) | Sample observed or new topologies, optimise by NNI, calculate Metropolis acceptance and score DTL histories |
+| [Tree distributions and sampling](tree-distributions.md) | Draw observed trees, recombine conditional divisions or sample compatible bipartitions. Score topologies and recover the most probable CCD1 tree. |
+| [Tree search and proposal acceptance](tree-search.md) | Optimise by NNI, calculate Metropolis acceptance and score DTL histories |
 | [Tree priors, dates and molecular clocks](priors.md) | Sample branching times and rates, condition on a root split, convert times to substitution lengths and resample particles |

@@ -24,7 +24,8 @@
     - [Gene duplication, loss and ILS](reconciliation.md)
     - [Distances and paralog quartets](paralogs.md)
   - [Inference](inference.md)
-    - [Tree distributions and search](tree-search.md)
+    - [Tree distributions and sampling](tree-distributions.md)
+    - [Tree search and proposal acceptance](tree-search.md)
     - [Tree priors, dates and molecular clocks](priors.md)
 - Reference material
   - [Build and installation](build-systems.md)

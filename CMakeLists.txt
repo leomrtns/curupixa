@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Build, test and install Curupixa's independent library components.
 cmake_minimum_required(VERSION 3.16)
-project(curupixa VERSION 0.5.0 LANGUAGES C)
+project(curupixa VERSION 0.6.0 LANGUAGES C)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
@@ -60,7 +60,7 @@ set(curupixa_phylogenetics_sources
 set(curupixa_gene_species_sources
   src/reconciliation.c src/reconciliation_dli.c src/taxon_map.c src/gene_species_distances.c src/species_projection.c src/paralog_quartets.c)
 set(curupixa_inference_sources
-  src/inference.c src/amalgamation.c src/tree_search.c src/tree_prior.c src/molecular_clock.c src/treespace_sampling.c)
+  src/inference.c src/tree_search.c src/tree_prior.c src/molecular_clock.c src/tree_distribution.c)
 
 set(curupixa_headers
   include/curupixa/bipartition.h
@@ -76,7 +76,7 @@ set(curupixa_headers
 if(CURUPIXA_BUILD_PHYLOGENETICS)
   list(APPEND curupixa_headers
     include/curupixa/curupixa.h include/curupixa/phylogenetics.h include/curupixa/gene_species.h
-    include/curupixa/inference.h include/curupixa/amalgamation.h include/curupixa/tree_search.h
+    include/curupixa/inference.h include/curupixa/tree_search.h
     include/curupixa/species_projection.h include/curupixa/paralog_quartets.h include/curupixa/gene_species_distances.h include/curupixa/quartet_distance.h
     include/curupixa/tanglegram.h include/curupixa/dtl.h include/curupixa/rooting.h include/curupixa/tree.h
     include/curupixa/index_arrangement.h include/curupixa/quasi_random.h
@@ -92,7 +92,7 @@ if(CURUPIXA_BUILD_PHYLOGENETICS)
     include/curupixa/tree_comparison.h include/curupixa/triplet_distance.h include/curupixa/phylogenetic_regression.h
     include/curupixa/trait_association.h include/curupixa/tree_prior.h include/curupixa/tree_lengths.h
     include/curupixa/tree_summary.h include/curupixa/tree_representatives.h include/curupixa/treespace_rooting.h
-    include/curupixa/treespace_sampling.h include/curupixa/tree_edit.h include/curupixa/likelihood_session.h)
+    include/curupixa/tree_distribution.h include/curupixa/tree_edit.h include/curupixa/likelihood_session.h)
 endif()
 set(curupixa_global_headers
   include/curupixa/global/context_types.h include/curupixa/global/global_variable.h include/curupixa/global/lowlevel.h
@@ -119,9 +119,9 @@ if(NOT CURUPIXA_BUILD_GENE_SPECIES)
     include/curupixa/gene_species_distances.h include/curupixa/species_projection.h include/curupixa/paralog_quartets.h)
 endif()
 if(NOT CURUPIXA_BUILD_INFERENCE)
-  list(REMOVE_ITEM curupixa_headers include/curupixa/inference.h include/curupixa/amalgamation.h
+  list(REMOVE_ITEM curupixa_headers include/curupixa/inference.h
     include/curupixa/tree_search.h include/curupixa/tree_prior.h include/curupixa/molecular_clock.h
-    include/curupixa/treespace_sampling.h)
+    include/curupixa/tree_distribution.h)
 endif()
 
 set(curupixa_libraries curupixa_core)
@@ -161,7 +161,9 @@ foreach(library IN LISTS curupixa_libraries)
   target_compile_features(${library} PUBLIC c_std_17)
   set_target_properties(${library} PROPERTIES C_EXTENSIONS OFF POSITION_INDEPENDENT_CODE ON
     VERSION ${PROJECT_VERSION} SOVERSION 0)
-  if(library MATCHES "^curupixa_(runtime|phylogenetics|gene_species|inference)$")
+  if(library MATCHES "^curupixa_(phylogenetics|gene_species|inference)$")
+    set_target_properties(${library} PROPERTIES SOVERSION 3)
+  elseif(library STREQUAL "curupixa_runtime")
     set_target_properties(${library} PROPERTIES SOVERSION 2)
   endif()
   target_compile_definitions(${library} PRIVATE _DEFAULT_SOURCE)
@@ -265,14 +267,14 @@ if(CURUPIXA_BUILD_TESTS)
   endforeach()
   if(CURUPIXA_BUILD_PHYLOGENETICS)
   find_package(Threads REQUIRED)
-  foreach(test_name tree_lengths rooting core tree tree_edit rootedness tree_summary tree_representatives agreement_reference rootedness_phylo summary_review treespace_sampling runtime concurrency statistics probability hashing rng_hash graph assignment kmedoids sequence_hash topology topology_proposal alignment
+  foreach(test_name tree_lengths rooting core tree tree_edit rootedness tree_summary tree_representatives agreement_reference rootedness_phylo summary_review tree_distribution runtime concurrency statistics probability hashing rng_hash graph assignment kmedoids sequence_hash topology topology_proposal alignment
       gff3 phylogenetics svd clustering algorithms
       character_analysis substitution_model likelihood likelihood_prepared likelihood_session continuous_traits reconstruction tree_extensions tree_allocation
-      spr reconciliation quartet tanglegram dtl amalgamation inference tree_search paralog_quartets comparative tree_priors asr_sampling clocks)
+      spr reconciliation quartet tanglegram dtl ccp inference tree_search paralog_quartets comparative tree_priors asr_sampling clocks)
     if(NOT CURUPIXA_BUILD_GENE_SPECIES AND test_name MATCHES "^(algorithms|phylogenetics|spr|reconciliation|paralog_quartets)$")
       continue()
     endif()
-    if(NOT CURUPIXA_BUILD_INFERENCE AND test_name MATCHES "^(amalgamation|inference|tree_search|tree_priors|clocks|treespace_sampling|summary_review)$")
+    if(NOT CURUPIXA_BUILD_INFERENCE AND test_name MATCHES "^(ccp|inference|tree_search|tree_priors|clocks|tree_distribution|summary_review)$")
       continue()
     endif()
     add_executable(test_${test_name} tests/test_${test_name}.c)
@@ -280,7 +282,7 @@ if(CURUPIXA_BUILD_TESTS)
     set(test_library curupixa_phylogenetics)
     if(test_name MATCHES "^(algorithms|phylogenetics|spr|reconciliation|paralog_quartets)$")
       set(test_library curupixa_gene_species)
-    elseif(test_name MATCHES "^(amalgamation|inference|tree_search|tree_priors|clocks|treespace_sampling|summary_review)$")
+    elseif(test_name MATCHES "^(ccp|inference|tree_search|tree_priors|clocks|tree_distribution|summary_review)$")
       set(test_library curupixa_inference)
     endif()
     target_link_libraries(test_${test_name} PRIVATE ${test_library} Threads::Threads)

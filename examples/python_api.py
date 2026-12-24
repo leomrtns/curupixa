@@ -39,17 +39,16 @@ def main():
 
   phylo.crpx_tree_label.argtypes = [c.c_void_p, c.c_uint32]
   phylo.crpx_tree_label.restype = c.c_char_p
-  inference.crpx_amalgamation_new.argtypes = [c.POINTER(c.c_void_p), c.POINTER(c.POINTER(c.c_uint32)),
+  phylo.crpx_tree_summary_new_from_mapped_trees.argtypes = [c.POINTER(c.c_void_p), c.POINTER(c.POINTER(c.c_uint32)),
                                              c.c_size_t, c.c_size_t, c.POINTER(c.c_char_p),
-                                             c.POINTER(c.c_uint64), c.POINTER(c.c_void_p)]
-  inference.crpx_amalgamation_new.restype = c.c_int
-  inference.crpx_amalgamation_workspace_new.argtypes = [c.POINTER(c.c_void_p)]
-  inference.crpx_amalgamation_workspace_new.restype = c.c_int
-  inference.crpx_amalgamation_log_probability.argtypes = [c.c_void_p, c.c_void_p, c.POINTER(c.c_uint32),
+                                             c.POINTER(c.c_uint64), c.POINTER(c.c_double), c.POINTER(c.c_void_p)]
+  phylo.crpx_tree_summary_new_from_mapped_trees.restype = c.c_int
+  inference.crpx_tree_ccp_workspace_new.argtypes = [c.POINTER(c.c_void_p)]
+  inference.crpx_tree_ccp_workspace_new.restype = c.c_int
+  inference.crpx_tree_ccp_log_probability_oriented.argtypes = [c.c_void_p, c.c_void_p, c.POINTER(c.c_uint32),
                                                          c.c_void_p, c.POINTER(c.c_double)]
-  inference.crpx_amalgamation_log_probability.restype = c.c_int
-  for name in ("crpx_amalgamation_free", "crpx_amalgamation_workspace_free"):
-    function = getattr(inference, name)
+  inference.crpx_tree_ccp_log_probability_oriented.restype = c.c_int
+  for function in (phylo.crpx_tree_summary_free, inference.crpx_tree_ccp_workspace_free):
     function.argtypes = [c.c_void_p]
     function.restype = None
 
@@ -70,15 +69,15 @@ def main():
     tips = (c.c_uint32 * 3)(*(tip_ids[label] for label in labels))
     trees = (c.c_void_p * 1)(gene.value)
     tip_arrays = (c.POINTER(c.c_uint32) * 1)(tips)
-    check(inference.crpx_amalgamation_new(trees, tip_arrays, 1, 3, labels, None, c.byref(model)))
-    check(inference.crpx_amalgamation_workspace_new(c.byref(workspace)))
+    check(phylo.crpx_tree_summary_new_from_mapped_trees(trees, tip_arrays, 1, 3, labels, None, None, c.byref(model)))
+    check(inference.crpx_tree_ccp_workspace_new(c.byref(workspace)))
     log_probability = c.c_double()
-    check(inference.crpx_amalgamation_log_probability(model, gene, tips, workspace, c.byref(log_probability)))
+    check(inference.crpx_tree_ccp_log_probability_oriented(model, gene, tips, workspace, c.byref(log_probability)))
     assert log_probability.value == 0.0
     print(f"Mapped gene tree with {nodes} nodes.")
   finally:
-    inference.crpx_amalgamation_workspace_free(workspace)
-    inference.crpx_amalgamation_free(model)
+    inference.crpx_tree_ccp_workspace_free(workspace)
+    phylo.crpx_tree_summary_free(model)
     phylo.crpx_tree_free(gene)
     phylo.crpx_tree_free(species)
 

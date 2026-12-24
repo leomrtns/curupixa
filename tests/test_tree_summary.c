@@ -31,7 +31,7 @@ check_consensus (void)
   assert (crpx_tree_summary_taxa (model) == 4 && crpx_tree_summary_feature_count (model) == 2);
   crpx_tree *tree;
   double score;
-  OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_MAJORITY, &tree, &score));
+  OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_EXTENDED, &tree, &score));
   assert (fabs (score - 2.0 / 3) < 1e-12 && !crpx_tree_is_rooted (tree));
   size_t rf;
   OK (crpx_tree_rf_distance (tree, crpx_tree_space_get (space, 0), false, &rf));
@@ -46,12 +46,17 @@ check_consensus (void)
   crpx_tree_summary_diagnostics diagnostics;
   OK (crpx_tree_summary_diagnose (model, .9, &diagnostics));
   assert (diagnostics.unique_topologies == 2 && diagnostics.credible_entries == 2);
-  assert (fabs (diagnostics.leading_mass - 2.0 / 3) < 1e-12);
+  assert (fabs (diagnostics.leading_frequency - 2.0 / 3) < 1e-12);
   assert (diagnostics.effective_topologies > 1 && diagnostics.effective_topologies < 2);
   crpx_tree_summary_free (model);
   double weights[] = {0, 0, 2};
   OK (crpx_tree_summary_new (space, weights, &model));
-  OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_MAJORITY, &tree, &score));
+  size_t entry;
+  double log_frequency;
+  OK (crpx_tree_summary_entry_quantile (model, 0, &entry, &log_frequency));
+  assert (entry == 2 && !log_frequency);
+  assert (crpx_tree_summary_entry_quantile (model, 1, &entry, NULL) == CRPX_ERROR_INVALID_ARGUMENT);
+  OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_EXTENDED, &tree, &score));
   OK (crpx_tree_rf_distance (tree, crpx_tree_space_get (space, 2), false, &rf));
   assert (!rf && score == 1);
   crpx_tree_free (tree);
@@ -115,6 +120,12 @@ check_genuinely_unsampled (void)
       OK (crpx_tree_rf_distance (tree, crpx_tree_space_get (space, i), rooted != 0, &distance));
       assert (distance > 0);
     }
+    crpx_tree *ccp;
+    OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_CCP_MAP, &ccp, &score));
+    size_t difference;
+    OK (crpx_tree_rf_distance (tree, ccp, rooted, &difference));
+    assert (!difference && fabs (score - 3 * log (2.0 / 3)) < 1e-12);
+    crpx_tree_free (ccp);
     crpx_tree_free (tree);
     double observed;
     OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_QUARTET_OBSERVED, &tree, &observed));
@@ -145,8 +156,8 @@ check_ties_and_interfaces (void)
   OK (crpx_tree_summary_new (space, NULL, &model));
   crpx_tree *tree;
   double score;
-  OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_MAJORITY, &tree, &score));
-  assert (score == 0 && crpx_tree_node_count (tree) == 5);
+  OK (crpx_tree_summary_from_features (model, NULL, 0, &tree));
+  assert (crpx_tree_node_count (tree) == 5);
   crpx_tree_free (tree);
   OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_EXTENDED, &tree, &score));
   assert (score == .5);
@@ -259,7 +270,7 @@ check_tiny_weights (void)
   OK (crpx_tree_summary_diagnose (model, .95, &diagnostics));
   assert (isfinite (diagnostics.entropy) && isfinite (diagnostics.effective_topologies));
   OK (crpx_tree_summary_diagnose (model, 1, &diagnostics));
-  assert (diagnostics.credible_entries == 2 && diagnostics.retained_mass == 1);
+  assert (diagnostics.credible_entries == 2 && diagnostics.coverage == 1);
   crpx_tree_summary_free (model);
   likelihoods[0] = likelihoods[1] = 0;
   assert (crpx_tree_summary_new (space, likelihoods, &model) == CRPX_ERROR_INVALID_ARGUMENT && !model);
@@ -267,28 +278,28 @@ check_tiny_weights (void)
 }
 
 static void
-check_cached_topology_masses (void)
+check_cached_topology_counts (void)
 {
   crpx_tree_space *templates = space_from_text ("((A,B),(C,D));((A,C),(B,D));", false);
   crpx_tree_space *space;
   OK (crpx_tree_space_new (&space));
-  uint64_t masses[2] = {0, 0};
+  uint64_t counts[2] = {0, 0};
   for (size_t i = 0; i < 3000; i++) {
     uint64_t weight = i % 7 + 1;
     size_t topology = i % 3 == 0;
-    masses[topology] += weight;
+    counts[topology] += weight;
     OK (crpx_tree_space_add (space, crpx_tree_space_get (templates, topology), weight));
   }
   crpx_tree_summary *model;
   OK (crpx_tree_summary_new (space, NULL, &model));
-  double first = (double)masses[0] / (double)(masses[0] + masses[1]);
+  double first = (double)counts[0] / (double)(counts[0] + counts[1]);
   crpx_tree_summary_diagnostics diagnostics;
   OK (crpx_tree_summary_diagnose (model, .5, &diagnostics));
   assert (diagnostics.entries == 3000 && diagnostics.unique_topologies == 2 && diagnostics.credible_entries == 1);
-  assert (fabs (diagnostics.leading_mass - first) < 1e-12);
+  assert (fabs (diagnostics.leading_frequency - first) < 1e-12);
   assert (fabs (diagnostics.entropy + first * log (first) + (1 - first) * log (1 - first)) < 1e-12);
   OK (crpx_tree_summary_diagnose (model, .95, &diagnostics));
-  assert (diagnostics.credible_entries == 2 && fabs (diagnostics.retained_mass - 1) < 1e-12);
+  assert (diagnostics.credible_entries == 2 && fabs (diagnostics.coverage - 1) < 1e-12);
   crpx_tree *tree;
   double score;
   OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_MAP, &tree, &score));
@@ -331,7 +342,7 @@ main (void)
   check_ties_and_interfaces ();
   check_packed_words_and_edge_roots ();
   check_tiny_weights ();
-  check_cached_topology_masses ();
+  check_cached_topology_counts ();
   check_edge_cases ();
   return 0;
 }

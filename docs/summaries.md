@@ -2,13 +2,13 @@
 
 [Capability map](README.md) · [Phylogenetics](phylogenetics.md) · Include `<curupixa/phylogenetics.h>` and link `curupixa::phylogenetics`.
 
-Use one [collection](trees.md#newick-and-nexus) of trees with the same uniquely named tips. For one estimate choose a score below. For several trees, choose whether to retain observed trees, prune taxa or cover a fraction of the sample. For new draws see [fitted distributions](tree-search.md).
+Use one [collection](trees.md#newick-and-nexus) of trees with the same uniquely named tips. For one estimate choose a score below. For several trees, choose whether to retain observed trees, prune taxa or cover a fraction of the sample. For new draws see [fitted distributions](tree-distributions.md).
 
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
 | [Consensus, MCC and MAP](#point-estimates) · [HIPSTR](#hipstr-and-mrhipstr) · [Quartets](#quartet-search) | [tree_summary.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_summary.h) | `crpx_tree_summary_new()`, `crpx_tree_summary_estimate()` |
-| [Diversity and support](#topology-mass-and-support) | [tree_summary.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_summary.h) | `crpx_tree_summary_diagnose()`, `crpx_tree_summary_feature_support()` |
-| [Medoids](#weighted-medoids) · [Credible sets](#empirical-credible-sets) | [tree_representatives.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_representatives.h) | `crpx_tree_space_medoids()`, `crpx_tree_space_credible_set()` |
+| [Diversity and support](#topology-frequencies-and-support) | [tree_summary.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_summary.h) | `crpx_tree_summary_diagnose()`, `crpx_tree_summary_feature_support()` |
+| [Medoids](#medoids-and-distance-choice) · [Credible sets](#empirical-credible-sets) | [tree_representatives.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_representatives.h) | `crpx_tree_space_medoids()`, `crpx_tree_space_credible_set()` |
 | [MAST and KAST](#mast-and-kast) · [MAPminer](#mapminer-objective) | [tree_representatives.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_representatives.h) | `crpx_tree_space_mast()`, `crpx_tree_space_kast()`, `crpx_tree_space_mapminer()` |
 | [Shared rooting](#shared-rooting) | [treespace_rooting.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/treespace_rooting.h) | `crpx_tree_space_root_compact()` |
 
@@ -36,16 +36,18 @@ The model records relationships in packed 64-bit masks. A rooted clade is the se
 
 | Method passed to `crpx_tree_summary_estimate()` | Objective and output |
 | --- | --- |
-| `CRPX_SUMMARY_MAJORITY` | Retain relationships with weighted support strictly greater than 0.5. The score is the sum of retained relationship supports. |
 | `CRPX_SUMMARY_EXTENDED` | Consider positive-support relationships in decreasing support order and retain those compatible with the relationships already selected. Lexical mask order resolves ties. The score is summed retained support. |
-| `CRPX_SUMMARY_MAP` | Merge duplicate topology weights and select the observed topology with greatest empirical mass. The score is that probability mass. |
-| `CRPX_SUMMARY_MCC` | Select an observed topology with the largest sum of log relationship supports. Rooted inputs use clades; unrooted inputs use each non-trivial bipartition once, giving maximum bipartition credibility. |
+| `CRPX_SUMMARY_MAP` | Group identical observed topologies and select the most frequent. The score is its relative frequency. |
+| `CRPX_SUMMARY_CCP_MAP` | Maximise the sum of log conditional division probabilities in the [CCD1 model](tree-distributions.md#conditional-clade-probabilities). The score is the log probability of the reconstructed topology. |
+| `CRPX_SUMMARY_MCC` | Select an observed topology with the largest sum of log relationship supports. Binary rooted inputs use clades. Binary unrooted inputs use each non-trivial bipartition once, giving maximum bipartition credibility. |
 | `CRPX_SUMMARY_HIPSTR` | Reconstruct the highest-credibility binary tree permitted by the observed directional-division graph. Recombination can produce a topology absent from the sample. The score is log credibility. |
 | `CRPX_SUMMARY_MRHIPSTR` | First maximise the number of majority-supported relationships, then maximise log credibility. This lexicographic objective expresses majority preference without an arbitrary large numerical bonus. The returned numerical score is log credibility. |
 | `CRPX_SUMMARY_QUARTET_OBSERVED` | Select the observed candidate with greatest weighted resolved-quartet agreement. The score is the expected agreeing-quartet count. |
 | `CRPX_SUMMARY_QUARTET` | Start from that observed candidate and apply steepest-improvement binary NNI until a local optimum. The result can be absent from the original sample and is always logically unrooted; its score is expected resolved-quartet agreement. |
 
-Each returned tree owns its labels and retains every taxon. MAP, MCC and observed-quartet results preserve the selected sample's lengths and logical rootedness. Consensus may retain multifurcations. Consensus and HIPSTR inherit the model's rootedness and produce topologies with missing lengths. To assign lengths afterwards see [fitting a tree to the sample](rooting.md#assigning-branch-lengths). Compare scores only within the same objective.
+For [bipartitions without trees](tree-distributions.md#sampling-from-bipartitions-alone), use `crpx_tree_summary_new_from_bipartitions()` and `CRPX_SUMMARY_EXTENDED`. With complete trees, every relationship supported by more than half the total weight enters the extended consensus. The algorithm also checks compatibility for high-support relationships because projected data from different species sets can violate this property. To keep only a chosen support range, pass the corresponding compatible indices to `crpx_tree_summary_from_features()`.
+
+Each returned tree owns its labels and retains every taxon. MAP, MCC and observed-quartet results preserve the selected sample's lengths and logical rootedness. Consensus may retain multifurcations. Consensus, CCD1 MAP and HIPSTR inherit the model's rootedness and produce topologies with missing lengths. To assign lengths afterwards see [fitting a tree to the sample](rooting.md#assigning-branch-lengths). Compare scores only within the same objective.
 
 ### HIPSTR and MrHIPSTR
 
@@ -55,7 +57,7 @@ $$
 S(C)=\log f(C)+\max_{A\mathbin{\dot\cup}B=C}\{S(A)+S(B)\}.
 $$
 
-A missing required binary division gives `CRPX_ERROR_UNSUPPORTED`. MrHIPSTR ranks solutions by their number of majority relationships before using $S$ to break ties. With unrooted input, the common reference tip orients each split for this recurrence. The output remains unrooted. A [CCP model](tree-search.md#fitted-treespace-distributions) multiplies conditional division probabilities and can therefore give a different most probable tree.
+A missing required binary division gives `CRPX_ERROR_UNSUPPORTED`. MrHIPSTR ranks solutions by their number of majority relationships before using $S$ to break ties. With unrooted input, the common reference tip orients each split for this recurrence. The output remains unrooted. A [CCP model](tree-distributions.md#conditional-clade-probabilities) multiplies conditional division probabilities and can therefore give a different most probable tree.
 
 ### Quartet search
 
@@ -63,15 +65,15 @@ Reconstruction requires binary observations. `crpx_tree_summary_quartet_search()
 
 Quartet agreement is invariant to rooting. `CRPX_SUMMARY_QUARTET` returns an unrooted tree and emits an INFO diagnostic for rooted input. The swaps carry forward the starting tree's node weights. Treat them as inherited annotations until you fit lengths on the reconstructed topology.
 
-### Topology mass and support
+### Topology frequencies and support
 
 Use `crpx_tree_summary_feature_count()` as the loop bound. `crpx_tree_summary_feature_words()` borrows a mask and `crpx_tree_summary_label()` identifies the taxon at each bit. `crpx_tree_summary_feature_log_support()` retains small positive probabilities that round to zero on the ordinary scale. `crpx_tree_summary_entry()` and `crpx_tree_summary_entry_weight()` give access to the original observations in the snapshot. The views last until `crpx_tree_summary_free()`.
 
 `crpx_tree_summary_from_features()` constructs a topology from explicitly selected compatible relationships.
 
-`crpx_tree_summary_diagnose()` reports compacted topology counts, leading mass, entropy in nats, $\exp(H)$ as an effective number of topologies, and the number and retained mass of an empirical credible-set prefix. Preparation caches topology masses, entropy and cumulative mass prefixes; a diagnostic call performs an allocation-free binary search. A mass-one request includes all positive-weight topology groups even if tiny probabilities underflow in ordinary normalised arithmetic. These statistics measure diversity across topologies. Estimating the effective sample size of an MCMC chain also requires the temporal ordering of draws.
+`crpx_tree_summary_diagnose(model, requested_coverage, &stats)` counts distinct topologies and reports the relative frequency of the most frequent one (`leading_frequency`). For normalised topology frequencies $p_t$, entropy is $H=-\sum_t p_t\log p_t$ in nats. The effective number of topologies is $\exp(H)$. The [credible set](#empirical-credible-sets) contains `credible_entries` distinct topologies and their combined frequency is `coverage`. Requesting one includes every positive-weight group even if a normalised weight underflows. Estimating the effective sample size of an MCMC chain also requires the temporal order of draws.
 
-Clade and division interning use open-addressed hash tables with full packed-mask collision checks. Preparation sorts masks and per-entry feature signatures; complete-signature topology hashing aggregates duplicate masses without pairwise entry comparison. Sorting the $U$ unique masses costs $O(U\log U)$. Empirical diagnostics then reuse cached mass prefixes in $O(\log U)$ time, and MAP reuses its cached winner. Consensus compatibility and reconstruction can still require quadratic feature comparisons. Quartet scoring enumerates all four-tip subsets for every candidate; NNI multiplies that cost by the number of neighbours evaluated. Hashing improves preparation without removing those separate search costs.
+The summary stores each distinct mask and division in a hash table and checks all words on collisions. Sorted lists of feature IDs identify duplicate topologies. Sorting $U$ unique topologies by weight costs $O(U\log U)$. Cumulative frequencies allow an allocation-free binary search in $O(\log U)$ per diagnostic request. MAP reuses its cached winner. Consensus and reconstruction can require quadratic comparisons. Quartet scoring enumerates every four-tip subset per candidate.
 
 - Margush and McMorris (1981), *Consensus n-trees*. Majority support and compatibility.
 - [Baele et al. (2025)](https://doi.org/10.1093/bioinformatics/btaf488). HIPSTR reconstruction. Curupixa adapts the directional construction for unrooted samples and implements majority preference lexicographically.
@@ -80,11 +82,11 @@ Clade and division interning use open-addressed hash tables with full packed-mas
 
 | Method | Representative score | Current search |
 | --- | --- | --- |
-| Weighted medoids | Assigned cluster probability mass | Weighted RF PAM; zero `k` chooses up to two representatives. |
+| Medoids | Fraction of total weight assigned to the cluster | PAM with a [choice of distances](#medoids-and-distance-choice). Zero `k` chooses up to two representatives. |
 | MAST | Retained taxon count | Exact small-input enumeration; polynomial common-triple pair dynamic programming for larger binary inputs; bounded exhaustive fallback for multifurcations. |
 | KAST | Kernel taxon count | Intersect every optimal subsolution; capped MAST witness output does not truncate the kernel calculation. |
 | MAPminer | Projected modal probability | Exact small removal layers and warned reproducible multistart exchange search for larger layers. |
-| Empirical credible set | Merged topology probability | Exact topology hashing and a deterministic mass-ranked prefix. |
+| Empirical credible set | Relative topology frequency | Group identical topologies and retain the most frequent up to the requested coverage. |
 
 ### Inputs, ownership and rootedness
 
@@ -94,48 +96,62 @@ The implementation prepares descendant taxon sets in 64-bit words. For unrooted 
 
 Release the owned `crpx_tree_representatives` with `crpx_tree_representatives_free()`. Each call owns its masks, grouping tables and trees. Concurrent callers can share a read-only collection and release it after the calls return.
 
-Full observed representatives preserve lengths, internal labels and node IDs. Restricted witnesses retain surviving labels and sum lengths along contracted paths. A missing segment leaves the contracted length missing. Root stem annotations follow the contracted root path. Kernel edge weights come from the source witness. These annotations describe individual trees. Estimate [support](#topology-mass-and-support) and [mean lengths](rooting.md#prepared-distribution-and-assignment) separately across the sample.
+Full observed representatives preserve lengths, internal labels and node IDs. Restricted witnesses retain surviving labels and sum lengths along contracted paths. A missing segment leaves the contracted length missing. Root stem annotations follow the contracted root path. Kernel edge weights come from the source witness. These annotations describe individual trees. Estimate [support](#topology-frequencies-and-support) and [mean lengths](rooting.md#prepared-distribution-and-assignment) separately across the sample.
 
-For medoids, credible sets and MAPminer, entry mass is its integer collection multiplicity multiplied by an optional finite non-negative likelihood factor. Omit the factors to use multiplicity alone. The total mass must be positive. Factors are rescaled before multiplication and normalised without expanding repeated samples. A posterior MCMC sample already represents posterior probability through multiplicity; multiplying by likelihood again generally changes the target distribution. Likelihood factors are an explicit caller choice.
+For medoids, credible sets and MAPminer, the weight of an entry equals its count times an optional finite non-negative likelihood factor. At least one weight must be positive. Normalising these weights to sum to one gives the contribution of each entry. For example, counts of 8 and 2 give contributions of 0.8 and 0.2. Supplying factors of 1 and 2 changes the weights to 8 and 4 and the contributions to 2/3 and 1/3.
 
 ### Results and work limits
 
-`trees`, `scores`, `masses` and `source_indices` have `count` entries. `retained` contains `count * taxa` byte flags in `taxon_labels` order. The row order gives the representative rank. Higher scores rank first; method-specific score meanings appear below. A source index identifies the original collection entry from which the returned topology was restricted; a kernel uses `SIZE_MAX` because it summarises all optimal agreement subtrees.
+`trees`, `scores` and `source_indices` have `count` entries. `retained` contains `count * taxa` byte flags in `taxon_labels` order. The row order gives the representative rank. Higher scores rank first; method-specific score meanings appear below. A source index identifies the original collection entry from which the returned topology was restricted; a kernel uses `SIZE_MAX` because it summarises all optimal agreement subtrees.
 
 `exact` states whether the claimed global optimum or complete optimal subset layer was established. `converged` records completion of the relevant subset layer, or attainment of a medoid local optimum. For multiple medoids, convergence establishes only a PAM local optimum, and `exact` remains false. `truncated` states that the output cap omitted eligible results, or that a binary MAST witness list is not certified to enumerate the entire optimum DAG. An exact search can return a truncated list of optima; these are different limitations.
 
 An omitted options structure uses at most 1,000,000 subset/candidate evaluations and retains at most 1024 output rows; medoids return `k` rows instead. MAPminer uses exact layers of at most 4096 subsets and otherwise defaults to eight reproducible exchange-search starts. Set `max_evaluations` and `max_results` explicitly for a reproducible larger search. A usable partial result emits a warning through the diagnostic handler. An operation that cannot establish any usable result returns a recoverable error.
 
-### Weighted medoids
+### Medoids and distance choice
 
-`crpx_tree_space_medoids()` uses exact RF distances, with rooted or unrooted semantics supplied by the collection. Set `k=0` to select up to two distinct topology representatives; explicit `k` must not exceed the number of unique topologies. Duplicate topologies are eligible only once as medoids, but all original entries contribute their mass to assignments.
+`crpx_tree_space_medoids()` selects observed trees. Choose `options.medoid_distance` independently of the observation weights. With null options or `CRPX_MEDOID_DEFAULT`, the library warns once and uses RF. Selecting RF explicitly suppresses this warning. An unavailable distance or invalid input returns an error. For example, missing lengths cause a patristic comparison to fail.
 
-The objective is the weighted mean distance from a sampled tree to its closest medoid. Deterministic BUILD selects initial medoids, followed by best-improvement PAM swaps. Ties use input-entry order, and a medoid assigns itself. The algorithm minimises a weighted objective directly, so compacting a highly repeated topology does not silently reduce its importance. Tree medoids use full weighted swap costs. The [generic k-medoids API](graphs.md) uses FastPAM1.
+| Suffix after `CRPX_MEDOID_` | Coordinates or cost | Uses branch lengths |
+| --- | --- | --- |
+| `RF` | Count different rooted clades or unrooted splits | No |
+| `WEIGHTED_RF`, `BRANCH_SCORE` | Absolute or Euclidean difference in lengths of corresponding edges including terminal edges | Yes |
+| `PATH_EDGES`, `PATRISTIC` | Euclidean difference in pairwise path distances | Only `PATRISTIC` |
+| `COPHENETIC_TOPOLOGY`, `COPHENETIC_LENGTH` | [Shared paths](distances.md#cophenetic-distances) from the root or all reference tips | Only `COPHENETIC_LENGTH` |
+| `TRIPLET`, `QUARTET` | Count disagreements including a resolution versus a polytomy | No |
+| `SPLIT_ASSIGNMENT` | Minimum total split matching cost with a penalty for unmatched splits | No |
+| `DSPR` | Mean of the two directions of the [greedy dSPR approximation](distances.md#greedy-dspr-and-hdist-conventions) in a common taxon order | No |
+| `CUSTOM` | Supply `custom_distance` and optional worker-owned `distance_state` | Callback determines this |
 
-Each output score and mass is the probability mass assigned to that cluster. Outputs are ranked by decreasing cluster mass; `assignments` maps every original entry to its ranked representative. `objective` is the weighted mean RF distance and `covered_mass` is one. A distance matrix requires quadratic storage in the number of entries. Preparation and topology deduplication avoid expanding integer multiplicities.
+Length comparisons require complete non-negative branch lengths in comparable units. To compare relative lengths use [normalised copies](rooting.md#assigning-branch-lengths). Triplets require rooted input. Quartets, assignment and dSPR compare unrooted relationships. Other built-ins follow the logical flag. For custom distances, the callback receives the original trees once per unordered pair. Supply a symmetric, finite, non-negative dissimilarity with zero diagonal.
+
+For normalised observation weights $p_i$ and proposed medoids $M$, `objective` is $\sum_i p_i\min_{j\in M}d(T_i,T_j)$. PAM first adds the candidate giving the smallest cost at each step, then takes the best improving exchange until convergence or the evaluation limit. Ties use entry order and each medoid assigns itself. Each `scores[j]` is the sum of contributions assigned to cluster $j$. Results are ranked by this fraction and `assignments[i]` indexes the ranked result. Together the clusters have `coverage` one.
+
+Identical distance rows share one eligible candidate. The same topology can therefore supply several representatives when its lengths differ. Set `k=0` for up to two representatives. Larger choices must fit the number of distinct rows. For $N$ entries, preparation stores $N^2$ distances and temporary per-tree indices. Path, cophenetic and quartet indices can require quadratic space in the number of tips per entry. A candidate evaluation takes $O(Nk)$ time. One medoid is exact with a complete search. For multiple medoids PAM finds a local optimum.
 
 ```c
 #include <curupixa/phylogenetics.h>
 
-crpx_status leading_medoid (const crpx_tree_space *space, size_t *entry, double *mass)
+crpx_status leading_medoid (const crpx_tree_space *space, size_t *entry, double *fraction)
 {
   crpx_tree_representatives *result = NULL;
-  /* k=0 requests up to two distinct medoids. Use the sample multiplicities. */
-  crpx_status status = crpx_tree_space_medoids (space, 0, NULL, NULL, &result);
+  /* Use counts for observations and edge counts for shared paths. */
+  crpx_representative_options options = {.medoid_distance = CRPX_MEDOID_COPHENETIC_TOPOLOGY};
+  crpx_status status = crpx_tree_space_medoids (space, 0, NULL, &options, &result);
   if (status == CRPX_OK) {
-    *entry = result->source_indices[0];  /* Index into the original collection. */
-    *mass = result->masses[0];          /* Fraction assigned to the larger cluster. */
+    *entry = result->source_indices[0];  /* Index of the observed tree. */
+    *fraction = result->scores[0];       /* Share assigned to the largest cluster. */
   }
   crpx_tree_representatives_free (result);
   return status;
 }
 ```
 
-The objective and exchange procedure follow PAM; see Schubert and Rousseeuw (2021), *Fast and eager k-medoids clustering: O(k) runtime improvement of the PAM, CLARA, and CLARANS algorithms*, doi:[10.1016/j.is.2021.101804](https://doi.org/10.1016/j.is.2021.101804).
+- [Schubert and Rousseeuw (2021)](https://doi.org/10.1016/j.is.2021.101804) describe PAM exchange methods. Tree medoids evaluate the full weighted cost. The [generic k-medoids API](graphs.md) implements FastPAM1.
 
 ### MAST and KAST
 
-In exhaustive mode, `crpx_tree_space_mast()` searches retained taxon sets from largest to smallest. Each candidate projects the precomputed split vectors and checks exact agreement across every input topology. Once it finds an agreeing set, it completes that entire taxon-count layer. The returned trees are maximum agreement subtrees when `exact=true`; score is retained taxon count, and mass is one. Tied retained sets are returned separately, subject to the output cap.
+In exhaustive mode, `crpx_tree_space_mast()` searches retained taxon sets from largest to smallest. Each candidate projects the precomputed split vectors and checks exact agreement across every input topology. Once it finds an agreeing set, it completes that entire taxon-count layer. The returned trees are maximum agreement subtrees when `exact=true`; `scores[i]` gives the retained taxon count and `coverage` is one. Tied retained sets are returned separately, subject to the output cap.
 
 `crpx_tree_space_kast()` intersects the retained taxa across all maximum agreement subtrees in the completed optimal layer, including solutions omitted by the output cap. The output tree is their kernel agreement subtree. The kernel can contain fewer taxa than any MAST and can even be empty. An empty kernel is returned as an empty tree with score zero.
 
@@ -154,9 +170,9 @@ A work-limited MAST search can return candidates with `exact=false`; their maxim
 
 ### MAPminer objective
 
-`crpx_tree_space_mapminer()` searches removal counts from zero to `maximum_removed`. For a retained taxon set, identical restricted topologies are grouped and their original masses are summed. The modal group mass is the projected MAP probability. The search stops at the first completely searched removal count whose best projected modal mass reaches `target`; it returns the highest-scoring retained sets at that removal count. Tied modal topologies on the same retained set are also eligible results.
+`crpx_tree_space_mapminer()` searches removal counts from zero to `maximum_removed`. For each retained taxon set, sum the normalised weights of trees that become identical after pruning. The largest such sum is the relative frequency of the modal restricted topology. The argument `minimum_frequency` in $(0,1]$ sets the required frequency of this single topology. The search stops at the first removal count meeting the threshold and returns the best sets at that count, including tied modal topologies. Since the returned groups can overlap, `coverage` is undefined (`NAN`).
 
-Set `protected_taxa` to preserve specified labels; the flags follow the result's lexical label order. If the probability target is unattainable within the requested removal range, the function returns the best results from the largest permitted removal count. Check `objective` against `target` to distinguish this outcome. A budget limit can return a usable candidate with `exact=false`, but cannot establish that its removal count is minimal.
+Set `protected_taxa` to preserve specified labels; the flags follow the result's lexical label order. If the frequency threshold is unattainable within the requested removal range, the function returns the best results from the largest permitted removal count. Check `objective` against `minimum_frequency` to distinguish this outcome. A budget limit can return a usable candidate with `exact=false`, but cannot establish that its removal count is minimal.
 
 Pruning acts on trees inferred with the full taxon set. The score sums the probabilities of trees that project to the same topology. Several retained sets can have the same optimal score.
 
@@ -170,13 +186,13 @@ Cranston and Rannala used Metropolis–Hastings and threshold accepting for this
 
 ### Empirical credible sets
 
-`crpx_tree_space_credible_set()` groups exact topology duplicates using a hash index with exact bit-vector collision checks. It orders groups by decreasing mass and retains the smallest deterministic prefix reaching `target`. Equal masses use the earliest original source index. The last selected topology can cause the covered mass to exceed the target. This is an empirical ranked credible set, with a deterministic tie convention; it is not a CCD-based credible set over previously unseen topologies.
+`crpx_tree_space_credible_set()` groups identical observed topologies, adds their normalised weights and orders them by decreasing relative frequency. Equal frequencies use the earliest original entry. The argument `requested_coverage` in $(0,1]$ sets the minimum combined frequency of the returned topologies. The function takes the shortest prefix reaching it.
 
-Scores and masses are merged topology probabilities. `covered_mass` reports the mass actually returned. If the result cap prevents reaching the target, `truncated=true` and a warning is emitted. A credible set describes sampled topology mass; it neither measures MCMC autocorrelation nor establishes that one topology is a sufficient summary for a downstream calculation.
+For example, with counts 60, 25 and 15, requesting 0.80 returns two trees. Their `scores` are 0.60 and 0.25. Both `coverage` and `objective` are 0.85. With `max_results=1`, only the first tree is returned, `coverage` is 0.60 and `truncated` is true. A warning reports the cap. All frequencies refer to observed topologies.
 
 ## Shared rooting
 
-`crpx_tree_summary_orient()` returns a rooted clone for a calculation requiring a fixed orientation. With unrooted data it puts the root on the terminal edge of the alphabetically first taxon. The terminal edge selects the direction in which to read the other splits. Only non-trivial splits contribute to unrooted credibility.
+`crpx_tree_summary_orient()` returns a rooted clone for a calculation requiring a fixed orientation. With unrooted data it puts the root on the terminal edge of the first taxon in the fitted order. The terminal edge selects the direction in which to read the other splits. Only non-trivial splits contribute to unrooted credibility.
 
 `crpx_tree_space_root_compact()` copies the collection and roots each copy on the terminal edge of the same reference taxon. The returned collection preserves labels and weights. The function warns if the inputs already have biological roots. Release the result with `crpx_tree_space_free()`.
 

@@ -191,4 +191,4 @@ The forward and reverse probabilities differ. The proposal record contains the c
 The biomc2 integration applies this correction to its inner NNI Metropolis step while retaining its candidate draws. Compound birth/death initial proposals retain their historical selection and separate proposal accounting. Those terms require their own derivation and validation. The existing Curupixa `random_*` functions continue to use their established laws.
 
 - Semple and Steel (2003), *Phylogenetics*, Oxford University Press. Counts of binary trees and definitions of NNI and SPR.
-- [Fitted distributions](inference.md). Empirical draws, CCP, and heuristic split or quartet sampling from a sample of trees.
+- [Fitted distributions](tree-distributions.md). Empirical draws, CCP, and heuristic split or quartet sampling from a sample of trees.

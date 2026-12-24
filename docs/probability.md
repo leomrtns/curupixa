@@ -37,7 +37,7 @@ Give each worker a separate mutable stream. Reproducing floating-point variates 
 
 ## Probability kernels and provenance
 
-| Distribution | Density or mass | Cumulative probability | Quantile |
+| Distribution | Density or discrete probability | Cumulative probability | Quantile |
 | --- | --- | --- | --- |
 | Normal | `crpx_dnorm()` | `crpx_pnorm()` | `crpx_qnorm()` |
 | Lognormal | `crpx_dlnorm()` | `crpx_plnorm()` | `crpx_qlnorm()` |
@@ -49,14 +49,14 @@ Give each worker a separate mutable stream. Reproducing floating-point variates 
 | Weibull | `crpx_dweibull()` | `crpx_pweibull()` | `crpx_qweibull()` |
 | Logistic | `crpx_dlogis()` | `crpx_plogis()` | `crpx_qlogis()` |
 
-The prefixes `d`, `p` and `q` select density or mass, cumulative probability and quantile. For example, `crpx_pnorm_tail(3, 0, 1, true, true)` gives the log upper tail above three standard deviations. `crpx_qnorm(p, 0, 1, true)` takes a log probability as input. Use `crpx_logspace_add()` and `crpx_logspace_sub()` for sums and differences in log space.
+The prefixes `d`, `p` and `q` select density or discrete probability, cumulative probability and quantile. For example, `crpx_pnorm_tail(3, 0, 1, true, true)` gives the log upper tail above three standard deviations. `crpx_qnorm(p, 0, 1, true)` takes a log probability as input. Use `crpx_logspace_add()` and `crpx_logspace_sub()` for sums and differences in log space.
 
 | Suffix | Parameters |
 | --- | --- |
 | `norm`, `lnorm` | Mean and standard deviation on the normal or log scale |
 | `gamma`, `chisq` | Shape and rate, or degrees of freedom. `crpx_discrete_gamma()` returns category means |
 | `pois` | Mean count |
-| `exp`, `exp_dt` | Positive rate $\lambda$. For `exp_dt` supply an integer maximum $m\ge0$ for mass proportional to $e^{-\lambda d}$ on $d=0,\ldots,m$ |
+| `exp`, `exp_dt` | Positive rate $\lambda$. For `exp_dt` supply an integer maximum $m\ge0$ for probability proportional to $e^{-\lambda d}$ on $d=0,\ldots,m$ |
 | `weibull`, `logis` | Shape and scale, or location and scale |
 
 Log-gamma is portable to MSVC as well as Unix toolchains. It uses standard `tgamma` on `[1/2,32]`, recurrence for smaller positive arguments, and the Stirling expansion through inverse power 11 for larger arguments. Reflection handles negative non-integers, with the sine argument reduced before evaluation and a logarithmic near-pole form for subnormal distances. The sign is computed locally: no `lgamma_r` symbol or process-global `signgam` is required. The expansion is an original implementation of the mathematical formula in [DLMF 5.11.1](https://dlmf.nist.gov/5.11.E1), using Bernoulli-number ratios, not copied numerical source. Poles and non-finite values follow the documented `crpx_lgammafn` contract.

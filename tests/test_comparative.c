@@ -49,6 +49,17 @@ check_path_scales (void)
   assert (distance == 3);
   crpx_distance_matrix_free (metric);
   crpx_tree_free (a);
+  /* The same unrooted quartet stored on the internal edge and at its endpoint. */
+  OK (crpx_tree_from_newick ("[&U]((A:1,B:2):3,(C:4,D:5):6);", &a, NULL));
+  OK (crpx_tree_from_newick ("[&U](A:1,B:2,(C:4,D:5):9);", &b, NULL));
+  OK (crpx_tree_cophenetic_topology_distance (a, b, &distance));
+  assert (!distance);
+  OK (crpx_tree_cophenetic_length_distance (a, b, &distance));
+  assert (!distance);
+  OK (crpx_tree_set_rooted (b, true));
+  assert (crpx_tree_cophenetic_length_distance (a, b, &distance) == CRPX_ERROR_INVALID_ARGUMENT);
+  crpx_tree_free (a);
+  crpx_tree_free (b);
   /* Ancestors above the selected MRCA do not contribute to its paths. Duplicate selected tips remain invalid. */
   OK (crpx_tree_from_newick ("(((A:1,B:2):1e308):1e308,C:1);", &a, NULL));
   crpx_node_id tips[] = {leaf (a, "B"), leaf (a, "A")};
@@ -203,6 +214,32 @@ check_coordinate_cases (void)
         double actual;
         OK (crpx_tree_comparison_path_difference (x, y, weighted, &actual));
         assert (fabs (actual - (double)sqrtl (square)) < 1e-10);
+        /* Independent cubic definition for the unrooted extension. */
+        double observed;
+        crpx_status status = weighted ? crpx_tree_comparison_cophenetic_length (x, y, &observed)
+                                      : crpx_tree_comparison_cophenetic_topology (x, y, &observed);
+        if (rooted) {
+          OK (status);
+          OK (crpx_tree_comparison_kendall_colijn (x, y, weighted, &actual));
+          assert (observed == actual);
+        } else if (count < 3) {
+          assert (status == CRPX_ERROR_UNSUPPORTED);
+        } else {
+          OK (status);
+          double delta[18][18] = {{0}};
+          for (size_t i = 0; i < count; ++i)
+            for (size_t j = 0; j < i; ++j)
+              delta[j][i] = delta[i][j] = walk_coordinate (tree, tips[i], tips[j], weighted, false) -
+                                          walk_coordinate (peer, tips[i], tips[j], weighted, false);
+          double total = 0;
+          for (size_t k = 0; k < count; ++k)
+            for (size_t i = 0; i < count; ++i)
+              for (size_t j = 0; j < i; ++j) if (i != k && j != k) {
+                double shared = (delta[i][k] + delta[j][k] - delta[i][j]) / 2;
+                total += shared * shared;
+              }
+          assert (fabs (observed - sqrt (total / count)) < 1e-10);
+        }
         if (count == n) {
           size_t expected;
           crpx_tree_distance_result result;

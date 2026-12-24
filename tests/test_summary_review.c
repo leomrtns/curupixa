@@ -2,7 +2,7 @@
 /* Independent cross-checks: rearranging sample entries or unrooted storage roots must leave inferred topology probabilities and
    deterministic summaries unchanged. HIPSTR cannot score below the best observed graph member. */
 #include "tree_summary.h"
-#include "treespace_sampling.h"
+#include "tree_distribution.h"
 #include "topology_randomise.h"
 #include "topology_distance.h"
 #include "quartet_distance.h"
@@ -49,7 +49,7 @@ check_representations (size_t taxa)
   crpx_tree_summary *a, *b;
   OK (crpx_tree_summary_new (space, NULL, &a));
   OK (crpx_tree_summary_new (reversed, NULL, &b));
-  for (unsigned method = CRPX_SUMMARY_MAJORITY; method <= CRPX_SUMMARY_MRHIPSTR; method++) {
+  for (unsigned method = CRPX_SUMMARY_EXTENDED; method <= CRPX_SUMMARY_MRHIPSTR; method++) {
     crpx_tree *first, *second;
     double x, y;
     OK (crpx_tree_summary_estimate (a, method, &first, &x));
@@ -62,26 +62,21 @@ check_representations (size_t taxa)
     crpx_tree_free (second);
   }
   crpx_tree *best, *combined;
-  double observed, amalgamated;
+  double observed, reconstructed;
   OK (crpx_tree_summary_estimate (a, CRPX_SUMMARY_MCC, &best, &observed));
-  OK (crpx_tree_summary_estimate (a, CRPX_SUMMARY_HIPSTR, &combined, &amalgamated));
-  assert (amalgamated + 1e-11 >= observed);
+  OK (crpx_tree_summary_estimate (a, CRPX_SUMMARY_HIPSTR, &combined, &reconstructed));
+  assert (reconstructed + 1e-11 >= observed);
   crpx_tree_free (best);
   crpx_tree_free (combined);
-  crpx_treespace_distribution *da, *db;
-  OK (crpx_treespace_distribution_new (space, NULL, false, &da));
-  OK (crpx_treespace_distribution_new (reversed, NULL, false, &db));
   for (size_t i = 0; i < 5; i++) {
     const crpx_tree *tree = crpx_tree_space_get (space, i);
-    for (unsigned mode = CRPX_TREESPACE_SAMPLE_EMPIRICAL; mode <= CRPX_TREESPACE_SAMPLE_CCP; mode++) {
+    for (unsigned mode = CRPX_TREE_SAMPLE_EMPIRICAL; mode <= CRPX_TREE_SAMPLE_CCP; mode++) {
       double pa, pb;
-      OK (crpx_treespace_distribution_log_probability (da, mode, tree, &pa));
-      OK (crpx_treespace_distribution_log_probability (db, mode, tree, &pb));
+      OK (crpx_tree_distribution_log_probability (a, mode, tree, &pa));
+      OK (crpx_tree_distribution_log_probability (b, mode, tree, &pb));
       assert (isfinite (pa) && fabs (pa - pb) < 1e-11);
     }
   }
-  crpx_treespace_distribution_free (da);
-  crpx_treespace_distribution_free (db);
   crpx_tree_summary_free (a);
   crpx_tree_summary_free (b);
   crpx_tree_space_free (space);

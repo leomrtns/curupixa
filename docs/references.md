@@ -154,12 +154,14 @@ The [substring index](files.md#substring-and-edit-distance) uses a suffix array 
 - Finden and Gordon (1985), *Obtaining common pruned trees*: MAST.
 - Swenson, Chen, Pattengale and Sankoff (2012), *The Kernel of Maximum Agreement Subtrees*: KAST and ambiguity across tied MASTs.
 - [Cranston and Rannala (2007)](https://doi.org/10.1080/10635150701485091): posterior-supported agreement-subtree pruning / MAPminer.
-- [Schubert and Rousseeuw (2021)](https://doi.org/10.1016/j.is.2021.101804): medoid exchange methods; the guide distinguishes weighted RF PAM from the generic FastPAM implementation.
+- [Schubert and Rousseeuw (2021)](https://doi.org/10.1016/j.is.2021.101804): medoid exchange methods; the guide distinguishes PAM with observation weights from the generic FastPAM implementation.
 - Bender and Farach-Colton (2000), *The LCA Problem Revisited*: Euler-tour LCA/RMQ reduction. The prepared DLI interface uses a sparse table or a caller-shared ancestry index.
 - Doyon, Scornavacca, Gorbunov, Szöllősi, Ranwez and Berry (2010), *An Efficient Algorithm for Gene/Species Trees Parsimonious Reconciliation with Losses, Duplications and Transfers*, WABI: DTL dynamic programming. The implemented event space and origin convention are explicit in [dtl.h's guide](dtl.md).
 - [Mai, Sayyari and Mirarab (2017)](https://doi.org/10.1371/journal.pone.0182238): midpoint/minimum-variance rooting.
 - [Tria, Landan and Dagan (2017)](https://doi.org/10.1038/s41559-017-0193): minimal ancestor deviation; [authors' algorithm manuscript](https://www.mikrobio.uni-kiel.de/de/ag-dagan/ressourcen/mad-preprint.pdf).
-- [Szöllősi et al. (2013)](https://doi.org/10.1093/sysbio/syt054): conditional-clade amalgamation used for fitted generative tree distributions.
+- [Larget (2013)](https://doi.org/10.1093/sysbio/syt014) describes conditional clade probabilities for tree estimation.
+- [Szöllősi et al. (2013)](https://doi.org/10.1093/sysbio/syt054) describe recombination of observed divisions in ALE.
+- [Berling et al. (2025)](https://doi.org/10.1371/journal.pcbi.1012789) distinguish the CCD variants. See [tree distributions](tree-distributions.md) for the implemented CCD1 estimator.
 
 ### Comparative methods and sampling additions
 

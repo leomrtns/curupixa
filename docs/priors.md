@@ -81,7 +81,7 @@ A branch lasting three years gives 0.006 expected substitutions per site. For va
 
 ## Numerical SMC primitives
 
-`crpx_particle_normalise()` converts log importance weights to ordinary probabilities, returning the log normaliser and effective sample size. It supports zero weights represented by minus infinity. All-zero mass returns `CRPX_ERROR_NOT_FOUND`. `crpx_particle_temperature()` chooses a likelihood-power increment by conditional ESS using bisection, with explicit current weights and finite scores. Choose the resampling threshold in the calling program.
+`crpx_particle_normalise()` converts log importance weights to ordinary probabilities, returning the log normaliser and effective sample size. It supports zero weights represented by minus infinity. An all-zero weight vector gives `CRPX_ERROR_NOT_FOUND`. `crpx_particle_temperature()` chooses a likelihood-power increment by conditional ESS using bisection, with explicit current weights and finite scores. Choose the resampling threshold in the calling program.
 
 `crpx_particle_resample()` returns ancestor indices under systematic or stratified resampling. Use these indices to copy states into a separate particle array. Supply the output buffers and a checked `crpx_uniform_function` callback.
 

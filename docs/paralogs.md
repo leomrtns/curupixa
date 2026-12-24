@@ -4,7 +4,7 @@
 
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
-| [Project splits](#species-splits) · [Reduce family distances](#family-distances) | [species_projection.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/species_projection.h) | `crpx_species_splits_project()`, `crpx_family_distances_add()` |
+| [Species projection](#species-splits) · [Reduce family distances](#family-distances) | [species_projection.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/species_projection.h) | `crpx_species_splitset_projection()`, `crpx_family_distances_add()` |
 | [Mapped distances and tanglegrams](#mapped-tree-distances) | [gene_species_distances.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/gene_species_distances.h) | `crpx_gene_species_split_distances()`, `crpx_gene_species_spr_distance()` |
 | [Paralogy-aware quartets](#paralogy-aware-quartet-objective) | [paralog_quartets.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/paralog_quartets.h) | `crpx_paralog_quartets_new()`, `crpx_paralog_quartets_score()` |
 
@@ -28,23 +28,42 @@ ASTRAL-Pro roots and tags gene trees and searches a constrained set of bipartiti
 
 ## Species splits
 
-Use `crpx_species_split_project()` for one bipartition and `crpx_species_splits_project()` for a [splitset](distances.md#choosing-a-distance). Supply one species index per bit position, in the order used to build the gene splitset. SIZE_MAX skips an unmapped copy. Both functions use unrooted edge splits on trees of any resolution, ignoring lengths and the storage orientation. The public result owns both sides of each row. Release it with `crpx_species_splits_free()`.
+Use `crpx_species_edge_projection()` for one gene bipartition or `crpx_species_splitset_projection()` for a [splitset](distances.md#choosing-a-distance). Supply one species index per gene bit, with `SIZE_MAX` for an unmapped copy. Both operations read unrooted edge splits at any resolution. Root position and branch lengths do not affect membership.
 
-For the split A1 B C1 | A2 D E, species A occurs on both sides. CRPX_SPLIT_OMIT_SHARED gives B C | D E. CRPX_SPLIT_REJECT_SHARED discards the entire row. An unobserved species F is absent from both bitsets. Keeping both masks prevents F from entering a side by complementation. Only rows with at least two distinct species on each side survive. The first mask contains the smallest retained ID. Compare both masks when testing row equality.
+For each side of an edge, collect the species occurring on that side and take its complement among the observed species. In `A1 B C1 | A2 D E` both sides contain A, so they give two distinct results.
+
+| Gene side read | Species on that side | Species split | Canonical side |
+| --- | --- | --- | --- |
+| A1 B C1 | ABC | ABC ∣ DE | DE |
+| A2 D E | ADE | ADE ∣ BC | BC |
+
+Each candidate needs at least two observed species on each side. When every species occurs on only one side of this edge the two projections coincide. The result counts that edge once. Across edges, `rows[i].multiplicity` counts how many input splits produced the same species split.
+
+### Missing species
+
+All masks have the same width and species order across families. For the order ABCDEF, `present` is `111110` in the example above, with species zero printed first. A zero in this mask leaves F unconstrained. The stored `side` for DE is `000110`. Its opposite is `present AND NOT side`. Both `ABCF | DE` and `ABC | DEF` match that row. One mask represents all $2^r$ placements of $r$ missing species.
+
+`crpx_bipartition_canonicalise_masked()` stores the smaller observed side and excludes the first observed bit on a tie. `crpx_bipartition_same_split_masked()` compares two sides in either orientation over the selected taxa. dSPR uses a separate optimisation. It moves active taxa into a shorter prefix, reduces the number of words scanned and masks the last word. The [pruning trace](distances.md#greedy-dspr-and-hdist-conventions) retains the original identities on request.
 
 ```c
 #include <curupixa/gene_species.h>
 
 /* Copies in bit order A1, B, C1, A2, D, E. The species universe also includes F. */
-crpx_status project_family (const crpx_splitset *gene, crpx_species_splits **out)
+crpx_status family_projection (const crpx_splitset *gene, crpx_species_projection **out)
 {
   const size_t species[] = {0, 1, 2, 0, 3, 4};
   if (crpx_splitset_taxa (gene) != 6) return CRPX_ERROR_INVALID_ARGUMENT;
-  return crpx_species_splits_project (gene, species, 6, CRPX_SPLIT_OMIT_SHARED, out);
+  return crpx_species_splitset_projection (gene, species, 6, out);
 }
 ```
 
-For $m$ input splits, $g$ gene tips and $s$ species, two membership bits per species and a hash index give expected $O(m(g+s))$ time. Equality checks resolve hash collisions. Retained storage scales with the unique output masks. Multiplicity counts distinct input splits with identical projections. A family may contribute incompatible partial splits. Projecting edges and scoring tagged quartet classes answer different questions.
+For $m$ input splits, $g$ gene tips and $s$ species, projection takes expected $O(m(g+s))$ time. A hash table groups equal rows with full mask checks. Release the owned rows and presence mask together with `crpx_species_projection_free()`.
+
+### From families to candidate splits
+
+`crpx_species_projection_support()` compares a complete candidate against each family on its observed taxa. A matching family contributes its weight once, regardless of how many gene edges agree. A null weights array gives the number of supporting families. The cost per candidate is linear in the total number of stored words.
+
+Choose complete candidate splits from full families, proposed species trees or explicit completions. Score each distinct candidate once, then pass the weights to [extended consensus or split sampling](tree-distributions.md#sampling-from-bipartitions-alone). A partial observation can support several incompatible completions. Dividing by the sum of all family weights gives the fraction of all families supporting a candidate, including uninformative families in the denominator. These fractions provide priorities for reconstruction. Conditional division counts require additional observations of the joint relationships within each tree.
 
 ## Family distances
 

@@ -1,3 +1,10 @@
+Version 0.6.0 — Tree distributions, species projections and medoid distances
+  Use one tree summary for consensus, CCD1 optimisation, topology probabilities
+  and sampling. Supply bipartitions alone for compatible sampling and extended
+  consensus. Project both sides of gene edges using family presence masks.
+  Select the medoid distance, including rooted and unrooted cophenetic distances.
+  Rebuild downstream clients. See docs/developer.md for the ABI and API changes.
+
 Version 0.5.0 — General-purpose Core and branch-length estimation
   Core provides hashes, containers, file streams, distance matrices, assignment,
   graphs and clustering. Numbered merges support single, complete and average

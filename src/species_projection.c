@@ -1,106 +1,123 @@
 /* SPDX-License-Identifier: MIT */
-/* Project unrooted gene splits and aggregate distances over multicopy families. */
+/* Species projection of unrooted gene splits and distances across multicopy families. */
 #include "species_projection.h"
 #include <stdlib.h>
 #include <math.h>
 #include <string.h>
 
 #include "global/hash_functions_generators.h"
-static void
-free_row (crpx_species_split row)
-{
-  crpx_bipartition_free (row.first);
-  crpx_bipartition_free (row.second);
-}
 void
-crpx_species_splits_free (crpx_species_splits *s)
+crpx_species_projection_free (crpx_species_projection *s)
 {
   if (!s) return;
-  for (size_t i = 0; i < s->count; i++) free_row (s->rows[i]);
+  for (size_t i = 0; i < s->count; i++) crpx_bipartition_free (s->rows[i].side);
+  crpx_bipartition_free (s->present);
   free (s->rows);
   free (s);
 }
-static uint64_t
-hash_side (const struct crpx_bipartition_struct *side, uint64_t h)
+
+/* Hash only after canonicalisation. All rows in a family share the same observed species. */
+static crpx_status
+record_side (crpx_species_projection *s, crpx_bipartition_t side, size_t *slots, size_t capacity)
 {
   size_t n;
   const uint64_t *words = crpx_bipartition_words (side, &n);
-  for (size_t j = 0; j < n; j++) h = crpx_hashint_splitmix64 (h ^ words[j]);
-  return h;
+  uint64_t hash = 0;
+  for (size_t j = 0; j < n; j++) hash = crpx_hashint_splitmix64 (hash ^ words[j]);
+  size_t h = hash % capacity;
+  while (slots[h]) {
+    crpx_species_split *row = &s->rows[slots[h] - 1];
+    if (crpx_bipartition_equal (side, row->side)) { row->multiplicity++; return CRPX_OK; }
+    h = (h + 1) % capacity;
+  }
+  crpx_status status = crpx_bipartition_clone (side, &s->rows[s->count].side);
+  if (status != CRPX_OK) return status;
+  s->rows[s->count].multiplicity = 1;
+  slots[h] = ++s->count;
+  return CRPX_OK;
 }
+
 static crpx_status
-project (const struct crpx_bipartition_struct *single, const crpx_splitset *set, const size_t *map, size_t species,
-         crpx_shared_species policy, crpx_species_splits **out)
+projection (const struct crpx_bipartition_struct *single, const crpx_splitset *set, const size_t *map, size_t species,
+            crpx_species_projection **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if ((!single && !set) || !map || !species || (unsigned)policy > CRPX_SPLIT_REJECT_SHARED)
-    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  size_t n = single ? crpx_bipartition_size (single) : crpx_splitset_taxa (set),
-         m = single ? 1 : crpx_splitset_count (set);
-  if (m > SIZE_MAX / sizeof (crpx_species_split) || m > SIZE_MAX / 2 / sizeof (size_t))
+  if ((!single && !set) || !map || !species) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  size_t n = single ? crpx_bipartition_size (single) : crpx_splitset_taxa (set);
+  size_t m = single ? 1 : crpx_splitset_count (set);
+  if (m > SIZE_MAX / 2 / sizeof (crpx_species_split) || m > SIZE_MAX / 4 / sizeof (size_t))
     return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
-  for (size_t i = 0; i < n; i++)
-    if (map[i] != SIZE_MAX && map[i] >= species) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
-  crpx_species_splits *s = calloc (1, sizeof *s);
-  unsigned char *side = calloc (species, 1);
-  size_t *slots = m ? calloc (2 * m, sizeof (size_t)) : NULL;
+  crpx_species_projection *s = calloc (1, sizeof *s);
+  crpx_bipartition_t sides[2] = {NULL, NULL};
+  size_t *slots = m ? calloc (4 * m, sizeof (size_t)) : NULL;
   crpx_status status = CRPX_ERROR_ALLOCATION;
-  if (!s || !side || (m && (!slots || !(s->rows = calloc (m, sizeof *s->rows))))) goto done;
-  status = CRPX_OK;
+  if (!s || (m && (!slots || !(s->rows = calloc (2 * m, sizeof *s->rows))))) goto done;
+  status = crpx_bipartition_new (species, &s->present);
+  if (status != CRPX_OK) goto done;
+  for (size_t i = 0; i < n; i++) {
+    if (map[i] == SIZE_MAX) continue;
+    status = crpx_bipartition_set (s->present, map[i], true);
+    if (status != CRPX_OK) goto done;
+  }
+  for (size_t j = 0; j < 2; j++) {
+    status = crpx_bipartition_new (species, &sides[j]);
+    if (status != CRPX_OK) goto done;
+  }
   for (size_t r = 0; r < m; r++) {
     const struct crpx_bipartition_struct *bits = single ? single : crpx_splitset_get (set, r);
     const uint64_t *w = crpx_bipartition_words (bits, NULL);
-    memset (side, 0, species);
-    /* Two membership bits distinguish absent, unique-side and conflicting copies. */
+    crpx_bipartition_clear (sides[0]);
+    crpx_bipartition_clear (sides[1]);
+    /* Copies on opposite sides contribute to both candidate species sets. */
     for (size_t i = 0; i < n; i++)
-      if (map[i] != SIZE_MAX) side[map[i]] |= ((w[i / 64] >> (i % 64)) & 1) ? 1 : 2;
-    size_t counts[4] = {0};
-    unsigned first = 0;
-    for (size_t j = 0; j < species; j++) {
-      counts[side[j]]++;
-      if (!first && (side[j] == 1 || side[j] == 2)) first = side[j];
-    }
-    if (counts[1] < 2 || counts[2] < 2 || (counts[3] && policy == CRPX_SPLIT_REJECT_SHARED)) continue;
-    crpx_species_split row = {NULL, NULL, 1};
-    status = crpx_bipartition_new (species, &row.first);
-    if (!status) status = crpx_bipartition_new (species, &row.second);
-    if (status) {
-      free_row (row);
-      break;
-    }
-    for (size_t j = 0; j < species; j++)
-      if (side[j] == 1 || side[j] == 2) crpx_bipartition_set (side[j] == first ? row.first : row.second, j, true);
-    size_t h = hash_side (row.second, hash_side (row.first, 0)) % (2 * m);
-    while (slots[h]) {
-      crpx_species_split *old = s->rows + slots[h] - 1;
-      if (crpx_bipartition_equal (row.first, old->first) && crpx_bipartition_equal (row.second, old->second)) {
-        old->multiplicity++;
-        free_row (row);
-        break;
-      }
-      h = (h + 1) % (2 * m);
-    }
-    if (!slots[h]) {
-      s->rows[s->count] = row;
-      slots[h] = ++s->count;
+      if (map[i] != SIZE_MAX) crpx_bipartition_set (sides[(w[i / 64] >> (i % 64)) & 1], map[i], true);
+    for (size_t j = 0; j < 2; j++) {
+      crpx_bipartition_canonicalise_masked (sides[j], s->present);
+      if (crpx_bipartition_count (sides[j]) < 2) continue;
+      if (j && crpx_bipartition_equal (sides[0], sides[1])) continue;
+      status = record_side (s, sides[j], slots, 4 * m);
+      if (status != CRPX_OK) goto done;
     }
   }
 done:
   free (slots);
-  free (side);
-  if (status) crpx_species_splits_free (s);
+  for (size_t j = 0; j < 2; j++) crpx_bipartition_free (sides[j]);
+  if (status) crpx_species_projection_free (s);
   else *out = s;
   return CRPX_REPORT_STATUS (status);
 }
+
 crpx_status
-crpx_species_split_project (const struct crpx_bipartition_struct *gene, const size_t *map, size_t species,
-                            crpx_shared_species policy, crpx_species_splits **out)
-{ return project (gene, NULL, map, species, policy, out); }
+crpx_species_edge_projection (const struct crpx_bipartition_struct *gene, const size_t *map, size_t species,
+                              crpx_species_projection **out)
+{ return projection (gene, NULL, map, species, out); }
+
 crpx_status
-crpx_species_splits_project (const crpx_splitset *gene, const size_t *map, size_t species, crpx_shared_species policy,
-                             crpx_species_splits **out)
-{ return project (NULL, gene, map, species, policy, out); }
+crpx_species_splitset_projection (const crpx_splitset *gene, const size_t *map, size_t species,
+                                  crpx_species_projection **out)
+{ return projection (NULL, gene, map, species, out); }
+
+crpx_status
+crpx_species_projection_support (const struct crpx_bipartition_struct *candidate,
+                                 const crpx_species_projection *const *families, const double *weights, size_t count,
+                                 double *support)
+{
+  if (!candidate || !support || (count && !families)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  double total = 0;
+  for (size_t i = 0; i < count; ++i) {
+    const crpx_species_projection *f = families[i];
+    double weight = weights ? weights[i] : 1;
+    if (!f || !f->present || crpx_bipartition_size (candidate) != crpx_bipartition_size (f->present) ||
+        !isfinite (weight) || weight < 0)
+      return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+    for (size_t j = 0; j < f->count; ++j)
+      if (crpx_bipartition_same_split_masked (candidate, f->rows[j].side, f->present)) { total += weight; break; }
+  }
+  if (!isfinite (total)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  *support = total;
+  return CRPX_OK;
+}
 
 struct family_pair {
   double mean, minimum, weight, scale;
@@ -157,18 +174,18 @@ add_pair (crpx_family_distances *f, size_t k, double mean, double minimum, size_
 {
   struct family_pair *p = f->pairs + k;
   struct copy_statistics *c = f->copies ? f->copies + k : NULL;
-  /* Keep mass in units of the largest weight to avoid overflowing when multiplying by copy counts. */
+  /* Scale weights before multiplying by copy counts. */
   if (weight > p->scale) {
     double factor = p->scale / weight;
     p->weight *= factor;
     if (c) c->pool_weight *= factor;
     p->scale = weight;
   }
-  double mass = weight / p->scale;
-  p->weight += mass;
-  double fraction = mass / p->weight;
+  double scaled_weight = weight / p->scale;
+  p->weight += scaled_weight;
+  double fraction = scaled_weight / p->weight;
   if (c) {
-    double pooled = mass * copies;
+    double pooled = scaled_weight * copies;
     c->pool_weight += pooled;
     c->pooled += (mean - c->pooled) * (pooled / c->pool_weight);
     c->mean_min += (minimum - c->mean_min) * fraction;
@@ -186,12 +203,11 @@ crpx_family_distances_add (crpx_family_distances *f, const struct crpx_distance_
   size_t g = crpx_distance_matrix_size (genes), n = f->n, count = n * (n - 1) / 2;
   memset (f->seen, 0, n * sizeof (bool));
   bool repeated = false;
-  for (size_t i = 0; i < g; i++)
-    if (map[i] != SIZE_MAX) {
-      if (map[i] >= n) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
-      repeated |= f->seen[map[i]];
-      f->seen[map[i]] = true;
-    }
+  for (size_t i = 0; i < g; i++) if (map[i] != SIZE_MAX) {
+    if (map[i] >= n) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
+    repeated |= f->seen[map[i]];
+    f->seen[map[i]] = true;
+  }
   if (paralogs) *paralogs = repeated;
   if (!weight || !count) return CRPX_OK;
   if (repeated && !f->local) {

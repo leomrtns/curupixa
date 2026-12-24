@@ -65,6 +65,77 @@ check_medoids (void)
   crpx_tree_space_free (space);
 }
 
+static crpx_status
+custom_distance (const crpx_tree *a, const crpx_tree *b, void *state, double *out)
+{
+  assert (a && b);
+  *out = *(double *)state;
+  return CRPX_OK;
+}
+
+static void
+count_rf_warnings (void *state, crpx_diagnostic_level level, const char *file, int line, const char *function,
+                   const char *message)
+{
+  (void)file;
+  (void)line;
+  (void)function;
+  if (level == CRPX_DIAGNOSTIC_WARNING && strstr (message, "RF")) ++*(unsigned *)state;
+}
+
+static void
+check_medoid_distances (void)
+{
+  crpx_tree_space *space = collection (false);
+  crpx_tree_representatives *r;
+  unsigned warnings = 0;
+  crpx_diagnostic_handler old = crpx_diagnostic_set_handler (count_rf_warnings, &warnings);
+  OK (crpx_tree_space_medoids (space, 1, NULL, NULL, &r));
+  assert (warnings == 1);
+  crpx_tree_representatives_free (r);
+  crpx_representative_options options = {.medoid_distance = CRPX_MEDOID_RF};
+  OK (crpx_tree_space_medoids (space, 1, NULL, &options, &r));
+  crpx_tree_representatives_free (r);
+  options.medoid_distance = CRPX_MEDOID_TRIPLET;
+  assert (crpx_tree_space_medoids (space, 1, NULL, &options, &r) == CRPX_ERROR_UNSUPPORTED && !r);
+  options.medoid_distance = CRPX_MEDOID_PATRISTIC;
+  assert (crpx_tree_space_medoids (space, 1, NULL, &options, &r) != CRPX_OK && !r);
+  assert (warnings == 1);
+  crpx_diagnostic_set_handler (old.callback, old.user_data);
+  double value = 7;
+  options.medoid_distance = CRPX_MEDOID_CUSTOM;
+  options.custom_distance = custom_distance;
+  options.distance_state = &value;
+  OK (crpx_tree_space_medoids (space, 1, NULL, &options, &r));
+  assert (fabs (r->objective - 1.4) < 1e-12);
+  crpx_tree_representatives_free (r);
+  value = NAN;
+  assert (crpx_tree_space_medoids (space, 1, NULL, &options, &r) == CRPX_ERROR_INVALID_ARGUMENT && !r);
+  crpx_tree_space_free (space);
+
+  OK (crpx_tree_space_new (&space));
+  OK (crpx_tree_space_add_newick (space,
+                                  "((A:1,B:1):1,(C:1,D:1):1);((A:4,B:1):1,(C:1,D:1):1);"
+                                  "((A:1,C:1):1,(B:1,D:1):1);",
+                                  NULL));
+  for (int rooted = 0; rooted <= 1; ++rooted) {
+    OK (crpx_tree_space_set_rooted (space, rooted));
+    for (int method = CRPX_MEDOID_RF; method < CRPX_MEDOID_CUSTOM; ++method) {
+      if (!rooted && method == CRPX_MEDOID_TRIPLET) continue;
+      options = (crpx_representative_options){.medoid_distance = (crpx_medoid_distance)method};
+      bool lengths = method == CRPX_MEDOID_WEIGHTED_RF || method == CRPX_MEDOID_BRANCH_SCORE ||
+                     method == CRPX_MEDOID_PATRISTIC || method == CRPX_MEDOID_COPHENETIC_LENGTH;
+      OK (crpx_tree_space_medoids (space, lengths ? 3 : 2, NULL, &options, &r));
+      assert (r->objective == 0 && (r->assignments[0] != r->assignments[1]) == lengths);
+      crpx_tree_representatives_free (r);
+      OK (crpx_tree_space_medoids (space, 1, NULL, &options, &r));
+      assert (r->objective > 0 && r->exact);
+      crpx_tree_representatives_free (r);
+    }
+  }
+  crpx_tree_space_free (space);
+}
+
 static void
 check_agreement (void)
 {
@@ -128,15 +199,15 @@ check_credible_and_reroot (void)
   crpx_tree_free (tree);
   crpx_tree_representatives *r;
   OK (crpx_tree_space_credible_set (space, .85, NULL, NULL, &r));
-  assert (r->count == 1 && fabs (r->masses[0] - .9) < 1e-14);
+  assert (r->count == 1 && fabs (r->scores[0] - .9) < 1e-14);
   assert (r->source_indices[0] == 0);
   crpx_tree_representatives_free (r);
   OK (crpx_tree_space_credible_set (space, .95, NULL, NULL, &r));
-  assert (r->count == 2 && fabs (r->covered_mass - 1) < 1e-14);
+  assert (r->count == 2 && fabs (r->coverage - 1) < 1e-14);
   crpx_tree_representatives_free (r);
   crpx_representative_options cap = {.max_results = 1};
   OK (crpx_tree_space_credible_set (space, .95, NULL, &cap, &r));
-  assert (r->count == 1 && r->truncated && fabs (r->covered_mass - .9) < 1e-14);
+  assert (r->count == 1 && r->truncated && fabs (r->coverage - .9) < 1e-14);
   crpx_tree_representatives_free (r);
   crpx_tree_space_free (space);
 }
@@ -282,6 +353,7 @@ int
 main (void)
 {
   check_medoids ();
+  check_medoid_distances ();
   check_agreement ();
   check_mapminer ();
   check_credible_and_reroot ();

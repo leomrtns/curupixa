@@ -2,13 +2,13 @@
 
 [Capability map](README.md) · [Phylogenetics](phylogenetics.md) · Include `<curupixa/phylogenetics.h>` and link `curupixa::phylogenetics`.
 
-For one pair with matching labels start with RF. Use [mapped distances](paralogs.md#mapped-tree-distances) for paralogs. To reuse a comparison, fix a common tip order and prepare both trees in that order.
+Choose a distance by the relationships or lengths that matter to the comparison. Use [mapped distances](paralogs.md#mapped-tree-distances) for paralogs. To reuse a comparison, fix a common tip order and prepare both trees in that order.
 
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
 | [Balanced minimum evolution](#balanced-minimum-evolution) | [minimum_evolution.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/minimum_evolution.h) | `crpx_bme_score()`, `crpx_bme_optimise_nni()` |
 | [RF and path lengths](#path-matrices) | [topology_distance.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/topology_distance.h), [distance_matrix.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/distance_matrix.h) | `crpx_tree_rf_distance()`, `crpx_tree_patristic_matrix()` |
-| [Branch scores, path difference and KC](#tree-comparisons) | [tree_comparison.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_comparison.h), [tip_correspondence.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tip_correspondence.h) | `crpx_tip_correspondence_new()`, `crpx_tree_comparison_new()` |
+| [Branch scores, path difference and cophenetic distances](#tree-comparisons) | [tree_comparison.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_comparison.h), [tip_correspondence.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tip_correspondence.h) | `crpx_tip_correspondence_new()`, `crpx_tree_comparison_new()` |
 | [Split RF and assignment](#choosing-a-distance) | [bipartition.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/bipartition.h), [splitset_distances.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/splitset_distances.h) | `crpx_splitset_from_tree()`, `crpx_splitset_compare()` |
 | [Approximate dSPR](#greedy-dspr-and-hdist-conventions) | [spr_distance.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/spr_distance.h) | `crpx_tree_spr_distance()`, `crpx_spr_compare_packed()` |
 | [Triplets and quartets](#ordinary-quartet-comparisons) | [quartet_distance.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/quartet_distance.h), [triplet_distance.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/triplet_distance.h) | `crpx_tree_quartet_distance()`, `crpx_tree_triplet_distance()` |
@@ -59,7 +59,9 @@ crpx_status first_pair (const crpx_tree *tree, double *distance)
 | Quantity | Matching labels, one pair | Prepared tip order, repeated pairs |
 | --- | --- | --- |
 | RF, weighted RF and branch score | `crpx_tree_weighted_distances()` | `crpx_tree_comparison_distance()` |
-| Kendall–Colijn (KC) | `crpx_tree_kendall_colijn_distance()` | `crpx_tree_comparison_kendall_colijn()` |
+| Cophenetic edge counts | `crpx_tree_cophenetic_topology_distance()` | `crpx_tree_comparison_cophenetic_topology()` |
+| Cophenetic lengths | `crpx_tree_cophenetic_length_distance()` | `crpx_tree_comparison_cophenetic_length()` |
+| Rooted Kendall–Colijn (KC) interpolation | `crpx_tree_kendall_colijn_distance()` | `crpx_tree_comparison_kendall_colijn()` |
 | Path difference | `crpx_tree_path_difference()` | `crpx_tree_comparison_path_difference()` |
 
 Use `crpx_tip_correspondence_new()` to obtain matching `first` and `second` arrays. Prepare each tree with the corresponding array, then release the arrays with `crpx_tip_correspondence_free()`. For example, this function prepares one side of a weighted unrooted comparison.
@@ -83,7 +85,31 @@ RF counts nontrivial split differences; weighted RF sums absolute edge-length di
 
 The result reports the number of taxa, the original tip counts and the split counts. You can divide RF by the sum of the two split counts, weighted RF by `length_scale`, or branch score by `branch_scale` when the denominator is positive. Branch score's denominator is the square root of the sum of squared edge lengths from both trees. These denominators describe the chosen comparison coordinates; they do not penalise missing species automatically.
 
-Kendall–Colijn comparison interpolates each pair's root-to-MRCA edge count and root-to-MRCA length, with pendant coordinates, before taking a Euclidean distance. Its `lambda` lies in [0,1]. Path difference compares pairwise tip distances directly, using lengths or edge counts; in unrooted comparisons a degree-two storage root is suppressed. Other unary vertices contribute to edge counts. The one-off wrappers match complete, unique label sets through `tip_correspondence.h`; mismatched sets return an error.
+Path difference compares pairwise tip distances directly. Choose lengths or edge counts. A degree-two storage root is suppressed in the unrooted calculation. Other unary vertices contribute to edge counts. The one-off path wrapper always uses unrooted paths. The prepared comparison follows the requested orientation. All one-off wrappers match complete, unique label sets through `tip_correspondence.h`.
+
+### Cophenetic distances
+
+The two one-off cophenetic functions require matching logical rootedness. Their prepared equivalents use the orientation selected during preparation. Both accept polytomies. The topology function uses edge counts and the length function requires complete non-negative lengths.
+
+On rooted trees the topology distance is $\lVert m_1-m_2\rVert_2$. Each pair contributes the depth in edges of its most recent common ancestor. The terminal coordinates are all one. The length distance is $\lVert M_1-M_2\rVert_2$, using root-to-ancestor lengths and each pendant length. These are the two endpoints of the [Kendall–Colijn metric](https://doi.org/10.1093/molbev/msw124). The rooted interpolation function also accepts $0\le\lambda\le1$ and compares $(1-\lambda)m+\lambda M$.
+
+For an unrooted tree Curupixá uses a shared-path extension. Choose each tip $k$ in turn as the start of a path to two other tips $i,j$. The shared part ends at the median of the three tips. From pairwise distances $d$ its length is
+
+$$
+g_k(i,j)=(d_{ik}+d_{jk}-d_{ij})/2.
+$$
+
+Compute the Euclidean distance between the two vectors for each $k$, then take the root mean square across all $n$ choices. The result is independent of the storage root and retains differences in terminal lengths. At least three tips are required. There is no biological root estimate.
+
+For $\Delta_{ij}=d^{(1)}_{ij}-d^{(2)}_{ij}$, expanding the squared differences and grouping terms by tip gives
+
+$$
+D^2=\frac{(3n-4)\sum_{i<j}\Delta_{ij}^2-\sum_i(\sum_{j\ne i}\Delta_{ij})^2}{4n}.
+$$
+
+The implementation uses this identity on the prepared path arrays. It takes $O(n^2)$ time and constant additional storage. The [comparison test](https://github.com/leomrtns/curupixa/blob/main/tests/test_comparative.c) checks it against explicit enumeration of triples. Both variants are available for [medoid selection](summaries.md#medoids-and-distance-choice).
+
+### Triplet and quartet indices
 
 `triplet_distance.h` follows the prepared-index and result conventions of `quartet_distance.h`. Triplets use the supplied root, quartets are unrooted. Both return agreement, disagreement and unresolved counts without picking a treatment of unresolved cases. Exact enumeration costs O(n³) for triplets and O(n⁴) for quartets.
 

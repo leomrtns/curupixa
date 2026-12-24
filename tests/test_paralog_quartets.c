@@ -82,29 +82,57 @@ projection (void)
   OK (crpx_bipartition_set (bits, 0, true));
   OK (crpx_bipartition_set (bits, 1, true));
   OK (crpx_bipartition_set (bits, 4, true));
-  crpx_species_splits *s;
-  OK (crpx_species_split_project (bits, map, 6, CRPX_SPLIT_OMIT_SHARED, &s));
-  assert (s->count == 1 && crpx_bipartition_count (s->rows[0].first) == 2 &&
-          crpx_bipartition_count (s->rows[0].second) == 2);
-  crpx_species_splits_free (s);
-  OK (crpx_species_split_project (bits, map, 6, CRPX_SPLIT_REJECT_SHARED, &s));
-  assert (!s->count);
-  crpx_species_splits_free (s);
+  crpx_species_projection *s;
+  OK (crpx_species_edge_projection (bits, map, 6, &s));
+  /* A B E1 | C D E2 implies AB | CDE and ABE | CD. F may join either side. */
+  assert (s->count == 2 && crpx_bipartition_count (s->present) == 5);
+  const crpx_species_projection *families[] = {s};
+  for (size_t i = 0; i < 2; ++i) {
+    crpx_bipartition_t candidate;
+    OK (crpx_bipartition_clone (s->rows[i].side, &candidate));
+    uint64_t mask = crpx_bipartition_words (candidate, NULL)[0];
+    assert (mask == 3 || mask == 12);
+    for (size_t f = 0; f < 2; ++f) {
+      OK (crpx_bipartition_set (candidate, 5, f));
+      double support;
+      OK (crpx_species_projection_support (candidate, families, NULL, 1, &support));
+      assert (support == 1);
+      OK (crpx_bipartition_complement (candidate, candidate));
+      assert (crpx_bipartition_same_split_masked (candidate, s->rows[i].side, s->present));
+      OK (crpx_bipartition_complement (candidate, candidate));
+    }
+    crpx_bipartition_free (candidate);
+  }
+  assert (!crpx_bipartition_equal (s->rows[0].side, s->rows[1].side));
+  crpx_species_projection_free (s);
   crpx_bipartition_free (bits);
   crpx_tree *t;
   OK (crpx_tree_from_newick ("[&U](((A,B),E1),E2,(C,D));", &t, NULL));
   crpx_node_id tips[] = {leaf (t, "A"), leaf (t, "B"), leaf (t, "C"), leaf (t, "D"), leaf (t, "E1"), leaf (t, "E2")};
   crpx_splitset *set;
   OK (crpx_splitset_from_tree (t, tips, 6, &set));
-  OK (crpx_species_splits_project (set, map, 6, CRPX_SPLIT_OMIT_SHARED, &s));
-  assert (s->count == 3);
-  crpx_species_splits_free (s);
+  OK (crpx_species_splitset_projection (set, map, 6, &s));
+  assert (s->count == 2 && s->rows[0].multiplicity == 2 && s->rows[1].multiplicity == 2);
+  crpx_species_projection_free (s);
   map[4] = map[5] = SIZE_MAX;
-  OK (crpx_species_splits_project (set, map, 6, CRPX_SPLIT_OMIT_SHARED, &s));
+  OK (crpx_species_splitset_projection (set, map, 6, &s));
   assert (s->count == 1 && s->rows[0].multiplicity == 3);
-  crpx_species_splits_free (s);
+  crpx_species_projection_free (s);
   crpx_splitset_free (set);
   crpx_tree_free (t);
+  /* The lowest observed species may be in a later word. Missing bits cannot break a tie. */
+  crpx_bipartition_t observed, row;
+  OK (crpx_bipartition_new (131, &observed));
+  OK (crpx_bipartition_new (131, &row));
+  OK (crpx_bipartition_set (row, 0, true));
+  for (size_t i = 0; i < 4; ++i) {
+    OK (crpx_bipartition_set (observed, 65 + 21 * i, true));
+    if (i < 2) OK (crpx_bipartition_set (row, 65 + 21 * i, true));
+  }
+  OK (crpx_bipartition_canonicalise_masked (row, observed));
+  assert (crpx_bipartition_count (row) == 2 && crpx_bipartition_words (row, NULL)[2] == 1);
+  crpx_bipartition_free (row);
+  crpx_bipartition_free (observed);
   crpx_family_distances *f;
   OK (crpx_family_distances_new (3, &f));
   crpx_distance_matrix_t g, h, m;

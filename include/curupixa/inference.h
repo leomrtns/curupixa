@@ -6,8 +6,7 @@
 #define CURUPIXA_INFERENCE_H
 #include "gene_species.h"
 #include "dtl.h"
-#include "amalgamation.h"
-#include "treespace_sampling.h"
+#include "tree_distribution.h"
 #include "tree_search.h"
 #include "tree_prior.h"
 #include "molecular_clock.h"

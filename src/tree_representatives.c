@@ -2,6 +2,9 @@
  * SPDX-License-Identifier: MIT */
 /* Prepare shared 64-bit split signatures once, then project them without reparsing trees. All mutable state belongs to this call. */
 #include "tree_representatives.h"
+#include "tree_comparison.h"
+#include "triplet_distance.h"
+#include "spr_distance.h"
 #include <float.h>
 #include <math.h>
 #include <stdlib.h>
@@ -32,9 +35,7 @@ typedef struct {
 
 static int
 compare_names (const void *first, const void *second)
-{
-  return strcmp (*(const char *const *)first, *(const char *const *)second);
-}
+{ return strcmp (*(const char *const *)first, *(const char *const *)second); }
 static int
 compare_masks (const void *first, const void *second)
 {
@@ -127,7 +128,7 @@ projection_distance (const rep_sample *a, const rep_sample *b)
 }
 
 static crpx_status
-input_new (const crpx_tree_space *space, const double *likelihoods, rep_input *input)
+input_new (const crpx_tree_space *space, const double *likelihoods, bool prepare_splits, rep_input *input)
 {
   memset (input, 0, sizeof (*input));
   if (!space || !(input->samples = crpx_tree_space_size (space)))
@@ -181,15 +182,15 @@ input_new (const crpx_tree_space *space, const double *likelihoods, rep_input *i
     status = crpx_tree_validate_policy (s->tree, CRPX_TREE_REQUIRE_NAMED_TIPS | CRPX_TREE_REQUIRE_UNIQUE_TIPS);
     if (status != CRPX_OK) break;
     s->nodes = crpx_tree_node_count (s->tree);
-    if (s->nodes > SIZE_MAX / input->words / sizeof (uint64_t)) { status = CRPX_ERROR_OVERFLOW; break; }
-    s->descendants = calloc (s->nodes * input->words, sizeof (uint64_t));
-    s->scratch = calloc (s->nodes * input->words, sizeof (uint64_t));
-    s->splits = calloc (s->nodes, sizeof (*s->splits));
     s->tips = malloc (input->taxa * sizeof (*s->tips));
-    s->depth = calloc (s->nodes, sizeof (*s->depth));
-    if (!s->descendants || !s->scratch || !s->splits || !s->tips || !s->depth) {
-      status = CRPX_ERROR_ALLOCATION;
-      break;
+    if (!s->tips) { status = CRPX_ERROR_ALLOCATION; break; }
+    if (prepare_splits) {
+      if (s->nodes > SIZE_MAX / input->words / sizeof (uint64_t)) { status = CRPX_ERROR_OVERFLOW; break; }
+      s->descendants = calloc (s->nodes * input->words, sizeof (uint64_t));
+      s->scratch = calloc (s->nodes * input->words, sizeof (uint64_t));
+      s->splits = calloc (s->nodes, sizeof (*s->splits));
+      s->depth = calloc (s->nodes, sizeof (*s->depth));
+      if (!s->descendants || !s->scratch || !s->splits || !s->depth) { status = CRPX_ERROR_ALLOCATION; break; }
     }
     for (size_t node = 0; node < s->nodes; ++node)
       if (crpx_tree_first_child (s->tree, (crpx_node_id)node) == CRPX_NODE_NONE) {
@@ -198,39 +199,42 @@ input_new (const crpx_tree_space *space, const double *likelihoods, rep_input *i
         if (!found) { status = CRPX_ERROR_INVALID_ARGUMENT; break; }
         size_t taxon = (size_t)(found - input->names);
         s->tips[taxon] = (crpx_node_id)node;
-        s->descendants[node * input->words + taxon / 64] = UINT64_C (1) << (taxon % 64);
+        if (prepare_splits) s->descendants[node * input->words + taxon / 64] = UINT64_C (1) << (taxon % 64);
       }
     if (status != CRPX_OK) break;
-    status = crpx_tree_workspace_refresh (traversal, s->tree);
-    if (status != CRPX_OK) break;
-    const crpx_node_id *preorder = crpx_tree_workspace_preorder (traversal);
-    for (size_t n = 0; n < s->nodes; ++n) {
-      crpx_node_id node = preorder[n], parent = crpx_tree_parent (s->tree, node);
-      s->depth[node] = parent == CRPX_NODE_NONE ? 0 : s->depth[parent] + 1;
-    }
-    const crpx_node_id *postorder = crpx_tree_workspace_postorder (traversal);
-    for (size_t n = 0; n < s->nodes; ++n) {
-      crpx_node_id node = postorder[n], parent = crpx_tree_parent (s->tree, node);
-      if (parent != CRPX_NODE_NONE)
-        for (size_t w = 0; w < input->words; ++w)
-          s->descendants[parent * input->words + w] |= s->descendants[node * input->words + w];
+    if (prepare_splits) {
+      status = crpx_tree_workspace_refresh (traversal, s->tree);
+      if (status != CRPX_OK) break;
+      const crpx_node_id *preorder = crpx_tree_workspace_preorder (traversal);
+      for (size_t n = 0; n < s->nodes; ++n) {
+        crpx_node_id node = preorder[n], parent = crpx_tree_parent (s->tree, node);
+        s->depth[node] = parent == CRPX_NODE_NONE ? 0 : s->depth[parent] + 1;
+      }
+      const crpx_node_id *postorder = crpx_tree_workspace_postorder (traversal);
+      for (size_t n = 0; n < s->nodes; ++n) {
+        crpx_node_id node = postorder[n], parent = crpx_tree_parent (s->tree, node);
+        if (parent != CRPX_NODE_NONE)
+          for (size_t w = 0; w < input->words; ++w)
+            s->descendants[parent * input->words + w] |= s->descendants[node * input->words + w];
+      }
     }
     uint64_t multiplicity;
     status = crpx_tree_space_weight (space, i, &multiplicity);
     double factor = likelihoods ? likelihoods[i] : 1;
     if (status != CRPX_OK) break;
     if (!isfinite (factor) || factor < 0) { status = CRPX_ERROR_INVALID_ARGUMENT; break; }
-    long double mass = (long double)multiplicity * ((long double)factor / likelihood_scale);
-    if (!isfinite (mass) || mass > DBL_MAX) { status = CRPX_ERROR_OVERFLOW; break; }
-    input->weights[i] = (double)mass;
-    total += mass;
+    long double weight = (long double)multiplicity * ((long double)factor / likelihood_scale);
+    if (!isfinite (weight) || weight > DBL_MAX) { status = CRPX_ERROR_OVERFLOW; break; }
+    input->weights[i] = (double)weight;
+    total += weight;
   }
   crpx_tree_workspace_free (traversal);
   if (status == CRPX_OK && (!(total > 0) || !isfinite (total))) status = CRPX_ERROR_INVALID_ARGUMENT;
   if (status == CRPX_OK) {
     for (size_t i = 0; i < input->samples; ++i) input->weights[i] = (double)(input->weights[i] / total);
     for (size_t t = 0; t < input->taxa; ++t) input->keep[t / 64] |= UINT64_C (1) << (t % 64);
-    for (size_t i = 0; i < input->samples; ++i) project_sample (input, i, input->taxa);
+    if (prepare_splits)
+      for (size_t i = 0; i < input->samples; ++i) project_sample (input, i, input->taxa);
   }
   return CRPX_REPORT_STATUS (status);
 }
@@ -245,7 +249,6 @@ crpx_tree_representatives_free (crpx_tree_representatives *result)
   free (result->taxon_labels);
   free (result->retained);
   free (result->scores);
-  free (result->masses);
   free (result->source_indices);
   free (result->assignments);
   free (result);
@@ -256,6 +259,7 @@ result_new (rep_input *input, crpx_representative_method method, size_t capacity
   crpx_tree_representatives *r = calloc (1, sizeof (*r));
   if (!r) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   r->method = method;
+  r->coverage = NAN;
   r->taxa = input->taxa;
   r->samples = input->samples;
   r->exact = true;
@@ -263,11 +267,10 @@ result_new (rep_input *input, crpx_representative_method method, size_t capacity
   if (capacity > SIZE_MAX / input->taxa) { free (r); return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW); }
   r->trees = calloc (capacity, sizeof (*r->trees));
   r->scores = calloc (capacity, sizeof (*r->scores));
-  r->masses = calloc (capacity, sizeof (*r->masses));
   r->source_indices = calloc (capacity, sizeof (*r->source_indices));
   r->retained = calloc (capacity * input->taxa, 1);
   r->taxon_labels = calloc (input->taxa, sizeof (*r->taxon_labels));
-  if (!r->trees || !r->scores || !r->masses || !r->source_indices || !r->retained || !r->taxon_labels) {
+  if (!r->trees || !r->scores || !r->source_indices || !r->retained || !r->taxon_labels) {
     crpx_tree_representatives_free (r);
     return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   }
@@ -347,15 +350,13 @@ done:
   return CRPX_REPORT_STATUS (status);
 }
 static crpx_status
-append_result (rep_input *input, crpx_tree_representatives *r, size_t capacity, size_t source, double score,
-               double mass)
+append_result (rep_input *input, crpx_tree_representatives *r, size_t capacity, size_t source, double score)
 {
   if (r->count == capacity) { r->truncated = true; return CRPX_OK; }
   size_t row = r->count;
   crpx_status status = restricted_tree (input, source, r->trees + row);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   r->scores[row] = score;
-  r->masses[row] = mass;
   r->source_indices[row] = source;
   for (size_t t = 0; t < input->taxa; ++t)
     r->retained[row * input->taxa + t] = !!(input->keep[t / 64] & (UINT64_C (1) << (t % 64)));
@@ -371,14 +372,10 @@ clear_results (crpx_tree_representatives *result)
 }
 static size_t
 work_limit (const crpx_representative_options *options)
-{
-  return options && options->max_evaluations ? options->max_evaluations : 1000000;
-}
+{ return options && options->max_evaluations ? options->max_evaluations : 1000000; }
 static size_t
 result_limit (const crpx_representative_options *options)
-{
-  return options && options->max_results ? options->max_results : 1024;
-}
+{ return options && options->max_results ? options->max_results : 1024; }
 
 /* The table is an index only: exact bit-vector equality resolves collisions. It does not stand in for topological comparison. */
 static size_t
@@ -404,12 +401,12 @@ report_limit (const crpx_tree_representatives *result, const char *function)
   if (result->truncated)
     crpx_diagnostic_message (
         CRPX_DIAGNOSTIC_WARNING, __FILE__, __LINE__, function,
-        "Representative list is capped or contains bounded dynamic-programming witnesses; inspect truncated and covered_mass");
+        "Representative list is capped or contains bounded dynamic-programming witnesses; inspect truncated and coverage");
 }
 
 /* Project each full topology and merge identical signatures. No subset evaluation allocates comparison objects. */
 static double
-modal_mass (rep_input *input, size_t *representative, double *group_masses, size_t *groups)
+modal_frequency (rep_input *input, size_t *representative, double *group_frequencies, size_t *groups)
 {
   *groups = 0;
   memset (input->group_slots, 0, input->group_capacity * sizeof (*input->group_slots));
@@ -422,13 +419,13 @@ modal_mass (rep_input *input, size_t *representative, double *group_masses, size
     if (!input->group_slots[slot]) {
       j = (*groups)++;
       representative[j] = i;
-      group_masses[j] = 0;
+      group_frequencies[j] = 0;
       input->group_slots[slot] = j + 1;
     } else j = input->group_slots[slot] - 1;
-    group_masses[j] += input->weights[i];
+    group_frequencies[j] += input->weights[i];
   }
   double best = 0;
-  for (size_t j = 0; j < *groups; ++j) if (group_masses[j] > best) best = group_masses[j];
+  for (size_t j = 0; j < *groups; ++j) if (group_frequencies[j] > best) best = group_frequencies[j];
   return best;
 }
 
@@ -504,9 +501,7 @@ binary_collection (const rep_input *input)
 }
 static size_t
 pair_index (size_t a, size_t b, size_t taxa)
-{
-  return a < b ? a * taxa + b : b * taxa + a;
-}
+{ return a < b ? a * taxa + b : b * taxa + a; }
 
 /* Binary rooted MAST(a,b) splits into independently optimal common ax|b and by|a sides. Tied kernels intersect before disjoint sides unite.
    For unrooted trees, anchoring at each retained tip converts common quartets into rooted triples; maximising over anchors covers every
@@ -633,7 +628,7 @@ binary_agreement (rep_input *input, const crpx_representative_options *options, 
             }
         }
         if (!duplicate) {
-          status = append_result (input, r, capacity, 0, (double)score, 1);
+          status = append_result (input, r, capacity, 0, (double)score);
           if (status != CRPX_OK) goto done;
         }
       }
@@ -644,7 +639,7 @@ binary_agreement (rep_input *input, const crpx_representative_options *options, 
   for (size_t w = 0; w < words; ++w) core_size += bit_count (global_core[w]);
   if (kernel) {
     memcpy (input->keep, global_core, words * sizeof (*global_core));
-    status = append_result (input, r, capacity, 0, (double)core_size, 1);
+    status = append_result (input, r, capacity, 0, (double)core_size);
     if (status != CRPX_OK) goto done;
     r->source_indices[0] = SIZE_MAX;
   } else if (core_size < best)
@@ -652,7 +647,7 @@ binary_agreement (rep_input *input, const crpx_representative_options *options, 
   r->exact = !exhausted;
   r->converged = !exhausted;
   r->objective = kernel ? (double)core_size : (double)best;
-  r->covered_mass = 1;
+  r->coverage = 1;
   report_limit (r, __func__);
   *out = r;
   r = NULL;
@@ -675,7 +670,7 @@ agreement_search (const crpx_tree_space *space, const crpx_representative_option
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   rep_input input;
-  crpx_status status = input_new (space, NULL, &input);
+  crpx_status status = input_new (space, NULL, true, &input);
   crpx_tree_representatives *r = NULL;
   size_t *indices = NULL;
   uint64_t *intersection = NULL;
@@ -712,7 +707,7 @@ agreement_search (const crpx_tree_space *space, const crpx_representative_option
         for (size_t w = 0; w < input.words; ++w) intersection[w] &= input.keep[w];
       found = true;
       if (!kernel) {
-        status = append_result (&input, r, capacity, 0, (double)retained, 1);
+        status = append_result (&input, r, capacity, 0, (double)retained);
         if (status != CRPX_OK) goto done;
       }
     } while (next_combination (indices, retained, input.taxa));
@@ -722,12 +717,12 @@ agreement_search (const crpx_tree_space *space, const crpx_representative_option
     memcpy (input.keep, intersection, input.words * sizeof (*intersection));
     size_t retained = 0;
     for (size_t w = 0; w < input.words; ++w) retained += bit_count (intersection[w]);
-    status = append_result (&input, r, capacity, 0, (double)retained, 1);
+    status = append_result (&input, r, capacity, 0, (double)retained);
     if (status != CRPX_OK) goto done;
     r->source_indices[0] = SIZE_MAX;
   }
   r->objective = r->scores[0];
-  r->covered_mass = 1;
+  r->coverage = 1;
   report_limit (r, __func__);
   *out = r;
   r = NULL;
@@ -741,15 +736,11 @@ done:
 crpx_status
 crpx_tree_space_mast (const crpx_tree_space *space, const crpx_representative_options *options,
                       crpx_tree_representatives **out)
-{
-  return CRPX_REPORT_STATUS (agreement_search (space, options, false, out));
-}
+{ return CRPX_REPORT_STATUS (agreement_search (space, options, false, out)); }
 crpx_status
 crpx_tree_space_kast (const crpx_tree_space *space, const crpx_representative_options *options,
                       crpx_tree_representatives **out)
-{
-  return CRPX_REPORT_STATUS (agreement_search (space, options, true, out));
-}
+{ return CRPX_REPORT_STATUS (agreement_search (space, options, true, out)); }
 
 /* Return a capped binomial coefficient without overflowing; it is used only to select exact versus heuristic search. */
 static size_t
@@ -768,7 +759,7 @@ subset_count (size_t total, size_t chosen, size_t cap)
 /* Record each retained set/modal topology only once, including when separate optimisation starts revisit it. */
 static crpx_status
 remember_modal (rep_input *input, crpx_tree_representatives *r, size_t capacity, const size_t *representatives,
-                const double *masses, size_t groups, double score, double *best, uint64_t *best_mask)
+                const double *frequencies, size_t groups, double score, double *best, uint64_t *best_mask)
 {
   double tolerance = 64 * DBL_EPSILON * fmax (1, fmax (*best, score));
   if (score < *best - tolerance) return CRPX_OK;
@@ -777,7 +768,7 @@ remember_modal (rep_input *input, crpx_tree_representatives *r, size_t capacity,
     *best = score;
     memcpy (best_mask, input->keep, input->words * sizeof (*best_mask));
   }
-  for (size_t g = 0; g < groups; ++g) if (fabs (masses[g] - *best) <= tolerance) {
+  for (size_t g = 0; g < groups; ++g) if (fabs (frequencies[g] - *best) <= tolerance) {
     bool duplicate = false;
     for (size_t row = 0; row < r->count && !duplicate; ++row)
       if (r->source_indices[row] == representatives[g]) {
@@ -789,7 +780,7 @@ remember_modal (rep_input *input, crpx_tree_representatives *r, size_t capacity,
           }
       }
     if (!duplicate) {
-      crpx_status status = append_result (input, r, capacity, representatives[g], masses[g], masses[g]);
+      crpx_status status = append_result (input, r, capacity, representatives[g], frequencies[g]);
       if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
     }
   }
@@ -812,19 +803,20 @@ project_all (rep_input *input, size_t retained)
 }
 
 crpx_status
-crpx_tree_space_mapminer (const crpx_tree_space *space, double target, size_t maximum_removed,
+crpx_tree_space_mapminer (const crpx_tree_space *space, double minimum_frequency, size_t maximum_removed,
                           const bool *protected_taxa, const double *likelihoods,
                           const crpx_representative_options *options, crpx_tree_representatives **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!isfinite (target) || target <= 0 || target > 1) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!isfinite (minimum_frequency) || minimum_frequency <= 0 || minimum_frequency > 1)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   rep_input input;
-  crpx_status status = input_new (space, likelihoods, &input);
+  crpx_status status = input_new (space, likelihoods, true, &input);
   input.preserve_observed = true;
   crpx_tree_representatives *r = NULL;
   size_t *indices = NULL, *available = NULL, *representatives = NULL, *shuffle = NULL;
-  double *masses = NULL;
+  double *frequencies = NULL;
   uint64_t *best_mask = NULL, *previous_mask = NULL;
   size_t capacity = result_limit (options), limit = work_limit (options);
   size_t exact_cap = options && options->max_exact_subsets ? options->max_exact_subsets : 4096;
@@ -836,10 +828,10 @@ crpx_tree_space_mapminer (const crpx_tree_space *space, double target, size_t ma
   available = malloc (input.taxa * sizeof (*available));
   shuffle = malloc (input.taxa * sizeof (*shuffle));
   representatives = malloc (input.samples * sizeof (*representatives));
-  masses = malloc (input.samples * sizeof (*masses));
+  frequencies = malloc (input.samples * sizeof (*frequencies));
   best_mask = malloc (input.words * sizeof (*best_mask));
   previous_mask = malloc (input.words * sizeof (*previous_mask));
-  if (status != CRPX_OK || !indices || !available || !shuffle || !representatives || !masses || !best_mask ||
+  if (status != CRPX_OK || !indices || !available || !shuffle || !representatives || !frequencies || !best_mask ||
       !previous_mask) {
     if (status == CRPX_OK) status = CRPX_ERROR_ALLOCATION;
     goto done;
@@ -870,8 +862,8 @@ crpx_tree_space_mapminer (const crpx_tree_space *space, double target, size_t ma
         ++r->evaluations;
         project_all (&input, retained);
         size_t groups;
-        double score = modal_mass (&input, representatives, masses, &groups);
-        status = remember_modal (&input, r, capacity, representatives, masses, groups, score, &best, best_mask);
+        double score = modal_frequency (&input, representatives, frequencies, &groups);
+        status = remember_modal (&input, r, capacity, representatives, frequencies, groups, score, &best, best_mask);
         if (status != CRPX_OK) goto done;
       } while (next_combination (indices, removed, removable));
     } else {
@@ -911,8 +903,8 @@ crpx_tree_space_mapminer (const crpx_tree_space *space, double target, size_t ma
         ++r->evaluations;
         project_all (&input, retained);
         size_t groups;
-        double current = modal_mass (&input, representatives, masses, &groups);
-        status = remember_modal (&input, r, capacity, representatives, masses, groups, current, &best, best_mask);
+        double current = modal_frequency (&input, representatives, frequencies, &groups);
+        status = remember_modal (&input, r, capacity, representatives, frequencies, groups, current, &best, best_mask);
         if (status != CRPX_OK) goto done;
         for (;;) {
           size_t drop = SIZE_MAX, restore = SIZE_MAX;
@@ -928,8 +920,9 @@ crpx_tree_space_mapminer (const crpx_tree_space *space, double target, size_t ma
               input.keep[tb / 64] ^= UINT64_C (1) << (tb % 64);
               ++r->evaluations;
               project_all (&input, retained);
-              double trial = modal_mass (&input, representatives, masses, &groups);
-              status = remember_modal (&input, r, capacity, representatives, masses, groups, trial, &best, best_mask);
+              double trial = modal_frequency (&input, representatives, frequencies, &groups);
+              status =
+                  remember_modal (&input, r, capacity, representatives, frequencies, groups, trial, &best, best_mask);
               input.keep[ta / 64] ^= UINT64_C (1) << (ta % 64);
               input.keep[tb / 64] ^= UINT64_C (1) << (tb % 64);
               if (status != CRPX_OK) goto done;
@@ -945,7 +938,7 @@ crpx_tree_space_mapminer (const crpx_tree_space *space, double target, size_t ma
       if (exhausted) r->converged = false;
     }
     r->objective = best;
-    if (exhausted || best + 64 * DBL_EPSILON >= target) break;
+    if (exhausted || best + 64 * DBL_EPSILON >= minimum_frequency) break;
   }
   if (!r->count) { status = exhausted ? CRPX_ERROR_CONVERGENCE : CRPX_ERROR_NOT_FOUND; goto done; }
   report_limit (r, __func__);
@@ -956,7 +949,7 @@ done:
   free (available);
   free (shuffle);
   free (representatives);
-  free (masses);
+  free (frequencies);
   free (best_mask);
   free (previous_mask);
   input_free (&input);
@@ -964,11 +957,126 @@ done:
   return CRPX_REPORT_STATUS (status);
 }
 
+/* Prepare the chosen coordinates once per observation. Greedy dSPR can be directional, so use both directions with the same lexical taxon
+   order and one reusable workspace. */
+typedef struct {
+  crpx_tree_comparison *coordinates;
+  crpx_quartet_index *quartets;
+  crpx_triplet_index *triplets;
+  crpx_splitset *splits;
+} medoid_index;
+
+static crpx_status
+prepare_medoid (const rep_input *input, size_t i, crpx_medoid_distance method, medoid_index *index)
+{
+  const rep_sample *s = input->sample + i;
+  switch (method) {
+  case CRPX_MEDOID_RF:
+  case CRPX_MEDOID_CUSTOM:
+    return CRPX_OK;
+  case CRPX_MEDOID_QUARTET:
+    return crpx_quartet_index_new (s->tree, s->tips, input->taxa, &index->quartets);
+  case CRPX_MEDOID_TRIPLET:
+    return crpx_triplet_index_new (s->tree, s->tips, input->taxa, &index->triplets);
+  case CRPX_MEDOID_SPLIT_ASSIGNMENT:
+  case CRPX_MEDOID_DSPR:
+    return crpx_splitset_from_tree (s->tree, s->tips, input->taxa, &index->splits);
+  default: {
+    bool lengths = method == CRPX_MEDOID_WEIGHTED_RF || method == CRPX_MEDOID_BRANCH_SCORE ||
+                   method == CRPX_MEDOID_PATRISTIC || method == CRPX_MEDOID_COPHENETIC_LENGTH;
+    if (!input->rooted && input->taxa < 3 &&
+        (method == CRPX_MEDOID_COPHENETIC_LENGTH || method == CRPX_MEDOID_COPHENETIC_TOPOLOGY))
+      return CRPX_ERROR_UNSUPPORTED;
+    return crpx_tree_comparison_new (s->tree, s->tips, input->taxa, input->rooted, lengths, &index->coordinates);
+  }
+  }
+}
+
+static crpx_status
+compare_medoids (crpx_medoid_distance method, const medoid_index *a, const medoid_index *b, crpx_spr_workspace *scratch,
+                 double *distance)
+{
+  crpx_status status;
+  switch (method) {
+  case CRPX_MEDOID_WEIGHTED_RF:
+  case CRPX_MEDOID_BRANCH_SCORE: {
+    crpx_tree_distance_result result;
+    status = crpx_tree_comparison_distance (a->coordinates, b->coordinates, &result);
+    if (status == CRPX_OK) *distance = method == CRPX_MEDOID_WEIGHTED_RF ? result.weighted_rf : result.branch_score;
+    return status;
+  }
+  case CRPX_MEDOID_PATH_EDGES:
+  case CRPX_MEDOID_PATRISTIC:
+    return crpx_tree_comparison_path_difference (a->coordinates, b->coordinates, method == CRPX_MEDOID_PATRISTIC,
+                                                 distance);
+  case CRPX_MEDOID_COPHENETIC_TOPOLOGY:
+    return crpx_tree_comparison_cophenetic_topology (a->coordinates, b->coordinates, distance);
+  case CRPX_MEDOID_COPHENETIC_LENGTH:
+    return crpx_tree_comparison_cophenetic_length (a->coordinates, b->coordinates, distance);
+  case CRPX_MEDOID_QUARTET:
+  case CRPX_MEDOID_TRIPLET: {
+    crpx_quartet_counts counts;
+    status = method == CRPX_MEDOID_QUARTET ? crpx_quartet_compare (a->quartets, b->quartets, &counts)
+                                           : crpx_triplet_compare (a->triplets, b->triplets, &counts);
+    if (status == CRPX_OK) *distance = (double)crpx_quartet_disagreements (&counts);
+    return status;
+  }
+  case CRPX_MEDOID_SPLIT_ASSIGNMENT: {
+    uint64_t cost;
+    status = crpx_splitset_compare (a->splits, b->splits, NULL, &cost);
+    if (status == CRPX_OK) *distance = (double)cost;
+    return status;
+  }
+  case CRPX_MEDOID_DSPR: {
+    crpx_spr_result forward, reverse;
+    status = crpx_splitset_spr_distance (a->splits, b->splits, scratch, &forward);
+    if (status == CRPX_OK) status = crpx_splitset_spr_distance (b->splits, a->splits, scratch, &reverse);
+    if (status == CRPX_OK) *distance = .5 * ((double)forward.spr + reverse.spr);
+    return status;
+  }
+  default:
+    return CRPX_ERROR_INVALID_ARGUMENT;
+  }
+}
+
+static crpx_status
+medoid_distances (const rep_input *input, crpx_medoid_distance method, const crpx_representative_options *options,
+                  double *matrix)
+{
+  size_t n = input->samples;
+  medoid_index *indices = calloc (n, sizeof (*indices));
+  if (!indices) return CRPX_ERROR_ALLOCATION;
+  crpx_spr_workspace *scratch = NULL;
+  crpx_status status = method == CRPX_MEDOID_DSPR ? crpx_spr_workspace_new (&scratch) : CRPX_OK;
+  for (size_t i = 0; i < n && !status; ++i) {
+    status = prepare_medoid (input, i, method, &indices[i]);
+    for (size_t j = 0; j < i && !status; ++j) {
+      const rep_sample *a = &input->sample[j], *b = &input->sample[i];
+      double d = NAN;
+      if (method == CRPX_MEDOID_RF) d = (double)projection_distance (a, b);
+      else if (method == CRPX_MEDOID_CUSTOM)
+        status = options->custom_distance (a->tree, b->tree, options->distance_state, &d);
+      else status = compare_medoids (method, &indices[j], &indices[i], scratch, &d);
+      if (!status && (!isfinite (d) || d < 0)) status = CRPX_ERROR_INVALID_ARGUMENT;
+      if (!status) matrix[i * n + j] = matrix[j * n + i] = d == 0 ? 0 : d;
+    }
+  }
+  for (size_t i = 0; i < n; ++i) {
+    crpx_tree_comparison_free (indices[i].coordinates);
+    crpx_quartet_index_free (indices[i].quartets);
+    crpx_triplet_index_free (indices[i].triplets);
+    crpx_splitset_free (indices[i].splits);
+  }
+  crpx_spr_workspace_free (scratch);
+  free (indices);
+  return status;
+}
+
 static double
 medoid_cost (const double *distance, const double *weights, size_t samples, const size_t *medoids, size_t k,
-             size_t *assignments, double *cluster_mass)
+             size_t *assignments, double *cluster_frequency)
 {
-  if (cluster_mass) memset (cluster_mass, 0, k * sizeof (*cluster_mass));
+  if (cluster_frequency) memset (cluster_frequency, 0, k * sizeof (*cluster_frequency));
   long double cost = 0;
   for (size_t i = 0; i < samples; ++i) {
     size_t best = 0;
@@ -979,7 +1087,7 @@ medoid_cost (const double *distance, const double *weights, size_t samples, cons
     }
     cost += weights[i] * nearest;
     if (assignments) assignments[i] = best;
-    if (cluster_mass) cluster_mass[best] += weights[i];
+    if (cluster_frequency) cluster_frequency[best] += weights[i];
   }
   return (double)cost;
 }
@@ -989,44 +1097,60 @@ crpx_tree_space_medoids (const crpx_tree_space *space, size_t k, const double *l
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
+  crpx_medoid_distance method = options ? options->medoid_distance : CRPX_MEDOID_DEFAULT;
+  if ((unsigned)method > CRPX_MEDOID_CUSTOM || (method == CRPX_MEDOID_CUSTOM && !options->custom_distance))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  /* RF is the fallback only when the caller omitted the distance. */
+  if (method == CRPX_MEDOID_DEFAULT) {
+    crpx_diagnostic_message (CRPX_DIAGNOSTIC_WARNING, __FILE__, __LINE__, __func__,
+                             "No medoid distance selected. Using Robinson-Foulds (RF), ignoring branch lengths.");
+    method = CRPX_MEDOID_RF;
+  }
   rep_input input;
-  crpx_status status = input_new (space, likelihoods, &input);
+  crpx_status status = input_new (space, likelihoods, method == CRPX_MEDOID_RF, &input);
   input.preserve_observed = true;
   crpx_tree_representatives *r = NULL;
-  double *distance = NULL, *masses = NULL;
+  double *distance = NULL, *frequencies = NULL;
   size_t *medoids = NULL, *ordering = NULL;
   unsigned char *eligible = NULL;
   size_t limit = work_limit (options);
   if (status != CRPX_OK) goto done;
   eligible = calloc (input.samples, 1);
   if (!eligible) { status = CRPX_ERROR_ALLOCATION; goto done; }
+  size_t n = input.samples;
+  if (n > SIZE_MAX / n / sizeof (double)) { status = CRPX_ERROR_OVERFLOW; goto done; }
+  if (k > n) { status = CRPX_ERROR_INVALID_ARGUMENT; goto done; }
+  if (k > limit) { status = CRPX_ERROR_CONVERGENCE; goto done; }
+  distance = calloc (n * n, sizeof (*distance));
+  if (!distance) { status = CRPX_ERROR_ALLOCATION; goto done; }
+  status = medoid_distances (&input, method, options, distance);
+  if (status != CRPX_OK) goto done;
+  /* Equal topology can hide different branch lengths. Equal distance rows are interchangeable even for a dissimilarity where a zero between
+     two trees does not imply equal rows. */
   size_t unique = 0;
-  memset (input.group_slots, 0, input.group_capacity * sizeof (*input.group_slots));
-  for (size_t i = 0; i < input.samples; ++i) {
-    size_t slot = projection_hash (input.sample + i) & (input.group_capacity - 1);
-    while (input.group_slots[slot] && !same_projection (input.sample + i, input.sample + input.group_slots[slot] - 1))
-      slot = (slot + 1) & (input.group_capacity - 1);
-    if (!input.group_slots[slot]) { input.group_slots[slot] = i + 1; eligible[i] = 1; ++unique; }
+  for (size_t i = 0; i < n; ++i) {
+    eligible[i] = 1;
+    for (size_t j = 0; j < i; ++j)
+      if (eligible[j] && distance[i * n + j] == 0 &&
+          !memcmp (distance + i * n, distance + j * n, n * sizeof (*distance))) {
+        eligible[i] = 0;
+        break;
+      }
+    unique += eligible[i];
   }
   if (!k) k = unique < 2 ? unique : 2;
   if (k > unique) { status = CRPX_ERROR_INVALID_ARGUMENT; goto done; }
-  if (input.samples > SIZE_MAX / input.samples / sizeof (double)) { status = CRPX_ERROR_OVERFLOW; goto done; }
   if (k > limit) { status = CRPX_ERROR_CONVERGENCE; goto done; }
   status = result_new (&input, CRPX_REPRESENTATIVE_MEDOIDS, k, &r);
-  distance = calloc (input.samples * input.samples, sizeof (*distance));
   medoids = malloc (k * sizeof (*medoids));
   ordering = malloc (k * sizeof (*ordering));
-  masses = calloc (k, sizeof (*masses));
-  if (status != CRPX_OK || !distance || !medoids || !ordering || !masses) {
+  frequencies = calloc (k, sizeof (*frequencies));
+  if (status != CRPX_OK || !distance || !medoids || !ordering || !frequencies) {
     if (status == CRPX_OK) status = CRPX_ERROR_ALLOCATION;
     goto done;
   }
   r->assignments = malloc (input.samples * sizeof (*r->assignments));
   if (!r->assignments) { status = CRPX_ERROR_ALLOCATION; goto done; }
-  for (size_t i = 0; i < input.samples; ++i)
-    for (size_t j = i + 1; j < input.samples; ++j)
-      distance[i * input.samples + j] = distance[j * input.samples + i] =
-          (double)projection_distance (input.sample + i, input.sample + j);
   /* BUILD adds the candidate producing the smallest weighted distance to the growing representative set. */
   bool budget_exhausted = false;
   for (size_t added = 0; added < k; ++added) {
@@ -1071,7 +1195,7 @@ crpx_tree_space_medoids (const crpx_tree_space *space, size_t k, const double *l
         medoids[position] = candidate;
         double trial = medoid_cost (distance, input.weights, input.samples, medoids, k, NULL, NULL);
         medoids[position] = previous;
-        if (trial < best - 64 * DBL_EPSILON * fmax (1, best)) {
+        if (trial < best - 64 * DBL_EPSILON * best) {
           best = trial;
           best_position = position;
           best_candidate = candidate;
@@ -1082,33 +1206,33 @@ crpx_tree_space_medoids (const crpx_tree_space *space, size_t k, const double *l
     medoids[best_position] = best_candidate;
     cost = best;
   }
-  r->objective = medoid_cost (distance, input.weights, input.samples, medoids, k, r->assignments, masses);
-  /* Rank clusters by posterior mass and remap assignment IDs to that output order. */
+  r->objective = medoid_cost (distance, input.weights, input.samples, medoids, k, r->assignments, frequencies);
+  /* Rank clusters by assigned frequency and remap assignment IDs to that output order. */
   for (size_t j = 0; j < k; ++j) ordering[j] = j;
   for (size_t j = 1; j < k; ++j) {
     size_t value = ordering[j], p = j;
-    while (p && (masses[ordering[p - 1]] < masses[value] ||
-                 (masses[ordering[p - 1]] == masses[value] && medoids[ordering[p - 1]] > medoids[value]))) {
+    while (p && (frequencies[ordering[p - 1]] < frequencies[value] ||
+                 (frequencies[ordering[p - 1]] == frequencies[value] && medoids[ordering[p - 1]] > medoids[value]))) {
       ordering[p] = ordering[p - 1];
       --p;
     }
     ordering[p] = value;
   }
   for (size_t j = 0; j < k; ++j) {
-    status = append_result (&input, r, k, medoids[ordering[j]], masses[ordering[j]], masses[ordering[j]]);
+    status = append_result (&input, r, k, medoids[ordering[j]], frequencies[ordering[j]]);
     if (status != CRPX_OK) goto done;
   }
   for (size_t i = 0; i < input.samples; ++i)
     for (size_t j = 0; j < k; ++j) if (r->assignments[i] == ordering[j]) { r->assignments[i] = j; break; }
   r->exact = k == 1 && local;
   r->converged = local;
-  r->covered_mass = 1;
+  r->coverage = 1;
   report_limit (r, __func__);
   *out = r;
   r = NULL;
 done:
   free (distance);
-  free (masses);
+  free (frequencies);
   free (medoids);
   free (ordering);
   free (eligible);
@@ -1118,53 +1242,56 @@ done:
 }
 
 crpx_status
-crpx_tree_space_credible_set (const crpx_tree_space *space, double target, const double *likelihoods,
+crpx_tree_space_credible_set (const crpx_tree_space *space, double requested_coverage, const double *likelihoods,
                               const crpx_representative_options *options, crpx_tree_representatives **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!isfinite (target) || target <= 0 || target > 1) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!isfinite (requested_coverage) || requested_coverage <= 0 || requested_coverage > 1)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   rep_input input;
-  crpx_status status = input_new (space, likelihoods, &input);
+  crpx_status status = input_new (space, likelihoods, true, &input);
   input.preserve_observed = true;
   crpx_tree_representatives *r = NULL;
   size_t *representatives = NULL, *ordering = NULL;
-  double *masses = NULL;
+  double *frequencies = NULL;
   if (status != CRPX_OK) goto done;
   size_t capacity = result_limit (options);
   if (capacity > input.samples) capacity = input.samples;
   status = result_new (&input, CRPX_REPRESENTATIVE_CREDIBLE_SET, capacity, &r);
   representatives = malloc (input.samples * sizeof (*representatives));
   ordering = malloc (input.samples * sizeof (*ordering));
-  masses = malloc (input.samples * sizeof (*masses));
-  if (status != CRPX_OK || !representatives || !ordering || !masses) {
+  frequencies = malloc (input.samples * sizeof (*frequencies));
+  if (status != CRPX_OK || !representatives || !ordering || !frequencies) {
     if (status == CRPX_OK) status = CRPX_ERROR_ALLOCATION;
     goto done;
   }
   size_t groups;
-  modal_mass (&input, representatives, masses, &groups);
+  r->coverage = 0;
+  modal_frequency (&input, representatives, frequencies, &groups);
   for (size_t j = 0; j < groups; ++j) ordering[j] = j;
   for (size_t j = 1; j < groups; ++j) {
     size_t value = ordering[j], p = j;
-    while (p && masses[ordering[p - 1]] < masses[value]) { ordering[p] = ordering[p - 1]; --p; }
+    while (p && frequencies[ordering[p - 1]] < frequencies[value]) { ordering[p] = ordering[p - 1]; --p; }
     ordering[p] = value;
   }
-  for (size_t j = 0; j < groups && (target == 1 || r->covered_mass < target); ++j) {
+  for (size_t j = 0; j < groups && (requested_coverage == 1 || r->coverage < requested_coverage); ++j) {
     size_t g = ordering[j];
-    if (!masses[g]) continue;
+    if (!frequencies[g]) continue;
     if (r->count == capacity) { r->truncated = true; break; }
-    status = append_result (&input, r, capacity, representatives[g], masses[g], masses[g]);
+    status = append_result (&input, r, capacity, representatives[g], frequencies[g]);
     if (status != CRPX_OK) goto done;
-    r->covered_mass += masses[g];
+    r->coverage += frequencies[g];
   }
-  r->objective = r->covered_mass;
+  if (r->coverage > 1 || (!r->truncated && requested_coverage == 1)) r->coverage = 1;
+  r->objective = r->coverage;
   report_limit (r, __func__);
   *out = r;
   r = NULL;
 done:
   free (representatives);
   free (ordering);
-  free (masses);
+  free (frequencies);
   input_free (&input);
   crpx_tree_representatives_free (r);
   return CRPX_REPORT_STATUS (status);

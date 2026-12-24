@@ -33,6 +33,18 @@ void crpx_tree_comparison_free (crpx_tree_comparison *comparison);
    scores are NAN if lengths were not prepared. */
 crpx_status crpx_tree_comparison_distance (const crpx_tree_comparison *first, const crpx_tree_comparison *second,
                                            crpx_tree_distance_result *result);
+/* Cophenetic vectors, topology and length endpoints separately. Rooted comparisons give the Kendall-Colijn endpoints (MRCA depth plus
+   terminal coordinates). Unrooted comparisons use the shared path from each possible reference tip k towards i and j, i<j, k distinct. The
+   distance is the root mean square over k of the Euclidean vector distances. This Curupixa extension needs at least three selected tips.
+   Both preparations must use the same rooting convention. Polytomies are retained. O(taxa^2) time, constant extra storage. Length mode
+   needs complete nonnegative lengths. */
+crpx_status crpx_tree_comparison_cophenetic_topology (const crpx_tree_comparison *first,
+                                                      const crpx_tree_comparison *second, double *distance);
+crpx_status crpx_tree_comparison_cophenetic_length (const crpx_tree_comparison *first,
+                                                    const crpx_tree_comparison *second, double *distance);
+/* One-off versions dispatch on matching logical flags and match all tip labels. */
+crpx_status crpx_tree_cophenetic_topology_distance (const crpx_tree *first, const crpx_tree *second, double *distance);
+crpx_status crpx_tree_cophenetic_length_distance (const crpx_tree *first, const crpx_tree *second, double *distance);
 /* KC uses (1-lambda)*MRCA edge depth + lambda*MRCA root distance for each pair; pendant coordinates are (1-lambda)+lambda*pendant_length.
    Euclidean distance. It is a rooted metric, not a weighted sum of RF and path difference. */
 crpx_status crpx_tree_comparison_kendall_colijn (const crpx_tree_comparison *first, const crpx_tree_comparison *second,

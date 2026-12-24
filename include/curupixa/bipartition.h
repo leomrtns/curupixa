@@ -39,6 +39,15 @@ bool crpx_bipartition_same_split (const struct crpx_bipartition_struct *a, const
 bool crpx_bipartition_contains (const struct crpx_bipartition_struct *a, const struct crpx_bipartition_struct *b);
 /* Unrooted splits are compatible if one of their four intersections is empty. */
 bool crpx_bipartition_compatible (const struct crpx_bipartition_struct *a, const struct crpx_bipartition_struct *b);
+/* Compare unordered splits only at positions selected by present. Either orientation matches. All three masks have the same full width.
+   Empty selection matches vacuously. */
+bool crpx_bipartition_same_split_masked (const struct crpx_bipartition_struct *a,
+                                         const struct crpx_bipartition_struct *b,
+                                         const struct crpx_bipartition_struct *present);
+/* Clear unobserved bits, choose the smaller observed side and break ties by clearing the first observed bit. Inputs must be distinct and
+   equal in width. */
+crpx_status crpx_bipartition_canonicalise_masked (crpx_bipartition_t bits,
+                                                  const struct crpx_bipartition_struct *present);
 /* Choose the smaller side; break equal-size ties by clearing bit zero. */
 void crpx_bipartition_canonicalise (crpx_bipartition_t bits);
 crpx_status crpx_bipartition_indices (const struct crpx_bipartition_struct *bits, size_t *indices, size_t capacity,

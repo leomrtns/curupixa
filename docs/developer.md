@@ -22,7 +22,7 @@ Inference links Gene and species trees, which links General phylogenetics. Gener
 
 A tree records connectivity, optional names and optional lengths. Gene copies are ordinary distinct tips, so likelihood, parsimony, ancestral-state reconstruction and phylogenetic comparative methods can be applied to gene trees directly. An analysis requiring species membership receives that correspondence separately. No function attempts to infer whether a tree represents paralogs by inspecting its labels.
 
-The storage root provides an orientation for traversal. Unrooted RF, split comparisons and quartet comparisons ignore that orientation. Rooted reconciliation and conditional-clade models assign meaning to the supplied root. Tanglegrams retain the supplied rooted subtrees when changing child order. General tree storage accepts multifurcations, unary vertices and absent lengths; each algorithm documents the narrower conditions required by its mathematics. DTL and the initial conditional-clade model require binary inputs. Likelihood requires branch parameters, whereas the topology comparisons ignore lengths.
+The storage root provides an orientation for traversal. Unrooted RF, split comparisons and quartet comparisons ignore that orientation. Rooted reconciliation and rooted conditional clade models use the supplied root. For unrooted trees the [conditional clade model](tree-distributions.md#conditional-clade-probabilities) orients every tree at the same reference tip. Tanglegrams retain the supplied rooted subtrees when changing child order. General tree storage accepts multifurcations, unary vertices and absent lengths; each algorithm documents the narrower conditions required by its mathematics. DTL and CCD1 require binary inputs after orientation. Likelihood requires branch parameters, whereas the topology comparisons ignore lengths.
 
 ### Shared distances without duplicate implementations
 
@@ -50,7 +50,7 @@ These distances assume a specified correspondence. Finding the correspondence th
 | `dtl.h` | General phylogenetics | Explicit correspondence and prepared host-tree states; no inference dependency. |
 | `reconciliation.h` | Gene/species methods | Trees and ancestry indices from general phylogenetics. |
 | `taxon_map.h`, `gene_species_distances.h`, `paralog_quartets.h` | Gene/species methods | Exact label matching or explicit maps; shared split and dSPR functions. |
-| `amalgamation.h`, `tree_search.h`, `inference.h` | Inference | General trees, caller-owned state and the lower-level reconciliation kernel. |
+| `tree_distribution.h`, `tree_search.h`, `inference.h` | Inference | General trees, caller-owned state and the lower-level reconciliation kernel. |
 
 The [comparative methods guide](traits.md) describes the shared scoring and reconstruction primitives, regression and association. The [sampling guide](priors.md#tree-priors) describes prior conditioning and the lower-level constructors. The [comparison and inference guide](paralogs.md#paralogy-aware-quartet-objective) describes the new function contracts and explicitly records the reference implementations and remaining algorithms. For numerical minimisation use `minimiser_simplex.h` in Core. Species-tree search is a higher-level client of an explicit objective.
 
@@ -183,7 +183,7 @@ Most calculation functions return `CRPX_OK` (zero) on success. Otherwise, `crpx_
 
 An object created by `crpx_tree_new()` or `crpx_tree_from_newick()` must eventually be released with `crpx_tree_free()`. Use the corresponding destructor for each other object type. Do not release Curupixa memory through Python's allocator. Put destruction in `finally`, or write a wrapper class with an explicit `close()` method and context-manager support.
 
-Some accessors return a view of arrays that belong to a workspace. Copy these arrays into Python if they must survive another evaluation or destruction of that workspace. Keep Python arrays and callbacks alive for as long as C may use them. In particular, an amalgamation sampler's callback must remain alive throughout the sampling call. The individual headers state whether an input is copied or retained.
+Some accessors return a view of arrays that belong to a workspace. Copy these arrays into Python if they must survive another evaluation or destruction of that workspace. Keep Python arrays and callbacks alive for as long as C may use them. In particular, a tree sampler's callback must remain alive throughout the sampling call. The individual headers state whether an input is copied or retained.
 
 ### Repeat calculations and use threads
 
@@ -271,7 +271,7 @@ The [common character-analysis guide](characters.md#likelihood-and-parsimony) de
 
 See the [dSPR and hdist conventions](distances.md#greedy-dspr-and-hdist-conventions), [mapped distances](paralogs.md#mapped-tree-distances) and [reconciliation recurrence](reconciliation.md#recurrence-and-lineage-identity). The prepared evaluator uses Euler-tour range minima by default. Callers with a binary-lifting ancestry index can reuse it. Supply the loss scope and read the root of each optimum separately. The [footprint guide](#headers-and-memory-footprint) describes header dependencies and loading.
 
-For guenomu branch integration, site patterns and phylogeny buffers, see [character models and likelihoods](characters.md#likelihood-and-parsimony) and the [reference likelihood audit](characters.md#likelihood-reference-audit). For tree collections and indexed deduplication see [trees](trees.md). Use [general phylogenetics](summaries.md) for consensus, support and credible sets and [inference](tree-search.md) for fitted distributions.
+For guenomu branch integration, site patterns and phylogeny buffers, see [character models and likelihoods](characters.md#likelihood-and-parsimony) and the [reference likelihood audit](characters.md#likelihood-reference-audit). For tree collections and indexed deduplication see [trees](trees.md). Use [general phylogenetics](summaries.md) for consensus, support and credible sets and [inference](tree-distributions.md) for fitted distributions.
 
 For an MCMC implementation, use the [proposal probabilities](moves.md#proposal-representations-and-exact-reverse-accounting) to calculate the Hastings ratio. Keep the control parser, posterior hierarchy, chain state and checkpoints in the application.
 
@@ -281,9 +281,25 @@ See [trees](trees.md) for stable IDs, construction and validation, [discrete cha
 
 ## Public API naming and migration
 
-### Extensions after 0.5.0
+### Moving to 0.6.0
 
-Existing target names, opaque tree layouts and enum values remain stable. The additional [linkages](graphs.md#additional-linkage-rules) and [Zstandard format](files.md#compressed-streams) extend public enums. Update exhaustive switches when recompiling. Clean end of input from `crpx_file_getline()` still returns NOT_FOUND and now leaves the thread's last error and callback untouched. Check read status directly.
+Rebuild clients using General phylogenetics, Gene and species trees or Inference. Their shared-library ABI advances to 3 because of public structure and function changes. Core retains ABI 0 and Runtime retains ABI 2. The existing build targets, umbrella headers, tree layout and logical rooting conventions remain available. Use a clean installation prefix to avoid obsolete headers.
+
+| Previous API | Replacement |
+| --- | --- |
+| `crpx_species_split_project()`, `crpx_species_splits_project()` | [`crpx_species_edge_projection()` and `crpx_species_splitset_projection()`](paralogs.md#species-splits). Drop the shared-species policy. Use `crpx_species_projection`, its shared `present` mask and each row’s `side`. Free with `crpx_species_projection_free()`. |
+| `amalgamation.h`, `treespace_sampling.h` | Include [`tree_distribution.h`](tree-distributions.md) or `inference.h`. One `crpx_tree_summary` owns the observations, marginal weights and binary divisions. Free with `crpx_tree_summary_free()`. |
+| `crpx_treespace_distribution_new()` | `crpx_tree_summary_new()` for linear factors or `crpx_tree_summary_new_from_log_factors()` for logs. Query `crpx_tree_summary_entries()`, `crpx_tree_summary_is_rooted()` and `crpx_tree_summary_has_ccp()`. |
+| `crpx_amalgamation_new()`, `crpx_amalgamation_new_weighted()` | `crpx_tree_summary_new_from_mapped_trees()` takes multiplicities and weights in adjacent arguments. Set at least one to NULL. It accepts unrooted and unresolved trees. Check `crpx_tree_summary_has_ccp()` before using CCP. |
+| `crpx_amalgamation_clade_*`, `crpx_amalgamation_split*` | `crpx_tree_summary_component()` and `crpx_tree_summary_division()`. Use `crpx_tree_summary_component_count()`, `crpx_tree_summary_taxa()`, `crpx_tree_summary_sample_count()` and `crpx_tree_summary_total_weight()` for totals. |
+| `crpx_treespace_distribution_*` sampling and evaluation | `crpx_tree_distribution_sample()`, `crpx_tree_distribution_log_probability()` and `crpx_tree_distribution_entry_probability()`. Use `CRPX_TREE_SAMPLE_*`, `crpx_tree_sample_mode` and `crpx_tree_sampling_options_init()`. |
+| `crpx_amalgamation_sample()`, `crpx_amalgamation_log_probability()` | Use `CRPX_TREE_SAMPLE_CCP` for draws. For repeated mapped scoring use `crpx_tree_ccp_log_probability_oriented()` with `crpx_tree_ccp_workspace_*`. Generated combinations follow the same factorisation. The order of random draws can change. |
+| `CRPX_SUMMARY_MAJORITY` | Choose `CRPX_SUMMARY_EXTENDED` explicitly. Enum value zero is invalid. To reproduce a majority-only tree from complete observations, assemble the features with support strictly above 0.5. |
+| `crpx_representative_options` | Zero-initialise all fields, then set [`medoid_distance`](summaries.md#medoids-and-distance-choice). Select `CRPX_MEDOID_RF` to retain RF without a warning. |
+| `masses[i]`, `covered_mass` | Use `scores[i]` for the [method-specific count or frequency](summaries.md#sets-of-trees) and `coverage` for the combined relative frequency. MAPminer has overlapping groups and sets coverage to NaN. |
+| `leading_mass`, `retained_mass` in summary diagnostics | `leading_frequency`, `coverage`. The credible-set threshold is cumulative coverage. The MAPminer threshold applies to one topology. |
+
+The additional [linkages](graphs.md#additional-linkage-rules) and [Zstandard format](files.md#compressed-streams) extend public enums. Update exhaustive switches when recompiling. Clean end of input from `crpx_file_getline()` still returns NOT_FOUND and now leaves the thread's last error and callback untouched. Check read status directly.
 
 ### Moving to 0.5.0
 
@@ -349,7 +365,7 @@ To obtain just the independent minima, call `crpx_dli_reconcile()`. If you need 
 
 ## Development roadmap
 
-Compare [landmark selection](graphs.md#nearest-neighbours-and-landmarks) with external references in genefam-dist, length-stratified anchors in Cumaru, PDA and itauba. Evaluate canopy clustering, Kohonen maps and landmark multidimensional scaling for large tree samples. Measure representation error against full distances. Test whether subsampling preserves low-mass modes and the rankings of representative trees.
+Compare [landmark selection](graphs.md#nearest-neighbours-and-landmarks) with external references in genefam-dist, length-stratified anchors in Cumaru, PDA and itauba. Evaluate canopy clustering, Kohonen maps and landmark multidimensional scaling for large tree samples. Measure representation error against full distances. Test whether subsampling preserves rare modes and the rankings of representative trees.
 
 Compare direct NJ*/BioNJ* reconstruction of incomplete matrices with masked-pair imputation and observed-pair least squares. Test noisy, non-additive distances and clade-specific patterns of gene absence. Evaluate OLS minimum-evolution rearrangements and balanced SPR beyond the current NNI search. Species-tree search over projected splits and ASTRAL-Pro quartet classes remains separate from scoring.
 
@@ -373,13 +389,15 @@ Develop supertree methods for combining multiple tree spaces with different taxo
 
 Binary MAST/KAST now use validated polynomial pair dynamic programmes, with full enumeration retained for small inputs. Extend the polynomial implementation to multifurcating bounded-degree trees, which currently use a bounded exponential fallback. Preserve exactness and work-budget reporting. MAPminer now has a reproducible multistart exchange fallback for large layers; stronger searches and improved bounds could reduce missed pruning optima without claiming exhaustive recovery.
 
-The quartet estimator now performs NNI reconstruction beyond observed candidates. Broader search, stronger bounds or a certified exact solver remain possible additions. Weighted medoids retain quadratic pairwise distances; scalable alternatives should preserve mass and tie semantics.
+The quartet estimator now performs NNI reconstruction beyond observed candidates. Broader search, stronger bounds or a certified exact solver remain possible additions. Weighted medoids retain quadratic pairwise distances; scalable alternatives should preserve observation weights and tie rules.
 
 Pendant-anchor compactness is degenerate: each common reference tip gives a bijection between unrooted splits and oriented clades. A different objective or an explicitly defined family of internal-root placements is needed for a more informative treespace rooting criterion. A computational criterion alone does not establish a biological root.
 
 Consider sparse HyperLogLog and bias correction, spaced seeds, exact k-mer encodings above 32 bases, suffix-tree node queries, indexed GFF3 overlaps, ontology and Parent checks, Target/Gap alignment semantics and explicit equality constraints for zero-duration trait branches.
 
 ### Probability and interpretation limits
+
+Compare [CCD1 and greedy split sampling](tree-distributions.md) with CCD0, sister-conditioned CCD2 and maximum-entropy fits for feasible marginal frequencies. For partial species splits, study how to generate complete candidates and how missingness affects support denominators. Compare the unrooted shared-path distance with existing path and quartet distances on repeated tree samples.
 
 Compatible-split and quartet-guided generative modes are stochastic greedy constructions with no exact topology-density evaluator. Do not use an undocumented construction-order probability as a Metropolis–Hastings proposal density. Root-marginalised distributions, branch-length uncertainty/node-age summaries and explicit adaptive-MCMC policies require separate mathematical definitions and validation. Conditional mean edge weights and fixed-topology OLS are now optional APIs in tree_lengths.h; they do not define a generative length distribution.
 

@@ -30,15 +30,15 @@ test_spr_LDADD = ../src/libcurupixa_gene_species.la $(LDADD)
 test_reconciliation_LDADD = ../src/libcurupixa_gene_species.la $(LDADD)
 endif
 if BUILD_INFERENCE
-check_PROGRAMS += test_summary_review test_treespace_sampling test_amalgamation test_inference test_tree_search test_tree_priors test_clocks
+check_PROGRAMS += test_summary_review test_tree_distribution test_ccp test_inference test_tree_search test_tree_priors test_clocks
 test_clocks_LDADD = ../src/libcurupixa_inference.la $(LDADD)
 test_tree_priors_LDADD = ../src/libcurupixa_inference.la $(LDADD)
 test_tree_search_LDADD = ../src/libcurupixa_inference.la $(LDADD)
-test_amalgamation_LDADD = ../src/libcurupixa_inference.la $(LDADD)
+test_ccp_LDADD = ../src/libcurupixa_inference.la $(LDADD)
 test_inference_LDADD = ../src/libcurupixa_inference.la $(LDADD)
 endif
 endif
 TESTS = $(check_PROGRAMS)
 
-test_treespace_sampling_LDADD = ../src/libcurupixa_inference.la $(LDADD)
+test_tree_distribution_LDADD = ../src/libcurupixa_inference.la $(LDADD)
 test_summary_review_LDADD = ../src/libcurupixa_inference.la $(LDADD)
