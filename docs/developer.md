@@ -366,6 +366,7 @@ To obtain just the independent minima, call `crpx_dli_reconcile()`. If you need 
 ## Development roadmap
 
 Compare [landmark selection](graphs.md#nearest-neighbours-and-landmarks) with external references in genefam-dist, length-stratified anchors in Cumaru, PDA and itauba. Evaluate canopy clustering, Kohonen maps and landmark multidimensional scaling for large tree samples. Measure representation error against full distances. Test whether subsampling preserves rare modes and the rankings of representative trees.
+The "reference tip" used in unrooted versions of `crpx_tree_cophenetic_length_distance()` and others may be used in rogue taxa and PDA, since we can use some information about them to rank taxa. 
 
 Compare direct NJ*/BioNJ* reconstruction of incomplete matrices with masked-pair imputation and observed-pair least squares. Test noisy, non-additive distances and clade-specific patterns of gene absence. Evaluate OLS minimum-evolution rearrangements and balanced SPR beyond the current NNI search. Species-tree search over projected splits and ASTRAL-Pro quartet classes remains separate from scoring.
 

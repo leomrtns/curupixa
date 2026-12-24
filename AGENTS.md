@@ -1,5 +1,7 @@
-# Working on Curupixa
-Keep this as the only agent-instruction file. Be concise and improve existing files before adding guides, audits or checklists. The user has repeatedly requested fewer files, simple paths and documentation organised by public headers and build targets. Do not copy personal information or copyrighted material into the repository.
+Keep this as the only agent-instruction file. 
+Be concise and improve existing files before adding guides, audits or checklists. 
+We must strive to have fewer files, simple paths and documentation organised by public headers and build targets. 
+Do not copy personal information or copyrighted material into the repository.
 
 Read relevant headers and code before editing. Keep unfinished ideas in `docs/developer.md` and read its roadmap when resuming work. Preserve surrounding conventions; C uses two-space indentation and roughly 120 columns.
 ## Documentation and comments
@@ -47,3 +49,8 @@ testing.
 Measure against saved inputs and baseline outputs. Retain significant gains with readable code and acceptable memory; save timings, allocations, correctness checks and limitations beside the experiment. Preserve baselines and keep benchmark dependencies optional.
 
 Run appropriate functional tests and installed-consumer checks when needed. CI handles portability; formatting/include-graph tools are optional. Preserve licence notices and provenance. Ask before system-wide changes, showing the command. Summarise outcomes without creating another report unless requested.
+## Coding structure: compact, shallow hierarchies
+Organise code, dependencies, documentation and comments around a clear hierarchy.
+1. Give each concept one primary home. Avoid cycles, duplication and unnecessary cross-links. Allow shared dependencies and direct references to related concepts.
+2. Aim for at most four children per node. When adding more, reconsider the grouping. Avoid artificial subdivisions created solely to meet this target.
+3. Keep documentation within four levels where practical. Increase technical detail with depth. Make every level independently informative and its children easy to discover.
