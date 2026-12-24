@@ -12,10 +12,22 @@ All implemented methods require technical and academic documentation: purpose, a
 Maintain the manual’s component → chapter structure when moving or adding APIs. Give each target a short guide, describe it on the capability map and mirror the same parents and order in the sidebar, linking each page exactly once and leaving internal headings on their page.
 
 Cover every public capability in the manual. Let readers use one section independently, with a tested example from setup to interpreting the output. Keep local contents links on the page. Label departures to other chapters and list related entry points where readers will look for them, including specialised adapters.
+Some concepts that may require more technical detail can go into a lower-level in the documentation hierarchy, separate
+from the main documentation (like an appendix in a book, there should be only a few such documents, even if large). This technical requirement may be due to novelty, extensive benchmarking, or complexity of the concept. 
 
 Keep each capability within a few links of its component on the documentation map, with tested examples and references nearby, future plans in the roadmap and a blank line after every Markdown table.
 
 Simplifying documentation means consolidating information while preserving scientific substance. Before deleting or merging documentation, compare it with the replacement and verify that important API contracts, algorithm descriptions, references and figures survive in clearly identified locations. Do not claim complete coverage without checking implemented methods against their documentation.
+
+Write the main documentation primarily for downstream developers, enabling them to find and use individual capabilities
+with minimal reading. Preserve deeper technical and scientific knowledge for Curupixá maintainers (as an appendix in a
+bok), including insights from development discussions, design rationale, mathematical derivations, alternative algorithms, references and
+benchmark findings. 
+
+Where novelty, complexity or extensive analysis warrants further detail,
+consolidate this material into a few substantial appendices, linked from the
+relevant sections and optional for ordinary API use.
+Preserve the reasons behind implementation decisions, including why promising alternatives were adopted, rejected or deferred.
 ### Technical and academic writing
 Use UK English and natural, plain, precise academic prose in documentation and comments. Explain mechanisms and relationships with concrete verbs and consistent technical terms. Prefer readability to compressed information density. Define the units, denominator and scope of every reported score or threshold, distinguishing counts, weights, relative frequencies and cumulative coverage. Develop one main idea per paragraph; retain explanatory connections and examples that help readers understand. Preserve the author's terminology, structure and voice unless a change is necessary.
 
@@ -52,7 +64,7 @@ Measure against saved inputs and baseline outputs. Retain significant gains with
 
 Run appropriate functional tests and installed-consumer checks when needed. CI handles portability; formatting/include-graph tools are optional. Preserve licence notices and provenance. Ask before system-wide changes, showing the command. Summarise outcomes without creating another report unless requested.
 ## Coding structure: compact, shallow hierarchies
-Organise code, dependencies, documentation and comments around a clear hierarchy.
+Organise code, dependencies, documentation and comments around a clear shallow tree hierarchy.
 1. Give each concept one primary home. Avoid cycles, duplication and unnecessary cross-links. Allow shared dependencies and direct references to related concepts.
 2. Aim for at most four children per node. When adding more, reconsider the grouping. Avoid artificial subdivisions created solely to meet this target.
 3. Keep documentation within four levels where practical. Increase technical detail with depth. Make every level independently informative and its children easy to discover.
