@@ -144,9 +144,32 @@ check_bme_moves (void)
   crpx_distance_matrix_free (d);
 }
 
+static void
+diversity (void)
+{
+  crpx_tree *tree;
+  double loss[12];
+  OK (crpx_tree_from_newick ("[&R](((A:2):1,B:3):4,C:5):900;", &tree, NULL));
+  OK (crpx_tree_tip_diversity_loss (tree, CRPX_LENGTHS_REQUIRE, loss, 12));
+  near (loss[tip (tree, "A")], 3);
+  near (loss[tip (tree, "C")], 5);
+  OK (crpx_tree_unroot (tree));
+  OK (crpx_tree_tip_diversity_loss (tree, CRPX_LENGTHS_REQUIRE, loss, 12));
+  near (loss[tip (tree, "A")], 3);
+  near (loss[tip (tree, "C")], 9);
+  crpx_tree_free (tree);
+  OK (crpx_tree_from_newick ("[&U](A,B);", &tree, NULL));
+  assert (crpx_tree_tip_diversity_loss (tree, CRPX_LENGTHS_REQUIRE, loss, 12) == CRPX_ERROR_NOT_FOUND);
+  OK (crpx_tree_tip_diversity_loss (tree, CRPX_LENGTHS_UNIT_IF_ABSENT, loss, 12));
+  near (loss[tip (tree, "A")], 1);
+  near (loss[tip (tree, "B")], 1);
+  crpx_tree_free (tree);
+}
+
 int
 main (void)
 {
+  diversity ();
   check_bme_moves ();
   evolution ();
   crpx_tree *t = NULL, *scaled = NULL, *fitted = NULL;

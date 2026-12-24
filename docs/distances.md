@@ -12,7 +12,7 @@ Choose a distance by the relationships or lengths that matter to the comparison.
 | [Split RF and assignment](#choosing-a-distance) | [bipartition.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/bipartition.h), [splitset_distances.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/splitset_distances.h) | `crpx_splitset_from_tree()`, `crpx_splitset_compare()` |
 | [Approximate dSPR](#greedy-dspr-and-hdist-conventions) | [spr_distance.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/spr_distance.h) | `crpx_tree_spr_distance()`, `crpx_spr_compare_packed()` |
 | [Triplets and quartets](#ordinary-quartet-comparisons) | [quartet_distance.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/quartet_distance.h), [triplet_distance.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/triplet_distance.h) | `crpx_tree_quartet_distance()`, `crpx_tree_triplet_distance()` |
-| [Tanglegrams](#tanglegrams-with-unequal-sizes) | [tanglegram.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tanglegram.h) | `crpx_tanglegram_optimise()` |
+| [Tanglegrams and rogue taxa](tanglegrams.md) | [tanglegram.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tanglegram.h) | `crpx_tanglegram_optimise()` |
 | [Linkage, UPGMA, NJ and BioNJ](#distance-based-construction) | [upgma.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/upgma.h) | `crpx_tree_upgma()`, `crpx_tree_neighbour_joining()`, `crpx_tree_bionj()` |
 
 ```c
@@ -193,13 +193,7 @@ Preparation uses an ancestry index and costs $O(V\log V+N^2\log V)$ time and $O(
 
 ## Tanglegrams with unequal sizes
 
-`crpx_tanglegram_workspace_new()` snapshots two rooted ordered trees and an array of explicit tip links. The trees may have different numbers of tips. Unlinked tips, multiple links sharing a tip and multifurcations are supported. Duplicate links retain their multiplicity. Links sharing either endpoint do not cross. These rules permit several gene copies to link to one species without expanding the species tree merely to draw or score those links.
-
-`crpx_gene_species_tanglegram_new()` in the gene/species library prepares one link per gene copy from the explicit species map and calls the same general constructor. Species without gene copies remain unlinked.
-
-`crpx_tanglegram_optimise()` changes child orders on both sides while preserving the supplied rooted subtrees. It first tries improving swaps, then enumerates child permutations while the caller's evaluation budget remains. A Fenwick counter counts crossings in $O(V+E\log L)$ per evaluation, where $V$ is the combined node count, $E$ the number of links and $L$ the second tree's leaf count. Repeated optimisation reuses all storage; input trees are neither retained nor changed.
-
-The search space is the product of child-degree factorials, so exhaustive minimisation is expensive. Set `max_evaluations=0` to request exhaustive search. A positive limit returns the best orders found within that budget. `result.exact` is true only after exhaustive completion or attainment of zero crossings. Otherwise the returned count is an upper bound on the minimum. The result arrays contain every tip, including unlinked ones, and remain valid until the next call or workspace destruction. The supplied storage roots determine the permitted embeddings; root selection is a separate problem.
+A [tanglegram](tanglegrams.md) links tips on two trees. Use `crpx_tanglegram_optimise()` to minimise crossings and `crpx_tanglegram_crossing_fraction()` to divide by the number of link pairs with distinct endpoints on both sides. Distinct trees can share a leaf order and have zero crossings. The [taxon diagnostics](tanglegrams.md#which-tips-to-remove) distinguish incident crossings, the minimum number of deletions and the improvement after reoptimisation.
 
 ## Distance-based construction
 

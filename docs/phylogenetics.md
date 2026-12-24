@@ -4,15 +4,21 @@
 
 Include [`<curupixa/phylogenetics.h>`](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/phylogenetics.h) and link `curupixa::phylogenetics`. This component also includes [Core](core.md) and [Runtime](runtime.md).
 
-## Tree structure and comparison
+## Tree structure and rearrangement
 
 | Topic | Methods |
 | --- | --- |
 | [Trees and collections](trees.md) | Newick, NEXUS, rooting declarations, validation, traversal, node IDs, weighted samples |
-| [Roots and branch lengths](rooting.md) | Rerooting, midpoint, minimum variance, MAD, normalisation, split means, OLS and NNLS |
-| [Tree distances and reconstruction](distances.md) | RF, dSPR, assignment, branch scores, path and cophenetic distances (rooted and unrooted), triplets, quartets, tanglegrams, single and complete linkage, UPGMA, NJ, BioNJ and balanced minimum evolution |
-| [Consensus and representative trees](summaries.md) | Extended consensus, empirical and CCD1 MAP, MCC, HIPSTR, quartet search, medoid distances, credible sets, MAST, KAST and MAPminer |
+| [Roots and branch lengths](rooting.md) | Rerooting, midpoint, minimum variance, MAD, normalisation, tip diversity loss, split means, OLS and NNLS |
 | [Sampling, tree moves and trial likelihoods](moves.md) | Random histories, resolution, NNI, SPR, proposal probabilities, rollback and incremental likelihood |
+
+## Comparison and summary
+
+| Topic | Methods |
+| --- | --- |
+| [Tree distances and reconstruction](distances.md) | RF, dSPR, assignment, branch scores, path and cophenetic distances (rooted and unrooted), triplets, quartets, single and complete linkage, UPGMA, NJ, BioNJ and balanced minimum evolution |
+| [Tanglegrams and rogue taxa](tanglegrams.md) | Order linked tips, count crossings, rank taxa and find minimum removals, including many-to-one maps |
+| [Consensus and representative trees](summaries.md) | Extended consensus, empirical and CCD1 MAP, MCC, HIPSTR, quartet search, medoid distances, credible sets, MAST, KAST and MAPminer |
 
 ## Data and models
 

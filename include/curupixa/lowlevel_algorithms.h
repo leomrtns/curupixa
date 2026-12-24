@@ -2,7 +2,7 @@
  * Copyright (C) 2019-2026 Leonardo de Oliveira Martins
  * SPDX-License-Identifier: MIT */
 /*! \file lowlevel_algorithms.h
-   \brief Solve assignment and edit-distance problems used by tree and sequence comparisons. */
+   \brief Assignment, subsequence and edit-distance algorithms for tree and sequence comparisons. */
 #ifndef CURUPIXA_LOWLEVEL_ALGORITHMS_H
 #define CURUPIXA_LOWLEVEL_ALGORITHMS_H
 #include <stdbool.h>
@@ -12,6 +12,17 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+/*! Recover one longest strictly increasing subsequence in O(n log n). Supply n slots for its original zero-based indices,
+   and two separate scratch arrays of n slots (tails and previous). All arrays may be NULL at n=0. Equal keys keep the
+   earlier tail. The input is unchanged. */
+crpx_status crpx_longest_increasing_subsequence (const size_t *keys, size_t n, size_t *indices, size_t *length,
+                                                 size_t *tails, size_t *previous);
+
+/*! Longest subsequence of intervals in input order with upper[i] <= lower[j] between successive selected
+   indices i,j. Each lower bound must be <= its upper bound. Same scratch and complexity as the strict LIS. */
+crpx_status crpx_longest_ordered_intervals (const size_t *lower, const size_t *upper, size_t n, size_t *indices,
+                                           size_t *length, size_t *tails, size_t *previous);
 
 /* Rectangular minimum-cost assignment; rows <= columns. Finite, non-negative row-major costs. Outputs one column per row and the total.
    Input is unchanged; temporary storage O(rows+columns), time O(rows^2*columns). */

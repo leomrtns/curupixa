@@ -118,6 +118,13 @@ test_splits (void)
   assert (crpx_tanglegram_optimise (tanglegram, 100, &ordered) == CRPX_OK);
   assert (ordered.exact && !ordered.crossings && ordered.first_leaves == 5 && ordered.second_leaves == 4);
   crpx_tanglegram_workspace_free (tanglegram);
+  crpx_tanglegram_tree *reference;
+  assert (crpx_tanglegram_tree_new (a, &reference) == CRPX_OK);
+  assert (crpx_tanglegram_workspace_new_against (b, reference, mapping, &tanglegram) == CRPX_OK);
+  assert (crpx_tanglegram_optimise (tanglegram, 100, &ordered) == CRPX_OK);
+  assert (ordered.exact && !ordered.crossings);
+  crpx_tanglegram_workspace_free (tanglegram);
+  crpx_tanglegram_tree_free (reference);
   assert (crpx_gene_species_splitsets (b, a, mapping, &x, &y) == CRPX_OK);
   for (size_t repeat = 0; repeat < 5; repeat++) assert (crpx_splitset_compare (x, y, &rf, NULL) == CRPX_OK && rf == 0);
   crpx_splitset_free (x);

@@ -9,12 +9,14 @@
     - [Context and logging](context.md)
     - [Random generators, iterators and bits](generators.md)
   - [General phylogenetics](phylogenetics.md)
-    - Tree structure and comparison
+    - Tree structure and rearrangement
       - [Trees and collections](trees.md)
       - [Roots and branch lengths](rooting.md)
-      - [Tree distances and reconstruction](distances.md)
-      - [Consensus and representative trees](summaries.md)
       - [Sampling, tree moves and trial likelihoods](moves.md)
+    - Comparison and summary
+      - [Tree distances and reconstruction](distances.md)
+      - [Tanglegrams and rogue taxa](tanglegrams.md)
+      - [Consensus and representative trees](summaries.md)
     - Data and models
       - [Sequences, annotations and files](sequences.md)
       - [Discrete character models](characters.md)

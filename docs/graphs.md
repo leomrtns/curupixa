@@ -9,7 +9,7 @@ Use row-major costs to pair objects, a graph for explicit edges or a distance ge
 | [Complete missing pairs](#incomplete-distances) | [distance_matrix.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/distance_matrix.h) | `crpx_distance_matrix_complete()` |
 | [Centroids and exemplars](#centroids-and-exemplars) | [partition.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/partition.h) | `crpx_kmeans_run()`, `crpx_kmeans_bisect()`, `crpx_affinity_propagation()` |
 | [Nearest neighbours and landmarks](#nearest-neighbours-and-landmarks) | [neighbours.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/neighbours.h) | `crpx_queue_new()`, `crpx_neighbours_scan()`, `crpx_landmark_row()` |
-| [Minimum-cost pairing](#assignment) | [assignment.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/assignment.h), [lowlevel_algorithms.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/lowlevel_algorithms.h) | `crpx_assignment_jv()`, `crpx_assignment_solve()` |
+| [Minimum-cost pairing](#assignment) · [Ordered subsequences](#ordered-subsequences) | [assignment.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/assignment.h), [lowlevel_algorithms.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/lowlevel_algorithms.h) | `crpx_assignment_jv()`, `crpx_assignment_solve()` |
 | [Cached pair queries](#distance-callbacks) | [distance_generator.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/distance_generator.h) | `crpx_distance_generator_new()`, `crpx_distance_generator_get()` |
 | [Paths and spanning forests](#shortest-paths-and-spanning-forests) | [graph.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/graph.h) | `crpx_graph_new()`, `crpx_dijkstra()`, `crpx_prim()`, `crpx_kruskal()` |
 | [Binary merges and linkage](#binary-merges-and-linkage) | [distance_matrix.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/distance_matrix.h), [dendrogram.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/dendrogram.h) | `crpx_dendrogram_new()`, `crpx_dendrogram_merges()`, `crpx_dendrogram_new_from_mst()` |
@@ -24,6 +24,26 @@ Use row-major costs to pair objects, a graph for explicit edges or a distance ge
 A cached generator uses a quadratic pointer index and allocates each pair's vector at first use. Uncached queries reuse one vector. Use `crpx_distance_generator_get_all()` for a complete vector and `crpx_distance_generator_reset()` when the underlying data change. Access, including the callback, is serialised. Calling back into the same generator would deadlock. Keep the data alive until all uses finish and release with `crpx_distance_generator_free()`.
 
 Give each calculation its own workspace and iterators. Concurrent readers may share graphs and completed results. Independent generators can run concurrently if their callback data allow it. Constructors set output pointers to `NULL` on failure. Release each result with its matching destructor.
+
+## Ordered subsequences
+
+Use [lowlevel_algorithms.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/lowlevel_algorithms.h) for sequences of integer ranks. `crpx_longest_increasing_subsequence()` returns indices of a longest strictly increasing subsequence. `crpx_longest_ordered_intervals()` takes inclusive lower and upper bounds instead. It selects indices in input order such that every selected interval ends at or before the next one begins. Point intervals permit ties.
+
+```c
+#include <curupixa/core.h>
+
+crpx_status retain_order (size_t indices[8], size_t *length)
+{
+  /* The selected values 1, 3, 4, 5, 7, 8 have original indices 0, 1, 2, 4, 5, 6. */
+  const size_t rank[] = {1, 3, 4, 2, 5, 7, 8, 6};
+  size_t tails[8], previous[8];  /* Reuse these arrays for other sequences of up to eight values. */
+  return crpx_longest_increasing_subsequence (rank, 8, indices, length, tails, previous);
+}
+```
+
+Supply three separate arrays of $n$ entries for indices and scratch. The search keeps the smallest possible final value for each attainable length. Binary search finds the longest prefix a new item can extend. A predecessor index recovers one witness. For intervals, compare the new lower bound with preceding upper bounds and retain the smaller ending position for each length. The exact calculation takes $O(n\log n)$ time and $O(n)$ caller-owned storage. Reversed intervals return `CRPX_ERROR_INVALID_ARGUMENT`.
+
+- Fredman (1975), *On computing the length of longest increasing subsequences*, describes the algorithmic basis of the increasing subsequence search. Curupixá extends the same rule to ordered intervals for [linked tips](tanglegrams.md#which-tips-to-remove).
 
 ## Assignment
 

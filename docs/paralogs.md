@@ -16,7 +16,7 @@ Include `<curupixa/gene_species_distances.h>` for explicitly mapped splitsets, R
 
 Use `crpx_gene_species_comparison_new()` to prepare both trees in copy order for path, branch and Kendall–Colijn distances. A species with several copies becomes a polytomy with zero-length terminal edges. Inspect `represented_species` and `total_species` for coverage. Release the pair with `crpx_gene_species_comparison_free()`.
 
-`crpx_gene_species_tanglegram_new()` links each gene tip to its mapped species. Pass the resulting workspace to [`crpx_tanglegram_optimise()`](distances.md#tanglegrams-with-unequal-sizes), then release it with `crpx_tanglegram_workspace_free()`.
+`crpx_gene_species_tanglegram_new()` links each gene tip to its mapped species. Pass the resulting workspace to [`crpx_tanglegram_optimise()`](tanglegrams.md), then release it with `crpx_tanglegram_workspace_free()`. For many families [prepare the species tree once](tanglegrams.md#one-reference-and-many-families). Select `CRPX_TANGLEGRAM_FIRST` to remove individual copies or `CRPX_TANGLEGRAM_SECOND` to remove a species and all its incident links.
 
 ## Paralogy-aware quartet objective
 

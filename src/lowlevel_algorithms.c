@@ -149,3 +149,47 @@ crpx_string_common_prefix (const char *a, const char *b)
   while (a[count] && a[count] == b[count]) ++count;
   return count;
 }
+
+/* A smaller tail of the same length leaves more options for later extensions. Keep predecessor
+   indices so replacing a tail never destroys an earlier witness (Fredman, 1975). */
+static crpx_status
+longest_chain (const size_t *keys, const size_t *ends, size_t n, size_t *indices, size_t *length, size_t *tails,
+               size_t *previous)
+{
+  if (!length || (n && (!keys || !indices || !tails || !previous)))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  size_t used = 0;
+  for (size_t i = 0; i < n; ++i) {
+    if (ends && ends[i] < keys[i]) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+    size_t lo = 0, hi = used;
+    while (lo < hi) {
+      size_t mid = lo + (hi - lo) / 2;
+      if (ends ? ends[tails[mid]] <= keys[i] : keys[tails[mid]] < keys[i]) lo = mid + 1;
+      else hi = mid;
+    }
+    /* An interval can extend a shorter chain while leaving a worse end than the current witness. */
+    if (lo < used && (ends ? ends[tails[lo]] <= ends[i] : keys[tails[lo]] == keys[i])) continue;
+    previous[i] = lo ? tails[lo - 1] : SIZE_MAX;
+    tails[lo] = i;
+    if (lo == used) ++used;
+  }
+  if (used) {
+    size_t last = tails[used - 1];
+    for (size_t i = used; i; last = previous[last]) indices[--i] = last;
+  }
+  *length = used;
+  return CRPX_OK;
+}
+
+crpx_status
+crpx_longest_increasing_subsequence (const size_t *keys, size_t n, size_t *indices, size_t *length, size_t *tails,
+                                     size_t *previous)
+{ return longest_chain (keys, NULL, n, indices, length, tails, previous); }
+
+crpx_status
+crpx_longest_ordered_intervals (const size_t *lower, const size_t *upper, size_t n, size_t *indices, size_t *length,
+                                size_t *tails, size_t *previous)
+{
+  if (n && !upper) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  return longest_chain (lower, upper, n, indices, length, tails, previous);
+}

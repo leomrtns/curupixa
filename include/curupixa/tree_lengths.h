@@ -19,6 +19,12 @@ typedef struct crpx_tree_length_model crpx_tree_length_model;
 /* Defaults: normalise observations, reject missing lengths. UNIT_IF_ABSENT explicitly uses one per stored non-root edge only when ALL such
    edges lack lengths, with INFO diagnostic; partial annotations remain errors. Root stem is never a metric edge. */
 void crpx_tree_length_options_init (crpx_tree_length_options *options);
+/*! For each tip calculate the decrease in phylogenetic diversity on removing it. Write one value per node ID
+   (zero at internal nodes). Rooted diversity connects tips to the biological root. Unrooted diversity spans the tips
+   alone. Exclude stems. Require complete nonnegative lengths, or explicitly select unit fallback for wholly absent
+   lengths (one unit across both halves of an unrooted degree-two storage root). O(nodes) time and scratch. */
+crpx_status crpx_tree_tip_diversity_loss (const crpx_tree *tree, crpx_tree_length_policy missing,
+                                          double *loss, size_t capacity);
 /* Explicitly replace all non-root edges by a finite nonnegative constant, retaining the root stem and other metadata in a copy. For
    topology-only observations, length=1 supplies unit weights before a length-requiring analysis. Existing edge weights are replaced only by
    this explicit request, never by a fallback hidden inside scoring. O(nodes) work/storage; failure sets out=NULL. */

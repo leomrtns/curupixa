@@ -5,6 +5,7 @@
 #endif
 #include "global/global_variable.h"
 #include "likelihood.h"
+#include "tanglegram.h"
 #include "random_stream.h"
 #include "stochastic_mapping.h"
 #include <assert.h>
@@ -187,9 +188,41 @@ calculate (void *argument)
   return NULL;
 }
 
+/* Exercise concurrent searches and rebinding on the same immutable topology. */
+static void *
+compare_orders (void *data)
+{
+  const crpx_tanglegram_tree *shared = data;
+  crpx_tanglegram_workspace *w = NULL;
+  crpx_tanglegram_link links[] = {{2,2},{3,5},{5,3},{6,6}};
+  for (size_t i = 0; i < ITERATIONS; ++i) {
+    crpx_tanglegram_result r;
+    OK (crpx_tanglegram_workspace_bind (&w, shared, shared, links, 4));
+    OK (crpx_tanglegram_optimise (w, 0, &r));
+    assert (r.exact && r.crossings == 1);
+  }
+  crpx_tanglegram_workspace_free (w);
+  return NULL;
+}
+
+static void
+test_shared_tree (void)
+{
+  crpx_tree *tree;
+  crpx_tanglegram_tree *shared;
+  OK (crpx_tree_from_newick ("[&R]((A,B),(C,D));", &tree, NULL));
+  OK (crpx_tanglegram_tree_new (tree, &shared));
+  crpx_tree_free (tree);
+  pthread_t threads[WORKERS];
+  for (size_t i = 0; i < WORKERS; ++i) assert (!pthread_create (threads + i, NULL, compare_orders, shared));
+  for (size_t i = 0; i < WORKERS; ++i) assert (!pthread_join (threads[i], NULL));
+  crpx_tanglegram_tree_free (shared);
+}
+
 int
 main (void)
 {
+  test_shared_tree ();
   test_error_isolation ();
   test_shared_logger ();
   crpx_tree *tree;

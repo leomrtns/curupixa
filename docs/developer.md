@@ -22,7 +22,7 @@ Inference links Gene and species trees, which links General phylogenetics. Gener
 
 A tree records connectivity, optional names and optional lengths. Gene copies are ordinary distinct tips, so likelihood, parsimony, ancestral-state reconstruction and phylogenetic comparative methods can be applied to gene trees directly. An analysis requiring species membership receives that correspondence separately. No function attempts to infer whether a tree represents paralogs by inspecting its labels.
 
-The storage root provides an orientation for traversal. Unrooted RF, split comparisons and quartet comparisons ignore that orientation. Rooted reconciliation and rooted conditional clade models use the supplied root. For unrooted trees the [conditional clade model](tree-distributions.md#conditional-clade-probabilities) orients every tree at the same reference tip. Tanglegrams retain the supplied rooted subtrees when changing child order. General tree storage accepts multifurcations, unary vertices and absent lengths; each algorithm documents the narrower conditions required by its mathematics. DTL and CCD1 require binary inputs after orientation. Likelihood requires branch parameters, whereas the topology comparisons ignore lengths.
+The storage root provides an orientation for traversal. Unrooted RF, split comparisons and quartet comparisons ignore that orientation. Rooted reconciliation and rooted conditional clade models use the supplied root. For unrooted trees the [conditional clade model](tree-distributions.md#conditional-clade-probabilities) orients every tree at the same reference tip. [Tanglegrams](tanglegrams.md) retain rooted subtree blocks and allow circular orders with a movable cut on unrooted sides. General tree storage accepts multifurcations, unary vertices and absent lengths; each algorithm documents the narrower conditions required by its mathematics. DTL and CCD1 require binary inputs after orientation. Likelihood requires branch parameters, whereas the topology comparisons ignore lengths.
 
 ### Shared distances without duplicate implementations
 
@@ -281,6 +281,10 @@ See [trees](trees.md) for stable IDs, construction and validation, [discrete cha
 
 ## Public API naming and migration
 
+### Tanglegram search update
+
+Existing constructors, the result layout and the zero budget for exhaustive search remain available. Logically unrooted inputs now permit circular leaf orders. A positive budget counts the initial order, whole passes and search bounds. Recheck limits designed for individual swaps. Tied solutions and heuristic scores can change. See [search modes](tanglegrams.md#optimising-the-orders) and [measurements](tanglegrams.md#benchmark).
+
 ### Moving to 0.6.0
 
 Rebuild clients using General phylogenetics, Gene and species trees or Inference. Their shared-library ABI advances to 3 because of public structure and function changes. Core retains ABI 0 and Runtime retains ABI 2. The existing build targets, umbrella headers, tree layout and logical rooting conventions remain available. Use a clean installation prefix to avoid obsolete headers.
@@ -380,9 +384,9 @@ Consider a tree description function for bindings that need a common report of r
 
 ### Outstanding algorithms and scale limits
 
-For likelihood, assess site-rate mixtures, derivatives, shared-edge integration across sites and a possible [libPLL backend](https://github.com/xflouris/libpll-2) against the current analytic and four-state paths. Other candidates include multivariate trait diffusion, unrooted tanglegram optimisation and additional documented Sobol dimensions.
+For likelihood, assess site-rate mixtures, derivatives, shared-edge integration across sites and a possible [libPLL backend](https://github.com/xflouris/libpll-2) against the current analytic and four-state paths. Other candidates include multivariate trait diffusion and additional documented Sobol dimensions.
 
-Discuss rogue-taxon detection and pruning, including stability of consensus relationships and the effects of removing uncertain taxa. Discuss diversity-preserving taxon selection alongside this: phylogenetic-diversity analysis (including IQ-TREE's PDA mode) selects a requested number of taxa maximising retained total connecting-tree length. This PDA abbreviation is distinct from the proportional-to-distinguishable-arrangements topology prior. Define rooted versus unrooted retained length, missing-length policy, mandatory taxa, weights and approximation guarantees before implementing either objective; high diversity and low topological instability are different goals.
+Compare [tanglegram rankings](tanglegrams.md#ranking-a-tree-sample) against changes in consensus support after pruning. Assess sensitivity to tied orders and reference choice. Extend [single-tip losses](rooting.md#tip-diversity-loss) to joint selection of a diverse subset. Phylogenetic-diversity analysis (including IQ-TREE's PDA mode) selects a requested number of taxa maximising retained total connecting-tree length. This PDA abbreviation is distinct from the proportional-to-distinguishable-arrangements topology prior. Specify mandatory taxa, weights and approximation guarantees for joint selection. High diversity and low topological instability are different goals.
 
 Length-weighted counterparts of topology distances and DL/ILS/DTL reconciliation need explicit objectives and units before implementation. Do not infer an event cost from a branch length automatically. Existing weighted split/branch-score comparisons remain available. Compare tree-specific OLS algorithms against the [dense OLS and NNLS fits](rooting.md#fitting-a-fixed-topology) and investigate minimum-evolution topology search with OLS or BME scoring; consider Desper and Gascuel (2002), *Fast and accurate phylogeny reconstruction algorithms based on the minimum-evolution principle*, Journal of Computational Biology 9:687–705. Cluster-conditional fitting can already compose an assigned medoid's members into a weighted tree space; no fitting occurs during RF scoring or PAM optimisation.
 

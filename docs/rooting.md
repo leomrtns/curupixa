@@ -6,7 +6,7 @@
 
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
-| [Transform edges](#edge-transformations) · [Fit observed pairs](#incomplete-pair-observations) | [tree_lengths.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_lengths.h) | `crpx_tree_lengths_transform()`, `crpx_tree_length_model_new_from_observations()` |
+| [Tip diversity loss](#tip-diversity-loss) · [Transform edges](#edge-transformations) · [Fit observed pairs](#incomplete-pair-observations) | [tree_lengths.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_lengths.h) | `crpx_tree_lengths_transform()`, `crpx_tree_length_model_new_from_observations()` |
 | [Select an edge](#root-selection-from-branch-lengths) | [rooting.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/rooting.h) | `crpx_tree_root_midpoint()`, `crpx_tree_root_minvar()`, `crpx_tree_root_mad()` |
 | [Move the root](#rooting-inside-an-edge) | [tree.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree.h) | `crpx_tree_reroot()`, `crpx_tree_reroot_edge()` |
 | [Use a common reference](summaries.md#shared-rooting) | [treespace_rooting.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/treespace_rooting.h) | `crpx_tree_space_root_compact()` |
@@ -234,6 +234,16 @@ crpx_status fit_lengths (const crpx_tree_space *space, const crpx_tree *represen
 - Cavalli-Sforza and Edwards (1967), *Phylogenetic analysis: models and estimation procedures*, Evolution 21:550–570, doi:[10.1111/j.1558-5646.1967.tb03411.x](https://doi.org/10.1111/j.1558-5646.1967.tb03411.x): least-squares tree estimation.
 - [Desper and Gascuel (2002)](https://doi.org/10.1089/106652702761034136). Ordinary and balanced minimum-evolution tree searches.
 - [Linear algebra](numerics.md#linear-algebra) describes the full-rank pivoted QR solver used to fit lengths to a fixed topology.
+
+## Tip diversity loss
+
+`crpx_tree_tip_diversity_loss(tree, CRPX_LENGTHS_REQUIRE, loss, nodes)` returns the decrease in phylogenetic diversity when each tip is removed separately. Supply space for `crpx_tree_node_count(tree)` doubles. Read `loss[tip]` in the original length units. Internal entries are zero. Use this alongside a [rogue ranking](tanglegrams.md#ranking-a-tree-sample) to assess the diversity cost of excluding a taxon.
+
+Rooted diversity sums the lengths connecting the tips to the root, excluding the stem. An edge disappears when its only descendant tip disappears. Unrooted diversity sums the lengths connecting the tips to one another. An edge disappears when either side contains only the removed tip. In a two-tip unrooted tree each tip therefore accounts for the entire path. Losses from separate deletions need not add up to the loss from a joint deletion.
+
+Postorder accumulation gives each subtree’s tip count and the bitwise exclusive OR of its tip IDs. For a singleton the latter gives the tip ID directly. Applying exclusive OR with the whole tree’s value identifies a singleton on the opposite side. This handles unary paths and multifurcations in $O(V)$ time and storage for $V$ nodes. Require complete non-negative lengths or explicitly use `CRPX_LENGTHS_UNIT_IF_ABSENT` for a tree without lengths. The latter counts the halves of an unrooted degree-two storage root as one edge. Partial lengths return an error.
+
+- [Faith (1992)](https://doi.org/10.1016/0006-3207(92)91201-3) defines phylogenetic diversity using the lengths connecting the selected taxa.
 
 ## Edge transformations
 

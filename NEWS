@@ -1,3 +1,10 @@
+Unreleased — Tanglegrams and rogue taxa
+  Compare rooted and circular tip orders, share reference trees across families
+  and rank taxa by crossing contributions. Find noncrossing subsets, reoptimise
+  after removals and measure each tip's contribution to phylogenetic diversity.
+  A positive search budget now counts passes and bounds instead of individual
+  swaps. See docs/tanglegrams.md for methods, examples and measurements.
+
 Version 0.6.0 — Tree distributions, species projections and medoid distances
   Use one tree summary for consensus, CCD1 optimisation, topology probabilities
   and sampling. Supply bipartitions alone for compatible sampling and extended

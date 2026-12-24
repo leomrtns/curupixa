@@ -10,6 +10,7 @@
 #include "char_vector.h"
 #include "distance_matrix.h"
 #include "hashtable.h"
+#include "lowlevel_algorithms.h"
 
 #define OK(expression) assert ((expression) == CRPX_OK)
 
@@ -181,9 +182,24 @@ test_distances (void)
   crpx_species_distances_free (species);
 }
 
+static void
+subsequences (void)
+{
+  size_t n, indices[8], tails[8], previous[8];
+  const size_t keys[] = {1, 3, 4, 2, 5, 7, 8, 6};
+  OK (crpx_longest_increasing_subsequence (keys, 8, indices, &n, tails, previous));
+  assert (n == 6 && indices[3] == 4);
+  const size_t ties[] = {3, 3, 3, 1, 1, 2};
+  OK (crpx_longest_increasing_subsequence (ties, 6, indices, &n, tails, previous));
+  assert (n == 2 && indices[0] == 3 && indices[1] == 5);
+  OK (crpx_longest_increasing_subsequence (NULL, 0, NULL, &n, NULL, NULL));
+  assert (!n);
+}
+
 int
 main (void)
 {
+  subsequences ();
   test_bits ();
   test_strings ();
   test_map ();

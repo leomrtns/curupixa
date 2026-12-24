@@ -581,3 +581,67 @@ done:
   free (values);
   return CRPX_REPORT_STATUS (s);
 }
+
+/* A rooted edge disappears when its only descendant tip is removed. An unrooted
+   edge can also disappear through the complementary singleton. XOR recovers the
+   ID on either singleton side without storing descendant masks. */
+crpx_status
+crpx_tree_tip_diversity_loss (const crpx_tree *tree, crpx_tree_length_policy missing, double *loss, size_t capacity)
+{
+  if (!tree || !loss || (unsigned)missing > CRPX_LENGTHS_UNIT_IF_ABSENT)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  size_t n = crpx_tree_node_count (tree), tips = crpx_tree_leaf_count (tree);
+  if (!n) return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
+  if (capacity < n) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
+  bool unit;
+  double total;
+  crpx_status status = metric (tree, missing, &unit, &total);
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
+  if (n > SIZE_MAX / sizeof (double)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  crpx_tree_workspace *w = NULL;
+  status = crpx_tree_workspace_new (CRPX_TREE_WORKSPACE_TRAVERSAL, &w);
+  if (status == CRPX_OK) status = crpx_tree_workspace_refresh (w, tree);
+  if (status != CRPX_OK) {
+    crpx_tree_workspace_free (w);
+    return CRPX_REPORT_STATUS (status);
+  }
+  typedef struct {
+    uint32_t count;
+    crpx_node_id id;
+  } descendants;
+  descendants *below = calloc (n, sizeof (*below));
+  if (!below) {
+    crpx_tree_workspace_free (w);
+    return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+  }
+  bool rooted = crpx_tree_is_rooted (tree);
+  const crpx_node_id *post = crpx_tree_workspace_postorder (w);
+  crpx_node_id root = crpx_tree_root (tree);
+  for (size_t i = 0; i < n; ++i) {
+    crpx_node_id v = post[i];
+    if (!below[v].count) below[v] = (descendants){1, v};
+    if (v != root) {
+      crpx_node_id p = crpx_tree_parent (tree, v);
+      below[p].count += below[v].count;
+      below[p].id ^= below[v].id;
+    }
+  }
+  size_t degree = 0;
+  for (crpx_node_id c = crpx_tree_first_child (tree, root); c != CRPX_NODE_NONE; c = crpx_tree_next_sibling (tree, c))
+    ++degree;
+  memset (loss, 0, n * sizeof (*loss));
+  for (size_t i = 0; i < n; ++i) {
+    crpx_node_id v = post[i];
+    if (v == root || (!rooted && below[v].count == tips)) continue;
+    double length = !rooted && degree == 2 && crpx_tree_parent (tree, v) == root ? 0.5 : 1.0;
+    if (!unit) {
+      status = crpx_tree_branch_length (tree, v, &length);
+      if (status != CRPX_OK) break;
+    }
+    if (below[v].count == 1) loss[below[v].id] += length;
+    if (!rooted && below[v].count == tips - 1) loss[below[root].id ^ below[v].id] += length;
+  }
+  free (below);
+  crpx_tree_workspace_free (w);
+  return CRPX_REPORT_STATUS (status);
+}

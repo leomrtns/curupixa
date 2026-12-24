@@ -49,7 +49,7 @@ set(curupixa_runtime_sources
   src/global/internal_random_constants.c src/global/hash_functions.c src/global/random_number.c
   src/global/random_number_generators.c)
 set(curupixa_phylogenetics_sources
-  src/tree.c src/rooting.c src/quartet_distance.c src/tanglegram.c
+  src/tree.c src/rooting.c src/quartet_distance.c src/tanglegram.c src/tanglegram_rogues.c
   src/dtl.c src/alignment.c src/nexus_common.c src/gff3_format.c src/parsimony.c src/upgma.c
   src/newick_space.c src/spr_distance.c src/ancestry_index.c src/splitset_distances.c src/character_data.c
   src/character_analysis.c src/substitution_model.c src/likelihood.c src/likelihood_kernel_internal.c

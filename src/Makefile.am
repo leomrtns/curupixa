@@ -30,7 +30,7 @@ phylogenetics_headers = $(top_srcdir)/include/curupixa/rooting.h $(top_srcdir)/i
 phylogenetics_sources = rooting.c tree.c sequence_io.c dna.c minimum_evolution.c kmerhash.c sequence_hash.c \
   topology_distance.c topology_randomise.c alignment.c nexus_common.c gff3_format.c parsimony.c upgma.c newick_space.c \
   splitset_distances.c spr_distance.c ancestry_index.c character_data.c character_analysis.c substitution_model.c \
-  likelihood.c likelihood_kernel_internal.c continuous_traits.c reconstruction.c quartet_distance.c tanglegram.c dtl.c \
+  likelihood.c likelihood_kernel_internal.c continuous_traits.c reconstruction.c quartet_distance.c tanglegram.c tanglegram_rogues.c dtl.c \
   clock.c particle_weights.c sampling.c tree_comparison.c triplet_distance.c phylogenetic_regression.c \
   trait_association.c stochastic_mapping.c tip_correspondence.c
 phylogenetics_sources += tree_lengths.c tree_summary.c tree_representatives.c treespace_rooting.c
