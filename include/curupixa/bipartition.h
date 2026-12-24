@@ -25,6 +25,9 @@ crpx_status crpx_bipartition_clone (const struct crpx_bipartition_struct *source
 void crpx_bipartition_free (crpx_bipartition_t bits);
 size_t crpx_bipartition_size (const struct crpx_bipartition_struct *bits);
 size_t crpx_bipartition_count (const struct crpx_bipartition_struct *bits);
+/* Count discordant positions directly, without canonicalisation or a temporary vector. Equal sizes required. */
+crpx_status crpx_bipartition_xor_count (const struct crpx_bipartition_struct *a, const struct crpx_bipartition_struct *b,
+                                         size_t *count);
 crpx_status crpx_bipartition_resize (crpx_bipartition_t bits, size_t size);
 crpx_status crpx_bipartition_set (crpx_bipartition_t bits, size_t position, bool value);
 crpx_status crpx_bipartition_get (const struct crpx_bipartition_struct *bits, size_t position, bool *value);

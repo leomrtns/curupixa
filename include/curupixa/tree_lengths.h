@@ -25,6 +25,30 @@ void crpx_tree_length_options_init (crpx_tree_length_options *options);
    lengths (one unit across both halves of an unrooted degree-two storage root). O(nodes) time and scratch. */
 crpx_status crpx_tree_tip_diversity_loss (const crpx_tree *tree, crpx_tree_length_policy missing,
                                           double *loss, size_t capacity);
+
+/*! Immutable snapshot for nested maximum phylogenetic diversity (PD) sets. Same edge, root and missing-length
+   rules as tip_diversity_loss. Accepts polytomies. No source pointer survives construction. */
+typedef struct crpx_tree_diversity crpx_tree_diversity;
+crpx_status crpx_tree_diversity_new (const crpx_tree *tree, crpx_tree_length_policy missing, crpx_tree_diversity **out);
+void crpx_tree_diversity_free (crpx_tree_diversity *index);
+typedef struct {
+  crpx_node_id tip;
+  double gain, diversity; /**< Increment and cumulative PD in input length units. */
+} crpx_diversity_step;
+/*! constraints is NULL or one int8_t per original node. At tips -1 excludes, 0 allows, +1 requires.
+   Supply steps for at least the eligible tips. Returns *used eligible tips, required tips first. Every prefix
+   containing all required tips maximises PD at its size. Read backwards for successive deletions.
+   Unrooted singleton PD is zero. Ties use node order. O(nodes + tips log tips) time, O(nodes) scratch.
+   Steel (2005), Phylogenetic diversity and the greedy algorithm. */
+crpx_status crpx_tree_diversity_order (const crpx_tree_diversity *index, const int8_t *constraints,
+                                       crpx_diversity_step *steps, size_t capacity, size_t *used);
+typedef enum { CRPX_PD_NEVER, CRPX_PD_SOMETIMES, CRPX_PD_ALWAYS } crpx_diversity_membership;
+/*! Classify every tip across all optimum size-k sets under the same constraints. tolerance is an absolute
+   PD shortfall counted as a tie. Supply one entry per original node (internal nodes receive NEVER).
+   Optional sensitivity analysis costs up to one further ordering per eligible tip, O(nodes) scratch. */
+crpx_status crpx_tree_diversity_membership (const crpx_tree_diversity *index, const int8_t *constraints, size_t k,
+                                            double tolerance, crpx_diversity_membership *membership, size_t capacity);
+
 /* Explicitly replace all non-root edges by a finite nonnegative constant, retaining the root stem and other metadata in a copy. For
    topology-only observations, length=1 supplies unit weights before a length-requiring analysis. Existing edge weights are replaced only by
    this explicit request, never by a fallback hidden inside scoring. O(nodes) work/storage; failure sets out=NULL. */

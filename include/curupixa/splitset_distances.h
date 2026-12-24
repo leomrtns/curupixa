@@ -27,10 +27,19 @@ size_t crpx_splitset_count (const crpx_splitset *splits);
 const struct crpx_bipartition_struct *crpx_splitset_get (const crpx_splitset *splits, size_t index);
 /* RF is the symmetric difference. Assignment cost matches disagreeing splits by min(|a XOR b|, taxa-|a XOR b|). An
    unmatched split costs its smaller-side size. This positive dummy-edge penalty intentionally replaces biomcmc's zero
-   penalty. Either output may be NULL. RF-only uses expected linear hash matching in the number of split words;
-   assignment additionally builds the quadratic cost matrix. */
+   penalty. Either output may be NULL. RF merges sorted rows in linear time in the number of split words without allocation.
+   Assignment additionally builds the quadratic cost matrix. */
 crpx_status crpx_splitset_compare (const crpx_splitset *a, const crpx_splitset *b, size_t *rf,
                                    uint64_t *assignment_cost);
+/* Return RF and every single-taxon RF decrease in bit order, suppressing trivial and duplicate rows.
+   O(s^2 ceil(taxa/64) + (s+1) taxa) for s distinct splits. Both functions use topology alone and require
+   capacity >= taxa doubles. Use a splitset prepared once for repeated comparisons. */
+crpx_status crpx_splitset_rf_removal_scores (const crpx_splitset *a, const crpx_splitset *b, double *scores,
+                                              size_t capacity, size_t *rf);
+/* Apportion one minimum assignment cost among taxa. Scores sum to cost. Tied orientations split the credit
+   equally. Tied assignments can give different vectors. O(s^3 + s^2 ceil(taxa/64) + taxa) time and O(s^2) scratch. */
+crpx_status crpx_splitset_assignment_scores (const crpx_splitset *a, const crpx_splitset *b, double *scores,
+                                              size_t capacity, uint64_t *cost);
 #ifdef __cplusplus
 }
 #endif

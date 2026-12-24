@@ -11,6 +11,8 @@ All implemented methods require technical and academic documentation: purpose, a
 
 Maintain the manual’s component → chapter structure when moving or adding APIs. Give each target a short guide, describe it on the capability map and mirror the same parents and order in the sidebar, linking each page exactly once and leaving internal headings on their page.
 
+Cover every public capability in the manual. Let readers use one section independently, with a tested example from setup to interpreting the output. Keep local contents links on the page. Label departures to other chapters and list related entry points where readers will look for them, including specialised adapters.
+
 Keep each capability within a few links of its component on the documentation map, with tested examples and references nearby, future plans in the roadmap and a blank line after every Markdown table.
 
 Simplifying documentation means consolidating information while preserving scientific substance. Before deleting or merging documentation, compare it with the replacement and verify that important API contracts, algorithm descriptions, references and figures survive in clearly identified locations. Do not claim complete coverage without checking implemented methods against their documentation.

@@ -8,15 +8,55 @@
 | [Mapped distances and tanglegrams](#mapped-tree-distances) | [gene_species_distances.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/gene_species_distances.h) | `crpx_gene_species_split_distances()`, `crpx_gene_species_spr_distance()` |
 | [Paralogy-aware quartets](#paralogy-aware-quartet-objective) | [paralog_quartets.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/paralog_quartets.h) | `crpx_paralog_quartets_new()`, `crpx_paralog_quartets_score()` |
 
-Use the [gene-to-species map](reconciliation.md#explicit-taxon-mapping) to identify the species represented by each gene copy.
+For constructing a map from names, see the [reconciliation chapter](reconciliation.md#explicit-taxon-mapping).
 
 ## Mapped tree distances
 
-Include `<curupixa/gene_species_distances.h>` for explicitly mapped splitsets, RF/assignment and greedy dSPR. Gene copies remain distinct bits. Each represented species expands into its gene copies. Absent species contribute no bits. `crpx_gene_species_splitsets()` returns owned comparable splitsets for reuse by the ordinary split/distance APIs. The [distance conventions](distances.md#choosing-a-distance) specify RF units, unequal-resolution penalties and the approximate SPR tie policy. The [complete C example](https://github.com/leomrtns/curupixa/blob/main/examples/gene_species_distances.c) combines mapping, distances and the recommended reconciliation call.
+The mapping array is indexed by gene node ID. Each gene tip maps to one species tip. A split in the species tree therefore has one bit per gene copy, and a species absent from the family contributes no bits. The gene–species target prepares the correspondence. All calculations on the resulting coordinates use the general phylogenetics target.
 
-Use `crpx_gene_species_comparison_new()` to prepare both trees in copy order for path, branch and Kendall–Colijn distances. A species with several copies becomes a polytomy with zero-length terminal edges. Inspect `represented_species` and `total_species` for coverage. Release the pair with `crpx_gene_species_comparison_free()`.
+| Quantity | Mapped entry point | Reusable calculation |
+| --- | --- | --- |
+| Unrooted RF and split assignment | `crpx_gene_species_split_distances()` | `crpx_splitset_compare()` |
+| Approximate unrooted dSPR | `crpx_gene_species_spr_distance()` | `crpx_splitset_spr_distance()` with one `crpx_spr_workspace` per worker |
+| Crossings in the supplied or optimised layout | `crpx_gene_species_tanglegram_new()` | `crpx_tanglegram_score()` or `crpx_tanglegram_optimise()` |
+| RF, weighted RF and branch score | `crpx_gene_species_comparison_new()` | `crpx_tree_comparison_distance()` |
+| Edge-count or patristic path difference | Same comparison pair | `crpx_tree_comparison_path_difference()`, `crpx_tree_comparison_path_removal_scores()` |
+| Cophenetic endpoints or rooted Kendall–Colijn interpolation | Same comparison pair | `crpx_tree_comparison_cophenetic_topology()`, `crpx_tree_comparison_cophenetic_length()`, `crpx_tree_comparison_kendall_colijn()` |
 
-`crpx_gene_species_tanglegram_new()` links each gene tip to its mapped species. Pass the resulting workspace to [`crpx_tanglegram_optimise()`](tanglegrams.md), then release it with `crpx_tanglegram_workspace_free()`. For many families [prepare the species tree once](tanglegrams.md#one-reference-and-many-families). Select `CRPX_TANGLEGRAM_FIRST` to remove individual copies or `CRPX_TANGLEGRAM_SECOND` to remove a species and all its incident links.
+### Split and pruning scores per gene copy
+
+Use `crpx_gene_species_splitsets()` once for several topology scores. The example writes one RF decrease per gene copy in ascending gene tip ID. Replacing the scoring call with `crpx_splitset_assignment_scores()` gives the contributions to an optimal split matching. For a bidirectional pruning frequency use `crpx_splitset_spr_pruning_scores()`.
+
+```c
+#include <curupixa/gene_species.h>
+
+crpx_status copy_scores (const crpx_tree *gene, const crpx_tree *species,
+                         const crpx_node_id *map, double *scores, size_t capacity,
+                         size_t *rf)
+{
+  crpx_splitset *a = NULL, *b = NULL;
+  crpx_status s = crpx_gene_species_splitsets (gene, species, map, &a, &b);
+  /* scores[i] is the decrease from *rf if copy i is removed. */
+  if (s == CRPX_OK) s = crpx_splitset_rf_removal_scores (a, b, scores, capacity, rf);
+  crpx_splitset_free (a);
+  crpx_splitset_free (b);
+  return s;
+}
+```
+
+When many families share the same ordered map, retain the species splitset. Prepare only the gene side with `crpx_splitset_from_tree()` in the same bit order. A change of copy number, position or mapping requires new species coordinates. The sum of several single-copy scores can count the same split more than once. To measure the joint effect of removing a species, omit all its copies from both tip arrays and compare the induced splitsets again.
+
+The separate [tree distances chapter](distances.md#choosing-a-distance) gives the RF units, assignment penalties and dSPR conventions. The [complete C example](https://github.com/leomrtns/curupixa/blob/main/examples/gene_species_distances.c) combines mapping, distances and reconciliation.
+
+### Branch lengths and rooted comparisons
+
+Pass `rooted` and `with_lengths` to `crpx_gene_species_comparison_new()`, then use `pair->gene` and `pair->species` as the two inputs to the repeated calculations above. Rooted comparisons require two rooted trees. Length coordinates require complete non-negative edges. Each species tip with several copies becomes a polytomy with zero-length terminal edges. Its original incoming length remains. Retain `gene_copies`, `represented_species` and `total_species` alongside the distance to record coverage. Release the pair with `crpx_gene_species_comparison_free()`.
+
+For ordinary quartet or rooted triplet distances, the prepared indices require distinct tip IDs. One-to-one mappings can supply these directly. For paralogs, the species quartet objective below selects speciation relationships. It has different units from a quartet distance among all gene copies.
+
+### Crossing scores
+
+`crpx_gene_species_tanglegram_new()` links each gene tip directly to its mapped species. Select `CRPX_TANGLEGRAM_FIRST` to score copies or `CRPX_TANGLEGRAM_SECOND` to score species and all their incident links. Release the workspace with `crpx_tanglegram_workspace_free()`. The [Tanglegrams chapter](tanglegrams.md#one-reference-and-many-families) shows how to share a species snapshot even when family sizes and mappings vary.
 
 ## Paralogy-aware quartet objective
 

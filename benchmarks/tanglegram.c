@@ -151,7 +151,7 @@ run (size_t n, size_t pairs, bool paralogs, bool comb, bool nearby)
         size_t budget = n <= 7 ? 0 : 8 * n;
         crpx_tanglegram_options opt = {i == 1 || i == 7   ? CRPX_TANGLEGRAM_MEAN_RANK
                                        : i == 2 || i == 3 ? CRPX_TANGLEGRAM_ALTERNATE
-                                                          : CRPX_TANGLEGRAM_AUTO,
+                                                          : CRPX_TANGLEGRAM_CERTIFY,
                                        budget, i == 3 || i == 7 ? 2 : 0, 0};
         ws *w;
         snapshot *family = NULL;

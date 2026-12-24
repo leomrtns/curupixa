@@ -39,7 +39,7 @@ These distances assume a specified correspondence. Finding the correspondence th
 | `distance_matrix.h`, `assignment.h`, `graph.h`, `dendrogram.h` | Core | Packed distances, explicit costs and numbered observations. |
 | `global/global_variable.h`, `index_arrangement.h`, `quasi_random.h` | Runtime | Logging, generators and iterators with a context. |
 | `tree.h`, `ancestry_index.h`, `topology_randomise.h`, `newick_space.h` | General phylogenetics | Status codes; topology workspaces and numerical primitives where needed. |
-| `topology_distance.h`, `splitset_distances.h`, `spr_distance.h`, `quartet_distance.h`, `triplet_distance.h`, `tree_comparison.h`, `tanglegram.h` | General phylogenetics | Tree connectivity, split/bit operations, assignment or ancestry primitives. |
+| `topology_distance.h`, `splitset_distances.h`, `spr_distance.h`, `quartet_distance.h`, `triplet_distance.h`, `tree_comparison.h`, `tanglegram.h`, `taxon_scores.h` | General phylogenetics | Tree connectivity, split/bit operations, assignment or ancestry primitives. |
 | `alignment.h`, `character_data.h`, `substitution_model.h`, `likelihood.h`, `character_analysis.h` | General phylogenetics | Data storage, mappings from observations to tips and caller-owned numerical workspaces. |
 | `continuous_traits.h`, `reconstruction.h`, `parsimony.h` | General phylogenetics | Trees and the existing trait or discrete-state calculations. |
 | `gaussian.h` (core), `phylogenetic_regression.h`, `trait_association.h` (phylogenetics) | Core or general phylogenetics as indicated | Covariance factors and Gaussian messages; tree preparation is separate from regression. |
@@ -283,7 +283,7 @@ See [trees](trees.md) for stable IDs, construction and validation, [discrete cha
 
 ### Tanglegram search update
 
-Existing constructors, the result layout and the zero budget for exhaustive search remain available. Logically unrooted inputs now permit circular leaf orders. A positive budget counts the initial order, whole passes and search bounds. Recheck limits designed for individual swaps. Tied solutions and heuristic scores can change. See [search modes](tanglegrams.md#optimising-the-orders) and [measurements](tanglegrams.md#benchmark).
+The tanglegram constructors and result layout remain available. `crpx_tanglegram_optimise()` and AUTO now use alternating local search. For the former search pass `CRPX_TANGLEGRAM_CERTIFY` to `crpx_tanglegram_search()`. A zero budget permits exhaustive search only in that mode. Use `crpx_tanglegram_score()` for the supplied order. Logically unrooted inputs now permit circular leaf orders. A positive budget counts the initial order, whole passes and search bounds. Recheck limits designed for individual swaps. Tied solutions and heuristic scores can change. See [search modes](tanglegrams.md#optimising-the-orders) and [measurements](tanglegrams.md#benchmark).
 
 ### Moving to 0.6.0
 
@@ -386,7 +386,7 @@ Consider a tree description function for bindings that need a common report of r
 
 For likelihood, assess site-rate mixtures, derivatives, shared-edge integration across sites and a possible [libPLL backend](https://github.com/xflouris/libpll-2) against the current analytic and four-state paths. Other candidates include multivariate trait diffusion and additional documented Sobol dimensions.
 
-Compare [tanglegram rankings](tanglegrams.md#ranking-a-tree-sample) against changes in consensus support after pruning. Assess sensitivity to tied orders and reference choice. Extend [single-tip losses](rooting.md#tip-diversity-loss) to joint selection of a diverse subset. Phylogenetic-diversity analysis (including IQ-TREE's PDA mode) selects a requested number of taxa maximising retained total connecting-tree length. This PDA abbreviation is distinct from the proportional-to-distinguishable-arrangements topology prior. Specify mandatory taxa, weights and approximation guarantees for joint selection. High diversity and low topological instability are different goals.
+Compare [distance and agreement rankings](taxon-scores.md) and [tanglegram rankings](tanglegrams.md#ranking-a-tree-sample) with changes in consensus information after pruning. Assess sensitivity to tied orders, reference choice and missing species. Investigate joint objectives for diversity and stability across several trees, and faster classification of ties at fixed subset size.
 
 Length-weighted counterparts of topology distances and DL/ILS/DTL reconciliation need explicit objectives and units before implementation. Do not infer an event cost from a branch length automatically. Existing weighted split/branch-score comparisons remain available. Compare tree-specific OLS algorithms against the [dense OLS and NNLS fits](rooting.md#fitting-a-fixed-topology) and investigate minimum-evolution topology search with OLS or BME scoring; consider Desper and Gascuel (2002), *Fast and accurate phylogeny reconstruction algorithms based on the minimum-evolution principle*, Journal of Computational Biology 9:687–705. Cluster-conditional fitting can already compose an assigned medoid's members into a weighted tree space; no fitting occurs during RF scoring or PAM optimisation.
 

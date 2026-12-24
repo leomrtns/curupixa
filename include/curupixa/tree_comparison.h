@@ -42,6 +42,22 @@ crpx_status crpx_tree_comparison_cophenetic_topology (const crpx_tree_comparison
                                                       const crpx_tree_comparison *second, double *distance);
 crpx_status crpx_tree_comparison_cophenetic_length (const crpx_tree_comparison *first,
                                                     const crpx_tree_comparison *second, double *distance);
+/*! Linear-space alternative for one cophenetic endpoint or path difference. Snapshot distinct leaves in
+   common taxon order. Rooted comparisons require logical roots. Length mode needs complete nonnegative edges.
+   Polytomies and unary nodes are retained. Immutable after preparation, no source pointers survive.
+   O(nodes) preparation, O(taxa * nodes) comparison time, O(nodes) retained and temporary space. */
+typedef struct crpx_cophenetic_index crpx_cophenetic_index;
+crpx_status crpx_cophenetic_index_new (const crpx_tree *tree, const crpx_node_id *tips, size_t taxa,
+                                       bool rooted, bool lengths, crpx_cophenetic_index **out);
+void crpx_cophenetic_index_free (crpx_cophenetic_index *index);
+/*! Both indices must use the same orientation and units. Unrooted comparisons require at least three tips. */
+crpx_status crpx_cophenetic_distance (const crpx_cophenetic_index *a, const crpx_cophenetic_index *b, double *distance);
+/*! Unrooted indices only. Return path difference and the fall in that norm upon omitting each tip's
+   incident pairs. Write taxa doubles in input order. Length mode gives exact patristic removal scores.
+   Edge counts keep original paths, including vertices which become unary. */
+crpx_status crpx_cophenetic_path_removal_scores (const crpx_cophenetic_index *a, const crpx_cophenetic_index *b,
+                                                 double *scores, size_t capacity, double *distance);
+
 /* One-off versions dispatch on matching logical flags and match all tip labels. */
 crpx_status crpx_tree_cophenetic_topology_distance (const crpx_tree *first, const crpx_tree *second, double *distance);
 crpx_status crpx_tree_cophenetic_length_distance (const crpx_tree *first, const crpx_tree *second, double *distance);
@@ -52,6 +68,12 @@ crpx_status crpx_tree_comparison_kendall_colijn (const crpx_tree_comparison *fir
 /* Euclidean pairwise path difference; weighted=false counts edges, true uses lengths. */
 crpx_status crpx_tree_comparison_path_difference (const crpx_tree_comparison *first, const crpx_tree_comparison *second,
                                                   bool weighted, double *distance);
+/* As path_difference, also write each decrease after dropping incident pairs, in prepared tip order.
+   Requires capacity >= taxa. O(taxa) scratch. Edge-count mode retains the original path coordinates.
+   Both orientations supported. On mapped comparisons each entry represents one gene copy. */
+crpx_status crpx_tree_comparison_path_removal_scores (const crpx_tree_comparison *first,
+                                                       const crpx_tree_comparison *second, bool weighted,
+                                                       double *scores, size_t capacity, double *distance);
 /* One-off counterparts using the same complete-label policy as ordinary RF. Use prepared comparisons above for repeated scoring. No tip
    intersection. */
 crpx_status crpx_tree_weighted_distances (const crpx_tree *first, const crpx_tree *second, bool rooted,

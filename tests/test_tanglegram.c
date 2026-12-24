@@ -111,7 +111,8 @@ oracle (void)
         crpx_tanglegram_workspace *w;
         OK (crpx_tanglegram_workspace_new_prepared (x, y, links, count, &w));
         crpx_tanglegram_result r;
-        OK (crpx_tanglegram_optimise (w, 1, &r));
+        OK (crpx_tanglegram_score (w, &r));
+        assert (r.evaluations == 1 && r.crossings == count_crossings (&r, links, count));
         crpx_node_id original[5];
         memcpy (original, r.second_order, sizeof (original));
         uint64_t one = UINT64_MAX;
@@ -140,7 +141,7 @@ oracle (void)
           assert (legal (a, r.first_order) && legal (b, r.second_order));
           if (method == CRPX_TANGLEGRAM_ORDER_FIRST && crpx_tree_is_rooted (a)) assert (r.exact && r.crossings == one);
         }
-        OK (crpx_tanglegram_optimise (w, 0, &r));
+        OK (crpx_tanglegram_search (w, &(crpx_tanglegram_options){.method = CRPX_TANGLEGRAM_CERTIFY}, &r));
         assert (r.exact && r.crossings == min && min == count_crossings (&r, links, count));
         assert (legal (a, r.first_order) && legal (b, r.second_order));
         uint64_t pairs = 0, eligible;
@@ -177,7 +178,7 @@ oracle (void)
           OK (crpx_tanglegram_prune (w, CRPX_TANGLEGRAM_SECOND, 5, scores, &used));
           assert (!min || (used && scores[used - 1].crossings == 0));
           assert (count_crossings (&r, links, count) == min);
-          OK (crpx_tanglegram_optimise (w, 0, &r));
+          OK (crpx_tanglegram_search (w, &(crpx_tanglegram_options){.method = CRPX_TANGLEGRAM_CERTIFY}, &r));
           assert (r.crossings == min);
         }
         size_t retained;
@@ -225,7 +226,7 @@ distribution (void)
   OK (crpx_tree_space_new (&space));
   OK (crpx_tree_space_add (space, a, 2));
   OK (crpx_tree_space_add (space, b, 1));
-  crpx_tanglegram_options opt = {0};
+  crpx_tanglegram_options opt = {.method = CRPX_TANGLEGRAM_CERTIFY};
   crpx_tanglegram_rogue scores[4];
   bool exact;
   OK (crpx_tree_space_tanglegram_rogues (space, a, &opt, true, scores, 4, &exact));
@@ -264,7 +265,7 @@ distribution (void)
   crpx_tree_free (a);
   crpx_tree_free (b);
   crpx_tanglegram_result r;
-  OK (crpx_tanglegram_optimise (w, 0, &r));
+  OK (crpx_tanglegram_search (w, &(crpx_tanglegram_options){.method = CRPX_TANGLEGRAM_CERTIFY}, &r));
   assert (r.crossings == 1 && r.exact);
   crpx_tanglegram_workspace_free (w);
 }
@@ -284,7 +285,7 @@ rebind (void)
   crpx_tanglegram_link links[] = {{1, 1}, {1, 2}, {2, 2}, {2, 1}};
   OK (crpx_tanglegram_workspace_bind (&w, a, a, links, 4));
   crpx_tanglegram_result r;
-  OK (crpx_tanglegram_optimise (w, 0, &r));
+  OK (crpx_tanglegram_search (w, &(crpx_tanglegram_options){.method = CRPX_TANGLEGRAM_CERTIFY}, &r));
   assert (r.exact && r.crossings == 1);
   crpx_tanglegram_link bad = {0, 1};
   assert (crpx_tanglegram_workspace_bind (&w, a, a, &bad, 1) == CRPX_ERROR_INVALID_ARGUMENT);
@@ -299,6 +300,8 @@ rebind (void)
   assert (!r.exact && r.crossings == 1);
   crpx_tanglegram_removal rows[11];
   assert (crpx_tanglegram_removal_scores (w, CRPX_TANGLEGRAM_FIRST, rows, 11) == CRPX_ERROR_INVALID_ARGUMENT);
+  OK (crpx_tanglegram_optimise (w, 0, &r));
+  assert (!r.exact && r.crossings == 1);
   OK (crpx_tanglegram_optimise (w, 32, &r));
   assert (!r.exact && r.evaluations <= 32 && r.crossings == 1);
   OK (crpx_tanglegram_removal_scores (w, CRPX_TANGLEGRAM_FIRST, rows, 11));
@@ -309,7 +312,7 @@ rebind (void)
   OK (crpx_tanglegram_optimise (w, 8, &r));
   assert (r.crossings == 1);
   OK (crpx_tanglegram_workspace_bind (&w, a, a, NULL, 0));
-  OK (crpx_tanglegram_optimise (w, 0, &r));
+  OK (crpx_tanglegram_search (w, &(crpx_tanglegram_options){.method = CRPX_TANGLEGRAM_CERTIFY}, &r));
   OK (crpx_tanglegram_crossing_fraction (w, &fraction, &pairs));
   assert (!pairs && !fraction);
   bool keep[2], exact;
@@ -342,7 +345,7 @@ main (void)
   OK (crpx_tanglegram_optimise (workspace, 1, &result));
   assert (result.evaluations == 1 && !result.exact);
   assert (count_crossings (&result, links, 4) == result.crossings);
-  OK (crpx_tanglegram_optimise (workspace, 0, &result));
+  OK (crpx_tanglegram_search (workspace, &(crpx_tanglegram_options){.method = CRPX_TANGLEGRAM_CERTIFY}, &result));
   assert (result.exact && result.crossings == 1);
   assert (count_crossings (&result, links, 4) == 1);
   assert (crpx_tree_revision (first) == first_revision && crpx_tree_revision (second) == second_revision);
@@ -378,7 +381,7 @@ main (void)
     for (size_t j = 0; j < 3; j++)
       complete[i * 3 + j] = (crpx_tanglegram_link){(crpx_node_id)(i + 1), (crpx_node_id)(j + 1)};
   OK (crpx_tanglegram_workspace_new (first, second, complete, 6, &workspace));
-  OK (crpx_tanglegram_optimise (workspace, 0, &result));
+  OK (crpx_tanglegram_search (workspace, &(crpx_tanglegram_options){.method = CRPX_TANGLEGRAM_CERTIFY}, &result));
   assert (result.exact && result.crossings == 3);
   assert (count_crossings (&result, complete, 6) == 3);
   crpx_tanglegram_workspace_free (workspace);
@@ -404,7 +407,7 @@ main (void)
     OK (crpx_tanglegram_workspace_new (first, second, subset, count, &workspace));
     OK (crpx_tanglegram_optimise (workspace, 1, &result));
     assert (result.crossings == count_crossings (&result, subset, count));
-    OK (crpx_tanglegram_optimise (workspace, 0, &result));
+    OK (crpx_tanglegram_search (workspace, &(crpx_tanglegram_options){.method = CRPX_TANGLEGRAM_CERTIFY}, &result));
     assert (result.exact && result.crossings == minimum);
     crpx_tanglegram_workspace_free (workspace);
   }

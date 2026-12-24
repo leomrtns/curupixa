@@ -15,7 +15,7 @@ test_minimiser_LDADD = ../src/libcurupixa_core.la
 test_numerics_LDADD = ../src/libcurupixa_core.la
 test_empirical_statistics_LDADD = ../src/libcurupixa_core.la
 if BUILD_PHYLOGENETICS
-check_PROGRAMS += test_tree_lengths test_rootedness test_tree_summary test_tree_representatives test_agreement_reference test_rootedness_phylo test_rooting test_core test_tree test_runtime test_concurrency test_statistics test_probability test_hashing test_rng_hash test_graph test_assignment test_kmedoids test_sequence_hash \
+check_PROGRAMS += test_tree_lengths test_taxon_scores test_rootedness test_tree_summary test_tree_representatives test_agreement_reference test_rootedness_phylo test_rooting test_core test_tree test_runtime test_concurrency test_statistics test_probability test_hashing test_rng_hash test_graph test_assignment test_kmedoids test_sequence_hash \
   test_topology test_topology_proposal test_alignment test_gff3 \
   test_svd test_clustering test_character_analysis \
   test_substitution_model test_likelihood test_likelihood_prepared test_likelihood_session test_continuous_traits test_reconstruction test_tree_extensions test_tree_allocation test_tree_edit

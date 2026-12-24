@@ -240,6 +240,32 @@ check_coordinate_cases (void)
               }
           assert (fabs (observed - sqrt (total / count)) < 1e-10);
         }
+        crpx_cophenetic_index *u, *v;
+        OK (crpx_cophenetic_index_new (tree, tips, count, rooted, weighted, &u));
+        OK (crpx_cophenetic_index_new (peer, tips, count, rooted, weighted, &v));
+        double streamed;
+        assert (crpx_cophenetic_distance (u, v, &streamed) == status);
+        if (status == CRPX_OK) assert (fabs (streamed - observed) < 1e-10);
+        if (!rooted) {
+          double score[18], packed[18];
+          OK (crpx_tree_comparison_path_removal_scores (x, y, weighted, packed, count, &streamed));
+          assert (fabsl (streamed - sqrtl (square)) < 1e-10);
+          OK (crpx_cophenetic_path_removal_scores (u, v, score, count, &streamed));
+          assert (fabsl (streamed - sqrtl (square)) < 1e-10);
+          for (size_t k = 0; k < count; ++k) {
+            long double reduced = 0;
+            for (size_t i = 0; i < count; i++)
+              for (size_t j = 0; j < i; j++) if (i != k && j != k) {
+                double d = walk_coordinate (tree, tips[i], tips[j], weighted, false) -
+                           walk_coordinate (peer, tips[i], tips[j], weighted, false);
+                reduced += d*d;
+              }
+            assert (fabs (packed[k] - score[k]) < 1e-10);
+            assert (fabs (score[k] - (double)(sqrtl (square)-sqrtl (reduced))) < 1e-10);
+          }
+        }
+        crpx_cophenetic_index_free (u);
+        crpx_cophenetic_index_free (v);
         if (count == n) {
           size_t expected;
           crpx_tree_distance_result result;

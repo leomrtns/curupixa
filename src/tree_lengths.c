@@ -645,3 +645,226 @@ crpx_tree_tip_diversity_loss (const crpx_tree *tree, crpx_tree_length_policy mis
   crpx_tree_workspace_free (w);
   return CRPX_REPORT_STATUS (status);
 }
+
+/* Keep the stored adjacency separate from the direction towards a particular PD anchor. */
+typedef struct {
+  crpx_node_id parent, first, next;
+  double length;
+} pd_vertex;
+struct crpx_tree_diversity {
+  size_t nodes, tips;
+  bool rooted;
+  crpx_node_id root;
+  pd_vertex vertex[];
+};
+
+crpx_status
+crpx_tree_diversity_new (const crpx_tree *tree, crpx_tree_length_policy missing, crpx_tree_diversity **out)
+{
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  *out = NULL;
+  if (!tree || (unsigned)missing > CRPX_LENGTHS_UNIT_IF_ABSENT) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  bool unit;
+  double total;
+  crpx_status status = metric (tree, missing, &unit, &total);
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
+  size_t n = crpx_tree_node_count (tree);
+  if (!n) return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
+  if (n > (SIZE_MAX - sizeof (crpx_tree_diversity)) / sizeof (pd_vertex))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  crpx_tree_diversity *p = malloc (sizeof (*p) + n * sizeof (pd_vertex));
+  if (!p) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+  p->nodes = n;
+  p->tips = crpx_tree_leaf_count (tree);
+  p->rooted = crpx_tree_is_rooted (tree);
+  p->root = crpx_tree_root (tree);
+  size_t degree = 0;
+  for (crpx_node_id i = crpx_tree_first_child (tree, p->root); i != CRPX_NODE_NONE;
+       i = crpx_tree_next_sibling (tree, i))
+    ++degree;
+  for (size_t i = 0; i < n; ++i) {
+    pd_vertex *v = p->vertex + i;
+    v->parent = crpx_tree_parent (tree, i);
+    v->first = crpx_tree_first_child (tree, i);
+    v->next = crpx_tree_next_sibling (tree, i);
+    v->length = !p->rooted && degree == 2 && v->parent == p->root ? 0.5 : 1;
+    if (unit || i == p->root) continue;
+    status = crpx_tree_branch_length (tree, i, &v->length);
+    if (status != CRPX_OK) {
+      free (p);
+      return CRPX_REPORT_STATUS (status);
+    }
+  }
+  *out = p;
+  return CRPX_OK;
+}
+
+void
+crpx_tree_diversity_free (crpx_tree_diversity *p)
+{ free (p); }
+
+/* A tip's gain stops growing when its path meets a higher-priority path. */
+typedef struct {
+  crpx_node_id tip;
+  bool required;
+  long double gain;
+} pd_path;
+typedef struct {
+  crpx_node_id parent, order;
+  long double distance;
+  pd_path *best;
+} pd_walk;
+
+static int
+pd_compare (const void *left, const void *right)
+{
+  const pd_path *a = left, *b = right;
+  if (a->required != b->required) return a->required ? -1 : 1;
+  if (a->gain != b->gain) return a->gain > b->gain ? -1 : 1;
+  return (a->tip > b->tip) - (a->tip < b->tip);
+}
+
+/* Traverse the undirected tree away from anchor. The reverse order visits children before parents. */
+static void
+pd_orient (const crpx_tree_diversity *p, pd_walk *w, crpx_node_id anchor)
+{
+  w[0].order = anchor;
+  w[anchor].parent = CRPX_NODE_NONE;
+  w[anchor].distance = 0;
+  size_t count = 1;
+  for (size_t i = 0; i < count; ++i) {
+    crpx_node_id v = w[i].order;
+    const pd_vertex *node = p->vertex + v;
+    if (node->parent != CRPX_NODE_NONE && node->parent != w[v].parent) {
+      crpx_node_id a = node->parent;
+      w[count++].order = a;
+      w[a].parent = v;
+      w[a].distance = w[v].distance + node->length;
+    }
+    for (crpx_node_id a = node->first; a != CRPX_NODE_NONE; a = p->vertex[a].next) {
+      if (a == w[v].parent) continue;
+      w[count++].order = a;
+      w[a].parent = v;
+      w[a].distance = w[v].distance + p->vertex[a].length;
+    }
+  }
+}
+
+static crpx_status
+pd_order (const crpx_tree_diversity *p, const int8_t *constraints, pd_path *paths, pd_walk *w, size_t *used,
+          size_t *required)
+{
+  size_t count = 0, forced = 0, anchor = 0;
+  for (size_t i = 0; i < p->nodes; ++i) {
+    w[i].best = NULL;
+    if (p->vertex[i].first != CRPX_NODE_NONE) continue;
+    int rule = constraints ? constraints[i] : 0;
+    if (rule < -1 || rule > 1) return CRPX_ERROR_INVALID_ARGUMENT;
+    if (rule < 0) continue;
+    if (rule) {
+      if (!forced) anchor = count;
+      ++forced;
+    }
+    paths[count++] = (pd_path){i, rule == 1, 0};
+  }
+  if (!count) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!p->rooted) {
+    /* A farthest eligible tip is a diameter endpoint. A required tip already anchors the entire solution. */
+    if (!forced) {
+      pd_orient (p, w, paths[0].tip);
+      for (size_t i = 1; i < count; ++i)
+        if (w[paths[i].tip].distance > w[paths[anchor].tip].distance) anchor = i;
+    }
+    pd_path first = paths[anchor];
+    paths[anchor] = paths[0];
+    paths[0] = first;
+  }
+  size_t start = p->rooted ? 0 : 1;
+  pd_orient (p, w, p->rooted ? p->root : paths[0].tip);
+  for (size_t i = start; i < count; ++i) w[paths[i].tip].best = paths + i;
+  /* Each edge goes to the longest remaining path below it, giving priority to mandatory tips.
+     Later gains can only increase that winner's priority. Sorting therefore recovers every greedy step. */
+  for (size_t i = p->nodes - 1; i > 0; --i) {
+    crpx_node_id v = w[i].order, parent = w[v].parent;
+    pd_path *best = w[v].best;
+    if (!best) continue;
+    best->gain += p->vertex[v].parent == parent ? p->vertex[v].length : p->vertex[parent].length;
+    if (!w[parent].best || pd_compare (best, w[parent].best) < 0) w[parent].best = best;
+  }
+  /* One sort beat repeated path scans at 500 tips. */
+  qsort (paths + start, count - start, sizeof (*paths), pd_compare);
+  *used = count;
+  *required = forced;
+  return CRPX_OK;
+}
+
+crpx_status
+crpx_tree_diversity_order (const crpx_tree_diversity *p, const int8_t *constraints, crpx_diversity_step *steps,
+                           size_t capacity, size_t *used)
+{
+  if (!p || !steps || !used) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  pd_path *paths = calloc (p->tips, sizeof (*paths));
+  pd_walk *w = calloc (p->nodes, sizeof (*w));
+  size_t count, required;
+  crpx_status s = paths && w ? pd_order (p, constraints, paths, w, &count, &required) : CRPX_ERROR_ALLOCATION;
+  if (s == CRPX_OK && capacity < count) s = CRPX_ERROR_OUT_OF_RANGE;
+  if (s == CRPX_OK) {
+    long double sum = 0;
+    for (size_t i = 0; i < count; ++i) {
+      sum += paths[i].gain;
+      steps[i] = (crpx_diversity_step){paths[i].tip, (double)paths[i].gain, (double)sum};
+    }
+    *used = count;
+  }
+  free (w);
+  free (paths);
+  return CRPX_REPORT_STATUS (s);
+}
+
+static long double
+pd_total (const pd_path *paths, size_t k)
+{
+  long double total = 0;
+  for (size_t i = 0; i < k; ++i) total += paths[i].gain;
+  return total;
+}
+
+crpx_status
+crpx_tree_diversity_membership (const crpx_tree_diversity *p, const int8_t *constraints, size_t k, double tolerance,
+                                crpx_diversity_membership *membership, size_t capacity)
+{
+  if (!p || !membership || !k || !isfinite (tolerance) || tolerance < 0)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (capacity < p->nodes) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
+  pd_path *paths = calloc (p->tips, sizeof (*paths));
+  pd_walk *w = calloc (p->nodes, sizeof (*w));
+  int8_t *rules = calloc (p->nodes, 1);
+  size_t count, required;
+  crpx_status s = CRPX_ERROR_ALLOCATION;
+  if (!paths || !w || !rules) goto done;
+  if (constraints) memcpy (rules, constraints, p->nodes);
+  s = pd_order (p, rules, paths, w, &count, &required);
+  if (s != CRPX_OK) goto done;
+  if (k < required || k > count) {
+    s = CRPX_ERROR_OUT_OF_RANGE;
+    goto done;
+  }
+  long double optimum = pd_total (paths, k);
+  for (size_t i = 0; i < p->nodes; ++i) membership[i] = CRPX_PD_NEVER;
+  for (size_t i = 0; i < k; ++i) membership[paths[i].tip] = CRPX_PD_ALWAYS;
+  if (k == required || k == count) goto done;
+  /* An alternative optimum containing the opposite choice suffices to establish a tie. */
+  for (size_t i = 0; i < p->nodes; ++i) {
+    if (rules[i] || p->vertex[i].first != CRPX_NODE_NONE) continue;
+    rules[i] = membership[i] == CRPX_PD_ALWAYS ? -1 : 1;
+    s = pd_order (p, rules, paths, w, &count, &required);
+    if (s != CRPX_OK) break;
+    if (optimum - pd_total (paths, k) <= tolerance) membership[i] = CRPX_PD_SOMETIMES;
+    rules[i] = 0;
+  }
+done:
+  free (w);
+  free (paths);
+  free (rules);
+  return CRPX_REPORT_STATUS (s);
+}

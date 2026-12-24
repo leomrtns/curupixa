@@ -53,26 +53,30 @@ crpx_status crpx_tanglegram_workspace_new_matched (const crpx_tree *first, const
 void crpx_tanglegram_workspace_free (crpx_tanglegram_workspace *workspace);
 
 typedef enum {
-  CRPX_TANGLEGRAM_AUTO,        /**< Alternate then search for a certificate. Zero budget requests exhaustive search. */
+  CRPX_TANGLEGRAM_AUTO,        /**< Default to one alternating local search. */
   CRPX_TANGLEGRAM_ALTERNATE,   /**< Stop after local searches. */
   CRPX_TANGLEGRAM_MEAN_RANK,   /**< Order child blocks by mean opposite rank. */
   CRPX_TANGLEGRAM_ORDER_FIRST, /**< Keep the second order fixed. */
-  CRPX_TANGLEGRAM_ORDER_SECOND /**< Keep the first order fixed. */
+  CRPX_TANGLEGRAM_ORDER_SECOND, /**< Keep the first order fixed. */
+  CRPX_TANGLEGRAM_CERTIFY      /**< Refine and certify. Zero budget requests exhaustive search. */
 } crpx_tanglegram_method;
 typedef struct {
   crpx_tanglegram_method method;
   size_t max_evaluations; /**< Initial order, candidate passes and search bounds. Zero removes the limit. */
   size_t
-      starts; /**< Zero selects two for AUTO, one otherwise. One starts on the first side, two try both, further starts shuffle. */
+      starts; /**< Zero selects two for CERTIFY, one otherwise. One starts on the first side, two try both, further starts shuffle. */
   uint64_t seed;
 } crpx_tanglegram_options;
 /*! Each search restarts from the snapshot. Orders are borrowed until the next search, successful bind or free. A false exact flag
    means an upper bound. For ORDER_FIRST/SECOND, exact refers only to that side (rooted, degrees <=10, or zero cost).
    Binary passes merge descendant ranks in O(nodes + links * height); small polytomies use subset DP. Global search
-   can take exponential time, factorial in degree. Use ALTERNATE for large trees or a finite limit with AUTO. */
+   can take exponential time, factorial in degree. Only CERTIFY attempts enumeration. */
 crpx_status crpx_tanglegram_search (crpx_tanglegram_workspace *workspace, const crpx_tanglegram_options *options,
                                     crpx_tanglegram_result *result);
-/*! AUTO shortcut. max_evaluations=1 scores the supplied orders. */
+/*! Count crossings in snapshot order without any rotations. One evaluation, O(nodes + links log tips).
+   Retains the supplied layout for the same queries as a search. exact refers to global optimality. */
+crpx_status crpx_tanglegram_score (crpx_tanglegram_workspace *workspace, crpx_tanglegram_result *result);
+/*! AUTO shortcut. Zero runs to local convergence. Use search with CERTIFY for the former exhaustive default. */
 crpx_status crpx_tanglegram_optimise (crpx_tanglegram_workspace *workspace, size_t max_evaluations,
                                       crpx_tanglegram_result *result);
 

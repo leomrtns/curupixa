@@ -9,8 +9,9 @@
 | [Tip diversity loss](#tip-diversity-loss) · [Transform edges](#edge-transformations) · [Fit observed pairs](#incomplete-pair-observations) | [tree_lengths.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_lengths.h) | `crpx_tree_lengths_transform()`, `crpx_tree_length_model_new_from_observations()` |
 | [Select an edge](#root-selection-from-branch-lengths) | [rooting.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/rooting.h) | `crpx_tree_root_midpoint()`, `crpx_tree_root_minvar()`, `crpx_tree_root_mad()` |
 | [Move the root](#rooting-inside-an-edge) | [tree.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree.h) | `crpx_tree_reroot()`, `crpx_tree_reroot_edge()` |
-| [Use a common reference](summaries.md#shared-rooting) | [treespace_rooting.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/treespace_rooting.h) | `crpx_tree_space_root_compact()` |
 | [Scale edges](#assigning-branch-lengths) · [OLS and NNLS](#fitting-a-fixed-topology) | [tree_lengths.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_lengths.h) | `crpx_tree_lengths_normalise()`, `crpx_tree_length_model_assign()` |
+
+The [consensus chapter](summaries.md#shared-rooting) describes `crpx_tree_space_root_compact()` in `treespace_rooting.h` for a common reference across trees.
 
 ## Rooting inside an edge
 
@@ -237,7 +238,7 @@ crpx_status fit_lengths (const crpx_tree_space *space, const crpx_tree *represen
 
 ## Tip diversity loss
 
-`crpx_tree_tip_diversity_loss(tree, CRPX_LENGTHS_REQUIRE, loss, nodes)` returns the decrease in phylogenetic diversity when each tip is removed separately. Supply space for `crpx_tree_node_count(tree)` doubles. Read `loss[tip]` in the original length units. Internal entries are zero. Use this alongside a [rogue ranking](tanglegrams.md#ranking-a-tree-sample) to assess the diversity cost of excluding a taxon.
+`crpx_tree_tip_diversity_loss(tree, CRPX_LENGTHS_REQUIRE, loss, nodes)` returns the decrease in phylogenetic diversity when each tip is removed separately. Supply space for `crpx_tree_node_count(tree)` doubles. Read `loss[tip]` in the original length units. Internal entries are zero. For several deletions, see the [Taxon scores and diversity chapter](taxon-scores.md#selecting-a-diverse-subset). It accounts for changes in the remaining tips after each deletion.
 
 Rooted diversity sums the lengths connecting the tips to the root, excluding the stem. An edge disappears when its only descendant tip disappears. Unrooted diversity sums the lengths connecting the tips to one another. An edge disappears when either side contains only the removed tip. In a two-tip unrooted tree each tip therefore accounts for the entire path. Losses from separate deletions need not add up to the loss from a joint deletion.
 

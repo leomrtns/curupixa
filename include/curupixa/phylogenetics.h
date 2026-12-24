@@ -9,6 +9,7 @@
 #include "quasi_random.h"
 #include "tree.h"
 #include "tree_lengths.h"
+#include "taxon_scores.h"
 #include "tree_edit.h"
 #include "rooting.h"
 #include "nexus_common.h"

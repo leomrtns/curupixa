@@ -6,6 +6,7 @@
 #include "gene_species_distances.h"
 #include "spr_distance.h"
 #include "taxon_map.h"
+#include "taxon_scores.h"
 #include "topology_distance.h"
 #include "topology_randomise.h"
 #include <assert.h>
@@ -169,9 +170,57 @@ check_biomc2_policy (crpx_spr_workspace *w)
   crpx_spr_workspace_set_record_pruned_taxa (w, false);
 }
 
+static void
+test_copies (void)
+{
+  crpx_tree *gene, *species;
+  OK (crpx_tree_from_newick ("((A1:1,B:2):1,(A2:1,(C:1,D:1):1):1);", &gene, NULL));
+  OK (crpx_tree_from_newick ("((A:2,B:1):2,C:2,D:2,E:5);", &species, NULL));
+  crpx_node_id map[16];
+  size_t at = 0;
+  for (crpx_node_id i = 0; i < crpx_tree_node_count (gene); ++i)
+    if (crpx_tree_first_child (gene, i) == CRPX_NODE_NONE)
+      for (crpx_node_id j = 0; j < crpx_tree_node_count (species); ++j)
+        if (crpx_tree_first_child (species, j) == CRPX_NODE_NONE &&
+            crpx_tree_label (gene, i)[0] == crpx_tree_label (species, j)[0]) {
+          map[i] = j;
+          ++at;
+        }
+  assert (at == 5);
+  crpx_gene_species_comparison *pair;
+  OK (crpx_gene_species_comparison_new (gene, species, map, false, true, &pair));
+  double scores[5], total, expected;
+  OK (crpx_tree_comparison_path_difference (pair->gene, pair->species, true, &expected));
+  OK (crpx_tree_comparison_path_removal_scores (pair->gene, pair->species, true, scores, 5, &total));
+  assert (total == expected && total > 0);
+  crpx_gene_species_comparison_free (pair);
+  crpx_splitset *a, *b;
+  OK (crpx_gene_species_splitsets (gene, species, map, &a, &b));
+  crpx_spr_workspace *w;
+  OK (crpx_spr_workspace_new (&w));
+  OK (crpx_splitset_spr_pruning_scores (a, b, w, scores, 5));
+  double observed[5] = {0};
+  for (size_t d = 0; d < 2; ++d) {
+    crpx_spr_result r;
+    OK (crpx_splitset_spr_distance (d ? b : a, d ? a : b, w, &r));
+    for (size_t i = 0; i < crpx_spr_workspace_prune_count (w); ++i) {
+      size_t count;
+      const size_t *row = crpx_spr_workspace_pruned_taxa (w, i, &count);
+      for (size_t j = 0; j < count; ++j) observed[row[j]] += 0.5;
+    }
+  }
+  for (size_t i = 0; i < 5; ++i) assert (scores[i] == observed[i]);
+  crpx_spr_workspace_free (w);
+  crpx_splitset_free (a);
+  crpx_splitset_free (b);
+  crpx_tree_free (gene);
+  crpx_tree_free (species);
+}
+
 int
 main (void)
 {
+  test_copies ();
   crpx_spr_workspace *w;
   OK (crpx_spr_workspace_new (&w));
   size_t empty = crpx_spr_workspace_storage_size (w);

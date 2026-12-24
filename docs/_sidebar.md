@@ -16,6 +16,7 @@
     - Comparison and summary
       - [Tree distances and reconstruction](distances.md)
       - [Tanglegrams and rogue taxa](tanglegrams.md)
+      - [Taxon scores and diversity](taxon-scores.md)
       - [Consensus and representative trees](summaries.md)
     - Data and models
       - [Sequences, annotations and files](sequences.md)

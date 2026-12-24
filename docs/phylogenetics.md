@@ -18,6 +18,7 @@ Include [`<curupixa/phylogenetics.h>`](https://github.com/leomrtns/curupixa/blob
 | --- | --- |
 | [Tree distances and reconstruction](distances.md) | RF, dSPR, assignment, branch scores, path and cophenetic distances (rooted and unrooted), triplets, quartets, single and complete linkage, UPGMA, NJ, BioNJ and balanced minimum evolution |
 | [Tanglegrams and rogue taxa](tanglegrams.md) | Order linked tips, count crossings, rank taxa and find minimum removals, including many-to-one maps |
+| [Taxon scores and diversity](taxon-scores.md) | Rank rogue taxa by distance or agreement, select diverse subsets, identify tied optima and measure successive diversity losses |
 | [Consensus and representative trees](summaries.md) | Extended consensus, empirical and CCD1 MAP, MCC, HIPSTR, quartet search, medoid distances, credible sets, MAST, KAST and MAPminer |
 
 ## Data and models

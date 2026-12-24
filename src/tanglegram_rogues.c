@@ -132,7 +132,8 @@ crpx_tree_space_tanglegram_rogues (const crpx_tree_space *space, const crpx_tree
 {
   size_t entries = crpx_tree_space_size (space);
   uint64_t count = crpx_tree_space_total_weight (space);
-  if (!entries || !options || (unsigned)options->method > CRPX_TANGLEGRAM_MEAN_RANK || !scores || !exact ||
+  if (!entries || !options || ((unsigned)options->method > CRPX_TANGLEGRAM_MEAN_RANK &&
+                               options->method != CRPX_TANGLEGRAM_CERTIFY) || !scores || !exact ||
       (!reference && count < 2))
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   const crpx_tree *base = reference ? reference : crpx_tree_space_get (space, 0);

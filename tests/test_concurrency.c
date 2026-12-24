@@ -6,6 +6,9 @@
 #include "global/global_variable.h"
 #include "likelihood.h"
 #include "tanglegram.h"
+#include "tree_lengths.h"
+#include "tree_comparison.h"
+#include "splitset_distances.h"
 #include "random_stream.h"
 #include "stochastic_mapping.h"
 #include <assert.h>
@@ -188,18 +191,34 @@ calculate (void *argument)
   return NULL;
 }
 
-/* Exercise concurrent searches and rebinding on the same immutable topology. */
+/* Exercise the immutable preparations after releasing the original tree. */
+typedef struct {
+  crpx_tanglegram_tree *drawing;
+  crpx_tree_diversity *diversity;
+  crpx_cophenetic_index *paths;
+  crpx_splitset *splits;
+} shared_indices;
+
 static void *
 compare_orders (void *data)
 {
-  const crpx_tanglegram_tree *shared = data;
+  const shared_indices *shared = data;
   crpx_tanglegram_workspace *w = NULL;
   crpx_tanglegram_link links[] = {{2,2},{3,5},{5,3},{6,6}};
   for (size_t i = 0; i < ITERATIONS; ++i) {
     crpx_tanglegram_result r;
-    OK (crpx_tanglegram_workspace_bind (&w, shared, shared, links, 4));
-    OK (crpx_tanglegram_optimise (w, 0, &r));
+    OK (crpx_tanglegram_workspace_bind (&w, shared->drawing, shared->drawing, links, 4));
+    OK (crpx_tanglegram_search (w, &(crpx_tanglegram_options){.method = CRPX_TANGLEGRAM_CERTIFY}, &r));
     assert (r.exact && r.crossings == 1);
+    crpx_diversity_step steps[4];
+    size_t used, rf;
+    double scores[4], distance;
+    OK (crpx_tree_diversity_order (shared->diversity, NULL, steps, 4, &used));
+    assert (used == 4 && steps[3].diversity == 6);
+    OK (crpx_cophenetic_distance (shared->paths, shared->paths, &distance));
+    assert (distance == 0);
+    OK (crpx_splitset_rf_removal_scores (shared->splits, shared->splits, scores, 4, &rf));
+    assert (rf == 0 && scores[0] == 0 && scores[3] == 0);
   }
   crpx_tanglegram_workspace_free (w);
   return NULL;
@@ -209,14 +228,21 @@ static void
 test_shared_tree (void)
 {
   crpx_tree *tree;
-  crpx_tanglegram_tree *shared;
-  OK (crpx_tree_from_newick ("[&R]((A,B),(C,D));", &tree, NULL));
-  OK (crpx_tanglegram_tree_new (tree, &shared));
+  shared_indices shared;
+  const crpx_node_id tips[] = {2, 3, 5, 6};
+  OK (crpx_tree_from_newick ("[&R]((A:1,B:1):1,(C:1,D:1):1);", &tree, NULL));
+  OK (crpx_tanglegram_tree_new (tree, &shared.drawing));
+  OK (crpx_tree_diversity_new (tree, CRPX_LENGTHS_REQUIRE, &shared.diversity));
+  OK (crpx_cophenetic_index_new (tree, tips, 4, false, true, &shared.paths));
+  OK (crpx_splitset_from_tree (tree, tips, 4, &shared.splits));
   crpx_tree_free (tree);
   pthread_t threads[WORKERS];
-  for (size_t i = 0; i < WORKERS; ++i) assert (!pthread_create (threads + i, NULL, compare_orders, shared));
+  for (size_t i = 0; i < WORKERS; ++i) assert (!pthread_create (threads + i, NULL, compare_orders, &shared));
   for (size_t i = 0; i < WORKERS; ++i) assert (!pthread_join (threads[i], NULL));
-  crpx_tanglegram_tree_free (shared);
+  crpx_tanglegram_tree_free (shared.drawing);
+  crpx_tree_diversity_free (shared.diversity);
+  crpx_cophenetic_index_free (shared.paths);
+  crpx_splitset_free (shared.splits);
 }
 
 int

@@ -840,12 +840,12 @@ certify (crpx_tanglegram_workspace *w)
 static void
 two_sided_search (crpx_tanglegram_workspace *w, bool warm)
 {
-  bool automatic = w->options.method == CRPX_TANGLEGRAM_AUTO;
+  bool certify_requested = w->options.method == CRPX_TANGLEGRAM_CERTIFY;
   size_t starts = w->options.starts;
-  if (!starts) starts = automatic ? 2 : 1;
-  w->use_mean = automatic || w->options.method == CRPX_TANGLEGRAM_MEAN_RANK;
+  if (!starts) starts = certify_requested ? 2 : 1;
+  w->use_mean = certify_requested || w->options.method == CRPX_TANGLEGRAM_MEAN_RANK;
   alternate (w, starts, warm);
-  if (!automatic || !available (w)) return;
+  if (!certify_requested || !available (w)) return;
 
   /* Refine the best mean-rank layout using actual inversion counts. */
   layout *a = w->side, *b = a + 1;
@@ -892,7 +892,7 @@ crpx_status
 crpx_tanglegram_search (crpx_tanglegram_workspace *w, const crpx_tanglegram_options *options,
                         crpx_tanglegram_result *out)
 {
-  if (!w || !options || !out || (unsigned)options->method > CRPX_TANGLEGRAM_ORDER_SECOND)
+  if (!w || !options || !out || (unsigned)options->method > CRPX_TANGLEGRAM_CERTIFY)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   w->options = *options;
   run_search (w, false);
@@ -900,6 +900,18 @@ crpx_tanglegram_search (crpx_tanglegram_workspace *w, const crpx_tanglegram_opti
   *out =
       (crpx_tanglegram_result){w->best, w->evaluations, w->exact, a->best, b->best, a->tree->leaves, b->tree->leaves};
   return CRPX_OK;
+}
+
+crpx_status
+crpx_tanglegram_score (crpx_tanglegram_workspace *w, crpx_tanglegram_result *out)
+{
+  return crpx_tanglegram_optimise (w, 1, out);
+}
+
+static bool
+two_sided (const crpx_tanglegram_workspace *w)
+{
+  return w->options.method != CRPX_TANGLEGRAM_ORDER_FIRST && w->options.method != CRPX_TANGLEGRAM_ORDER_SECOND;
 }
 
 crpx_status
@@ -1041,7 +1053,7 @@ crpx_tanglegram_noncrossing_subset (crpx_tanglegram_workspace *w, crpx_tanglegra
   restore_layout (w);
   size_t best = subset_size (a, b, scratch, keep, 0);
   /* A certified positive two-sided crossing minimum rules out retaining every tip. */
-  size_t upper = n - (w->exact && w->best && w->options.method <= CRPX_TANGLEGRAM_MEAN_RANK);
+  size_t upper = n - (w->exact && w->best && two_sided (w));
   size_t used = 1, x = 0, y = 0;
   bool complete = false;
   if (best < upper && limit != 1) {
@@ -1070,7 +1082,7 @@ static crpx_status
 deletion_trials (crpx_tanglegram_workspace *w, crpx_tanglegram_side side, bool greedy, size_t limit,
                  crpx_tanglegram_removal *scores, size_t *used)
 {
-  if (!w || !w->solved || (unsigned)side > 1 || !scores || !used || w->options.method > CRPX_TANGLEGRAM_MEAN_RANK)
+  if (!w || !w->solved || (unsigned)side > 1 || !scores || !used || !two_sided (w))
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   layout *s = w->side + side;
   size_t n = s->tree->leaves;

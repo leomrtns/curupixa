@@ -57,20 +57,34 @@ size_t
 crpx_bipartition_size (const struct crpx_bipartition_struct *bits)
 { return bits ? bits->size : 0; }
 
+static size_t
+word_count (uint64_t value)
+{
+  /* Portable SWAR popcount. Compilers may replace this with a CPU instruction. */
+  value -= (value >> 1) & UINT64_C (0x5555555555555555);
+  value = (value & UINT64_C (0x3333333333333333)) + ((value >> 2) & UINT64_C (0x3333333333333333));
+  value = (value + (value >> 4)) & UINT64_C (0x0f0f0f0f0f0f0f0f);
+  return (value * UINT64_C (0x0101010101010101)) >> 56;
+}
+
 size_t
 crpx_bipartition_count (const struct crpx_bipartition_struct *bits)
 {
   size_t result = 0;
   if (bits)
-    for (size_t i = 0; i < bits->nwords; ++i) {
-      uint64_t value = bits->words[i];
-      /* Portable SWAR popcount: compilers may replace this with a CPU instruction. */
-      value -= (value >> 1) & UINT64_C (0x5555555555555555);
-      value = (value & UINT64_C (0x3333333333333333)) + ((value >> 2) & UINT64_C (0x3333333333333333));
-      value = (value + (value >> 4)) & UINT64_C (0x0f0f0f0f0f0f0f0f);
-      result += (value * UINT64_C (0x0101010101010101)) >> 56;
-    }
+    for (size_t i = 0; i < bits->nwords; ++i) result += word_count (bits->words[i]);
   return result;
+}
+
+crpx_status
+crpx_bipartition_xor_count (const struct crpx_bipartition_struct *a, const struct crpx_bipartition_struct *b,
+                            size_t *count)
+{
+  if (!a || !b || !count || a->size != b->size) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  size_t result = 0;
+  for (size_t i = 0; i < a->nwords; ++i) result += word_count (a->words[i] ^ b->words[i]);
+  *count = result;
+  return CRPX_OK;
 }
 
 crpx_status

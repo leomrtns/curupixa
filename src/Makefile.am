@@ -33,8 +33,8 @@ phylogenetics_sources = rooting.c tree.c sequence_io.c dna.c minimum_evolution.c
   likelihood.c likelihood_kernel_internal.c continuous_traits.c reconstruction.c quartet_distance.c tanglegram.c tanglegram_rogues.c dtl.c \
   clock.c particle_weights.c sampling.c tree_comparison.c triplet_distance.c phylogenetic_regression.c \
   trait_association.c stochastic_mapping.c tip_correspondence.c
-phylogenetics_sources += tree_lengths.c tree_summary.c tree_representatives.c treespace_rooting.c
-phylogenetics_headers += $(top_srcdir)/include/curupixa/tree_lengths.h $(top_srcdir)/include/curupixa/tree_summary.h $(top_srcdir)/include/curupixa/tree_representatives.h $(top_srcdir)/include/curupixa/treespace_rooting.h
+phylogenetics_sources += tree_lengths.c taxon_scores.c tree_summary.c tree_representatives.c treespace_rooting.c
+phylogenetics_headers += $(top_srcdir)/include/curupixa/taxon_scores.h $(top_srcdir)/include/curupixa/tree_lengths.h $(top_srcdir)/include/curupixa/tree_summary.h $(top_srcdir)/include/curupixa/tree_representatives.h $(top_srcdir)/include/curupixa/treespace_rooting.h
 phylogenetics_headers += $(top_srcdir)/include/curupixa/tree_edit.h $(top_srcdir)/include/curupixa/likelihood_session.h
 gene_species_headers = $(top_srcdir)/include/curupixa/reconciliation.h $(top_srcdir)/include/curupixa/taxon_map.h $(top_srcdir)/include/curupixa/gene_species_distances.h $(top_srcdir)/include/curupixa/species_projection.h $(top_srcdir)/include/curupixa/paralog_quartets.h $(top_srcdir)/include/curupixa/gene_species.h
 gene_species_sources = reconciliation.c reconciliation_dli.c taxon_map.c gene_species_distances.c species_projection.c paralog_quartets.c
