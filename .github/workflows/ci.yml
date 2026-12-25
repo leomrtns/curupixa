@@ -55,12 +55,23 @@ jobs:
         run: |
           export PKG_CONFIG_PATH="$PWD/installed/lib/pkgconfig"
           export LD_LIBRARY_PATH="$PWD/installed/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-          cc -std=c17 -Wall -Wextra -Wpedantic -Werror examples/discrete_characters.c \
-            $(pkg-config --cflags --libs --static curupixa-phylogenetics) -o build/old-c-consumer
-          c++ -std=c++17 -Wall -Wextra -Wpedantic -Werror examples/discrete_characters.c \
-            $(pkg-config --cflags --libs --static curupixa-phylogenetics) -o build/old-cxx-consumer
-          build/old-c-consumer
-          build/old-cxx-consumer
+          # Keep the compiler or linker diagnostic visible in the check annotations.
+          check_consumer() {
+            local output
+            if ! output=$("$@" 2>&1); then
+              output=${output//'%'/'%25'}
+              echo "::error file=examples/discrete_characters.c,title=$1 failed::${output//$'\n'/'%0A'}"
+              exit 1
+            fi
+            printf '%s\n' "$output"
+          }
+          flags=$(pkg-config --cflags --libs --static curupixa-phylogenetics)
+          check_consumer cc -std=c17 -Wall -Wextra -Wpedantic -Werror \
+            examples/discrete_characters.c $flags -o build/old-c-consumer
+          check_consumer c++ -std=c++17 -Wall -Wextra -Wpedantic -Werror \
+            examples/discrete_characters.c $flags -o build/old-cxx-consumer
+          check_consumer build/old-c-consumer
+          check_consumer build/old-cxx-consumer
       - if: matrix.shared == 'OFF'
         run: sudo apt-get install -y autoconf automake libtool
       - name: Check the retained Autotools build
