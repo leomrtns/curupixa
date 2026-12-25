@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* Partition numeric observations by centroid or dissimilarities by exemplar. */
 #include "partition.h"
+#include "execution_internal.h"
 #include <stdlib.h>
 #include <math.h>
 #include <string.h>
@@ -348,4 +349,36 @@ done:
   if (status) crpx_partition_free (p);
   else *out = p;
   return CRPX_REPORT_STATUS (status);
+}
+
+typedef struct {
+  const double *x;
+  size_t n, d, k, limit;
+  uint64_t seed, first;
+  crpx_partition **results;
+} kmeans_batch;
+
+/* A start is the unit of parallelism. Preserve row order for means, ties and residual sums. */
+static crpx_status
+run_start (void *data, size_t i, unsigned worker)
+{
+  (void)worker;
+  const kmeans_batch *b = data;
+  crpx_rng_stream rng;
+  crpx_rng_stream_init (&rng, b->seed, b->first + i);
+  return crpx_kmeans_run (b->x, b->n, b->d, b->k, NULL, &rng, b->limit, b->results + i);
+}
+
+crpx_status
+crpx_kmeans_run_batch (const double *x, size_t n, size_t d, size_t k, size_t limit, uint64_t seed, uint64_t first,
+                       size_t count, crpx_partition **results, const crpx_execution_options *options,
+                       crpx_status *statuses)
+{
+  if (!count) return CRPX_OK;
+  if (!results) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (count > SIZE_MAX / sizeof (*results) || count - 1 > UINT64_MAX - first)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  kmeans_batch b = {x, n, d, k, limit, seed, first, results};
+  crpx_execution_options plan = crpx_batch_plan (options, crpx_batch_block (256, n));
+  return crpx_batch_run (count, run_start, &b, &plan, statuses);
 }

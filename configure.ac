@@ -36,7 +36,11 @@ dnl A parent package controls optimisation, architecture and instrumentation fla
 AX_APPEND_COMPILE_FLAGS([-std=c17], [AM_CFLAGS])
 AC_ARG_ENABLE([openmp], AS_HELP_STRING([--enable-openmp], [enable optional OpenMP compilation]), [],
   [enable_openmp=no])
-AS_IF([test "x$enable_openmp" = xyes], [AC_OPENMP])
+AS_IF([test "x$enable_openmp" = xyes], [
+  AC_OPENMP
+  AS_IF([test "x$ac_cv_prog_c_openmp" = xunsupported], [AC_MSG_ERROR([OpenMP requested but unavailable])])
+  AC_DEFINE([CRPX_ENABLE_OPENMP], [1], [Enable user-requested parallel batches])
+])
 AC_SUBST([OPENMP_CFLAGS])
 
 AC_ARG_ENABLE([sse], AS_HELP_STRING([--enable-sse], [require SSE4.2 on the target CPU]), [], [enable_sse=no])
@@ -85,10 +89,10 @@ AS_IF([test "x$enable_lzma" = xyes], [
   AC_CHECK_HEADER([lzma.h], [], [AC_MSG_ERROR([liblzma headers are required for --enable-lzma])])
   AC_CHECK_LIB([lzma], [lzma_stream_decoder], [], [AC_MSG_ERROR([liblzma is required for --enable-lzma])])
   AC_DEFINE([HAVE_LZMA], [1], [Enable XZ file streams])
+  AC_CHECK_FUNCS([lzma_stream_encoder_mt lzma_stream_encoder_mt_memusage lzma_stream_decoder_mt])
 ])
 
-dnl OpenMP is a private compilation option; the implementation calls no runtime API.
-CURUPIXA_PC_LIBS_PRIVATE="$LIBS"
+CURUPIXA_PC_LIBS_PRIVATE="$LIBS $OPENMP_CFLAGS"
 CURUPIXA_PC_CFLAGS=""
 AC_SUBST([CURUPIXA_PC_LIBS_PRIVATE])
 AC_SUBST([CURUPIXA_PC_CFLAGS])

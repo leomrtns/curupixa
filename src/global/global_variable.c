@@ -42,7 +42,15 @@ crpx_global_new (uint64_t seed, const char *level_string)
 crpx_global_t
 crpx_global_retain (crpx_global_t cglob)
 {
-  if (cglob) atomic_fetch_add_explicit (&cglob->runtime_state->references, 1, memory_order_relaxed);
+  if (!cglob) return NULL;
+  /* Every caller already owns a live reference. Check and increment in one atomic update so
+     concurrent retains cannot wrap the count and allow a premature final release. */
+  atomic_uint *references = &cglob->runtime_state->references;
+  unsigned count = atomic_load_explicit (references, memory_order_relaxed);
+  do {
+    if (count == UINT_MAX) { (void)CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW); return NULL; }
+  } while (!atomic_compare_exchange_weak_explicit (references, &count, count + 1, memory_order_relaxed,
+                                                   memory_order_relaxed));
   return cglob;
 }
 

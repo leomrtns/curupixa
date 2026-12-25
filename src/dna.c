@@ -1,14 +1,12 @@
 /* SPDX-License-Identifier: MIT */
 /* Compare, orient and translate IUPAC sequences. */
 #include "dna.h"
+#include "execution_internal.h"
+#include "dna_internal.h"
 #include <stdlib.h>
 #include <math.h>
 #include <string.h>
 
-/* Distinguish alignment gaps and missing observations before expanding IUPAC sets. */
-static unsigned
-state (char c)
-{ return c == '-' ? 16 : c == '?' ? 32 : crpx_dna_state_mask ((unsigned char)c); }
 static unsigned
 bits (unsigned x)
 {
@@ -35,9 +33,26 @@ crpx_dna_compare (const char *a, const char *b, size_t n, crpx_dna_policy policy
 {
   if (!a || !b || !out || (unsigned)policy > CRPX_DNA_FRACTIONAL || !(bound >= 0))
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  /* Integer policies can count sites and errors independently. Finite cutoffs must
+     preserve the exact visited prefix, including which malformed symbols are reached. */
+  if (isinf (bound) && policy != CRPX_DNA_FRACTIONAL) {
+    size_t compared = 0, differences = 0;
+    unsigned invalid = 0, limit = gaps ? 32 : 16;
+    for (size_t i = 0; i < n; ++i) {
+      unsigned x = crpx_dna_symbol (a[i]), y = crpx_dna_symbol (b[i]);
+      invalid |= (!x) | (!y);
+      unsigned use = (x | y) < limit;
+      if (policy == CRPX_DNA_DELETE_AMBIGUOUS) use &= ((x & (x - 1)) | (y & (y - 1))) == 0;
+      compared += use;
+      differences += use & (policy == CRPX_DNA_COMPATIBLE ? !(x & y) : x != y);
+    }
+    if (invalid) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
+    *out = (crpx_dna_score){(double)differences, compared, false};
+    return CRPX_OK;
+  }
   crpx_dna_score s = {0};
   for (size_t i = 0; i < n && !s.exceeded; i++) {
-    unsigned x = state (a[i]), y = state (b[i]);
+    unsigned x = crpx_dna_symbol (a[i]), y = crpx_dna_symbol (b[i]);
     if (!x || !y) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
     score_site (&s, x, y, policy, gaps, bound);
   }
@@ -77,7 +92,7 @@ crpx_dna_queries_new (const crpx_alignment *a, crpx_dna_queries **out)
   for (size_t i = 0; i < n; i++) {
     const char *p = crpx_alignment_sequence (a, i);
     for (size_t j = 0; j < m; j++) {
-      unsigned x = state (p[j]);
+      unsigned x = crpx_dna_symbol (p[j]);
       if (!x) {
         crpx_dna_queries_free (q);
         return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
@@ -108,7 +123,7 @@ crpx_dna_queries_compare (const crpx_dna_queries *q, const char *p, size_t m, cr
     size_t end = i ? m : q->common;
     for (size_t t = i ? q->common : 0; t < end && !s.exceeded; t++) {
       size_t j = q->index[t];
-      unsigned x = state (p[j]);
+      unsigned x = crpx_dna_symbol (p[j]);
       if (!x) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
       score_site (&s, q->states[(i ? i - 1 : 0) * m + j], x, policy, gaps, bound);
     }
@@ -140,7 +155,7 @@ crpx_dna_reverse_complement (const char *dna, size_t n, char *out)
 {
   if (!dna || !out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   for (size_t i = 0; i < n; i++) {
-    unsigned x = state (dna[n - 1 - i]);
+    unsigned x = crpx_dna_symbol (dna[n - 1 - i]);
     if (!x || x > 15) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
     out[i] = "-ACMGRSVTWYHKDBN"[complement (x)];
   }
@@ -176,7 +191,7 @@ crpx_dna_translate (const char *dna, size_t n, unsigned frame, bool reverse, con
   unsigned codon[3];
   size_t count = 0;
   for (size_t i = 0; i < n; i++) {
-    unsigned x = state (dna[reverse ? n - 1 - i : i]);
+    unsigned x = crpx_dna_symbol (dna[reverse ? n - 1 - i : i]);
     if (!x || x > 15) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
     if (i < frame) continue;
     size_t t = (i - frame) % 3;
@@ -238,4 +253,38 @@ crpx_gff3_cds_new (const crpx_gff3 *doc, const size_t *ids, size_t n, char **out
 invalid:
   free (result);
   return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+}
+
+typedef struct {
+  const char *reference;
+  const char *const *rows;
+  size_t length;
+  crpx_dna_policy policy;
+  bool gaps;
+  double bound;
+  crpx_dna_score *results;
+} dna_batch;
+
+static crpx_status
+compare_row (void *data, size_t i, unsigned worker)
+{
+  (void)worker;
+  const dna_batch *b = data;
+  return crpx_dna_compare (b->reference, b->rows[i], b->length, b->policy, b->gaps, b->bound, b->results + i);
+}
+
+crpx_status
+crpx_dna_compare_batch (const char *reference, const char *const *rows, size_t count, size_t length,
+                        crpx_dna_policy policy, bool gaps, double bound, crpx_dna_score *results,
+                        const crpx_execution_options *options, crpx_status *statuses)
+{
+  if (!count) return CRPX_OK;
+  if (!reference || !rows || !results || (unsigned)policy > CRPX_DNA_FRACTIONAL || !(bound >= 0))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (count > SIZE_MAX / sizeof (*results)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  /* Bound dispatch frequency on short rows. Long rows can already amortise a dispatch. */
+  size_t grain = crpx_batch_block (16384, length);
+  crpx_execution_options plan = crpx_batch_plan (options, grain);
+  dna_batch b = {reference, rows, length, policy, gaps, bound, results};
+  return crpx_batch_run (count, compare_row, &b, &plan, statuses);
 }

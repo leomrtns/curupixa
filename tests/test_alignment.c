@@ -283,9 +283,44 @@ records (void)
   crpx_gff3_free (doc);
 }
 
+/* Compare the full scan with a finite bound that visits every site. */
+static void
+test_batch (void)
+{
+  const char alphabet[] = "ACGTURYKMSWBDHVNX?-acgturykmswbdhvnx";
+  enum { N = sizeof alphabet - 1 };
+  char ref[N], rows[N][N];
+  const char *queries[N];
+  for (size_t i = 0; i < N; ++i) {
+    ref[i] = alphabet[i];
+    queries[i] = rows[i];
+    for (size_t j = 0; j < N; ++j) rows[i][j] = alphabet[(j + i) % N];
+  }
+  crpx_execution_options plan = {4, 3};
+  crpx_dna_score results[N], expected;
+  crpx_status statuses[N];
+  for (int policy = 0; policy <= CRPX_DNA_FRACTIONAL; ++policy)
+    for (int gaps = 0; gaps <= 1; ++gaps) {
+      OK (crpx_dna_compare_batch (ref, queries, N, N, policy, gaps, INFINITY, results, &plan, statuses));
+      for (size_t i = 0; i < N; ++i) {
+        OK (crpx_dna_compare (ref, queries[i], N, policy, gaps, N, &expected));
+        assert (!statuses[i] && !results[i].exceeded && results[i].compared == expected.compared);
+        assert (results[i].differences == expected.differences);
+      }
+    }
+  rows[1][0] = 'T';
+  rows[1][1] = (char)0xff;
+  OK (crpx_dna_compare_batch (ref, queries, N, N, CRPX_DNA_EXACT, false, 0, results, &plan, statuses));
+  assert (results[1].exceeded && results[1].compared == 1);
+  assert (crpx_dna_compare_batch (ref, queries, N, N, CRPX_DNA_EXACT, false, INFINITY, results, &plan, statuses) ==
+          CRPX_ERROR_PARSE);
+  for (size_t i = 0; i < N; ++i) assert (statuses[i] == (i == 1 ? CRPX_ERROR_PARSE : CRPX_OK));
+}
+
 int
 main (void)
 {
+  test_batch ();
   records ();
   test_patterns ();
   test_nexus ();

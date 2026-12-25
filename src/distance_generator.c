@@ -24,14 +24,37 @@ struct crpx_distance_generator_struct {
   generator_lock lock;
 };
 
-static void
+/* While a distance callback runs, a status handler or a nested calculation can indirectly query
+   the same generator. Track this thread's call chain so it never spins on a lock it already holds. */
+typedef struct generator_call {
+  crpx_distance_generator_t generator;
+  struct generator_call *parent;
+} generator_call;
+
+#if defined(_MSC_VER) && !defined(__clang__)
+static __declspec (thread) generator_call *active_call;
+#else
+static _Thread_local generator_call *active_call;
+#endif
+
+static bool
+in_callback (crpx_distance_generator_t generator)
+{
+  for (generator_call *call = active_call; call; call = call->parent)
+    if (call->generator == generator) return true;
+  return false;
+}
+
+static bool
 lock_generator (crpx_distance_generator_t generator)
 {
 #if defined(_MSC_VER) && !defined(__clang__)
-  while (_InterlockedExchange (&generator->lock, 1)) {}
+  while (_InterlockedExchange (&generator->lock, 1))
 #else
-  while (atomic_flag_test_and_set_explicit (&generator->lock, memory_order_acquire)) {}
+  while (atomic_flag_test_and_set_explicit (&generator->lock, memory_order_acquire))
 #endif
+    if (in_callback (generator)) return false;
+  return true;
 }
 static void
 unlock_generator (crpx_distance_generator_t generator)
@@ -90,7 +113,12 @@ crpx_distance_generator_new (size_t samples, size_t components, crpx_distance_ca
 void
 crpx_distance_generator_free (crpx_distance_generator_t generator)
 {
-  if (generator) { reset_generator (generator); free (generator->cache); free (generator->scratch); free (generator); }
+  if (!generator) return;
+  if (in_callback (generator)) { (void)CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT); return; }
+  reset_generator (generator);
+  free (generator->cache);
+  free (generator->scratch);
+  free (generator);
 }
 size_t
 crpx_distance_generator_samples (const struct crpx_distance_generator_struct *generator)
@@ -113,15 +141,19 @@ calculate_locked (crpx_distance_generator_t generator, size_t first, size_t seco
   size_t index = a * b + first;
   if (generator->cache && generator->cache[index]) { *values = generator->cache[index]; return CRPX_OK; }
   double *result = generator->cache ? malloc (generator->components * sizeof (double)) : generator->scratch;
-  if (!result) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+  /* Defer reporting to the public caller, after the generator has been unlocked. */
+  if (!result) return CRPX_ERROR_ALLOCATION;
   for (size_t i = 0; i < generator->components; ++i) result[i] = NAN;
+  generator_call call = {generator, active_call};
+  active_call = &call;
   crpx_status status = generator->callback (generator->data, first, second, result, generator->components);
+  active_call = call.parent;
   if (status == CRPX_OK)
     for (size_t i = 0; i < generator->components; ++i)
       if (!isfinite (result[i])) { status = CRPX_ERROR_INVALID_ARGUMENT; break; }
   if (status != CRPX_OK) {
     if (generator->cache) free (result);
-    return CRPX_REPORT_STATUS (status);
+    return status;
   }
   if (generator->cache) generator->cache[index] = result;
   *values = result;
@@ -136,7 +168,7 @@ crpx_distance_generator_get (crpx_distance_generator_t generator, size_t first, 
   if (first >= generator->samples || second >= generator->samples || component >= generator->components)
     return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   if (first == second) { *out = 0; return CRPX_OK; }
-  lock_generator (generator);
+  if (!lock_generator (generator)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   double *values;
   crpx_status status = calculate_locked (generator, first, second, &values);
   if (status == CRPX_OK) { *out = values[component]; }
@@ -155,7 +187,7 @@ crpx_distance_generator_get_all (crpx_distance_generator_t generator, size_t fir
     for (size_t i = 0; i < generator->components; ++i) out[i] = 0;
     return CRPX_OK;
   }
-  lock_generator (generator);
+  if (!lock_generator (generator)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   double *values;
   crpx_status status = calculate_locked (generator, first, second, &values);
   if (status == CRPX_OK) { memcpy (out, values, generator->components * sizeof (double)); }
@@ -167,7 +199,7 @@ crpx_status
 crpx_distance_generator_reset (crpx_distance_generator_t generator)
 {
   if (!generator) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  lock_generator (generator);
+  if (!lock_generator (generator)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   reset_generator (generator);
   unlock_generator (generator);
   return CRPX_OK;
@@ -177,7 +209,7 @@ crpx_status
 crpx_distance_generator_set_callback (crpx_distance_generator_t generator, crpx_distance_callback callback, void *data)
 {
   if (!generator || !callback) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  lock_generator (generator);
+  if (!lock_generator (generator)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   reset_generator (generator);
   generator->callback = callback;
   generator->data = data;

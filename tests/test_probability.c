@@ -76,9 +76,69 @@ check_diagnostics (void)
   return 0;
 }
 
+/* Verify every word and the final state. The third bound rejects close to half of the raw draws. */
+static int
+test_stream_batches (void)
+{
+  crpx_rng_stream s = {{0}}, scalar;
+  uint64_t words[513] = {42};
+  double values[513];
+  CHECK (!crpx_rng_stream_valid (NULL) && !crpx_rng_stream_valid (&s));
+  CHECK (crpx_rng_stream_range (&s, 7, words) == CRPX_ERROR_INVALID_ARGUMENT && words[0] == 42);
+  CHECK (crpx_rng_stream_fill (&s, 1, words) == CRPX_ERROR_INVALID_ARGUMENT);
+  CHECK (isnan (crpx_rng_stream_double (&s)) && isnan (crpx_rng_norm (&s, 0, 1)));
+  CHECK (isnan (crpx_rng_gamma (&s, 1, 1)) && isnan (crpx_rng_pois (&s, 5)));
+  crpx_rng_stream_init (&s, 0, 1234);
+  CHECK (crpx_rng_stream_valid (&s));
+  scalar = s;
+  CHECK (crpx_rng_stream_fill_range (&s, 0, 1, words) == CRPX_ERROR_INVALID_ARGUMENT && words[0] == 42);
+  CHECK (crpx_rng_stream_fill_double (&s, 1, NULL) == CRPX_ERROR_INVALID_ARGUMENT);
+  CHECK (crpx_rng_stream_fill_double (&s, 0, NULL) == CRPX_OK);
+  CHECK (crpx_rng_stream_fill (&s, SIZE_MAX, words) == CRPX_ERROR_OVERFLOW);
+  CHECK (!memcmp (s.state, scalar.state, sizeof (s.state)));
+
+  /* These scalar draws were recorded at cda8ab8. The next raw draw checks rejection consumption. */
+  const uint64_t bounds[] = {1, 7, UINT64_C (0x8000000000000001), UINT64_MAX, UINT64_C (0x8000000000000001)};
+  const uint64_t expected[] = {0, 4, UINT64_C (0x76531859283f24d9), UINT64_C (0xfff565040802872a),
+                              UINT64_C (0x7377e3e181710139)};
+  for (size_t i = 0; i < 5; ++i) {
+    CHECK (crpx_rng_stream_range (&s, bounds[i], words) == CRPX_OK && words[0] == expected[i]);
+  }
+  CHECK (crpx_rng_stream_next (&s) == UINT64_C (0x94f813a528acd32b));
+
+  for (size_t job = 0; job < 9; ++job) {
+    crpx_rng_stream_init (&s, 123, job);
+    scalar = s;
+    CHECK (crpx_rng_stream_fill (&s, 513, words) == CRPX_OK);
+    for (size_t j = 0; j < 513; ++j) CHECK (words[j] == crpx_rng_stream_next (&scalar));
+    CHECK (crpx_rng_stream_fill_double (&s, 513, values) == CRPX_OK);
+    for (size_t j = 0; j < 513; ++j) CHECK (values[j] == crpx_rng_stream_double (&scalar));
+    for (size_t i = 0; i < 5; ++i) {
+      CHECK (crpx_rng_stream_fill_range (&s, bounds[i], 513, words) == CRPX_OK);
+      for (size_t j = 0; j < 513; ++j) {
+        uint64_t x;
+        CHECK (crpx_rng_stream_range (&scalar, bounds[i], &x) == CRPX_OK && x == words[j] && x < bounds[i]);
+      }
+    }
+    CHECK (!memcmp (s.state, scalar.state, sizeof (s.state)));
+  }
+  crpx_rng_stream stream = {{1, 2, 3, 4}};
+  crpx_rng_stream_long_jump (&stream);
+  /* biomcmc-lib d3cfbfe, rng_jump_192_xoroshiro256. */
+  const uint64_t jumped[] = {UINT64_C (0x096a8eb71295a400), UINT64_C (0xdbf84991e50f4516),
+                             UINT64_C (0x534ee745810d2a0e), UINT64_C (0x31655ca1a2215bf1)};
+  CHECK (!memcmp (stream.state, jumped, sizeof (jumped)));
+  uint64_t seed = 77;
+  CLOSE (crpx_splitmix_normal (&seed), -1.382079382207823, 1e-13);
+  seed = 77;
+  CLOSE (crpx_splitmix_gamma (&seed, 0.5), 0.008535737213344774, 1e-13);
+  return 0;
+}
+
 int
 main (void)
 {
+  CHECK (!test_stream_batches ());
   CHECK (check_diagnostics () == 0);
   CLOSE (crpx_dnorm (0, 0, 1, false), 0.39894228040143267794, 1e-16);
   CLOSE (crpx_pnorm (0, 0, 1, false), 0.5, 1e-16);

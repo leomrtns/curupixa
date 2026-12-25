@@ -41,12 +41,12 @@ gene_species_sources = reconciliation.c reconciliation_dli.c taxon_map.c gene_sp
 inference_headers = $(top_srcdir)/include/curupixa/inference.h $(top_srcdir)/include/curupixa/tree_search.h $(top_srcdir)/include/curupixa/tree_prior.h $(top_srcdir)/include/curupixa/molecular_clock.h
 inference_headers += $(top_srcdir)/include/curupixa/tree_distribution.h
 inference_sources = tree_distribution.c  inference.c tree_search.c tree_prior.c molecular_clock.c
-noinst_HEADERS = priority_queue_internal.h union_find_internal.h clustering_internal.h probability_special_internal.h probability_coefficients_internal.h parsimony_internal.h substitution_model_internal.h likelihood_kernel_internal.h \
+noinst_HEADERS = execution_internal.h dna_internal.h priority_queue_internal.h union_find_internal.h clustering_internal.h probability_special_internal.h probability_coefficients_internal.h parsimony_internal.h substitution_model_internal.h likelihood_kernel_internal.h \
   topology_counts_internal.h gaussian_internal.h numerics_internal.h
 
 otherincludedir = $(includedir)/curupixa
 otherinclude_HEADERS = $(top_srcdir)/include/curupixa/bipartition.h \
-  $(top_srcdir)/include/curupixa/core.h $(top_srcdir)/include/curupixa/status.h \
+  $(top_srcdir)/include/curupixa/core.h $(top_srcdir)/include/curupixa/status.h $(top_srcdir)/include/curupixa/execution.h \
   $(top_srcdir)/include/curupixa/numerics.h $(top_srcdir)/include/curupixa/random_stream.h \
   $(top_srcdir)/include/curupixa/svd.h $(top_srcdir)/include/curupixa/gaussian.h \
   $(top_srcdir)/include/curupixa/prob_distribution.h $(top_srcdir)/include/curupixa/empirical_statistics.h \
@@ -67,13 +67,13 @@ otherinclude_HEADERS += $(phylogenetics_headers)
 endif
 
 lib_LTLIBRARIES = libcurupixa_core.la
-libcurupixa_core_la_SOURCES = bipartition.c status.c numerics_qr.c numerics_svd.c random_stream.c svd.c prob_distribution.c \
+libcurupixa_core_la_SOURCES = bipartition.c status.c execution.c numerics_qr.c numerics_svd.c random_stream.c svd.c prob_distribution.c \
   probability_sampling.c probability_extra.c probability_special_internal.c gaussian.c empirical_statistics.c \
   char_vector.c hashtable.c hll.c rolling_hash.c suffix_tree.c lowlevel_algorithms.c file_compression.c \
   quickselect_quantile.c empirical_frequency.c minimiser_simplex.c quasi_sequence.c distance_matrix.c \
   distance_generator.c assignment.c graph.c kmedoids.c hdbscan.c clustering_goptics.c neighbours.c diversity.c volume.c partition.c sketch.c dendrogram.c global/hash_bytes.c \
   global/hash_metro.c global/hash_functions_generators.c
-libcurupixa_core_la_LDFLAGS = -version-info 0:0:0
+libcurupixa_core_la_LDFLAGS = -version-info 0:0:0 @OPENMP_CFLAGS@
 if BUILD_PHYLOGENETICS
 lib_LTLIBRARIES += libcurupixa_runtime.la libcurupixa_phylogenetics.la
 libcurupixa_runtime_la_SOURCES = index_arrangement.c quasi_random.c

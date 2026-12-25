@@ -171,13 +171,21 @@ Likelihood and parsimony expand IUPAC sets using `crpx_dna_state_mask()`. N, X, 
 
 `crpx_dna_compare()` counts mismatches and comparable sites in linear time. EXACT compares masks, COMPATIBLE tests disjointness, DELETE_AMBIGUOUS omits multi-base symbols and FRACTIONAL adds $1-|A\cap B|/(|A||B|)$ per site. Thus R against A contributes 1, 0, no observation or 0.5 respectively. Gaps can form a fifth state. A question mark always skips the pair. A score exceeding the bound is partial. For packed unambiguous words use `crpx_dna_packed_distance()` to count differing two-bit pairs in a machine word.
 
+Use `crpx_dna_compare_batch()` for a single reference against $q$ equal-length rows. Supply $q$ scores in input order and an optional status per row. With `INFINITY` as the bound, the integer policies accumulate counts over the entire row. A finite bound preserves the exact prefix up to and including the first excess difference. A malformed symbol beyond that prefix remains unread. Each row takes at most $O(L)$ work and constant scratch for $L$ sites. The [batch scheduler](parallelism.md) groups short rows.
+
 For repeated scans, `crpx_dna_queries_new()` copies $q$ aligned rows of length $L$ and partitions sites by equality of masks in $O(qL)$ time and space. Share this index read-only. Each `crpx_dna_queries_compare()` call writes $q$ caller-owned scores, evaluating shared columns once and $v$ variable columns per row in $O(L+q(v+1))$ time. Release the index with `crpx_dna_queries_free()`.
 
 ```c
-/* GCN encodes alanine for every third base. */
-char peptide[4];
-crpx_status s = crpx_dna_translate ("ATGGCNTAA", 9, 0, false, NULL, peptide);
-/* On success peptide contains MA*. */
+#include <curupixa/phylogenetics.h>
+#include <string.h>
+
+int main (void)
+{
+  /* GCN encodes alanine for every third base. Reserve room for a terminator. */
+  char peptide[4];
+  crpx_status s = crpx_dna_translate ("ATGGCNTAA", 9, 0, false, NULL, peptide);
+  return s != CRPX_OK || strcmp (peptide, "MA*") != 0;
+}
 ```
 
 Use `crpx_dna_reverse_complement()` with a separate output buffer. Translation accepts either strand and a zero-based frame. A codon with several possible products yields X. Supply a 64-character TCAG-ordered table to change genetic code. Translation takes linear time and constant scratch space.

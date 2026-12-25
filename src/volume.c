@@ -3,6 +3,7 @@
 /* Subset geometry. A pivot represents a new independent direction. For affine volumes the first
    point is the origin. Probability enters only in the fixed-size DPP routines below. */
 #include "diversity.h"
+#include "execution_internal.h"
 #include <float.h>
 #include <math.h>
 #include <stdlib.h>
@@ -85,7 +86,7 @@ set_scale (projection *p)
 crpx_status
 crpx_projection_extreme_counts (const crpx_geometry *input, size_t directions, crpx_rng_stream *rng, size_t *counts)
 {
-  if (!input || input->type != CRPX_FEATURES || !directions || !rng || !counts)
+  if (!input || input->type != CRPX_FEATURES || !directions || !crpx_rng_stream_valid (rng) || !counts)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (directions > SIZE_MAX / 2 || input->n > SIZE_MAX / sizeof (*counts))
     return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
@@ -481,15 +482,12 @@ condition_basis (double *basis, size_t n, size_t stride, size_t width, size_t id
   memset (row, 0, width * sizeof (*row));
 }
 
-crpx_status
-crpx_kdpp_sample (const crpx_kdpp *model, crpx_rng_stream *rng, size_t *ids)
+/* Refill all k columns on every draw. No state passes between jobs that share scratch. */
+static crpx_status
+draw_subset (const crpx_kdpp *model, crpx_rng_stream *rng, size_t *ids, double *basis)
 {
-  if (!model || !rng || !ids) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   size_t n = model->n, k = model->k, r = model->rank;
-  double *basis = malloc (n * k * sizeof (double)), *weights = malloc (n * sizeof (double)),
-         *v = malloc (k * sizeof (double));
-  crpx_status s = CRPX_ERROR_ALLOCATION;
-  if (!basis || !weights || !v) goto done;
+  double *weights = basis + n * k, *v = weights + n;
   size_t left = k;
   for (size_t i = r; i && left; --i) {
     const double *prev = model->table + (i - 1) * (k + 1);
@@ -498,8 +496,7 @@ crpx_kdpp_sample (const crpx_kdpp *model, crpx_rng_stream *rng, size_t *ids)
     --left;
     for (size_t j = 0; j < n; ++j) basis[j * k + left] = model->vectors[j * r + i - 1];
   }
-  s = CRPX_ERROR_NUMERIC;
-  if (left) goto done;
+  if (left) return CRPX_ERROR_NUMERIC;
   for (size_t width = k; width; --width) {
     long double total = 0;
     for (size_t i = 0; i < n; ++i) {
@@ -508,7 +505,7 @@ crpx_kdpp_sample (const crpx_kdpp *model, crpx_rng_stream *rng, size_t *ids)
       weights[i] = norm2;
       total += norm2;
     }
-    if (!(total > 0) || !isfinite (total)) goto done;
+    if (!(total > 0) || !isfinite (total)) return CRPX_ERROR_NUMERIC;
     long double threshold = crpx_rng_stream_double (rng) * total;
     size_t id = SIZE_MAX;
     for (size_t i = 0; i < n; ++i)
@@ -517,14 +514,64 @@ crpx_kdpp_sample (const crpx_kdpp *model, crpx_rng_stream *rng, size_t *ids)
         threshold -= weights[i];
         if (threshold < 0) break;
       }
-    if (id == SIZE_MAX) goto done;
+    if (id == SIZE_MAX) return CRPX_ERROR_NUMERIC;
     ids[k - width] = id;
     if (width > 1) condition_basis (basis, n, k, width, id, sqrt (weights[id]), v);
   }
-  s = CRPX_OK;
-done:
-  free (basis);
-  free (weights);
-  free (v);
+  return CRPX_OK;
+}
+
+/* Model construction has already checked n*rank doubles and k <= rank <= n. */
+static size_t
+draw_stride (const crpx_kdpp *m)
+{ return m->n * m->k + m->n + m->k; }
+
+crpx_status
+crpx_kdpp_sample (const crpx_kdpp *model, crpx_rng_stream *rng, size_t *ids)
+{
+  if (!model || !crpx_rng_stream_valid (rng) || !ids) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  size_t stride = draw_stride (model);
+  if (stride > SIZE_MAX / sizeof (double)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  double *scratch = malloc (stride * sizeof (double));
+  if (!scratch) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+  crpx_status s = draw_subset (model, rng, ids, scratch);
+  free (scratch);
   return CRPX_REPORT_STATUS (s);
+}
+
+typedef struct {
+  const crpx_kdpp *model;
+  uint64_t seed, first;
+  size_t *ids;
+  double *scratch;
+  size_t stride;
+} draw_batch;
+
+static crpx_status
+draw_item (void *data, size_t i, unsigned worker)
+{
+  const draw_batch *b = data;
+  crpx_rng_stream rng;
+  crpx_rng_stream_init (&rng, b->seed, b->first + i);
+  return draw_subset (b->model, &rng, b->ids + i * b->model->k, b->scratch + worker * b->stride);
+}
+
+crpx_status
+crpx_kdpp_sample_batch (const crpx_kdpp *model, uint64_t seed, uint64_t first, size_t count, size_t *ids,
+                        const crpx_execution_options *options, crpx_status *statuses)
+{
+  if (!count) return CRPX_OK;
+  if (!model || !ids) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  crpx_execution_options plan = crpx_batch_plan (options, crpx_batch_block (256, model->n));
+  unsigned workers = crpx_batch_workers (count, &plan);
+  size_t stride = draw_stride (model);
+  if (count - 1 > UINT64_MAX - first || count > SIZE_MAX / sizeof (*ids) / model->k ||
+      stride > SIZE_MAX / sizeof (double) / workers)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  double *scratch = malloc (workers * stride * sizeof (double));
+  if (!scratch) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+  draw_batch b = {model, seed, first, ids, scratch, stride};
+  crpx_status s = crpx_batch_run (count, draw_item, &b, &plan, statuses);
+  free (scratch);
+  return s;
 }

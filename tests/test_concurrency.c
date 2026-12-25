@@ -5,6 +5,9 @@
 #endif
 #include "global/global_variable.h"
 #include "likelihood.h"
+#include "diversity.h"
+#include "execution.h"
+#include "distance_generator.h"
 #include "tanglegram.h"
 #include "tree_lengths.h"
 #include "tree_comparison.h"
@@ -25,9 +28,94 @@ struct worker {
   const crpx_character_data *data;
   const crpx_substitution_model *model;
   const crpx_likelihood_binding *binding;
+  const crpx_kdpp *selection;
   uint64_t identifier, history_hash;
   double score;
 };
+
+typedef struct {
+  crpx_distance_generator_t next;
+  size_t calls;
+} distance_source;
+
+/* Counters need no external lock. The generator serialises the callback even without a cache. */
+static crpx_status
+distance_pair (void *data, size_t i, size_t j, double *out, size_t components)
+{
+  distance_source *source = data;
+  assert (components == 2 && i < j);
+  ++source->calls;
+  if (i == 0) {
+    if (!source->next) return CRPX_ERROR_NOT_FOUND;
+    return crpx_distance_generator_get_all (source->next, i, j, out, components);
+  }
+  out[0] = i;
+  out[1] = j;
+  return CRPX_OK;
+}
+
+/* A failed lookup can be reported to a handler that consults an already cached pair.
+   The outer operation must have released the generator before dispatching this report. */
+static void
+check_cached_pair (void *context, crpx_status status, const char *file, int line, const char *function)
+{
+  assert (status == CRPX_ERROR_NOT_FOUND && file && line > 0 && function);
+  double distance;
+  OK (crpx_distance_generator_get (context, 1, 2, 1, &distance));
+  assert (distance == 2);
+}
+
+static void *
+query_pairs (void *data)
+{
+  crpx_distance_generator_t g = data;
+  for (size_t k = 0; k < ITERATIONS; ++k) {
+    size_t i = 1 + k % 8, j = 9 + k % 3;
+    double values[2];
+    OK (crpx_distance_generator_get_all (g, j, i, values, 2));
+    assert (values[0] == i && values[1] == j);
+  }
+  return NULL;
+}
+
+static void
+test_generator (void)
+{
+  distance_source a = {0}, b = {0};
+  crpx_distance_generator_t g, h;
+  double values[] = {-1, -1};
+  OK (crpx_distance_generator_new (12, 2, distance_pair, &a, true, &g));
+  OK (crpx_distance_generator_new (12, 2, distance_pair, &b, false, &h));
+  OK (crpx_distance_generator_get_all (g, 1, 2, values, 2));
+  crpx_status_handler old = crpx_status_set_handler (check_cached_pair, g);
+  assert (crpx_distance_generator_get_all (g, 0, 1, values, 2) == CRPX_ERROR_NOT_FOUND);
+  crpx_status_set_handler (old.callback, old.user_data);
+  assert (values[0] == 1 && values[1] == 2);
+
+  /* Refuse a callback cycle g -> h -> g, then query both generators again. */
+  a.next = h;
+  b.next = g;
+  assert (crpx_distance_generator_get_all (g, 0, 1, values, 2) == CRPX_ERROR_INVALID_ARGUMENT);
+  a.next = b.next = NULL;
+  a.calls = b.calls = 0;
+  pthread_t threads[WORKERS];
+  for (size_t i = 0; i < WORKERS; ++i) assert (!pthread_create (threads + i, NULL, query_pairs, g));
+  for (size_t i = 0; i < WORKERS; ++i) assert (!pthread_join (threads[i], NULL));
+  assert (a.calls == 24);
+  for (size_t i = 0; i < WORKERS; ++i) assert (!pthread_create (threads + i, NULL, query_pairs, h));
+  for (size_t i = 0; i < WORKERS; ++i) assert (!pthread_join (threads[i], NULL));
+  assert (b.calls == WORKERS * ITERATIONS);
+
+  /* Exercise freeing and replacing the cached vectors between queries. */
+  for (size_t i = 0; i < WORKERS; ++i) assert (!pthread_create (threads + i, NULL, query_pairs, g));
+  for (size_t i = 0; i < ITERATIONS; ++i) {
+    OK (crpx_distance_generator_reset (g));
+    OK (crpx_distance_generator_set_callback (g, distance_pair, i % 2 ? &a : &b));
+  }
+  for (size_t i = 0; i < WORKERS; ++i) assert (!pthread_join (threads[i], NULL));
+  crpx_distance_generator_free (g);
+  crpx_distance_generator_free (h);
+}
 
 struct error_worker {
   crpx_status failure;
@@ -50,6 +138,16 @@ record_error (void *data, crpx_status status, const char *file, int line, const 
   assert (crpx_status_last_error () == worker->failure);
 }
 
+/* A caller's handler must never be invoked on another team's worker. */
+static crpx_status
+batch_error (void *data, size_t i, unsigned slot)
+{
+  (void)slot;
+  const struct error_worker *worker = data;
+  assert (crpx_status_last_error () == CRPX_OK);
+  return CRPX_REPORT_STATUS (i % 2 ? CRPX_OK : worker->failure);
+}
+
 static void *
 report_errors (void *argument)
 {
@@ -66,6 +164,12 @@ report_errors (void *argument)
   atomic_fetch_add (worker->arrived, 1);
   while (!atomic_load (worker->release)) {}
   assert (crpx_status_last_error () == worker->failure && worker->calls == ITERATIONS);
+  /* Start independent batches concurrently, with a distinct error code per caller. */
+  crpx_execution_options options = {2, 4};
+  crpx_status outcomes[ITERATIONS];
+  assert (crpx_batch_run (ITERATIONS, batch_error, worker, &options, outcomes) == worker->failure);
+  for (size_t i = 0; i < ITERATIONS; ++i) assert (outcomes[i] == (i % 2 ? CRPX_OK : worker->failure));
+  assert (crpx_status_last_error () == worker->failure && worker->calls == ITERATIONS + 1);
   crpx_status_set_handler (previous.callback, previous.user_data);
   crpx_status_clear_error ();
   assert (crpx_status_last_error () == CRPX_OK);
@@ -99,7 +203,13 @@ log_errors (void *argument)
   crpx_global_t context = argument;
   crpx_status_handler previous = crpx_status_set_handler (crpx_logger_status_callback, context);
   for (size_t i = 0; i < ITERATIONS; i++) {
-    uint64_t output = UINT64_MAX;
+    /* Hold a second reference across a draw while another worker can replace the generator. */
+    crpx_global_t temporary = crpx_global_retain (context);
+    assert (temporary == context);
+    uint64_t output;
+    OK (crpx_random_64bits_checked (temporary, &output));
+    crpx_global_free (temporary);
+    output = UINT64_MAX;
     assert (crpx_random_range_checked (context, 0, &output) == CRPX_ERROR_INVALID_ARGUMENT);
     assert (output == UINT64_MAX && crpx_status_last_error () == CRPX_ERROR_INVALID_ARGUMENT);
     assert (crpx_logger_get_error (context) == 1);
@@ -122,6 +232,8 @@ test_shared_logger (void)
   pthread_t threads[WORKERS];
   for (size_t i = 0; i < WORKERS; i++)
     assert (!pthread_create (threads + i, NULL, log_errors, crpx_global_retain (context)));
+  for (size_t i = 0; i < ITERATIONS; ++i)
+    OK (crpx_set_random_generator_checked (context, i % 2 ? 16 : 20, i + 1));
   for (size_t i = 0; i < WORKERS; i++) assert (!pthread_join (threads[i], NULL));
   assert (crpx_logger_get_error (context) == 1);
   crpx_global_free (context);
@@ -163,6 +275,9 @@ calculate (void *argument)
   crpx_rng_stream_init (&stream, 12345, worker->identifier);
   worker->history_hash = 0;
   worker->score = 0;
+  /* Construct a private binding alongside the shared one. Both retain the same immutable observations. */
+  crpx_likelihood_binding *private_binding;
+  OK (crpx_likelihood_binding_new (worker->tree, worker->data, &private_binding));
   crpx_likelihood_options options;
   crpx_likelihood_options_init (&options);
   options.branch_mode = CRPX_BRANCH_SITEWISE_EXPONENTIAL;
@@ -170,7 +285,8 @@ calculate (void *argument)
     options.mean_branch_length = .1 + .01 * (i + worker->identifier);
     double direct, prepared;
     OK (crpx_likelihood_evaluate (worker->tree, worker->data, worker->model, &options, likelihood, &direct));
-    OK (crpx_likelihood_evaluate_prepared (worker->binding, worker->model, &options, likelihood, &prepared));
+    const crpx_likelihood_binding *binding = i % 2 ? worker->binding : private_binding;
+    OK (crpx_likelihood_evaluate_prepared (binding, worker->model, &options, likelihood, &prepared));
     assert (isfinite (direct) && fabs (direct - prepared) < 1e-12);
     worker->score += direct;
     crpx_branch_history *history;
@@ -185,7 +301,12 @@ calculate (void *argument)
       worker->history_hash = mix (worker->history_hash, history->states[j + 1]);
     }
     crpx_branch_history_free (history);
+    size_t ids[2];
+    OK (crpx_kdpp_sample (worker->selection, &stream, ids));
+    assert (ids[0] != ids[1] && ids[0] < 4 && ids[1] < 4);
+    worker->history_hash = mix (worker->history_hash, ids[0] * 4 + ids[1]);
   }
+  crpx_likelihood_binding_free (private_binding);
   crpx_mapping_workspace_free (mapping);
   crpx_likelihood_workspace_free (likelihood);
   return NULL;
@@ -248,6 +369,7 @@ test_shared_tree (void)
 int
 main (void)
 {
+  test_generator ();
   test_shared_tree ();
   test_error_isolation ();
   test_shared_logger ();
@@ -263,10 +385,14 @@ main (void)
   OK (crpx_character_data_from_states (names, 3, 3, 4, observations, NULL, false, &data));
   OK (crpx_substitution_model_binary_pair (rates, root, &model));
   OK (crpx_likelihood_binding_new (tree, data, &binding));
+  const double xy[] = {1, 0, 0, 1, 1, 1, 1, 2};
+  const crpx_geometry points = {CRPX_FEATURES, 4, 2, xy, NULL};
+  crpx_kdpp *selection;
+  OK (crpx_kdpp_new (&points, 2, &selection));
   struct worker parallel[WORKERS], serial[WORKERS];
   pthread_t threads[WORKERS];
   for (uint64_t i = 0; i < WORKERS; i++) {
-    parallel[i] = (struct worker){tree, data, model, binding, i, 0, 0};
+    parallel[i] = (struct worker){tree, data, model, binding, selection, i, 0, 0};
     serial[i] = parallel[i];
     calculate (&serial[i]);
   }
@@ -277,6 +403,7 @@ main (void)
     assert (parallel[i].history_hash == serial[i].history_hash);
     if (i) assert (parallel[i].history_hash != parallel[i - 1].history_hash);
   }
+  crpx_kdpp_free (selection);
   crpx_likelihood_binding_free (binding);
   crpx_substitution_model_free (model);
   crpx_character_data_free (data);

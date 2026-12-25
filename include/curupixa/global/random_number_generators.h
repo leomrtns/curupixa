@@ -30,6 +30,12 @@ uint64_t crpx_xoroshiro_pp_seed128 (void *vstate);   // 128++
 uint64_t crpx_xoroshiro_pp_seed256 (void *vstate);   // xoshiro256++ (historical function name)
 uint64_t crpx_xoroshiro_star_seed256 (void *vstate); // xoshiro256** (historical function name)
 
+/* Blackman and Vigna's xoroshiro128** and xoroshiro64**. Supply two uint64_t or two uint32_t words,
+   respectively, with at least one nonzero word. Each draw updates both words in place.
+   NULL or the all-zero state reports INVALID_ARGUMENT and returns zero. */
+uint64_t crpx_rng_xoroshiro128_starstar (void *state);
+uint32_t crpx_rng_xoroshiro64_starstar (void *state);
+
 uint64_t crpx_rng_xorshift_star_seed64 (void *vstate);
 uint64_t crpx_rng_xorshift_p_seed128 (void *vstate);
 uint64_t crpx_rng_pcg_seed256 (void *vstate);

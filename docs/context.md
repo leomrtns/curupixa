@@ -13,7 +13,9 @@
 
 Record the original seed, generator choice and library version in the application. The state advances as draws are taken. An explicit stream passed to another calculation follows its own seed. A context affects calls that receive the handle, and messages routed through a handler bound to it.
 
-Context construction returns `NULL` on failure. Each context serialises its generator and logger separately using C11 atomics. Retain a reference with `crpx_global_retain()` before handing it to a worker. Each owner calls `crpx_global_free()` once. Direct access to mutable fields requires exclusive ownership.
+Context construction returns `NULL` on failure. Retain a live reference with `crpx_global_retain()` before handing it to a worker. A saturated reference count gives `NULL` and reports `CRPX_ERROR_OVERFLOW`. Each owner calls `crpx_global_free()` once per acquired reference. The final release closes the log file and frees the generator. Direct reads and writes of mutable fields require exclusive access.
+
+Each context serialises individual random draws and generator replacement with one lock, and log records and destination changes with another. Workers can draw concurrently with logging. A sequence of draws can interleave with another worker's calls. Use a [separate stream](generators.md) for each reproducible task. Independent contexts writing to the same destination may interleave their messages.
 
 Rebuild applications compiled against the experimental context layout and record the library version with the seed. Corrections to seeding changed the sequences produced by earlier versions.
 
@@ -27,7 +29,7 @@ Failures in status-returning APIs and numerical or legacy error paths pass throu
 
 Use `crpx_logger_set_level()` to change the console threshold. To add messages from your application call `crpx_logger_info(context, "Read %zu trees", count)`, `crpx_logger_warning()` or `crpx_logger_error()`. These macros pass the source location to `crpx_logger_message()`.
 
-Bind both handlers in each worker to send status reports and explanatory messages to one logger. The logger filters records by severity. WARNING and INFO preserve the last failure status.
+For application-managed threads, bind both handlers in each worker to send status reports and explanatory messages to one logger. For [Curupixá batches](parallelism.md#errors-and-diagnostics) register the handlers on the thread calling the batch. The logger filters records by severity. WARNING and INFO preserve the last failure status.
 
 The example uses `curupixa::phylogenetics` to read an unannotated Newick tree. At the INFO threshold the logger records a warning that the reader used the rooted default.
 
@@ -54,9 +56,9 @@ crpx_status read_with_logging (void)
 }
 ```
 
-Each thread installs its own handler; bindings do not propagate to newly created threads. A handler borrows its user data. Retain a live context reference for each worker and restore or disable its handler before releasing that reference.
+Each application thread installs its own handlers. New threads start with empty bindings. A handler borrows its user data. In a thread pool restore both bindings before releasing a context or returning the worker to the pool. This prevents a later job from using an expired context.
 
-A callback may call other library routines on independent objects; recursive reporting is suppressed and cannot replace the original failure. It must not throw, `longjmp`, or mutate objects involved in the interrupted calculation. Reporting preserves `errno` across the callback. These are synchronous diagnostics, not async-signal-safe handlers.
+A callback runs synchronously on the reporting thread and may call library routines on independent objects. It must return normally, preserve objects involved in the interrupted calculation and synchronise access to any shared state it updates. Reporting preserves `errno` and suppresses recursive diagnostics so they cannot replace the original failure. Keep these routines out of asynchronous signal handlers.
 
 Propagation may produce several diagnostics for one failed operation. Algorithms may also report failed internal attempts that they subsequently recover from. Use the returned status as the authoritative outcome. For a legacy sentinel call, `crpx_status_clear_error()` followed by `crpx_status_last_error()` distinguishes a reported failure on the current thread; success does not clear earlier failures.
 

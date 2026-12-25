@@ -25,6 +25,8 @@
 
 struct crpx_file {
   crpx_file_format format;
+  crpx_file_options options;
+  unsigned thread_limit;
   bool writing, input_eof, read_finished, member_end, codec_initialised;
   crpx_status failure;
   FILE *raw;
@@ -79,26 +81,111 @@ has_suffix (const char *text, const char *suffix)
   return a >= b && !strcmp (text + a - b, suffix);
 }
 
+#ifdef HAVE_ZSTD
+static crpx_status
+initialise_zstd (crpx_file *file)
+{
+  /* A frame window limits the decoder's history. Additional job buffers depend on the encoder. */
+  unsigned window = file->options.zstd_window_log;
+  if (window) {
+    ZSTD_bounds bounds =
+        file->writing ? ZSTD_cParam_getBounds (ZSTD_c_windowLog) : ZSTD_dParam_getBounds (ZSTD_d_windowLogMax);
+    if (ZSTD_isError (bounds.error) || window > INT_MAX || (int)window < bounds.lowerBound ||
+        (int)window > bounds.upperBound)
+      return CRPX_ERROR_OUT_OF_RANGE;
+  }
+  if (file->writing) {
+    ZSTD_CCtx *ctx = ZSTD_createCCtx ();
+    if (!ctx) return CRPX_ERROR_ALLOCATION;
+    if (ZSTD_isError (ZSTD_CCtx_setParameter (ctx, ZSTD_c_checksumFlag, 1)) ||
+        (window && ZSTD_isError (ZSTD_CCtx_setParameter (ctx, ZSTD_c_windowLog, (int)window)))) {
+      ZSTD_freeCCtx (ctx);
+      return CRPX_ERROR_IO;
+    }
+    if (file->options.threads > 1) {
+      /* A libzstd build without thread support can reject the parameter. */
+      ZSTD_bounds bounds = ZSTD_cParam_getBounds (ZSTD_c_nbWorkers);
+      if (!ZSTD_isError (bounds.error) && bounds.upperBound > 0) {
+        int workers = (int)(file->options.threads - 1);
+        if (workers > bounds.upperBound) workers = bounds.upperBound;
+        if (!ZSTD_isError (ZSTD_CCtx_setParameter (ctx, ZSTD_c_nbWorkers, workers)))
+          file->thread_limit += (unsigned)workers;
+      }
+    }
+    file->encoder = ctx;
+  } else {
+    ZSTD_DCtx *ctx = ZSTD_createDCtx ();
+    if (!ctx) return CRPX_ERROR_ALLOCATION;
+    if (window && ZSTD_isError (ZSTD_DCtx_setParameter (ctx, ZSTD_d_windowLogMax, (int)window))) {
+      ZSTD_freeDCtx (ctx);
+      return CRPX_ERROR_IO;
+    }
+    file->decoder = ctx;
+  }
+  return CRPX_OK;
+}
+#endif
+
+#ifdef HAVE_LZMA
+static crpx_status
+xz_status (lzma_ret code)
+{
+  if (code == LZMA_MEM_ERROR) return CRPX_ERROR_ALLOCATION;
+  if (code == LZMA_MEMLIMIT_ERROR || code == LZMA_OPTIONS_ERROR) return CRPX_ERROR_OUT_OF_RANGE;
+  return code == LZMA_OK ? CRPX_OK : CRPX_ERROR_IO;
+}
+
+static crpx_status
+initialise_xz (crpx_file *file)
+{
+  uint64_t limit = file->options.xz_memory_limit;
+  /* Bound outstanding blocks even for a trusted stream with unrestricted serial decoding. */
+  const uint64_t budget = limit ? limit : UINT64_C (512) * 1024 * 1024;
+  if (file->writing) {
+#if defined(HAVE_LZMA_STREAM_ENCODER_MT) && defined(HAVE_LZMA_STREAM_ENCODER_MT_MEMUSAGE) && LZMA_VERSION >= 50020002
+    if (file->options.threads > 1) {
+      /* Each worker buffers a block and an LZMA dictionary. Select a count before opening the output. */
+      lzma_mt mt = {.threads = file->options.threads - 1, .preset = 6, .check = LZMA_CHECK_CRC64};
+      for (; mt.threads; --mt.threads) {
+        uint64_t required = lzma_stream_encoder_mt_memusage (&mt);
+        if (required == UINT64_MAX) return CRPX_ERROR_OUT_OF_RANGE;
+        if (required > budget) continue;
+        file->thread_limit += mt.threads;
+        return xz_status (lzma_stream_encoder_mt (&file->xz, &mt));
+      }
+    }
+#endif
+    if (lzma_easy_encoder_memusage (6) > budget) return CRPX_ERROR_OUT_OF_RANGE;
+    return xz_status (lzma_easy_encoder (&file->xz, 6, LZMA_CHECK_CRC64));
+  }
+  if (!limit) limit = UINT64_MAX;
+#if defined(HAVE_LZMA_STREAM_DECODER_MT) && LZMA_VERSION >= 50040002
+  if (file->options.threads > 1) {
+    lzma_mt mt = {.threads = file->options.threads - 1,
+                  .flags = LZMA_CONCATENATED,
+                  .memlimit_threading = budget,
+                  .memlimit_stop = limit};
+    file->thread_limit += mt.threads;
+    return xz_status (lzma_stream_decoder_mt (&file->xz, &mt));
+  }
+#endif
+  return xz_status (lzma_stream_decoder (&file->xz, limit, LZMA_CONCATENATED));
+}
+#endif
+
 static crpx_status
 initialise_codec (crpx_file *file)
 {
+  file->thread_limit = 1;
   switch (file->format) {
   case CRPX_FILE_RAW:
     return CRPX_OK;
 #ifdef HAVE_ZSTD
-  case CRPX_FILE_ZSTD:
-    if (file->writing) {
-      file->encoder = ZSTD_createCCtx ();
-      if (!file->encoder) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
-      if (ZSTD_isError (ZSTD_CCtx_setParameter (file->encoder, ZSTD_c_checksumFlag, 1))) {
-        ZSTD_freeCCtx (file->encoder);
-        return CRPX_REPORT_STATUS (CRPX_ERROR_IO);
-      }
-    } else {
-      file->decoder = ZSTD_createDCtx ();
-      if (!file->decoder) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
-    }
+  case CRPX_FILE_ZSTD: {
+    crpx_status status = initialise_zstd (file);
+    if (status != CRPX_OK) return status;
     break;
+  }
 #endif
 #ifdef HAVE_ZLIB
   case CRPX_FILE_GZIP: {
@@ -117,9 +204,8 @@ initialise_codec (crpx_file *file)
 #endif
 #ifdef HAVE_LZMA
   case CRPX_FILE_XZ: {
-    lzma_ret code = file->writing ? lzma_easy_encoder (&file->xz, 6, LZMA_CHECK_CRC64)
-                                  : lzma_stream_decoder (&file->xz, UINT64_MAX, LZMA_CONCATENATED);
-    if (code != LZMA_OK) return CRPX_REPORT_STATUS (code == LZMA_MEM_ERROR ? CRPX_ERROR_ALLOCATION : CRPX_ERROR_IO);
+    crpx_status status = initialise_xz (file);
+    if (status != CRPX_OK) return status;
     break;
   }
 #endif
@@ -166,11 +252,23 @@ destroy_codec (crpx_file *file)
 
 crpx_status
 crpx_file_open (const char *path, const char *mode, crpx_file_format format, crpx_file **out)
+{ return crpx_file_open_with_options (path, mode, format, NULL, out); }
+
+unsigned
+crpx_file_thread_limit (const crpx_file *file)
+{ return file ? file->thread_limit : 0; }
+
+crpx_status
+crpx_file_open_with_options (const char *path, const char *mode, crpx_file_format format,
+                             const crpx_file_options *options, crpx_file **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!path || !mode || (strcmp (mode, "r") && strcmp (mode, "w")) || format < CRPX_FILE_AUTO || format > CRPX_FILE_ZSTD)
+  if (!path || !mode || (strcmp (mode, "r") && strcmp (mode, "w")) || format < CRPX_FILE_AUTO ||
+      format > CRPX_FILE_ZSTD)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  /* Bound setup even if the backend accepts an arbitrarily large worker count. */
+  if (options && options->threads > CRPX_FILE_MAX_THREADS) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   bool writing = mode[0] == 'w';
   if (format == CRPX_FILE_AUTO && writing)
     format = has_suffix (path, ".gz")    ? CRPX_FILE_GZIP
@@ -183,8 +281,12 @@ crpx_file_open (const char *path, const char *mode, crpx_file_format format, crp
   crpx_file *file = calloc (1, sizeof (*file));
   if (!file) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   file->writing = writing;
-  file->raw = fopen (path, writing ? "wb" : "rb");
-  if (!file->raw) { free (file); return CRPX_REPORT_STATUS (CRPX_ERROR_IO); }
+  if (options) file->options = *options;
+  /* Finish codec and budget checks before truncating any existing output. */
+  if (!writing) {
+    file->raw = fopen (path, "rb");
+    if (!file->raw) { free (file); return CRPX_REPORT_STATUS (CRPX_ERROR_IO); }
+  }
   if (format == CRPX_FILE_AUTO) {
     file->input_size = fread (file->input, 1, 6, file->raw);
     if (ferror (file->raw)) { fclose (file->raw); free (file); return CRPX_REPORT_STATUS (CRPX_ERROR_IO); }
@@ -203,12 +305,24 @@ crpx_file_open (const char *path, const char *mode, crpx_file_format format, crp
   }
   file->format = format;
   if (!crpx_file_format_available (format)) {
-    fclose (file->raw);
+    if (file->raw) fclose (file->raw);
     free (file);
     return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
   }
   crpx_status status = initialise_codec (file);
-  if (status != CRPX_OK) { fclose (file->raw); free (file); return CRPX_REPORT_STATUS (status); }
+  if (status != CRPX_OK) {
+    if (file->raw) fclose (file->raw);
+    free (file);
+    return CRPX_REPORT_STATUS (status);
+  }
+  if (writing && !(file->raw = fopen (path, "wb"))) {
+    destroy_codec (file);
+    free (file);
+    return CRPX_REPORT_STATUS (CRPX_ERROR_IO);
+  }
+  if (file->options.threads > file->thread_limit)
+    crpx_diagnostic_message (CRPX_DIAGNOSTIC_WARNING, __FILE__, __LINE__, __func__,
+                             "Codec support or memory budget reduced the stream thread limit.");
   *out = file;
   return CRPX_OK;
 }
@@ -280,7 +394,7 @@ codec_step (crpx_file *file, const unsigned char *input, size_t input_size, unsi
     *consumed = input_size - file->xz.avail_in;
     *produced = output_size - file->xz.avail_out;
     *ended = code == LZMA_STREAM_END;
-    if (code == LZMA_MEM_ERROR) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+    if (code == LZMA_MEM_ERROR || code == LZMA_MEMLIMIT_ERROR) return CRPX_REPORT_STATUS (xz_status (code));
     return CRPX_REPORT_STATUS (code == LZMA_OK || *ended ? CRPX_OK : CRPX_ERROR_IO);
   }
 #endif

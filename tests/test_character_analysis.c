@@ -226,6 +226,41 @@ test_concurrent_analysis (void)
   OK (crpx_character_analysis_likelihood (tree, data, model, NULL, serial, expected));
   OK (crpx_character_analysis_likelihood (tree, data, model, &options, serial, expected + 1));
   OK (crpx_character_analysis_parsimony (tree, data, NULL, 0, serial, expected + 2));
+  /* Repeat on shared inputs, with both root interpretations and an invalid middle tree. */
+  crpx_tree *other;
+  OK (crpx_tree_from_newick ("(A:0.1,B:0.2,C:0.3,D:0.1);", &other, NULL));
+  OK (crpx_tree_unroot (other));
+  crpx_character_analysis *scratch[4];
+  for (unsigned i = 0; i < 4; ++i) OK (crpx_character_analysis_new (scratch + i));
+  const crpx_tree *trees[21];
+  for (size_t i = 0; i < 21; ++i) trees[i] = i % 2 ? other : tree;
+  crpx_execution_options plan = {4, 2};
+  double scores[21], other_score;
+  crpx_status statuses[21];
+  OK (crpx_character_analysis_likelihood (other, data, model, NULL, serial, &other_score));
+  OK (crpx_character_analysis_likelihood_batch (trees, 21, data, model, NULL, scratch, 4, scores, &plan, statuses));
+  for (size_t i = 0; i < 21; ++i) assert (!statuses[i] && scores[i] == (i % 2 ? other_score : expected[0]));
+  /* A shared options object must survive an entire score-only batch unchanged. */
+  options.retain_partials = true;
+  OK (crpx_character_analysis_likelihood_batch (trees, 1, data, model, &options, scratch, 4, scores, &plan, statuses));
+  assert (options.retain_partials && scores[0] == expected[1]);
+  const double *view;
+  double scale;
+  assert (crpx_likelihood_workspace_log_partial (crpx_character_analysis_likelihood_workspace (scratch[0]), 0, 0,
+                                                 &view, &scale) == CRPX_ERROR_NOT_FOUND);
+  options.retain_partials = false;
+  OK (crpx_character_analysis_parsimony (other, data, NULL, 0, serial, &other_score));
+  trees[5] = NULL;
+  assert (crpx_character_analysis_parsimony_batch (trees, 21, data, NULL, 0, scratch, 4, scores, &plan, statuses) ==
+          CRPX_ERROR_INVALID_ARGUMENT);
+  for (size_t i = 0; i < 21; ++i) {
+    if (i == 5) assert (statuses[i] == CRPX_ERROR_INVALID_ARGUMENT);
+    else assert (!statuses[i] && scores[i] == (i % 2 ? other_score : expected[2]));
+  }
+  assert (crpx_character_analysis_likelihood_batch (trees, 21, data, model, NULL, scratch, 0, scores, &plan, NULL) ==
+          CRPX_ERROR_INVALID_ARGUMENT);
+  for (unsigned i = 0; i < 4; ++i) crpx_character_analysis_free (scratch[i]);
+  crpx_tree_free (other);
   crpx_character_analysis_free (serial);
   pthread_t threads[4];
   thread_case cases[4];

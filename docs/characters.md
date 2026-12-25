@@ -59,6 +59,10 @@ Dense pattern storage costs $O(PNS)$ doubles for $P$ patterns, $N$ taxa and $S$ 
 
 Create an unbound `crpx_character_analysis`, then call `crpx_character_analysis_likelihood()` or `crpx_character_analysis_parsimony()`. Each call validates the taxon mapping. The workspace borrows the inputs for the duration of each call. Immutable data/models and a read-only tree can be shared across workers with separate analysis workspaces. Mutating or freeing a shared tree requires application-level synchronisation.
 
+For several trees and one observation set, use `crpx_character_analysis_likelihood_batch()` or `crpx_character_analysis_parsimony_batch()`. Create one `crpx_character_analysis_new()` workspace for each [worker slot](parallelism.md), pass the array and slot count and release each with `crpx_character_analysis_free()` after the last batch. Supply a score and optionally a status per tree. Each tree follows the scalar rooting, length and polytomy rules. Pattern order within a tree remains fixed.
+
+Both batches return totals. Likelihood scoring reuses one pattern of partials per worker, even when `retain_partials` is set. Leave `edge_values` null to use individual tree lengths in fixed mode. An override array applies to every tree in node ID order. Repeat a selected tree with a scalar call for per-pattern scores or partial vectors.
+
 The likelihood method accepts an immutable substitution model and branch options. NULL branch options use each non-root node's stored incoming-edge length. The numerical likelihood workspace is available through a borrowed accessor for per-pattern log likelihoods and scaled partial-vector inspection. Refreshing an evaluation invalidates previous borrowed numerical views.
 
 In sitewise exponential mode, each edge length has an independent exponential prior at each site. The log likelihood for patterns $p$ with weights $w_p$ is

@@ -45,7 +45,13 @@ Installed public headers live under `include/curupixa` in the prefix. The librar
 
 For a new project, CMake lets you embed Curupixá with `add_subdirectory()`. Existing Autotools projects can link the same C implementation through pkg-config.
 
-OpenMP compilation is optional. Curupixá keeps worker state in each calculation and calls no OpenMP runtime functions. The exported targets therefore leave OpenMP flags to the consuming project, including C++ projects that enable only the C++ compiler.
+## Optional parallel execution
+
+Configure with `-DCURUPIXA_ENABLE_OPENMP=ON` in CMake or `--enable-openmp` in Autotools to enable [parallel batches](parallelism.md). Both default to serial execution. A parallel build needs a compiler with OpenMP support and its matching runtime. The same headers and calls work with either build. `cmake --build ... --parallel` only controls compilation.
+
+Shared Core links its runtime directly. For a static installation, the CMake target propagates the runtime link dependency to C and C++ consumers. With pkg-config use `--static` and a compatible compiler driver. Use the same OpenMP runtime throughout a process to let the library recognise an active outer region. The application controls MPI, affinity and thread limits.
+
+For a fixed set of deployment CPUs, `-DCURUPIXA_ENABLE_AVX2=ON` requests AVX2 and FMA across library components. A binary compiled this way requires suitable CPUs. Use the default build for distribution across different machines. The [compiler measurements](performance.md#compiler-experiments) include portable, AVX2/FMA and link-time optimised builds.
 
 ## Optional codecs
 

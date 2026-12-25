@@ -2,10 +2,11 @@
  * SPDX-License-Identifier: MIT AND Apache-2.0 AND BSD-3-Clause AND Unlicense */
 /*! \file random_number_generators.c
    Small stateful generators, modified for explicit Curupixa state and C17. Original permissive sources and notices are recorded in
-   docs/runtime.md. Blackman and Vigna's xoshiro256++ is the default; the other generators retain their historical identifiers. */
+   docs/generators.md. Blackman and Vigna's xoshiro256++ is the default; the other generators retain their historical identifiers. */
 #include "random_number_generators.h"
 #include <string.h>
 #include "hash_functions_generators.h"
+#include "status.h"
 #include "internal_random_constants.h"
 
 uint64_t
@@ -64,15 +65,45 @@ crpx_rng_jenkins19_seed256 (void *vstate) // 18.4 bits of avalanche
   return s[3];
 }
 
-uint64_t
-crpx_xoroshiro_pv8_seed128 (void *vstate) // 128+ V 2018
+/* The 2018 xoroshiro128+ and xoroshiro128** recurrences share their state transition.
+   Only the output function differs. See LICENSES/Blackman-Vigna.txt. */
+static inline void
+xoroshiro128_step (uint64_t *state)
 {
-  uint64_t *v = (uint64_t *)vstate;
-  uint64_t v0 = v[0], v1 = v[1];
-  uint64_t result = v[0] + v[1];
-  v1 ^= v0;
-  v[0] = ROTL64 (v0, 24) ^ v1 ^ (v1 << 16);
-  v[1] = ROTL64 (v1, 37);
+  uint64_t difference = state[0] ^ state[1];
+  state[0] = ROTL64 (state[0], 24) ^ difference ^ (difference << 16);
+  state[1] = ROTL64 (difference, 37);
+}
+
+uint64_t
+crpx_xoroshiro_pv8_seed128 (void *vstate)
+{
+  uint64_t *state = vstate;
+  uint64_t result = state[0] + state[1];
+  xoroshiro128_step (state);
+  return result;
+}
+
+uint64_t
+crpx_rng_xoroshiro128_starstar (void *vstate)
+{
+  uint64_t *state = vstate;
+  if (!state || !(state[0] | state[1])) return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), 0);
+  uint64_t result = ROTL64 (state[0] * 5, 7) * 9;
+  xoroshiro128_step (state);
+  return result;
+}
+
+/* The smaller variant emits a 32-bit word from its own two-word recurrence. */
+uint32_t
+crpx_rng_xoroshiro64_starstar (void *vstate)
+{
+  uint32_t *state = vstate;
+  if (!state || !(state[0] | state[1])) return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), 0);
+  uint32_t result = ROTL32 (state[0] * UINT32_C (0x9e3779bb), 5) * 5;
+  uint32_t difference = state[0] ^ state[1];
+  state[0] = ROTL32 (state[0], 26) ^ difference ^ (difference << 9);
+  state[1] = ROTL32 (difference, 13);
   return result;
 }
 

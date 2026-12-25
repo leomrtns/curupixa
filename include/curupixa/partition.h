@@ -3,6 +3,7 @@
     \brief Partition numeric observations by centroid or dissimilarities by exemplar. */
 #ifndef CURUPIXA_PARTITION_H
 #define CURUPIXA_PARTITION_H
+#include "execution.h"
 #include "status.h"
 #include <stdbool.h>
 #include <stdint.h>
@@ -46,6 +47,14 @@ crpx_status crpx_kmeans_bisect (const double *x, size_t n, size_t dimensions, co
 crpx_status crpx_affinity_propagation (const struct crpx_distance_matrix_struct *matrix, const double *preference,
                                        const size_t *offsets, const size_t *indices, double damping, size_t stable,
                                        size_t max_iterations, crpx_partition **out);
+
+/*! Independent k-means++ starts on the same rows. Use seed and stream IDs first_id through
+   first_id+count-1, independent of scheduling. Supply count output slots. Free each successful
+   partition with crpx_partition_free, even on partial failure. Failed items leave NULL.
+   Top-level argument errors before dispatch leave the output array untouched. */
+crpx_status crpx_kmeans_run_batch (const double *x, size_t n, size_t dimensions, size_t k, size_t max_iterations,
+                                   uint64_t seed, uint64_t first_id, size_t count, crpx_partition **results,
+                                   const crpx_execution_options *options, crpx_status *statuses);
 
 #ifdef __cplusplus
 }

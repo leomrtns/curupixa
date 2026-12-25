@@ -5,7 +5,7 @@
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
 | [Map copies](#explicit-taxon-mapping) | [taxon_map.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/taxon_map.h) | `crpx_gene_species_map_labels()` |
-| [Optimise DL and ILS](#dlils-reconciliation) | [reconciliation.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/reconciliation.h) | `crpx_dli_species_new()`, `crpx_dli_reconcile()` |
+| [Optimise DL and ILS](#dlils-reconciliation) · [Many families](#several-gene-families) | [reconciliation.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/reconciliation.h) | `crpx_dli_species_new()`, `crpx_dli_reconcile()`, `crpx_dli_reconcile_batch()` |
 | [Inspect every root](#complete-root-scores-and-arbitrary-mappings) | [reconciliation.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/reconciliation.h) | `crpx_dli_reconcile_all_roots()`, `crpx_dli_get_root_mapping()` |
 | [Per-node counts](#detailed-fixed-root-results) | [reconciliation.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/reconciliation.h) | `crpx_dli_reconcile_detailed()` |
 | [Optimise DTL](dtl.md) | [dtl.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/dtl.h) | `crpx_dtl_reconcile()` |
@@ -49,6 +49,37 @@ crpx_status score_family (const crpx_tree *gene, const crpx_tree *species,
 ```
 
 For a representative 500-tip paralogous family, prepared DLI took 27 µs at the supplied root and 58 µs over all roots, versus 46 µs and 80 µs in the preserved benchmark. The [saved experiment](https://github.com/leomrtns/curupixa/blob/main/benchmarks/reconciliation-alternatives/README.md) includes other shapes, repeated runs and memory costs.
+
+### Several gene families
+
+Use `crpx_dli_reconcile_batch()` to score many families against one species preparation. The [default block size](performance.md#scheduling-small-jobs) uses the first gene as a size estimate. For highly variable families, set `block_size = 1` to distribute individual jobs. Each `maps[i]` uses the node IDs of `genes[i]`. A batch may mix rooted and unrooted binary genes, paralogs and different sets of represented species. The same loss scope applies throughout. Each family costs the same as one scalar reconciliation and each worker needs enough space for the largest family it processes.
+
+```c
+#include <curupixa/gene_species.h>
+
+crpx_status score_families (const crpx_dli_species *species, const crpx_tree *const *genes,
+                            const crpx_node_id *const *maps, size_t count,
+                            crpx_dli_result *scores, crpx_status *statuses)
+{
+  /* The budget includes the caller. A serial build needs just one workspace. */
+  crpx_execution_options options = {.threads = 4};
+  crpx_dli_workspace *work[4] = {NULL};
+  unsigned slots = crpx_batch_workers (count, &options);
+  crpx_status status = CRPX_OK;
+  for (unsigned i = 0; i < slots && status == CRPX_OK; ++i)
+    status = crpx_dli_workspace_new (&work[i]);
+  if (status == CRPX_OK)
+    status = crpx_dli_reconcile_batch (species, genes, maps, count, CRPX_DLI_REPRESENTED_SPECIES,
+                                       work, slots, scores, &options, statuses);
+  /* Repeated batches can reuse work and species before this cleanup. */
+  for (unsigned i = 0; i < slots; ++i) crpx_dli_workspace_free (work[i]);
+  return status;
+}
+```
+
+Allocate `count` results and optionally `count` statuses. A setup failure leaves both arrays untouched. Once scoring starts, every family runs and the call returns the first failure in input order. For each `statuses[i] == CRPX_OK`, read, for example, `scores[i].ils.extra_lineages` for the ILS optimum. A failed family leaves its result unchanged. Pass `NULL` for the execution options to run serially.
+
+Reserve each workspace exclusively until return. The batch invalidates mapping queries on its worker slots. To recover a mapping for a selected family, call `crpx_dli_reconcile()` on that family and then `crpx_dli_get_mapping()`.
 
 ### Recurrence and lineage identity
 

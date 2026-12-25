@@ -126,7 +126,7 @@ crpx_submodular_select (size_t n, size_t k, crpx_selection_gain gain, crpx_selec
   size_t sample = n;
   crpx_rng_stream *rng = NULL;
   if (method == CRPX_GREEDY_STOCHASTIC) {
-    if (!(options->epsilon > 0 && options->epsilon < 1) || !options->rng)
+    if (!(options->epsilon > 0 && options->epsilon < 1) || !crpx_rng_stream_valid (options->rng))
       return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
     rng = options->rng;
     double target = ceil (-log (options->epsilon) * ((double)n / k));

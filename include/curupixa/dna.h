@@ -3,6 +3,7 @@
     \brief Compare, orient and translate IUPAC sequences. */
 #ifndef CURUPIXA_DNA_H
 #define CURUPIXA_DNA_H
+#include "execution.h"
 #include "status.h"
 #include <stdbool.h>
 #include <stdint.h>
@@ -42,6 +43,12 @@ crpx_status crpx_dna_translate (const char *dna, size_t length, unsigned frame, 
 /* Supply CDS feature indices in transcription order for one transcript, same sequence and strand.
    Skip the initial phase, check later phases at junctions. Caller frees the returned string with free(). */
 crpx_status crpx_gff3_cds_new (const crpx_gff3 *document, const size_t *features, size_t n, char **out);
+/*! Compare one reference with count equal-length rows under the scalar prefix and ambiguity rules.
+   One output per row. Only results with OK status are valid. See crpx_batch_run for diagnostics. */
+crpx_status crpx_dna_compare_batch (const char *reference, const char *const *rows, size_t count, size_t length,
+                                    crpx_dna_policy policy, bool gaps_as_state, double bound, crpx_dna_score *results,
+                                    const crpx_execution_options *options, crpx_status *statuses);
+
 #ifdef __cplusplus
 }
 #endif

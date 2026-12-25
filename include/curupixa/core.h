@@ -7,6 +7,7 @@
 #ifndef CURUPIXA_CORE_H
 #define CURUPIXA_CORE_H
 #include "status.h"
+#include "execution.h"
 #include "numerics.h"
 #include "random_stream.h"
 #include "prob_distribution.h"

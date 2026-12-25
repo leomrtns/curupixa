@@ -7,9 +7,9 @@ Choose a distance by the relationships or lengths that matter to the comparison.
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
 | [RF](#rf-distance) · [Path lengths](#path-matrices) | [topology_distance.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/topology_distance.h), [distance_matrix.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/distance_matrix.h) | `crpx_tree_rf_distance()`, `crpx_tree_patristic_matrix()` |
-| [Branch scores, path difference and cophenetic distances](#tree-comparisons) | [tree_comparison.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_comparison.h), [tip_correspondence.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tip_correspondence.h) | `crpx_tip_correspondence_new()`, `crpx_tree_comparison_new()` |
+| [Branch scores, path difference and cophenetic distances](#tree-comparisons) · [Many trees](#one-reference-and-many-trees) | [tree_comparison.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_comparison.h), [tip_correspondence.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tip_correspondence.h) | `crpx_tip_correspondence_new()`, `crpx_tree_comparison_new()` |
 | [Split RF and assignment](#choosing-a-distance) | [bipartition.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/bipartition.h), [splitset_distances.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/splitset_distances.h) | `crpx_splitset_from_tree()`, `crpx_splitset_compare()` |
-| [Approximate dSPR](#greedy-dspr-and-hdist-conventions) | [spr_distance.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/spr_distance.h) | `crpx_tree_spr_distance()`, `crpx_spr_compare_packed()` |
+| [Approximate dSPR](#greedy-dspr-and-hdist-conventions) · [Many trees](#one-reference-and-many-trees) | [spr_distance.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/spr_distance.h) | `crpx_tree_spr_distance()`, `crpx_spr_compare_packed()` |
 | [Triplets and quartets](#ordinary-quartet-comparisons) | [quartet_distance.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/quartet_distance.h), [triplet_distance.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/triplet_distance.h) | `crpx_tree_quartet_distance()`, `crpx_tree_triplet_distance()` |
 | [Linkage, UPGMA, NJ and BioNJ](#distance-based-construction) | [upgma.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/upgma.h) | `crpx_tree_upgma()`, `crpx_tree_neighbour_joining()`, `crpx_tree_bionj()` |
 | [Balanced minimum evolution](#balanced-minimum-evolution) | [minimum_evolution.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/minimum_evolution.h) | `crpx_bme_score()`, `crpx_bme_optimise_nni()` |
@@ -96,6 +96,30 @@ RF counts nontrivial split differences. Weighted RF sums absolute edge-length di
 The result reports the number of taxa, the original tip counts and the split counts. You can divide RF by the sum of the two split counts, weighted RF by `length_scale`, or branch score by `branch_scale` when the denominator is positive. Branch score's denominator is the square root of the sum of squared edge lengths from both trees. These denominators describe the chosen comparison coordinates. Report missing species separately.
 
 Path difference compares pairwise tip distances directly. Choose lengths or edge counts. A degree-two storage root is suppressed in the unrooted calculation. Other unary vertices contribute to edge counts. The one-off path wrapper always uses unrooted paths. The prepared comparison follows the requested orientation. All one-off wrappers match complete, unique label sets through `tip_correspondence.h`.
+
+### One reference and many trees
+
+Follow the [batch conventions](parallelism.md) for worker budgets and per-item errors. Call `crpx_tree_comparison_distance_batch()` with immutable preparations in a common taxon order and rooting convention. Each comparison merges the reference and query split rows once, with constant extra space. Prepare lengths on both sides for weighted RF and branch score. Otherwise those fields are NaN and the topological RF count remains available.
+
+```c
+#include <curupixa/phylogenetics.h>
+
+crpx_status compare_many (const crpx_tree_comparison *reference,
+                          const crpx_tree_comparison *const *queries, size_t count,
+                          crpx_tree_distance_result *results, crpx_status *statuses)
+{
+  /* Prepare the reference and queries with crpx_tree_comparison_new() before this call.
+     The same preparation may appear several times. Read results[i].rf on success. */
+  crpx_execution_options options = {.threads = 2};
+  return crpx_tree_comparison_distance_batch (reference, queries, count, results, &options, statuses);
+}
+```
+
+For [greedy dSPR](#greedy-dspr-and-hdist-conventions), `crpx_tree_spr_distance_batch()` accepts trees directly. It indexes the reference labels and extracts its unrooted splits once. Each query must contain exactly those unique tip labels. The worker restores the reference leaf order before extracting query splits, preserving scalar tie choices even when the node IDs differ. As in `crpx_tree_spr_distance()`, polytomies are allowed and branch lengths play no part.
+
+Create `crpx_batch_workers(count, &options)` distinct workspaces with `crpx_spr_workspace_new()`. Pass the array and its size immediately before the result array. Reserve these workspaces exclusively until return and reuse them across batches, then release each with `crpx_spr_workspace_free()`. Each worker uses one extra tip permutation alongside the usual query splitset and assignment storage. Batch scoring invalidates pruning traces. To inspect the taxa pruned for one result, enable recording and repeat that pair with the scalar call.
+
+Both calls write `count` results and optionally `count` statuses in input order. Setup errors leave both arrays untouched. Once dispatched, every comparison runs and the call returns the first failure in input order. Read only successful entries, identified by `statuses[i] == CRPX_OK`. Failed entries keep their previous values. Pass `NULL` for the execution options to run serially.
 
 ### Cophenetic distances
 

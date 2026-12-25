@@ -2,6 +2,7 @@
 /* Prepared DL/ILS reconciliation. The downward/upward recurrence follows the author's topology_mrca.c in biomcmc-lib and genefam-dist.
    Euler-tour RMQ replaces the quadratic lazy MRCA cache; no gene root is materialised during enumeration. */
 #include "reconciliation.h"
+#include "execution_internal.h"
 #include "reconciliation_graph_internal.h"
 
 struct crpx_dli_species {
@@ -453,4 +454,51 @@ crpx_dli_get_mapping (crpx_dli_workspace *w, crpx_dli_objective objective, crpx_
                           : objective == CRPX_DLI_LOSSES     ? w->result.loss
                                                              : w->result.ils;
   return crpx_dli_get_root_mapping (w, r.first, r.second, map, capacity);
+}
+
+typedef struct {
+  const crpx_dli_species *species;
+  const crpx_tree *const *genes;
+  const crpx_node_id *const *maps;
+  crpx_dli_loss_scope scope;
+  crpx_dli_workspace *const *workspaces;
+  crpx_dli_result *results;
+} dli_batch;
+
+static crpx_status
+reconcile_family (void *data, size_t i, unsigned worker)
+{
+  const dli_batch *b = data;
+  return crpx_dli_reconcile (b->genes[i], b->species, b->maps[i], b->scope, b->workspaces[worker], b->results + i);
+}
+
+crpx_status
+crpx_dli_reconcile_batch (const crpx_dli_species *species, const crpx_tree *const *genes,
+                          const crpx_node_id *const *tip_maps, size_t count, crpx_dli_loss_scope scope,
+                          crpx_dli_workspace *const *workspaces, size_t slots, crpx_dli_result *results,
+                          const crpx_execution_options *options, crpx_status *statuses)
+{
+  if (!count) return CRPX_OK;
+  if (!species || !genes || !tip_maps || !workspaces || !results ||
+      (scope != CRPX_DLI_ALL_SPECIES && scope != CRPX_DLI_REPRESENTED_SPECIES))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (count > SIZE_MAX / sizeof (*results)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  /* Estimate family size from one gene. Choose smaller blocks for heterogeneous inputs. */
+  size_t grain = crpx_batch_block (512, crpx_tree_node_count (genes[0]));
+  crpx_execution_options plan = crpx_batch_plan (options, grain);
+  unsigned workers = crpx_batch_workers (count, &plan);
+  if (slots < workers) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  for (unsigned i = 0; i < workers; ++i) {
+    if (!workspaces[i]) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+    for (unsigned j = 0; j < i; ++j)
+      if (workspaces[i] == workspaces[j]) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  }
+  dli_batch batch = {species, genes, tip_maps, scope, workspaces, results};
+  crpx_status status = crpx_batch_run (count, reconcile_family, &batch, &plan, statuses);
+  /* Each worker's last family depends on scheduling. Only indexed results have a stable identity. */
+  for (unsigned i = 0; i < workers; ++i) {
+    workspaces[i]->valid = false;
+    workspaces[i]->all_roots.count = 0;
+  }
+  return status;
 }

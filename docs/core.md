@@ -12,11 +12,17 @@ Core works with arrays, byte strings and numbered observations. Its routines use
 | [Probability and random streams](probability.md) | Densities, tail probabilities, quantiles, simulation and reproducible parallel streams |
 | [Hash tables, containers and statistics](containers.md) | Byte hashes, integer mixers, string vectors, bit sets, HyperLogLog, MinHash, Count-Min, frequency tables, ranks, quantiles, minimisation and quasi-random points |
 
-## Files and observations
+## Execution and files
 
 | Topic | Methods |
 | --- | --- |
+| [Batches and threads](parallelism.md) | Repeated calculations, worker limits, reusable workspaces, error reporting and reproducible job IDs |
 | [Files and byte strings](files.md) | Raw, gzip, bzip2, XZ and Zstandard streams, rolling hashes, suffix arrays and edit distance |
+
+## Graphs and selection
+
+| Topic | Methods |
+| --- | --- |
 | [Graphs, assignment and clustering](graphs.md) | Pairwise distances and completion, bipartite matching, longest increasing subsequences, shortest paths, spanning trees, dendrograms, neighbour joining, nearest neighbours, landmarks, affinity propagation, OPTICS, HDBSCAN*, k-means and k-medoids |
 | [Choosing subsets](diversity.md) | Farthest-first, max-sum, robust k-centre, weighted coverage, facility location, projection extremes, simplex volume, log determinants and fixed-size determinantal sampling |
 

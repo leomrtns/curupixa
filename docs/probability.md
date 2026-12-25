@@ -29,9 +29,28 @@ crpx_status draw_category (crpx_rng_stream *stream, size_t *index)
 
 Walker alias sampling takes linear preparation and constant work per draw. `crpx_discrete_sampler_pdf()` retrieves a category probability. To draw directly from standard families, call `crpx_rng_norm()`, `crpx_rng_lnorm()`, `crpx_rng_gamma()` or `crpx_rng_pois()`.
 
+For repeated draws, use `crpx_rng_stream_fill()` for raw 64-bit words, `crpx_rng_stream_fill_double()` for uniforms in $[0,1)$ and `crpx_rng_stream_fill_range()` for integers below a positive bound. They produce exactly the sequence and final state of repeated `crpx_rng_stream_next()`, `crpx_rng_stream_double()` and `crpx_rng_stream_range()` calls. Supply a separate output buffer of the requested length. Each call takes linear expected time and constant scratch. Argument errors leave the stream and outputs unchanged.
+
+```c
+#include <curupixa/random_stream.h>
+
+crpx_status resample (uint64_t seed, uint64_t replicate, uint64_t indices[100])
+{
+  /* A global replicate number stays the same when the number of workers changes. */
+  crpx_rng_stream stream;
+  crpx_rng_stream_init (&stream, seed, replicate);
+  /* Select 100 rows with replacement. Every index is between 0 and 99. */
+  return crpx_rng_stream_fill_range (&stream, 100, 100, indices);
+}
+```
+
+Initialise even when the seed is zero. A stream whose four words are all zero would remain trapped at zero and could stall rejection sampling. `crpx_rng_stream_valid()` checks for a non-null address and at least one nonzero word. Use it on initialised or restored states only. For disjoint blocks use [ordinary and long jumps](generators.md#random-streams).
+
 For bounded integer draws, xoshiro256++ streams use multiply-high reduction with rejection. Core uses a full-width product where available and 32-bit limbs elsewhere. See [generator choices](generators.md#generators-and-hashes) for context-based alternatives.
 
 For a one-word SplitMix64 stream, assign a seed directly to the caller-owned `uint64_t` word, then pass its address to `crpx_splitmix_uniform()`, `crpx_splitmix_normal()`, `crpx_splitmix_gamma()` or `crpx_splitmix_trunc_normal()`. The single word holds the complete state, including for normal draws. The truncated normal has support $[0,\infty)$. The SplitMix gamma sampler uses unit scale. The gamma distribution functions take an explicit rate. Invalid parameters and exhausted rejection attempts return NaN.
+
+The SplitMix normal draws the radial uniform before the angular one. For gamma shape below one, the augmented gamma draw precedes its uniform correction. Earlier versions left the order within these products to the compiler. Runs that used the opposite order can therefore change.
 
 Give each worker a separate mutable stream. Reproducing floating-point variates requires matching the generator, call sequence and floating-point environment. Transcendental functions can round differently across platforms. Use these streams for simulation.
 

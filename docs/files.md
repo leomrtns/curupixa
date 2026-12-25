@@ -12,7 +12,7 @@ Use a stream for sequential access, a rolling hash for successive windows and a 
 
 ## Compressed streams
 
-Open one handle per worker with `crpx_file_open()`. In automatic mode, reads use the file signature and writes use the suffix. Check [codec support](build-systems.md#optional-codecs) before requesting gzip, bzip2, XZ or Zstandard (.zst or .zstd, CRPX_FILE_ZSTD, libzstd ≥ 1.4 via pkg-config in CMake). Zstandard writes include a frame checksum. Unavailable formats fail before file creation. Explicit formats require matching headers.
+Open one handle per worker with `crpx_file_open()`. To limit memory or choose a thread budget see [codec workers and memory](#codec-workers-and-memory). In automatic mode, reads use the file signature and writes use the suffix. Check [codec support](build-systems.md#optional-codecs) before requesting gzip, bzip2, XZ or Zstandard (.zst or .zstd, CRPX_FILE_ZSTD, libzstd ≥ 1.4 via pkg-config in CMake). Zstandard writes include a frame checksum. Unavailable formats fail before file creation. Explicit formats require matching headers.
 
 Compressed readers process concatenated members and allow standard XZ padding. Read to EOF and check every read and close status to detect truncation or trailing garbage. Closing early leaves the remaining bytes unchecked. Once a backend fails, closing the handle also reports failure.
 
@@ -39,6 +39,62 @@ crpx_status count_lines (const char *path, size_t *out)
   if (closed == CRPX_OK) *out = count;
   return closed;
 }
+```
+
+### Codec workers and memory
+
+`crpx_file_open_with_options()` copies a `crpx_file_options` structure at open. Passing `NULL` or setting all fields to zero gives the serial behaviour of `crpx_file_open()`. The thread ceiling includes the caller. Zero and one select serial execution. A request above `CRPX_FILE_MAX_THREADS` (16,384) fails with `CRPX_ERROR_OUT_OF_RANGE` before opening the file. With a budget of at least two, the codec can run up to `threads - 1` background workers for the handle. Each application worker still owns its stream and line buffer. When processing many files concurrently, count these codec workers in the application budget.
+
+```c
+#include <curupixa/file_compression.h>
+
+crpx_status write_zstd (const char *path, const void *data, size_t size, unsigned threads)
+{
+  /* The caller sets a per-file budget. Limit frame history to 2 MiB. */
+  crpx_file_options options = {threads, 0, 21};
+  crpx_file *file;
+  crpx_status status = crpx_file_open_with_options (path, "w", CRPX_FILE_ZSTD, &options, &file);
+  if (status != CRPX_OK) return status;
+  status = crpx_file_write (file, data, size);
+
+  /* Closing drains pending work and writes the checksum. Always check its result. */
+  crpx_status closed = crpx_file_close (file);
+  return status != CRPX_OK ? status : closed;
+}
+```
+
+`crpx_file_thread_limit(file)` gives the configured ceiling after any reduction at open. Curupixá reports a warning when the codec, build or budget requires a lower ceiling. The actual number of workers depends on the stream. Codec workers are independent of the OpenMP build option. Keep the handle open across successive writes to reuse the codec state. These calls preserve the original byte sequence on decompression. Compression ratio and compressed bytes can vary with the worker count.
+
+| Codec | Parallel operation | Memory control |
+| --- | --- | --- |
+| XZ | Writes with liblzma ≥ 5.2 and reads with liblzma ≥ 5.4, subject to build support | `xz_memory_limit` in bytes applies to the encoder estimate or the decoder limit |
+| Zstandard | Writes with a multithreading-enabled libzstd | `zstd_window_log` limits per-frame history to $2^b$ bytes for a value $b$ within the codec's range |
+| Raw, gzip and bzip2 | Each stream runs serially | Both codec-specific fields are ignored |
+
+XZ uses preset 6 and CRC64. The writer selects the largest requested worker count that fits liblzma's workspace estimate and falls back to serial if necessary. A zero memory setting allows a 512 MiB threading budget and retains the unrestricted serial decoder default. A positive setting also caps the serial decoder. XZ reports `CRPX_ERROR_OUT_OF_RANGE` if the encoder estimate exceeds the budget even with serial operation or a block exceeds the decoder limit. Parallel decoding requires several blocks with their sizes in the block headers. Concatenated streams are processed in order.
+
+Zstandard uses the codec's default window when `zstd_window_log` is zero. Invalid window settings return `CRPX_ERROR_OUT_OF_RANGE` before creating output. Reading a frame with a window above the configured limit returns `CRPX_ERROR_IO`. Worker queues, dictionaries and auxiliary buffers also contribute to memory use. The window controls the history distance only.
+
+- [liblzma stream options](https://tukaani.org/xz/liblzma/structlzma__mt.html) describe the block buffers and separate memory limits for threaded and serial decoding.
+- [Zstandard API manual](https://facebook.github.io/zstd/zstd_manual.html) describes worker jobs, frame windows and completion of asynchronous writes.
+
+### Choosing a stream budget
+
+The [measurements](https://github.com/leomrtns/curupixa/blob/main/benchmarks/codec-workers.tsv) record median wall time over three complete transfers, including open and close. Each read verifies the bytes. The [driver](https://github.com/leomrtns/curupixa/blob/main/benchmarks/codec-workers.c) repeats one fixed-seed 1 MiB DNA block to 64 MiB and uses its first 128 KiB for the small case. Each read comparison uses the same stream recorded with the largest requested budget. Per-process peak RSS includes codec buffers and input data. The allocation columns count only Core's direct `calloc` requests.
+
+Writing 128 KiB was fastest serially with both codecs. For 64 MiB, increasing the XZ thread budget from one to four reduced write time from 56.4 to 21.1 s. Peak RSS rose from 94 to 346 MiB, and the extra block boundaries increased output from 297,588 to 873,200 bytes. Requesting eight threads still gave an XZ write ceiling of four under the default memory budget. The same four-thread request slowed XZ reading from 39 to 67 ms and Zstandard writing from 34 to 43 ms. Prefer serial operation for short streams and for this highly repetitive Zstandard input.
+
+The tests ran on a shared AMD EPYC 9V74 host with a four-CPU quota, GCC 14.2, liblzma 5.8.1 and libzstd 1.5.7. The data are highly repetitive, so measure representative input before setting application defaults. To replay on Linux with the codec development libraries installed, run from the repository root using a new temporary output path.
+
+```sh
+B=build/codec-bench
+cmake -S . -B "$B" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+  -DCURUPIXA_BUILD_PHYLOGENETICS=OFF -DCURUPIXA_ENABLE_BZIP2=ON \
+  -DCURUPIXA_ENABLE_ZLIB=ON -DCURUPIXA_ENABLE_ZSTD=ON -DCURUPIXA_ENABLE_LZMA=ON
+cmake --build "$B" --target curupixa_core
+cc -std=c17 -O3 -Iinclude benchmarks/codec-workers.c "$B/libcurupixa_core.a" \
+  -Wl,--wrap=calloc -llzma -lzstd -lz -lbz2 -o "$B/codec-workers"
+"$B/codec-workers" "$B/tmp-stream" > "$B/codec-workers.tsv"
 ```
 
 ## Sliding windows

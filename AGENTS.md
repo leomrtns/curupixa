@@ -21,7 +21,7 @@ Simplifying documentation means consolidating information while preserving scien
 
 Write the main documentation primarily for downstream developers, enabling them to find and use individual capabilities
 with minimal reading. Preserve deeper technical and scientific knowledge for Curupixá maintainers (as an appendix in a
-bok), including insights from development discussions, design rationale, mathematical derivations, alternative algorithms, references and
+book), including insights from development discussions, design rationale, mathematical derivations, alternative algorithms, references and
 benchmark findings. 
 
 Where novelty, complexity or extensive analysis warrants further detail,
@@ -47,6 +47,7 @@ preserve frozen experiment records.
 For every tree operation, explicitly consider logical rootedness, branch-length meaning and availability, and multifurcations. Never infer biological rootedness from storage orientation. Honour declarations, document and validate each method's requirements, preserve relevant properties in derived outputs, and report contradictions or unsupported cases through recoverable errors and logging. Do not silently invent roots or lengths or resolve polytomies. Recheck these concerns and applicable root invariance when adding or changing algorithms; record method-specific conventions in the relevant headers and component guide.
 
 Prefer compact phylogenetic tree data structures, reusable bitset operations and separate, reusable workspaces; let benchmarks guide implementation choices.
+Keep execution portable and serial by default. Prefer compiler-friendly loops, reusable workspaces and batch APIs. Make parallelism explicit and caller-controlled, respect downstream thread budgets and reproducibility, and leave MPI and process-wide settings to the application. Retain hardware-specific code only for measured gains that justify its complexity and memory cost.
 Each worker owns mutable scratch and its random stream; share immutable preparations only as documented.
 Compose algorithms freely across Curupixa targets in dependency order. Expose reusable operations individually and leave application-specific workflow choices to client programs.
 Expose scientific capabilities through public APIs; keep implementation details private. Report errors and warnings through statuses and diagnostics/logger; never exit or abort inside the library. Validate binary-tree requirements without silently resolving polytomies.

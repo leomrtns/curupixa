@@ -4,8 +4,10 @@
       - [Numerics and statistics](numerics.md)
       - [Probability and random streams](probability.md)
       - [Hash tables, containers and statistics](containers.md)
-    - Files and observations
+    - Execution and files
+      - [Batches and threads](parallelism.md)
       - [Files and byte strings](files.md)
+    - Graphs and selection
       - [Graphs, assignment and clustering](graphs.md)
       - [Choosing subsets](diversity.md)
   - [Runtime](runtime.md)
@@ -39,4 +41,5 @@
   - [Development and migration](developer.md)
     - [Subset selection methods](selection-methods.md)
     - [Tree algorithms and performance](tree-algorithms.md)
+    - [Parallelism and vectorisation](performance.md)
   - [Historical validation and licence records](history.md)

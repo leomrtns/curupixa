@@ -25,7 +25,7 @@ if(CURUPIXA_BUILD_INFERENCE AND NOT CURUPIXA_BUILD_GENE_SPECIES)
   message(FATAL_ERROR "Inference requires CURUPIXA_BUILD_GENE_SPECIES")
 endif()
 option(CURUPIXA_BUILD_TESTS "Build dependency-free regression tests" ${CURUPIXA_TOP_LEVEL})
-option(CURUPIXA_ENABLE_OPENMP "Enable optional OpenMP compilation" OFF)
+option(CURUPIXA_ENABLE_OPENMP "Allow explicit OpenMP batches" OFF)
 option(CURUPIXA_ENABLE_SSE42 "Require SSE4.2 on the target CPU" OFF)
 option(CURUPIXA_ENABLE_AVX2 "Require AVX2 and FMA on the target CPU" OFF)
 option(CURUPIXA_ENABLE_RDRAND "Require RDRAND on the target CPU" OFF)
@@ -36,7 +36,7 @@ option(CURUPIXA_ENABLE_LZMA "Enable XZ file streams" OFF)
 option(CURUPIXA_INSTALL "Generate installation rules" ${CURUPIXA_TOP_LEVEL})
 
 set(curupixa_core_sources
-  src/status.c src/numerics_qr.c src/numerics_svd.c src/random_stream.c src/svd.c src/prob_distribution.c
+  src/status.c src/execution.c src/numerics_qr.c src/numerics_svd.c src/random_stream.c src/svd.c src/prob_distribution.c
   src/probability_sampling.c src/probability_extra.c src/probability_special_internal.c src/gaussian.c
   src/empirical_statistics.c src/bipartition.c src/char_vector.c src/hashtable.c src/hll.c src/rolling_hash.c src/suffix_tree.c
   src/lowlevel_algorithms.c src/file_compression.c src/quickselect_quantile.c src/empirical_frequency.c
@@ -64,7 +64,7 @@ set(curupixa_inference_sources
 
 set(curupixa_headers
   include/curupixa/bipartition.h
-  include/curupixa/core.h include/curupixa/status.h include/curupixa/numerics.h include/curupixa/random_stream.h
+  include/curupixa/core.h include/curupixa/status.h include/curupixa/execution.h include/curupixa/numerics.h include/curupixa/random_stream.h
   include/curupixa/svd.h include/curupixa/gaussian.h include/curupixa/prob_distribution.h
   include/curupixa/empirical_statistics.h include/curupixa/char_vector.h include/curupixa/hashtable.h
   include/curupixa/hll.h include/curupixa/rolling_hash.h include/curupixa/suffix_tree.h
@@ -187,12 +187,11 @@ set(CURUPIXA_PC_CFLAGS "")
 if(UNIX)
   string(APPEND CURUPIXA_PC_LIBS_PRIVATE " -lm")
 endif()
-if(CURUPIXA_ENABLE_OPENMP AND CURUPIXA_BUILD_PHYLOGENETICS)
+if(CURUPIXA_ENABLE_OPENMP)
   find_package(OpenMP REQUIRED COMPONENTS C)
-  # Current implementation carries/synchronises its own state and calls no
-  # OpenMP runtime API. Keep this compiler feature private to this build; an
-  # installed C++ consumer should not need to enable the C compiler or OpenMP.
-  target_link_libraries(curupixa_phylogenetics PRIVATE $<BUILD_INTERFACE:OpenMP::OpenMP_C>)
+  target_compile_definitions(curupixa_core PRIVATE CRPX_ENABLE_OPENMP=1)
+  target_link_libraries(curupixa_core PRIVATE $<BUILD_INTERFACE:OpenMP::OpenMP_C>)
+  string(APPEND CURUPIXA_PC_LIBS_PRIVATE " ${OpenMP_C_FLAGS}")
 endif()
 if(CURUPIXA_ENABLE_ZLIB)
   find_package(ZLIB REQUIRED)
@@ -216,12 +215,21 @@ endif()
 if(CURUPIXA_ENABLE_LZMA)
   find_package(LibLZMA REQUIRED)
   set(HAVE_LZMA 1)
+  # Optional liblzma entry points depend on version and codec build options.
+  include(CheckSymbolExists)
+  include(CMakePushCheckState)
+  cmake_push_check_state(RESET)
+  set(CMAKE_REQUIRED_LIBRARIES LibLZMA::LibLZMA)
+  check_symbol_exists(lzma_stream_encoder_mt "lzma.h" HAVE_LZMA_STREAM_ENCODER_MT)
+  check_symbol_exists(lzma_stream_encoder_mt_memusage "lzma.h" HAVE_LZMA_STREAM_ENCODER_MT_MEMUSAGE)
+  check_symbol_exists(lzma_stream_decoder_mt "lzma.h" HAVE_LZMA_STREAM_DECODER_MT)
+  cmake_pop_check_state()
   target_link_libraries(curupixa_core PRIVATE LibLZMA::LibLZMA)
   string(APPEND CURUPIXA_PC_LIBS_PRIVATE " -llzma")
 endif()
 
 foreach(feature SSE42 AVX2 RDRAND)
-  if(CURUPIXA_ENABLE_${feature} AND CURUPIXA_BUILD_PHYLOGENETICS)
+  if(CURUPIXA_ENABLE_${feature})
     if(feature STREQUAL "SSE42")
       set(feature_flags -msse4.2)
       set(HAVE_SSE 1)
@@ -238,7 +246,9 @@ foreach(feature SSE42 AVX2 RDRAND)
       if(NOT CURUPIXA_HAS_${flag_identifier})
         message(FATAL_ERROR "The selected compiler does not support ${flag}")
       endif()
-      target_compile_options(curupixa_phylogenetics PRIVATE "${flag}")
+      foreach(library IN LISTS curupixa_libraries)
+        target_compile_options(${library} PRIVATE "${flag}")
+      endforeach()
     endforeach()
   endif()
 endforeach()
@@ -255,7 +265,7 @@ if(CURUPIXA_BUILD_TESTS)
     target_compile_options(test_numerics PRIVATE -UNDEBUG)
   endif()
   add_test(NAME numerics COMMAND test_numerics)
-  foreach(foundation_test svd probability empirical_statistics dendrogram density_clustering diversity suffix_index minimiser compression)
+  foreach(foundation_test execution svd probability empirical_statistics dendrogram density_clustering diversity suffix_index minimiser compression)
     add_executable(test_foundation_${foundation_test} tests/test_${foundation_test}.c)
     target_link_libraries(test_foundation_${foundation_test} PRIVATE curupixa::core)
     if(MSVC)
@@ -265,6 +275,10 @@ if(CURUPIXA_BUILD_TESTS)
     endif()
     add_test(NAME foundation_${foundation_test} COMMAND test_foundation_${foundation_test})
   endforeach()
+  if(CURUPIXA_ENABLE_OPENMP)
+    target_link_libraries(test_foundation_execution PRIVATE OpenMP::OpenMP_C)
+    set_tests_properties(foundation_execution PROPERTIES ENVIRONMENT "OMP_MAX_ACTIVE_LEVELS=2")
+  endif()
   if(CURUPIXA_BUILD_PHYLOGENETICS)
   find_package(Threads REQUIRED)
   foreach(test_name tree_lengths taxon_scores rooting core tree tree_edit rootedness tree_summary tree_representatives agreement_reference rootedness_phylo summary_review tree_distribution runtime concurrency statistics probability hashing rng_hash graph assignment kmedoids sequence_hash topology topology_proposal alignment
@@ -291,14 +305,15 @@ if(CURUPIXA_BUILD_TESTS)
     else()
       target_compile_options(test_${test_name} PRIVATE -UNDEBUG)
     endif()
-    if(test_name STREQUAL "likelihood_prepared" AND NOT BUILD_SHARED_LIBS AND CMAKE_SYSTEM_NAME STREQUAL "Linux"
+    # Whole-program optimisation can inline calls past GNU ld --wrap instrumentation.
+    if(test_name STREQUAL "likelihood_prepared" AND NOT CMAKE_INTERPROCEDURAL_OPTIMIZATION AND NOT BUILD_SHARED_LIBS AND CMAKE_SYSTEM_NAME STREQUAL "Linux"
         AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
       target_compile_definitions(test_${test_name} PRIVATE CRPX_TEST_ALLOCATION_WRAPPERS)
       target_link_options(test_${test_name} PRIVATE
         -Wl,--wrap=malloc -Wl,--wrap=calloc -Wl,--wrap=realloc
         -Wl,--wrap=crpx_character_data_map_tips -Wl,--wrap=crpx_tree_validate)
     endif()
-    if(test_name STREQUAL "tree_edit" AND NOT BUILD_SHARED_LIBS AND CMAKE_SYSTEM_NAME STREQUAL "Linux"
+    if(test_name STREQUAL "tree_edit" AND NOT CMAKE_INTERPROCEDURAL_OPTIMIZATION AND NOT BUILD_SHARED_LIBS AND CMAKE_SYSTEM_NAME STREQUAL "Linux"
         AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
       target_compile_definitions(test_${test_name} PRIVATE CRPX_TEST_EDIT_ALLOCATION_WRAPPERS)
       target_link_options(test_${test_name} PRIVATE

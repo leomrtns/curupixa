@@ -389,7 +389,7 @@ proposal_load (const crpx_tree *tree, crpx_tree_proposal_kind kind, crpx_node_id
                crpx_tree_proposal_workspace *workspace)
 {
   size_t i, children, root_children = 0;
-  crpx_node_id node, child, first, second;
+  crpx_node_id node, child;
   crpx_status status;
   if (!tree || !workspace || kind < CRPX_TREE_PROPOSAL_ROOTED_SPR || kind > CRPX_TREE_PROPOSAL_UNROOTED_NNI)
     return CRPX_ERROR_INVALID_ARGUMENT;
@@ -434,11 +434,8 @@ proposal_load (const crpx_tree *tree, crpx_tree_proposal_kind kind, crpx_node_id
   }
   if (anchor >= workspace->count) return CRPX_ERROR_OUT_OF_RANGE;
   if (workspace->links[anchor].first_child != CRPX_NODE_NONE) return CRPX_ERROR_TOPOLOGY;
-  if (root_children == 2) {
-    first = workspace->links[workspace->root].first_child;
-    second = workspace->links[first].next_sibling;
-    workspace->artificial_root = true;
-  } else if (root_children != 3) return CRPX_ERROR_UNSUPPORTED;
+  if (root_children != 2 && root_children != 3) return CRPX_ERROR_UNSUPPORTED;
+  workspace->artificial_root = root_children == 2;
   for (i = 0; i < workspace->count; ++i) {
     node = (crpx_node_id)i;
     child = workspace->links[i].parent;
@@ -447,7 +444,9 @@ proposal_load (const crpx_tree *tree, crpx_tree_proposal_kind kind, crpx_node_id
     if (status != CRPX_OK) return status;
   }
   if (workspace->artificial_root) {
-    status = proposal_connect (workspace, first, second);
+    /* Suppress the storage root by joining its two original children directly. */
+    const crpx_node_id *ends = workspace->nodes[workspace->root].old_children;
+    status = proposal_connect (workspace, ends[0], ends[1]);
     if (status != CRPX_OK) return status;
   }
   if (workspace->nodes[anchor].degree != 1) return CRPX_ERROR_TOPOLOGY;

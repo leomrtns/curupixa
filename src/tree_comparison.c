@@ -1,6 +1,7 @@
 /* Copyright (C) 2026 Leonardo de Oliveira Martins
    SPDX-License-Identifier: MIT */
 #include "tree_comparison.h"
+#include "execution_internal.h"
 #include "tip_correspondence.h"
 #include "tree_paths_internal.h"
 #include <stdlib.h>
@@ -690,4 +691,32 @@ bit_count (const uint64_t *bits, size_t words)
   for (size_t i = 0; i < words; i++)
     for (uint64_t word = bits[i]; word; word &= word - 1) count++;
   return count;
+}
+
+typedef struct {
+  const crpx_tree_comparison *reference;
+  const crpx_tree_comparison *const *trees;
+  crpx_tree_distance_result *results;
+} comparison_batch;
+
+static crpx_status
+compare_prepared (void *data, size_t i, unsigned worker)
+{
+  (void)worker;
+  const comparison_batch *b = data;
+  return crpx_tree_comparison_distance (b->reference, b->trees[i], b->results + i);
+}
+
+crpx_status
+crpx_tree_comparison_distance_batch (const crpx_tree_comparison *reference,
+                                     const crpx_tree_comparison *const *trees, size_t count,
+                                     crpx_tree_distance_result *results, const crpx_execution_options *options,
+                                     crpx_status *statuses)
+{
+  if (!count) return CRPX_OK;
+  if (!reference || !trees || !results) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (count > SIZE_MAX / sizeof (*results)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  crpx_execution_options plan = crpx_batch_plan (options, crpx_batch_block (1024, reference->taxa));
+  comparison_batch batch = {reference, trees, results};
+  return crpx_batch_run (count, compare_prepared, &batch, &plan, statuses);
 }

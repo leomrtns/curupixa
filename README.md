@@ -12,7 +12,7 @@ Include the header for the highest component you use. Its CMake target links the
 
 | Public entry header | CMake target | Guide and examples |
 | --- | --- | --- |
-| [`<curupixa/core.h>`](include/curupixa/core.h) | `curupixa::core` | [Core](docs/core.md), [hashes and containers](docs/containers.md), [files](docs/files.md), [graphs and clustering](docs/graphs.md), [choosing subsets](docs/diversity.md), [matrices, QR, SVD and regression](docs/numerics.md), [probability](docs/probability.md#probability-kernels-and-provenance), [statistics](docs/numerics.md#empirical-statistics) and [random streams](docs/probability.md#random-streams-and-reproducibility) |
+| [`<curupixa/core.h>`](include/curupixa/core.h) | `curupixa::core` | [Core](docs/core.md), [hashes and containers](docs/containers.md), [batches and threads](docs/parallelism.md), [files](docs/files.md), [graphs and clustering](docs/graphs.md), [choosing subsets](docs/diversity.md), [matrices, QR, SVD and regression](docs/numerics.md), [probability](docs/probability.md#probability-kernels-and-provenance), [statistics](docs/numerics.md#empirical-statistics) and [random streams](docs/probability.md#random-streams-and-reproducibility) |
 | [`<curupixa/global/global_variable.h>`](include/curupixa/global/global_variable.h) | `curupixa::runtime` | [Runtime](docs/runtime.md), [context and logging](docs/context.md), [PRNGs, iterators and bit operations](docs/generators.md) |
 | [`<curupixa/phylogenetics.h>`](include/curupixa/phylogenetics.h) | `curupixa::phylogenetics` | [General phylogenetics](docs/phylogenetics.md), [trees](docs/trees.md), [distances](docs/distances.md), [summaries](docs/summaries.md), [FASTA, FASTQ and translation](docs/sequences.md), [likelihood](docs/characters.md) and [comparative methods](docs/traits.md) |
 | [`<curupixa/gene_species.h>`](include/curupixa/gene_species.h) | `curupixa::gene_species` | [Gene and species trees](docs/gene_species.md), [copy maps and DL/ILS reconciliation](docs/reconciliation.md), [species splits, family distances and paralog comparisons](docs/paralogs.md), [DTL reconciliation](docs/dtl.md) |
@@ -76,6 +76,8 @@ A wrapper must declare the C argument and return types, check returned status co
 Check for `CRPX_OK` before reading a result from a function that returns `crpx_status`. To [log errors and diagnostics](docs/context.md#recoverable-errors-and-logging), register `crpx_status_set_handler(crpx_logger_status_callback, context)` and `crpx_diagnostic_set_handler(crpx_logger_diagnostic_callback, context)` in each worker. Keep the context alive until both handlers are restored or disabled.
 
 ## Repeated calculations and threads
+
+Use [batch calls](docs/parallelism.md) to compare trees or DNA sequences, reconcile gene families, score trees, repeat clustering or sample subsets. Batches run serially by default. Configure `-DCURUPIXA_ENABLE_OPENMP=ON` to accept a thread budget per call. [Compression](docs/files.md#codec-workers-and-memory) has independent per-stream limits.
 
 Allocate one mutable workspace per worker and reuse its temporary arrays across evaluations. Prepared species indices, quartet indices and likelihood bindings also save repeated setup. Check their [API guides](docs/README.md) for which preparations can be shared and which edits require rebuilding them. The [validation report](docs/history.md#local-validation) records tested configurations.
 

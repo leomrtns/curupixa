@@ -217,6 +217,57 @@ test_copies (void)
   crpx_tree_free (species);
 }
 
+static void
+check_spr_batch (crpx_spr_workspace *w)
+{
+  crpx_tree *a, *b, *star, *wrong, *duplicate;
+  OK (crpx_tree_from_newick ("(((A,B),C),(D,(E,F)));", &a, NULL));
+  OK (crpx_tree_from_newick ("[&U] ((F,A),(B,D),(C,E));", &b, NULL));
+  OK (crpx_tree_from_newick ("(A,B,C,D,E,F);", &star, NULL));
+  OK (crpx_tree_from_newick ("(A,B,C,D,E,G);", &wrong, NULL));
+  OK (crpx_tree_from_newick ("(A,B,C,D,E,E);", &duplicate, NULL));
+  const crpx_tree *queries[] = {a, wrong, duplicate, NULL, star, b, b};
+  crpx_spr_workspace *workers[] = {w, NULL};
+  crpx_spr_workspace_set_record_pruned_taxa (w, true);
+  crpx_execution_options plan = {.threads = 2, .block_size = 1};
+  crpx_spr_result results[7], expected;
+  crpx_status statuses[7] = {CRPX_ERROR_UNSUPPORTED};
+  OK (crpx_tree_spr_distance_batch (NULL, NULL, 0, NULL, 0, NULL, NULL, NULL));
+  if (crpx_batch_workers (7, &plan) > 1) {
+    assert (crpx_tree_spr_distance_batch (a, queries, 7, workers, 2, results, &plan, statuses)
+            == CRPX_ERROR_INVALID_ARGUMENT);
+    workers[1] = w;
+    assert (crpx_tree_spr_distance_batch (a, queries, 7, workers, 2, results, &plan, statuses)
+            == CRPX_ERROR_INVALID_ARGUMENT);
+  }
+  OK (crpx_spr_workspace_new (&workers[1]));
+  assert (crpx_tree_spr_distance_batch (duplicate, queries, 7, workers, 2, results, &plan, statuses)
+          == CRPX_ERROR_INVALID_ARGUMENT);
+  assert (statuses[0] == CRPX_ERROR_UNSUPPORTED);
+  OK (crpx_tree_spr_distance (a, b, w, &expected));
+  assert (crpx_spr_workspace_prune_count (w));
+  for (size_t i = 0; i < 7; ++i) results[i].rf = 123;
+  assert (crpx_tree_spr_distance_batch (a, queries, 7, workers, 2, results, &plan, statuses)
+          == CRPX_ERROR_INVALID_ARGUMENT);
+  assert (!crpx_spr_workspace_prune_count (w));
+  for (size_t i = 0; i < 7; ++i) {
+    assert (statuses[i] == crpx_tree_spr_distance (a, queries[i], w, &expected));
+    if (statuses[i] != CRPX_OK) { assert (results[i].rf == 123); continue; }
+    assert (results[i].rf == expected.rf && results[i].spr == expected.spr && results[i].spr_extra == expected.spr_extra);
+    assert (results[i].hdist == expected.hdist && results[i].reduced_hdist == expected.reduced_hdist);
+  }
+  assert (crpx_spr_workspace_prune_count (w));
+  OK (crpx_tree_spr_distance_batch (a, queries + 4, 3, workers, 1, results, NULL, NULL));
+  assert (results[0].spr == 0 && results[1].spr == expected.spr && !crpx_spr_workspace_prune_count (w));
+  crpx_spr_workspace_set_record_pruned_taxa (w, false);
+  crpx_spr_workspace_free (workers[1]);
+  crpx_tree_free (a);
+  crpx_tree_free (b);
+  crpx_tree_free (star);
+  crpx_tree_free (wrong);
+  crpx_tree_free (duplicate);
+}
+
 int
 main (void)
 {
@@ -231,6 +282,7 @@ main (void)
   check_packed_trace (w);
   check_incompatible_packed (w);
   check_tree_trace (w);
+  check_spr_batch (w);
   check_biomc2_policy (w);
   uint64_t state = 19;
   for (size_t size = 4; size <= 130; size = size < 10 ? size + 1 : 130) {

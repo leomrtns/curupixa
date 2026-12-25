@@ -23,7 +23,7 @@ legacy_draw (crpx_global_t context, uint64_t *result)
 crpx_status
 crpx_set_random_generator_checked (crpx_global_t cglob, uint8_t rng_id, uint64_t seed)
 {
-  if (!cglob || !cglob->runtime_state || rng_id > 20 || rng_id == 2 || rng_id == 13 || rng_id == 19)
+  if (!cglob || !cglob->runtime_state || rng_id > 21 || rng_id == 2 || rng_id == 13 || rng_id == 19)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_global_struct configuration = {0};
   switch (rng_id) {
@@ -112,10 +112,15 @@ crpx_set_random_generator_checked (crpx_global_t cglob, uint8_t rng_id, uint64_t
     configuration.rng_size = 4;
     strcpy (configuration.rng_name, "18.pcg_256");
     break;
-  default:
+  case 20:
     configuration.rng_get = &crpx_rng_mt19937_seed2504;
     configuration.rng_size = 313;
     strcpy (configuration.rng_name, "20.mt19937");
+    break;
+  case 21:
+    configuration.rng_get = &crpx_rng_xoroshiro128_starstar;
+    configuration.rng_size = 2;
+    strcpy (configuration.rng_name, "21.xoroshiro128**");
     break;
   }
   size_t bytes = configuration.rng_size * sizeof (uint64_t);

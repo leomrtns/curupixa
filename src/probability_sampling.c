@@ -18,7 +18,7 @@ uniform_positive (crpx_rng_stream *stream)
 double
 crpx_rng_norm (crpx_rng_stream *stream, double mu, double sigma)
 {
-  if (!stream || !isfinite (mu) || !isfinite (sigma) || sigma < 0)
+  if (!crpx_rng_stream_valid (stream) || !isfinite (mu) || !isfinite (sigma) || sigma < 0)
     return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
   if (sigma == 0) return mu;
   double x, y, square;
@@ -41,7 +41,7 @@ crpx_rng_lnorm (crpx_rng_stream *stream, double meanlog, double sdlog)
 double
 crpx_rng_gamma (crpx_rng_stream *stream, double alpha, double beta)
 {
-  if (!stream || !isfinite (alpha) || !isfinite (beta) || alpha < 0 || beta <= 0)
+  if (!crpx_rng_stream_valid (stream) || !isfinite (alpha) || !isfinite (beta) || alpha < 0 || beta <= 0)
     return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
   if (alpha == 0) return 0;
   double shape = alpha < 1 ? alpha + 1 : alpha;
@@ -63,7 +63,7 @@ double
 crpx_rng_pois (crpx_rng_stream *stream, double lambda)
 {
   /* Doubles represent every integer only up to 2^53. */
-  if (!stream || !isfinite (lambda) || lambda < 0 || lambda > 0x1p52)
+  if (!crpx_rng_stream_valid (stream) || !isfinite (lambda) || lambda < 0 || lambda > 0x1p52)
     return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
   if (lambda == 0) return 0;
   if (lambda < 10) {

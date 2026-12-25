@@ -7,7 +7,7 @@ Use row-major costs to pair objects, a graph for explicit edges or a distance ge
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
 | [Complete missing pairs](#incomplete-distances) | [distance_matrix.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/distance_matrix.h) | `crpx_distance_matrix_complete()` |
-| [Centroids and exemplars](#centroids-and-exemplars) | [partition.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/partition.h) | `crpx_kmeans_run()`, `crpx_kmeans_bisect()`, `crpx_affinity_propagation()` |
+| [Centroids and exemplars](#centroids-and-exemplars) | [partition.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/partition.h) | `crpx_kmeans_run()`, `crpx_kmeans_run_batch()`, `crpx_kmeans_bisect()`, `crpx_affinity_propagation()` |
 | [Nearest neighbours and landmarks](#nearest-neighbours-and-landmarks) | [neighbours.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/neighbours.h) | `crpx_queue_new()`, `crpx_neighbours_scan()`, `crpx_landmark_row()` |
 | [Minimum-cost pairing](#assignment) · [Ordered subsequences](#ordered-subsequences) | [assignment.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/assignment.h), [lowlevel_algorithms.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/lowlevel_algorithms.h) | `crpx_assignment_jv()`, `crpx_assignment_solve()` |
 | [Cached pair queries](#distance-callbacks) | [distance_generator.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/distance_generator.h) | `crpx_distance_generator_new()`, `crpx_distance_generator_get()` |
@@ -21,7 +21,9 @@ Use row-major costs to pair objects, a graph for explicit edges or a distance ge
 
 `crpx_distance_generator_new()` takes sample and component counts, a callback, its data pointer and a cache flag. The callback receives indices `first < second` and fills all components with finite values. A diagonal query gives zero. Negative values are permitted by the generator, though individual clustering methods may require non-negative distances.
 
-A cached generator uses a quadratic pointer index and allocates each pair's vector at first use. Uncached queries reuse one vector. Use `crpx_distance_generator_get_all()` for a complete vector and `crpx_distance_generator_reset()` when the underlying data change. Access, including the callback, is serialised. Calling back into the same generator would deadlock. Keep the data alive until all uses finish and release with `crpx_distance_generator_free()`.
+A cached generator uses a quadratic pointer index and allocates each pair's vector at first use. Uncached queries reuse one vector. Use `crpx_distance_generator_get_all()` for a complete vector and `crpx_distance_generator_reset()` when the underlying data change. Keep the data alive until all uses finish and release the generator with `crpx_distance_generator_free()`.
+
+A generator serialises its callbacks, cache access, resets and callback changes. A callback that tries to acquire the same generator again on its thread, even through a chain of other callbacks, receives `CRPX_ERROR_INVALID_ARGUMENT`. When using several generators, acquire them in a consistent order across threads and return normally from each callback. Waiting for another thread that needs the current generator can deadlock. The generator reports its own failure after releasing the lock.
 
 Give each calculation its own workspace and iterators. Concurrent readers may share graphs and completed results. Independent generators can run concurrently if their callback data allow it. Constructors set output pointers to `NULL` on failure. Release each result with its matching destructor.
 
@@ -235,6 +237,8 @@ crpx_status split_rows (const double *x, size_t n, size_t d, crpx_partition **gr
 ```
 
 Each bisection fits two centres in a temporary row block. Reject a proposed split if either child is too small or the reduction in squared error is below the threshold. The size threshold triggers an attempt, so terminal groups can exceed it. For $k$ output groups and at most $I$ iterations per split, worst-case work is $O(kn d I)$ and storage $O(nd)$. Use the returned labels for further independent analyses. All three methods return owned partitions with zero-based labels indexing centre rows or exemplar IDs. Release them with `crpx_partition_free()`.
+
+Use `crpx_kmeans_run_batch()` for independent k-means++ starts on the same rows. Supply a seed, first stream ID, number of starts and an array of that many `crpx_partition *` pointers initialised to `NULL`. Start $i$ uses stream `first_id + i` regardless of [thread budget](parallelism.md). Compare `cost` among successful starts and free each returned partition with `crpx_partition_free()`, including successful outputs from a partially failed batch. Keeping every partition stores one label per row and start.
 
 ### Affinity propagation
 

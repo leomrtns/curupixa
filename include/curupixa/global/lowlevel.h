@@ -58,10 +58,11 @@ extern "C" {
 #endif
 #endif
 
+/* Legacy index in the caller's OpenMP team. Use the worker argument inside a batch.
+   Assign random streams by stable job ID, since the runtime can reschedule jobs. */
 #ifdef _OPENMP
-#include <omp.h> /* OpenMP parallel threading library when available */
-#define CRPX_THREAD_NUM                                                                                                \
-  omp_get_thread_num () /* may not be most generic approach, but useful in  get_rng (cglobal, CRPX_TRHEAD_NUM) */
+#include <omp.h>
+#define CRPX_THREAD_NUM omp_get_thread_num ()
 #else
 #define CRPX_THREAD_NUM 0
 #endif
@@ -102,9 +103,8 @@ extern "C" {
 #define crpx_realloc(...) crpx_realloc_with_errmsg (__FILE__, __LINE__, __VA_ARGS__)
 #define crpx_reallocarray(...) crpx_reallocarray_with_errmsg (__FILE__, __LINE__, __VA_ARGS__)
 
-/* Context lifetime is reference-counted. Retain a reference before publishing it to another thread. RNG calls and logging are serialised,
-   including callers outside OpenMP. Per-worker streams avoid lock contention and make results independent of scheduling. Direct field
-   mutation requires exclusive access. */
+/* Retain a reference before publishing the context to another thread. Logging and individual RNG draws use independent locks.
+   Direct reads and writes of mutable fields require exclusive access. Use task-specific streams to reproduce results across schedules. */
 struct crpx_global_struct {
   size_t nthreads, rng_size;
   uint8_t loglevel_stderr, loglevel_file, error;
@@ -132,7 +132,8 @@ void *crpx_reallocarray_with_errmsg (const char *c_file, const int c_line, crpx_
 /*! \brief Memory-safe free() function, with default error message in case of failure. Variadic args start at cglobal. If cglobal==NULL no message is print */
 void crpx_free_with_errmsg (const char *c_file, const int c_line, crpx_global_t cglobal, void *ptr);
 
-/*! Retain one ownership reference; NULL is accepted. The caller must still own a live reference. */
+/*! Retain one ownership reference while holding a live reference. Returns NULL for NULL input or on reference-count overflow
+   (CRPX_ERROR_OVERFLOW). Only successful retains require a matching crpx_global_free(). */
 crpx_global_t crpx_global_retain (crpx_global_t original);
 /* Legacy source-compatible assignment helper; prefer explicit crpx_global_retain(). */
 #define crpx_link_add_global_pointer(original, destination) ((destination) = crpx_global_retain (original))
@@ -151,9 +152,10 @@ crpx_status crpx_logger_set_file_checked (crpx_global_t cglobal, const char *fil
 /*! Bind with crpx_status_set_handler(crpx_logger_status_callback, context) in each worker. Successful completions use INFO, iteration limits
    and objective increases use WARNING, and other failures use ERROR. Keep the context live until the handler is replaced. */
 void crpx_logger_status_callback (void *context, crpx_status status, const char *file, int line, const char *function);
-/*! Synchronised access to the legacy sticky error flag (0 none, 1 error, 2 fatal). Direct field access requires exclusive ownership. */
+/*! Route explanatory messages from this thread to a live context. */
 void crpx_logger_diagnostic_callback (void *context, crpx_diagnostic_level level, const char *file, int line,
                                       const char *function, const char *message);
+/*! Synchronised access to the legacy sticky error flag (0 none, 1 error, 2 fatal). Direct field access requires exclusive ownership. */
 uint8_t crpx_logger_get_error (crpx_global_t context);
 void crpx_logger_clear_error (crpx_global_t context);
 uint8_t crpx_get_logger_level_number (const char *level_string, char *level_stdout);

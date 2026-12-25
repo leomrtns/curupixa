@@ -154,8 +154,8 @@ crpx_status
 crpx_landmarks_select (size_t n, size_t m, crpx_landmark_method method, crpx_rng_stream *rng,
                        crpx_bounded_distance distance, void *data, size_t *refs)
 {
-  if (!m || m > n || n > SIZE_MAX / sizeof (double) || !rng || !refs || (unsigned)method > CRPX_LANDMARK_PLUS_PLUS ||
-      (!distance && method != CRPX_LANDMARK_UNIFORM))
+  if (!m || m > n || n > SIZE_MAX / sizeof (double) || !crpx_rng_stream_valid (rng) || !refs ||
+      (unsigned)method > CRPX_LANDMARK_PLUS_PLUS || (!distance && method != CRPX_LANDMARK_UNIFORM))
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   double *near = malloc (n * sizeof *near);
   if (!near) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);

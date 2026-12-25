@@ -1,0 +1,14 @@
+revision	method	draws	median_cpu_ns_per_draw	checksum
+cda8ab8	word	4194304	3.649	ffa79fca8a690ee3
+cda8ab8	double	4194304	3.923	002325d5c9446f37
+cda8ab8	range	4194304	5.689	0000000000000184
+cda8ab8	context	4194304	4.292	e63945853411dc37
+stream_fill	word	4194304	2.769	ffa79fca8a690ee3
+stream_fill	double	4194304	3.233	002325d5c9446f37
+stream_fill	range	4194304	2.897	0000000000000184
+stream_fill	context	4194304	4.410	e63945853411dc37
+stream_fill	fill	4194304	1.227	ffa79fca8a690ee3
+stream_fill	fill_double	4194304	1.618	002325d5c9446f37
+stream_fill	fill_range	4194304	1.987	0000000000000184
+stream_fill	xoroshiro64ss	4194304	2.343	000000002e2cab94
+stream_fill	xoroshiro128ss	4194304	2.352	0925e5d835d4567b

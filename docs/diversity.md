@@ -153,4 +153,6 @@ int main (void)
 
 A fixed-size determinantal point process ($k$-DPP) samples subsets with probability proportional to their determinants. `crpx_kdpp_new()` copies the required information into an immutable model. Release the input after preparation if desired. Reuse the model for independent draws with each worker's stream. `crpx_kdpp_sample()` returns IDs in draw order. Subtract `crpx_kdpp_log_normaliser()` from a subset's log determinant for its log probability under the same full-rank model. A singular subset has probability zero. Free the model with `crpx_kdpp_free()`.
 
+For many draws from one model, `crpx_kdpp_sample_batch()` writes `count` consecutive rows of $k$ IDs into caller storage. Draw $i$ uses the common seed and stream `first_id + i`. Use the same IDs to reproduce the draws after changing the [thread budget](parallelism.md) or dividing work among processes. Each successful row has the scalar sampling law. The batch reserves $nk+n+k$ doubles per worker in one allocation for $n$ input rows.
+
 The geometry routines report `CRPX_ERROR_RANK` for insufficient numerical rank. Supply valid geometry throughout. The search checks visited pivots and the sampler checks the kernel spectrum. For cost, rank thresholds and distributional checks see the [selection appendix](selection-methods.md#determinantal-sampling).

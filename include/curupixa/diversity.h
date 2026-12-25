@@ -8,6 +8,7 @@
 #ifndef CURUPIXA_DIVERSITY_H
 #define CURUPIXA_DIVERSITY_H
 #include "neighbours.h"
+#include "execution.h"
 #include "distance_matrix.h"
 #include "numerics.h"
 #ifdef __cplusplus
@@ -105,6 +106,12 @@ crpx_status crpx_kdpp_new (const crpx_geometry *input, size_t k, crpx_kdpp **out
 void crpx_kdpp_free (crpx_kdpp *model);
 double crpx_kdpp_log_normaliser (const crpx_kdpp *model); /**< NAN for NULL. */
 crpx_status crpx_kdpp_sample (const crpx_kdpp *model, crpx_rng_stream *rng, size_t *ids);
+
+/*! Sample count subsets into ids[count*k] in row order, using stream IDs first_id+i and a
+   shared seed. Allocate scratch once per batch, O(workers*n*k). Use only successful rows.
+   See execution.h for thread budgets and optional per-item statuses. */
+crpx_status crpx_kdpp_sample_batch (const crpx_kdpp *model, uint64_t seed, uint64_t first_id,
+                                    size_t count, size_t *ids, const crpx_execution_options *options, crpx_status *statuses);
 
 #ifdef __cplusplus
 }

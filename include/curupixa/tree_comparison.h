@@ -5,6 +5,7 @@
    Robinson and Foulds (1981), doi:10.1016/0025-5564(81)90043-2; Kendall and Colijn (2016), doi:10.1093/molbev/msw124. */
 #ifndef CURUPIXA_TREE_COMPARISON_H
 #define CURUPIXA_TREE_COMPARISON_H
+#include "execution.h"
 #include "tree.h"
 /* A rooted=true preparation requires explicitly rooted input. Unrooted split/path comparisons remain available for either logical interpretation; rooted Kendall-Colijn coordinates require rooted preparations. */
 #ifdef __cplusplus
@@ -33,6 +34,14 @@ void crpx_tree_comparison_free (crpx_tree_comparison *comparison);
    scores are NAN if lengths were not prepared. */
 crpx_status crpx_tree_comparison_distance (const crpx_tree_comparison *first, const crpx_tree_comparison *second,
                                            crpx_tree_distance_result *result);
+/* Compare one reference against trees[count] prepared in the same taxon order and rooting
+   convention. Preparations are immutable and may repeat. Each result uses the scalar length policy.
+   Write results[count] and optional statuses[count] in input order. Failed items leave their result
+   unchanged. See crpx_batch_run() for dispatch, empty batches and error reporting. */
+crpx_status crpx_tree_comparison_distance_batch (const crpx_tree_comparison *reference,
+                                                 const crpx_tree_comparison *const *trees, size_t count,
+                                                 crpx_tree_distance_result *results,
+                                                 const crpx_execution_options *options, crpx_status *statuses);
 /* Cophenetic vectors, topology and length endpoints separately. Rooted comparisons give the Kendall-Colijn endpoints (MRCA depth plus
    terminal coordinates). Unrooted comparisons use the shared path from each possible reference tip k towards i and j, i<j, k distinct. The
    distance is the root mean square over k of the Euclidean vector distances. This Curupixa extension needs at least three selected tips.

@@ -30,14 +30,28 @@ The context manages state for each selector. For direct use, the last column ide
 | 16 | WyRand | `crpx_rng_wyrand_seed64()` |
 | 18 | PCG | `crpx_rng_pcg_seed256()` |
 | 20 | MT19937-64 | `crpx_rng_mt19937_seed2504()` |
+| 21 | `xoroshiro128**` | `crpx_rng_xoroshiro128_starstar()` |
 
 Direct PCG and MT19937-64 calls use `crpx_rng_pcg_set_seed256()` with four `uint64_t` words and `crpx_rng_mt19937_set_seed2504()` with 313 words including the counter. The suffix `2504` counts bytes here. For 32-bit outputs the header also exposes `crpx_rng_jenkins8_seed128()` and `crpx_rng_jenkins13_seed128()` with four `uint32_t` words, and `crps_rng_widynski_seed192()` with three `uint64_t` words.
+
+The compact `xoroshiro128**` variant uses two `uint64_t` words. For 32-bit output, `crpx_rng_xoroshiro64_starstar()` uses two `uint32_t` words. Both follow Blackman and Vigna's recurrences used in [biomcmc-lib](https://github.com/leomrtns/biomcmc-lib/blob/d3cfbfe/lib/random_number_gen.c). Each step mixes the two words by rotation, shifts and XOR, then stores the updated pair. Two odd multiplications around a rotation scramble the original first word for output. Each draw takes constant work without allocation. Their periods of $2^{128}-1$ and $2^{64}-1$ respectively favour the larger state for long runs. The raw functions accept the same state words as biomcmc-lib. Context seeding includes Curupixá's own initialisation and warm-up.
+
+```c
+#include <curupixa/global/random_number_generators.h>
+
+uint32_t first_word (void)
+{
+  /* Keep both words for subsequent draws. At least one must be nonzero. */
+  uint32_t state[] = {1, 2};
+  return crpx_rng_xoroshiro64_starstar (state);  /* 0xe2ac153f */
+}
+```
 
 ### Random streams
 
 The default context generator and `crpx_rng_stream` use Blackman and Vigna's xoshiro256++ 1.0. SplitMix64 expands the seed into four 64-bit words. Worker streams occupy 32 bytes, require no allocation or lock, and reproduce the same sequence for the same seed, stream identifier and calls. Seed zero is a reproducible worker-stream seed; the context constructor retains its convention that zero requests operating-system entropy. Context draws are locked when several threads share a context; the assignment of those draws to threads depends on scheduling.
 
-The stream structure has grown, so rebuild downstream applications. Existing drawing functions retain their parameters, but sequences have changed. The context's explicit generator selectors retain IDs 0..20 except 2, 13 and 19. IDs 2 and 13 were retired during the MIT transition (see [integer mixers](#integer-mixers-and-small-state-generators)); ID 19, the GPL-derived Xorgens implementation, is retired and returns `CRPX_ERROR_INVALID_ARGUMENT` from the checked selector. The default is now ID 17. The low-level Abyssinian generator and its seeding helper have also been removed because their permissive provenance was unresolved. No retired name or identifier silently selects another algorithm.
+The introduction of xoshiro256++ in earlier releases changed the sequence and enlarged the stream structure. Rebuild applications using that earlier layout. The current buffer and jump extensions preserve the four-word layout and existing stream sequence. Context selectors span IDs 0..21 except 2, 13 and 19. IDs 2 and 13 were retired during the MIT transition (see [integer mixers](#integer-mixers-and-small-state-generators)); ID 19, the GPL-derived Xorgens implementation, is retired and returns `CRPX_ERROR_INVALID_ARGUMENT` from the checked selector. The default is now ID 17. The low-level Abyssinian generator and its seeding helper have also been removed because their permissive provenance was unresolved. No retired name or identifier silently selects another algorithm.
 
 Different stream identifiers give different starting states for a fixed seed, without guaranteeing disjoint sequences. For disjoint blocks, initialise one stream, copy it for a worker, then jump the original before making each further copy:
 
@@ -55,11 +69,11 @@ void allocate_streams (crpx_rng_stream *workers, size_t worker_count, uint64_t s
 }
 ```
 
-Each jump advances by $2^{128}$ draws. Each worker must consume fewer than that many raw draws; distribution samplers can consume several draws per result. Jumping does not allocate or draw entropy. The historical `crpx_xoroshiro_pp_seed256` and `crpx_xoroshiro_star_seed256` names refer to `xoshiro256++` and `xoshiro256**` respectively; their names predate this distinction in Curupixa.
+Each ordinary jump advances by $2^{128}$ draws. For two levels of subdivision, use `crpx_rng_stream_long_jump()` between groups ($2^{192}$ draws) and `crpx_rng_stream_jump()` within each group. A group holds up to $2^{64}$ ordinary blocks. Both operations apply a fixed polynomial in the state transition, requiring 256 transitions and four accumulator words per jump. Each worker must consume fewer than $2^{128}$ raw draws per ordinary block; distribution samplers can consume several draws per result. Jumping does not allocate or draw entropy. The historical `crpx_xoroshiro_pp_seed256` and `crpx_xoroshiro_star_seed256` names refer to `xoshiro256++` and `xoshiro256**` respectively; their names predate this distinction in Curupixa.
 
-Bounded integers use multiply-high reduction with rejection, following [Lemire (2019)](https://doi.org/10.1145/3230636). Both context and worker APIs call the same reduction helper. The 32-bit context draw takes the high 32 bits directly. These are generators for simulation and numerical algorithms; use an operating-system cryptographic generator for secrets.
+Bounded integers use multiply-high reduction with rejection, following [Lemire (2019)](https://doi.org/10.1145/3230636). Both APIs use the same rule. For a raw word $x$ and bound $b$, reject when the low half of $xb$ is smaller than $2^{64} \bmod b$, otherwise return the high half. This removes the excess occurrences in an incomplete interval. Since the threshold is below $b$, a scalar draw can usually skip the division. A buffer computes the threshold once. The 32-bit context draw takes the high 32 bits directly. These are generators for simulation and numerical algorithms; use an operating-system cryptographic generator for secrets.
 
-For MPI ranks and workers with 32-bit IDs, `((uint64_t)rank << 32) | (uint32_t)worker` is a stable stream identifier. Use `crpx_rng_stream_init()` with that identifier when reproducible starting states suffice.
+For scheduling-independent simulation use a stable global replicate ID as illustrated in [Core streams and buffers](probability.md#random-streams-and-reproducibility). For a fixed decomposition into MPI ranks and workers with 32-bit IDs, `((uint64_t)rank << 32) | (uint32_t)worker` is a stable stream identifier. Use `crpx_rng_stream_init()` with that identifier when reproducible starting states suffice.
 
 ### Seed and time utilities
 
@@ -103,6 +117,29 @@ The dependency-free `test_rng_hash` suite uses upstream hash and jump fixtures, 
 A separate local comparison compiled the original sources and checked 31,440 hash results across lengths, seeds and alignments, plus 30,000 xoshiro, jumped-xoshiro and Mersenne Twister outputs.
 
 Repeated local shared-library runs of ten million draws per case put worker-stream draws around 2.5–3.0 ns and direct xoshiro kernel calls around 2.2–2.6 ns, compared with 2.5–4.2 ns for direct SplitMix calls. Context timings varied substantially (roughly 9–27 ns), and neither the former default nor its replacement was consistently faster.
+
+### Measuring streams
+
+The [saved timings](https://github.com/leomrtns/curupixa/blob/main/benchmarks/random-stream.tsv) compare revision `cda8ab8` with the stream extensions. On an AMD EPYC 9V74 with GCC 14.2 and a static Release build, bounded draws below 1009 took 5.69 ns each previously, 2.90 ns with the scalar update and 1.99 ns in buffers of 1024. Each time is the median CPU time over seven runs of 4,194,304 draws on one pinned logical CPU. The driver excludes setup, samples the last output per block for its checksum and allocates no heap in the draw loops. The 32-bit generator emits half as many bits per call as the 64-bit generators. CPU frequency and contention affect comparisons.
+
+Compile the [optional driver](https://github.com/leomrtns/curupixa/blob/main/tests/dieharder_rng.c) against a static runtime build. To repeat the baseline, use the same driver with `-DCRPX_BASELINE` against that revision's headers and libraries.
+
+```sh
+B=build/release
+cc -O3 -std=c17 -Iinclude -I"$B/include/curupixa/global" tests/dieharder_rng.c \
+  "$B/libcurupixa_runtime.a" "$B/libcurupixa_core.a" -lm -o "$B/rng"
+"$B/rng" bench
+# Optional statistical check. Use stream, 21 or xoroshiro64ss as the input.
+"$B/rng" stream | dieharder -g 200 -d 2 -p 20 -S 777
+```
+
+Dieharder 3.31.1 classified all twelve checks as passed. The table gives the reported p-values for twenty samples per test on little-endian Linux. These four diagnostics check selected properties of one sequence per generator. They provide limited evidence about statistical quality and leave correlations between streams untested.
+
+| Driver argument and initial state | Birthdays (0) | Binary rank (2) | Bitstream (4) | Count ones (8) |
+| --- | ---: | ---: | ---: | ---: |
+| `stream`, seed 17 and ID 42 | 0.296 | 0.697 | 0.877 | 0.327 |
+| `21`, context seed 17 | 0.944 | 0.569 | 0.570 | 0.745 |
+| `xoroshiro64ss`, words 1 and 2 | 0.525 | 0.535 | 0.192 | 0.137 |
 
 ## Integer mixers and small-state generators
 

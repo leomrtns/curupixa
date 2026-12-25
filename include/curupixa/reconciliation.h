@@ -5,6 +5,7 @@
    \brief Reconcile DL/ILS at supplied or optimised gene roots with optional mappings. */
 #ifndef CURUPIXA_RECONCILIATION_H
 #define CURUPIXA_RECONCILIATION_H
+#include "execution.h"
 #include "ancestry_index.h"
 #ifdef __cplusplus
 extern "C" {
@@ -54,6 +55,15 @@ size_t crpx_dli_workspace_storage_size (const crpx_dli_workspace *workspace);
    mutable workspace per worker; prepared species may be shared. Failure leaves result unchanged and invalidates mapping queries. */
 crpx_status crpx_dli_reconcile (const crpx_tree *gene, const crpx_dli_species *species, const crpx_node_id *tip_map,
                                 crpx_dli_loss_scope scope, crpx_dli_workspace *workspace, crpx_dli_result *result);
+/* Score genes[i] with tip_maps[i] against one immutable species preparation. Rooting follows each
+   gene as in crpx_dli_reconcile(). Supply slots >= crpx_batch_workers(count, options) distinct,
+   non-null workspaces for exclusive use until return. They retain capacity but no traceback.
+   results[count] and optional statuses[count] follow input order. Failed items leave their result
+   unchanged. See crpx_batch_run() for dispatch, empty batches and error reporting. */
+crpx_status crpx_dli_reconcile_batch (const crpx_dli_species *species, const crpx_tree *const *genes,
+                                      const crpx_node_id *const *tip_maps, size_t count, crpx_dli_loss_scope scope,
+                                      crpx_dli_workspace *const *workspaces, size_t slots, crpx_dli_result *results,
+                                      const crpx_execution_options *options, crpx_status *statuses);
 /* Optional traceback into caller storage. Mapping has original gene_nodes entries plus one virtual-root entry for unrooted degree-three
    storage roots; a suppressed degree-two root retains its original ID. Query required size first. No allocation; original IDs retained. The
    species ID at the virtual/supplied root is included. Queries use the latest successful evaluation; copied outputs are independent. Errors

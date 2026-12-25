@@ -5,6 +5,7 @@
    \brief Calculate the historical greedy dSPR approximation from ordinary or previously prepared splitsets. */
 #ifndef CURUPIXA_SPR_DISTANCE_H
 #define CURUPIXA_SPR_DISTANCE_H
+#include "execution.h"
 #include "splitset_distances.h"
 /* Tree/splitset adapters compare canonical unrooted splits, independently of the biological rootedness flag. Packed interfaces have no tree/root metadata. */
 #ifdef __cplusplus
@@ -42,6 +43,16 @@ crpx_status crpx_splitset_spr_distance (const crpx_splitset *a, const crpx_split
 /* Same unique leaf labels, independent of their node order. */
 crpx_status crpx_tree_spr_distance (const crpx_tree *a, const crpx_tree *b, crpx_spr_workspace *workspace,
                                     crpx_spr_result *result);
+
+/* Compare reference against each trees[i] in the reference leaf order. Prepare its unrooted
+   splits and unique label index once. Supply slots >= crpx_batch_workers(count, options) distinct,
+   non-null workspaces for exclusive use until return. Batch scoring invalidates pruning traces
+   and preserves the recording setting for subsequent scalar calls. results[count] and optional
+   statuses[count] follow input order. Failed items leave their result unchanged. See crpx_batch_run(). */
+crpx_status crpx_tree_spr_distance_batch (const crpx_tree *reference, const crpx_tree *const *trees, size_t count,
+                                          crpx_spr_workspace *const *workspaces, size_t slots,
+                                          crpx_spr_result *results, const crpx_execution_options *options,
+                                          crpx_status *statuses);
 
 typedef enum {
   CRPX_SPR_COMPARE_RF,

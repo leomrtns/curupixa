@@ -29,6 +29,7 @@ crpx_index_permutation_new (crpx_global_t context, size_t count)
   }
   p->size = count;
   p->cglob = crpx_global_retain (context);
+  if (context && !p->cglob) { crpx_index_permutation_free (p); return NULL; }
   crpx_index_permutation_reset (p);
   return p;
 }
@@ -129,6 +130,7 @@ crpx_index_combination_new (crpx_global_t context, size_t n, size_t k)
   c->n = n;
   c->k = k;
   c->cglob = crpx_global_retain (context);
+  if (context && !c->cglob) { crpx_index_combination_free (c); return NULL; }
   crpx_index_combination_reset_first (c);
   return c;
 }

@@ -24,10 +24,9 @@ crpx_rng_splitmix_seed64 (void *vstate)
 }
 
 /* Preserve the historical xoshiro256++ bit sequence without OS dependencies. */
-uint64_t
-crpx_xoroshiro_pp_seed256 (void *vstate)
+static inline uint64_t
+next_word (uint64_t v[4])
 {
-  uint64_t *v = (uint64_t *)vstate;
   uint64_t t = v[1] << 17;
   uint64_t result = ROTL64 (v[0] + v[3], 23) + v[0];
   v[2] ^= v[0];
@@ -39,70 +38,148 @@ crpx_xoroshiro_pp_seed256 (void *vstate)
   return result;
 }
 
-/* Apply the published jump polynomial to caller-owned xoshiro state. */
-void
-crpx_rng_xoshiro_jump_seed256 (void *vstate)
-{ // Advance by 2^128 draws, using Blackman and Vigna's published jump polynomial.
-  static const uint64_t polynomial[4] = {UINT64_C (0x180ec6d33cfd0aba), UINT64_C (0xd5a61266f0c9392c),
-                                         UINT64_C (0xa9582618e03fc9aa), UINT64_C (0x39abdc4529b1661c)};
-  uint64_t *state = vstate, jumped[4] = {0};
+uint64_t
+crpx_xoroshiro_pp_seed256 (void *vstate)
+{ return next_word (vstate); }
+
+/* Apply either Blackman–Vigna polynomial to the same linear state transition. */
+static void
+jump (uint64_t state[4], const uint64_t polynomial[4])
+{
+  uint64_t jumped[4] = {0};
   for (size_t word = 0; word < 4; word++)
     for (unsigned bit = 0; bit < 64; bit++) {
       if (polynomial[word] & (UINT64_C (1) << bit))
         for (size_t i = 0; i < 4; i++) jumped[i] ^= state[i];
-      crpx_xoroshiro_pp_seed256 (state);
+      next_word (state);
     }
   memcpy (state, jumped, sizeof (jumped));
 }
+
+void
+crpx_rng_xoshiro_jump_seed256 (void *vstate)
+{
+  static const uint64_t polynomial[4] = {UINT64_C (0x180ec6d33cfd0aba), UINT64_C (0xd5a61266f0c9392c),
+                                         UINT64_C (0xa9582618e03fc9aa), UINT64_C (0x39abdc4529b1661c)};
+  jump (vstate, polynomial);
+}
+
 /* Derive a deterministic worker state without process-global mutable storage. */
 void
 crpx_rng_stream_init (crpx_rng_stream *stream, uint64_t seed, uint64_t stream_id)
 {
-  if (!stream) { CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT); return; }
+  if (!stream) {
+    CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+    return;
+  }
   /* Hash the worker/rank identifier before combining it with the user seed. */
   uint64_t identifier = stream_id;
   uint64_t initial = seed ^ crpx_rng_splitmix_seed64 (&identifier);
   for (size_t i = 0; i < 4; i++) stream->state[i] = crpx_rng_splitmix_seed64 (&initial);
 }
 
-/* Return fresh xoshiro bits from this worker only. */
+/* A zero-initialised stream produces only zeros, so rejection loops might never terminate. */
+static inline bool
+valid (const crpx_rng_stream *stream)
+{ return stream && (stream->state[0] | stream->state[1] | stream->state[2] | stream->state[3]); }
+
+bool
+crpx_rng_stream_valid (const crpx_rng_stream *stream)
+{ return valid (stream); }
+
 uint64_t
 crpx_rng_stream_next (crpx_rng_stream *stream)
 {
-  if (!stream) return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), 0);
-  return crpx_xoroshiro_pp_seed256 (stream->state);
+  if (!valid (stream)) return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), 0);
+  return next_word (stream->state);
 }
 
-/* Reduce without modulo bias or compiler-specific wide integer requirements. */
+/* Lemire multiply-high reduction. Reject the extra occurrences in the low, incomplete interval.
+   Compute the division only if the low half could fall below the threshold, which is always < bound. */
 crpx_status
 crpx_rng_stream_range (crpx_rng_stream *stream, uint64_t bound, uint64_t *result)
 {
-  if (!stream || !bound || !result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  /* Lemire multiply-high rejection shares the portable product with byte hashing. */
-  uint64_t low, high, threshold = (uint64_t)(-bound) % bound;
-  do {
-    uint64_t value = crpx_rng_stream_next (stream);
-    low = value * bound;
-    high = crpx_product_high (value, bound);
-  } while (low < threshold);
-  *result = high;
+  if (!valid (stream) || !bound || !result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  uint64_t x = next_word (stream->state);
+  if (x * bound < bound) {
+    uint64_t threshold = -bound % bound;
+    while (x * bound < threshold) x = next_word (stream->state);
+  }
+  *result = crpx_product_high (x, bound);
   return CRPX_OK;
 }
 
-/* Convert high random bits to the historical half-open unit interval. */
+static inline double
+unit_double (uint64_t x)
+{ return (double)(x >> 11) * 0x1.0p-53; }
+
 double
 crpx_rng_stream_double (crpx_rng_stream *stream)
 {
-  if (!stream) return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
-  return (double)(crpx_rng_stream_next (stream) >> 11) * 0x1.0p-53;
+  if (!valid (stream)) return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
+  return unit_double (next_word (stream->state));
 }
 
-/* Assign a later non-overlapping block to a separately retained stream. */
+/* Validate once per buffer. The private state copy keeps words in registers across successive draws. */
+crpx_status
+crpx_rng_stream_fill (crpx_rng_stream *stream, size_t count, uint64_t *out)
+{
+  if (!valid (stream) || (!out && count)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (count > SIZE_MAX / sizeof (*out)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  crpx_rng_stream s = *stream;
+  for (size_t i = 0; i < count; ++i) out[i] = next_word (s.state);
+  *stream = s;
+  return CRPX_OK;
+}
+
+crpx_status
+crpx_rng_stream_fill_double (crpx_rng_stream *stream, size_t count, double *out)
+{
+  if (!valid (stream) || (!out && count)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (count > SIZE_MAX / sizeof (*out)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  crpx_rng_stream s = *stream;
+  for (size_t i = 0; i < count; ++i) out[i] = unit_double (next_word (s.state));
+  *stream = s;
+  return CRPX_OK;
+}
+
+crpx_status
+crpx_rng_stream_fill_range (crpx_rng_stream *stream, uint64_t bound, size_t count, uint64_t *out)
+{
+  if (!valid (stream) || !bound || (!out && count)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (count > SIZE_MAX / sizeof (*out)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  crpx_rng_stream s = *stream;
+  uint64_t threshold = -bound % bound;
+  for (size_t i = 0; i < count; ++i) {
+    uint64_t x;
+    do x = next_word (s.state);
+    while (x * bound < threshold);
+    out[i] = crpx_product_high (x, bound);
+  }
+  *stream = s;
+  return CRPX_OK;
+}
+
 void
 crpx_rng_stream_jump (crpx_rng_stream *stream)
-{ // Copy a seeded stream before jumping it to assign successive non-overlapping blocks to workers.
-  if (!stream) { CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT); return; }
+{
+  if (!valid (stream)) {
+    CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+    return;
+  }
   crpx_rng_xoshiro_jump_seed256 (stream->state);
+}
+
+void
+crpx_rng_stream_long_jump (crpx_rng_stream *stream)
+{
+  static const uint64_t polynomial[4] = {UINT64_C (0x76e15d3efefdcbbf), UINT64_C (0xc5004e441c522fb3),
+                                         UINT64_C (0x77710069854ee241), UINT64_C (0x39109bb02acbe635)};
+  if (!valid (stream)) {
+    CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+    return;
+  }
+  jump (stream->state, polynomial);
 }
 
 /* Draw an open-interval uniform variate and advance local state. */
@@ -117,7 +194,11 @@ crpx_splitmix_uniform (uint64_t *state)
 double
 crpx_splitmix_normal (uint64_t *state)
 {
-  return sqrt (-2 * log (crpx_splitmix_uniform (state))) * cos (6.2831853071795864769 * crpx_splitmix_uniform (state));
+  /* C leaves the order of operands of a product unspecified. Draw the radius first on every compiler. */
+  if (!state) return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
+  double radial = crpx_splitmix_uniform (state);
+  double angular = crpx_splitmix_uniform (state);
+  return sqrt (-2 * log (radial)) * cos (6.2831853071795864769 * angular);
 }
 
 /* Use shape augmentation and bounded Marsaglia-Tsang rejection; NaN signals unusable arithmetic. */
@@ -125,7 +206,10 @@ double
 crpx_splitmix_gamma (uint64_t *state, double shape)
 {
   if (!state || !isfinite (shape) || shape <= 0) return (CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT), NAN);
-  if (shape < 1) return crpx_splitmix_gamma (state, shape + 1) * pow (crpx_splitmix_uniform (state), 1 / shape);
+  if (shape < 1) {
+    double draw = crpx_splitmix_gamma (state, shape + 1);
+    return draw * pow (crpx_splitmix_uniform (state), 1 / shape);
+  }
   double d = shape - 1.0 / 3, c = 1 / sqrt (9 * d);
   for (size_t i = 0; i < 1000000; ++i) {
     double z = crpx_splitmix_normal (state), v = 1 + c * z;

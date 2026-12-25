@@ -463,9 +463,65 @@ test_independent_optima (void)
   crpx_tree_free (s);
 }
 
+/* Mix root conventions and repeated families. One failed map must leave later scores usable. */
+static void
+test_family_batch (void)
+{
+  crpx_tree *s, *a, *b;
+  OK (crpx_tree_from_newick ("((A,B),(C,D));", &s, NULL));
+  OK (crpx_tree_from_newick ("((A|1,B|1),C|1);", &a, NULL));
+  OK (crpx_tree_from_newick ("[&U] (A|1,(B|1,A|2),C|1);", &b, NULL));
+  crpx_dli_species *species;
+  OK (crpx_dli_species_new (s, &species));
+  crpx_node_id ma[8], mb[8];
+  OK (crpx_gene_species_map_labels (a, s, '|', 0, ma, 8));
+  OK (crpx_gene_species_map_labels (b, s, '|', 0, mb, 8));
+  const crpx_tree *genes[] = {a, b, b, a};
+  const crpx_node_id *maps[] = {ma, NULL, mb, ma};
+  crpx_dli_workspace *w[2];
+  OK (crpx_dli_workspace_new (&w[0]));
+  OK (crpx_dli_workspace_new (&w[1]));
+  crpx_execution_options plan = {.threads = 2, .block_size = 1};
+  crpx_status statuses[4] = {CRPX_ERROR_UNSUPPORTED};
+  crpx_dli_result results[4], expected;
+  results[1].rootings = 123;
+  crpx_dli_loss_scope scope = CRPX_DLI_REPRESENTED_SPECIES;
+  OK (crpx_dli_reconcile_batch (NULL, NULL, NULL, 0, scope, NULL, 0, NULL, NULL, NULL));
+  assert (crpx_dli_reconcile_batch (species, genes, maps, 4, scope, w, 0, results, &plan, statuses)
+          == CRPX_ERROR_INVALID_ARGUMENT);
+  if (crpx_batch_workers (4, &plan) > 1) {
+    crpx_dli_workspace *aliased[] = {w[0], w[0]};
+    assert (crpx_dli_reconcile_batch (species, genes, maps, 4, scope, aliased, 2, results, &plan, statuses)
+            == CRPX_ERROR_INVALID_ARGUMENT);
+  }
+  assert (statuses[0] == CRPX_ERROR_UNSUPPORTED);
+  assert (crpx_dli_reconcile_batch (species, genes, maps, 4, scope, w, 2, results, &plan, statuses)
+          == CRPX_ERROR_INVALID_ARGUMENT);
+  assert (statuses[1] == CRPX_ERROR_INVALID_ARGUMENT && results[1].rootings == 123);
+  assert (!crpx_dli_mapping_size (w[0]) && !crpx_dli_mapping_size (w[1]));
+  for (size_t i = 0; i < 4; ++i) if (maps[i]) {
+    OK (statuses[i]);
+    OK (crpx_dli_reconcile (genes[i], species, maps[i], scope, w[0], &expected));
+    assert (results[i].rootings == expected.rootings && results[i].loss.losses == expected.loss.losses);
+    assert (results[i].duplication.duplications == expected.duplication.duplications);
+    assert (results[i].ils.extra_lineages == expected.ils.extra_lineages);
+    assert (results[i].ils.first == expected.ils.first && results[i].ils.second == expected.ils.second);
+  }
+  maps[1] = mb;
+  OK (crpx_dli_reconcile_batch (species, genes, maps, 4, CRPX_DLI_ALL_SPECIES, w, 1, results, NULL, NULL));
+  assert (results[0].rootings == 1 && results[1].rootings == 5 && !crpx_dli_mapping_size (w[0]));
+  crpx_dli_workspace_free (w[0]);
+  crpx_dli_workspace_free (w[1]);
+  crpx_dli_species_free (species);
+  crpx_tree_free (a);
+  crpx_tree_free (b);
+  crpx_tree_free (s);
+}
+
 int
 main (void)
 {
+  test_family_batch ();
   test_independent_optima ();
   test_fast_shapes ();
   test_root_contract ();

@@ -50,7 +50,7 @@ test_random (void)
   crpx_global_t a = crpx_global_new (123456789, NULL);
   crpx_global_t b = crpx_global_new (123456789, "fatal");
   CHECK (a && b);
-  for (unsigned generator = 0; generator <= 20; generator++) {
+  for (unsigned generator = 0; generator <= 21; generator++) {
     if (generator == 2 || generator == 13 || generator == 19) continue;
     CHECK (crpx_set_random_generator_checked (a, generator, 123456789) == CRPX_OK);
     CHECK (crpx_set_random_generator_checked (b, generator, 123456789) == CRPX_OK);

@@ -24,6 +24,7 @@ crpx_quasi_random_new (crpx_global_t context, size_t dimensions)
   q->size = dimensions;
   q->rem = dimensions;
   q->cglob = crpx_global_retain (context);
+  if (!q->cglob) { free (q); return NULL; }
   q->r = calloc (dimensions, sizeof (double));
   q->slopes = malloc (dimensions * sizeof (double));
   crpx_status status = CRPX_OK;

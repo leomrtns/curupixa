@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: MIT */
 #include "file_compression.h"
 #include <stdio.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -132,6 +133,77 @@ test_format (crpx_file_format format)
   return 0;
 }
 
+static void
+count_warnings (void *data, crpx_diagnostic_level level, const char *file, int line,
+                const char *function, const char *message)
+{
+  (void)file;
+  (void)line;
+  (void)function;
+  (void)message;
+  if (level == CRPX_DIAGNOSTIC_WARNING) ++*(unsigned *)data;
+}
+
+static int
+test_options (crpx_file_format format)
+{
+  if (!crpx_file_format_available (format)) return 0;
+  unsigned warnings = 0;
+  crpx_diagnostic_handler old = crpx_diagnostic_set_handler (count_warnings, &warnings);
+  crpx_file *file;
+  crpx_file_options opts = {.threads = 2, .zstd_window_log = 16};
+  CHECK (crpx_file_open_with_options (one, "w", format, &opts, &file) == CRPX_OK);
+  unsigned limit = crpx_file_thread_limit (file);
+  CHECK (limit && limit <= 2 && warnings == (limit == 1));
+  if (format != CRPX_FILE_ZSTD && format != CRPX_FILE_XZ) CHECK (limit == 1);
+  unsigned char sample[8192];
+  for (size_t i = 0; i < sizeof (sample); ++i) sample[i] = (unsigned char)(i ^ (i >> 3));
+  /* The default stream remains serial while the other handle has its own worker budget. */
+  crpx_file *serial;
+  CHECK (crpx_file_open (two, "w", format, &serial) == CRPX_OK);
+  CHECK (crpx_file_thread_limit (serial) == 1 && crpx_file_thread_limit (file) == limit);
+  for (size_t i = 0; i < 4; ++i) {
+    CHECK (crpx_file_write (file, sample, sizeof (sample)) == CRPX_OK);
+    CHECK (crpx_file_write (serial, sample, sizeof (sample)) == CRPX_OK);
+  }
+  CHECK (!crpx_file_close (serial) && !crpx_file_close (file));
+
+  /* Failed budget validation must leave the existing output intact. */
+  if (format == CRPX_FILE_XZ || format == CRPX_FILE_ZSTD) {
+    crpx_file_options bad = {.xz_memory_limit = 1, .zstd_window_log = 1};
+    CHECK (crpx_file_open_with_options (one, "w", format, &bad, &file) == CRPX_ERROR_OUT_OF_RANGE && !file);
+  }
+  warnings = 0;
+  CHECK (!crpx_file_open_with_options (one, "r", CRPX_FILE_AUTO, &opts, &file));
+  limit = crpx_file_thread_limit (file);
+  CHECK (limit && limit <= 2 && warnings == (limit == 1));
+  if (format != CRPX_FILE_XZ) CHECK (limit == 1);
+  CHECK (!crpx_file_open (two, "r", CRPX_FILE_AUTO, &serial));
+  unsigned char buffer[8192];
+  size_t n;
+  for (size_t i = 0; i < 4; ++i) {
+    CHECK (!crpx_file_read (file, buffer, sizeof (buffer), &n) && n == sizeof (buffer));
+    CHECK (!memcmp (buffer, sample, n));
+    CHECK (!crpx_file_read (serial, buffer, sizeof (buffer), &n) && n == sizeof (buffer));
+    CHECK (!memcmp (buffer, sample, n));
+  }
+  CHECK (!crpx_file_read (file, buffer, sizeof (buffer), &n) && !n);
+  CHECK (!crpx_file_close (file) && !crpx_file_close (serial));
+  if (format == CRPX_FILE_XZ || format == CRPX_FILE_ZSTD) {
+    /* A reader cannot silently accept a stream requiring more memory than requested. */
+    opts.xz_memory_limit = 1;
+    opts.zstd_window_log = 10;
+    crpx_status s = crpx_file_open_with_options (one, "r", CRPX_FILE_AUTO, &opts, &file);
+    if (!s) {
+      s = crpx_file_read (file, buffer, sizeof (buffer), &n);
+      CHECK (crpx_file_close (file) == s);
+    }
+    CHECK (s == (format == CRPX_FILE_XZ ? CRPX_ERROR_OUT_OF_RANGE : CRPX_ERROR_IO));
+  }
+  crpx_diagnostic_set_handler (old.callback, old.user_data);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -140,8 +212,13 @@ main (void)
   CHECK (crpx_file_open (NULL, "r", CRPX_FILE_AUTO, &invalid) == CRPX_ERROR_INVALID_ARGUMENT && !invalid);
   invalid = (crpx_file *)&sentinel;
   CHECK (crpx_file_open ("unused", "invalid", CRPX_FILE_AUTO, &invalid) == CRPX_ERROR_INVALID_ARGUMENT && !invalid);
-  for (int format = CRPX_FILE_RAW; format <= CRPX_FILE_ZSTD; format++)
+  crpx_file_options excessive = {.threads = INT_MAX};
+  CHECK (crpx_file_open_with_options (one, "w", CRPX_FILE_XZ, &excessive, &invalid) == CRPX_ERROR_OUT_OF_RANGE);
+  CHECK (!invalid && crpx_file_thread_limit (NULL) == 0);
+  for (int format = CRPX_FILE_RAW; format <= CRPX_FILE_ZSTD; format++) {
     CHECK (test_format ((crpx_file_format)format) == 0);
+    CHECK (test_options ((crpx_file_format)format) == 0);
+  }
   remove (one);
   remove (two);
   remove (altered);

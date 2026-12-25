@@ -16,9 +16,9 @@ extern "C" {
 
 #include "../random_stream.h"
 
-/* Historical generator IDs 0..20 are retained except retired IDs 2 (Moremur), 13 (RRMixer) and 19 (Xorgens). The context default is ID 17,
-   xoshiro256++. Context draws are serialised across arbitrary host threads. Their assignment to workers depends on scheduling; use
-   worker-owned streams for reproducible parallel work. Seed zero requests entropy. */
+/* Historical generator IDs 0..20 are retained except retired IDs 2 (Moremur), 13 (RRMixer) and 19 (Xorgens). ID 21 selects xoroshiro128**.
+   The default is ID 17, xoshiro256++. A lock serialises context draws. Their assignment to workers depends on
+   scheduling. Use task-owned streams for reproducible parallel work. Seed zero requests entropy. */
 crpx_status crpx_set_random_generator_checked (crpx_global_t context, uint8_t generator, uint64_t seed);
 /* Checked draws leave *result unchanged on failure. Legacy integer draws use zero as their failure sentinel; floating draws use NAN. Prefer
    checked draws when zero is a valid result. Failures are observable through status diagnostics and legacy wrappers log them. */

@@ -8,7 +8,7 @@ Include the header for the component you use and link its CMake target. For all 
 
 | Component guide | What it provides | Header and CMake target |
 | --- | --- | --- |
-| [Core](core.md) | Fit models, draw random samples, sketch sets, find neighbours, read compressed files, solve assignments, cluster observations and select diverse subsets. | [core.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/core.h) · `curupixa::core` |
+| [Core](core.md) | Run batches, fit models, draw random samples, sketch sets, find neighbours, read compressed files, solve assignments, cluster observations and select diverse subsets. | [core.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/core.h) · `curupixa::core` |
 | [Runtime](runtime.md) | Configure logging, select a pseudo-random number generator, enumerate combinations or manipulate individual bits. | [global/global_variable.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/global/global_variable.h) · `curupixa::runtime` |
 | [General phylogenetics](phylogenetics.md) | Read, compare and summarise trees, stream FASTQ, translate DNA and reconstruct ancestral states. Convert dendrograms into labelled trees. | [phylogenetics.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/phylogenetics.h) · `curupixa::phylogenetics` |
 | [Gene and species trees](gene_species.md) | Map gene splits to species, aggregate family distances, reconcile duplications, losses and incomplete lineage sorting, and compare trees with paralogs. | [gene_species.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/gene_species.h) · `curupixa::gene_species` |
@@ -74,7 +74,7 @@ Build with `cmake -S . -B build` and `cmake --build build`. For an installed lib
 
 ## API conventions
 
-Initialise each object when you create it. Reading a tree, creating a hash table and fitting a regression require no global setup. Create a [`crpx_global_t`](runtime.md) to configure logging or use the context generator. For independent random draws initialise one [`crpx_rng_stream`](probability.md#random-streams-and-reproducibility) per worker.
+Initialise each object when you create it. Reading a tree, creating a hash table and fitting a regression require no global setup. Create a [`crpx_global_t`](runtime.md) to configure logging or use the context generator. For independent random draws give each concurrent job a private [`crpx_rng_stream`](probability.md#random-streams-and-reproducibility). A stable job ID keeps its draws reproducible when scheduling changes.
 
 | When you see | What to do |
 | --- | --- |
@@ -82,11 +82,12 @@ Initialise each object when you create it. Reading a tree, creating a hash table
 | `_new`, `_init`, `_free` | A constructor usually fills a pointer passed by address. Release each owned result with its documented destructor. An initialiser fills caller storage, often an options structure. Initialise options before overriding individual fields. |
 | Borrowed pointer | Keep its owner alive. Check the header for invalidation on edit, resize or the next evaluation. Copy values you need to retain. |
 | Index, binding or workspace | Prepare fixed data once. Rebuild snapshots after changing their inputs. Give each concurrent calculation its own mutable buffers and streams. Share only documented read-only state. |
+| `_batch` | Pass a group of independent jobs. [Execution options](parallelism.md) select a thread budget. The default is serial. Read per-item status before using results from a partially failed batch. |
 | Tree and node IDs | IDs index arrays for that tree. Find tips by label or an explicit map when comparing trees. Check [rooting, degree and length policies](trees.md#logical-rootedness-and-downstream-migration) separately. |
 
 ## Reference material
 
-- [Build and installation](build-systems.md) covers CMake, pkg-config, Autotools and optional compression libraries.
+- [Build and installation](build-systems.md) covers CMake, pkg-config, Autotools, OpenMP and optional compression libraries.
 - [Source references and attribution](references.md) connects methods to their publications and records code provenance.
-- [Development and migration](developer.md) covers linking, memory, Python bindings, API changes, the development roadmap and technical appendices on subset selection and tree algorithms.
+- [Development and migration](developer.md) covers linking, memory, Python bindings, API changes, the development roadmap and technical appendices on subset selection, tree algorithms, parallelism and vectorisation.
 - [Historical validation and licence records](history.md) documents earlier numerical tests, [benchmarks](https://github.com/leomrtns/curupixa/tree/main/benchmarks) and licence reviews.

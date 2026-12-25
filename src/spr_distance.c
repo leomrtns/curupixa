@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: MIT */
 /* Calculate the historical greedy dSPR approximation from ordinary or previously prepared splitsets. */
 #include "spr_distance.h"
+#include "execution_internal.h"
+#include "hashtable.h"
 #include "tip_correspondence.h"
 #include "assignment.h"
 #include "lowlevel_algorithms.h"
@@ -612,4 +614,104 @@ crpx_tree_spr_distance (const crpx_tree *a, const crpx_tree *b, crpx_spr_workspa
   crpx_splitset_free (first);
   crpx_splitset_free (second);
   return CRPX_REPORT_STATUS (status);
+}
+
+typedef struct {
+  const crpx_tree *const *trees;
+  const crpx_splitset *reference;
+  crpx_hashtable_t labels;
+  size_t taxa;
+  crpx_node_id *tips;
+  crpx_spr_workspace *const *workspaces;
+  crpx_spr_result *results;
+} spr_batch;
+
+/* Index the reference in leaf-node order, preserving the scalar heuristic's tie choices.
+   During dispatch the index is read-only. Each worker fills its own inverse permutation. */
+static crpx_status
+spr_ordered_splits (const crpx_tree *tree, crpx_hashtable_t labels, size_t taxa, crpx_node_id *tips,
+                    bool reference, crpx_splitset **out)
+{
+  if (!tree) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (!reference) memset (tips, 0xff, taxa * sizeof (*tips));
+  size_t used = 0, nodes = crpx_tree_node_count (tree);
+  for (size_t node = 0; node < nodes; ++node) {
+    crpx_node_id tip = (crpx_node_id)node;
+    if (crpx_tree_first_child (tree, tip) != CRPX_NODE_NONE) continue;
+    const char *name = crpx_tree_label (tree, tip);
+    if (!name || !*name || used == taxa) return CRPX_ERROR_INVALID_ARGUMENT;
+    bool found;
+    if (reference) {
+      crpx_status status = crpx_hashtable_put_string (labels, name, used, &found);
+      if (status != CRPX_OK) return status;
+      if (found) return CRPX_ERROR_INVALID_ARGUMENT;
+      tips[used] = tip;
+    } else {
+      uint64_t position;
+      crpx_status status = crpx_hashtable_find (labels, name, strlen (name), &found, &position);
+      if (status != CRPX_OK) return status;
+      if (!found || tips[position] != CRPX_NODE_NONE) return CRPX_ERROR_INVALID_ARGUMENT;
+      tips[position] = tip;
+    }
+    ++used;
+  }
+  if (used != taxa) return CRPX_ERROR_INVALID_ARGUMENT;
+  return crpx_splitset_from_tree (tree, tips, taxa, out);
+}
+
+static crpx_status
+compare_spr (void *data, size_t i, unsigned worker)
+{
+  const spr_batch *b = data;
+  crpx_splitset *second = NULL;
+  crpx_node_id *tips = b->tips + worker * b->taxa;
+  crpx_status status = spr_ordered_splits (b->trees[i], b->labels, b->taxa, tips, false, &second);
+  if (status == CRPX_OK) {
+    /* A worker's last comparison depends on scheduling, so keep only the requested scores. */
+    crpx_spr_workspace *w = b->workspaces[worker];
+    bool record = w->record_pruned_taxa;
+    w->record_pruned_taxa = false;
+    status = crpx_splitset_spr_distance (b->reference, second, w, b->results + i);
+    w->record_pruned_taxa = record;
+  }
+  crpx_splitset_free (second);
+  return status;
+}
+
+crpx_status
+crpx_tree_spr_distance_batch (const crpx_tree *reference, const crpx_tree *const *trees, size_t count,
+                              crpx_spr_workspace *const *workspaces, size_t slots, crpx_spr_result *results,
+                              const crpx_execution_options *options, crpx_status *statuses)
+{
+  if (!count) return CRPX_OK;
+  if (!reference || !trees || !workspaces || !results) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (count > SIZE_MAX / sizeof (*results)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  crpx_execution_options plan = crpx_batch_plan (options, 1);
+  unsigned workers = crpx_batch_workers (count, &plan);
+  if (slots < workers) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  for (unsigned i = 0; i < workers; ++i) {
+    if (!workspaces[i]) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+    for (unsigned j = 0; j < i; ++j)
+      if (workspaces[i] == workspaces[j]) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  }
+  size_t taxa = crpx_tree_leaf_count (reference);
+  if (!taxa) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (taxa > SIZE_MAX / workers / sizeof (crpx_node_id)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  crpx_node_id *tips = malloc (taxa * workers * sizeof (*tips));
+  if (!tips) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+  crpx_hashtable_t labels = NULL;
+  crpx_splitset *first = NULL;
+  crpx_status status = crpx_hashtable_new (taxa, 0, &labels);
+  if (status == CRPX_OK) status = spr_ordered_splits (reference, labels, taxa, tips, true, &first);
+  if (status == CRPX_OK) {
+    for (unsigned i = 0; i < workers; ++i) workspaces[i]->trace.ready = false;
+    spr_batch batch = {trees, first, labels, taxa, tips, workspaces, results};
+    status = crpx_batch_run (count, compare_spr, &batch, &plan, statuses);
+  } else {
+    status = CRPX_REPORT_STATUS (status);
+  }
+  crpx_splitset_free (first);
+  crpx_hashtable_free (labels);
+  free (tips);
+  return status;
 }

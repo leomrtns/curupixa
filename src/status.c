@@ -1,7 +1,7 @@
 /* Copyright (C) 2026 Leonardo de Oliveira Martins
  * SPDX-License-Identifier: MIT */
 /* Describe recoverable C API errors so applications and language bindings can report failed calculations. */
-#include "status.h"
+#include "execution_internal.h"
 #include <errno.h>
 
 #if defined(_MSC_VER) && !defined(__clang__)
@@ -10,30 +10,33 @@
 #define CRPX_THREAD_LOCAL _Thread_local
 #endif
 
-static CRPX_THREAD_LOCAL crpx_status_handler error_handler;
-static CRPX_THREAD_LOCAL crpx_status last_error;
-static CRPX_THREAD_LOCAL int reporting;
-static CRPX_THREAD_LOCAL crpx_diagnostic_handler diagnostic_handler;
+static CRPX_THREAD_LOCAL crpx_status_scope scope;
+
+crpx_status_scope *
+crpx_thread_scope (void)
+{
+  return &scope;
+}
 
 crpx_status_handler
 crpx_status_set_handler (crpx_status_callback callback, void *user_data)
 {
-  crpx_status_handler previous = error_handler;
-  error_handler.callback = callback;
-  error_handler.user_data = user_data;
+  crpx_status_handler previous = scope.error_handler;
+  scope.error_handler.callback = callback;
+  scope.error_handler.user_data = user_data;
   return previous;
 }
 
 crpx_status
 crpx_status_last_error (void)
 {
-  return last_error;
+  return scope.last_error;
 }
 
 void
 crpx_status_clear_error (void)
 {
-  if (!reporting) last_error = CRPX_OK;
+  if (!scope.reporting) scope.last_error = CRPX_OK;
 }
 
 crpx_status
@@ -46,14 +49,14 @@ crpx_status_report (crpx_status status, const char *file, int line, const char *
 crpx_status
 crpx_status_report_completion (crpx_status status, const char *file, int line, const char *function)
 {
-  if (reporting) return status;
-  if (status != CRPX_OK) last_error = status;
-  crpx_status_handler handler = error_handler;
+  if (scope.reporting) return status;
+  if (status != CRPX_OK) scope.last_error = status;
+  crpx_status_handler handler = scope.error_handler;
   if (handler.callback) {
     int saved_errno = errno;
-    reporting = 1;
+    scope.reporting = 1;
     handler.callback (handler.user_data, status, file, line, function);
-    reporting = 0;
+    scope.reporting = 0;
     errno = saved_errno;
   }
   return status;
@@ -62,9 +65,9 @@ crpx_status_report_completion (crpx_status status, const char *file, int line, c
 crpx_diagnostic_handler
 crpx_diagnostic_set_handler (crpx_diagnostic_callback callback, void *user_data)
 {
-  crpx_diagnostic_handler previous = diagnostic_handler;
-  diagnostic_handler.callback = callback;
-  diagnostic_handler.user_data = user_data;
+  crpx_diagnostic_handler previous = scope.diagnostic_handler;
+  scope.diagnostic_handler.callback = callback;
+  scope.diagnostic_handler.user_data = user_data;
   return previous;
 }
 
@@ -72,12 +75,12 @@ void
 crpx_diagnostic_message (crpx_diagnostic_level level, const char *file, int line, const char *function,
                          const char *message)
 {
-  if (reporting || !message || level < CRPX_DIAGNOSTIC_ERROR || level > CRPX_DIAGNOSTIC_INFO) return;
-  if (diagnostic_handler.callback) {
+  if (scope.reporting || !message || level < CRPX_DIAGNOSTIC_ERROR || level > CRPX_DIAGNOSTIC_INFO) return;
+  if (scope.diagnostic_handler.callback) {
     int saved_errno = errno;
-    reporting = 1;
-    diagnostic_handler.callback (diagnostic_handler.user_data, level, file, line, function, message);
-    reporting = 0;
+    scope.reporting = 1;
+    scope.diagnostic_handler.callback (scope.diagnostic_handler.user_data, level, file, line, function, message);
+    scope.reporting = 0;
     errno = saved_errno;
   }
 }

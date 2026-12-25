@@ -142,6 +142,20 @@ test_byte_bounds (void)
 static int
 test_streams (void)
 {
+  /* First draws from biomcmc-lib d3cfbfe's two xoroshiro** variants on identical raw state words. */
+  CHECK (!crpx_rng_xoroshiro64_starstar ((uint32_t[]){0, 0}));
+  CHECK (crpx_status_last_error () == CRPX_ERROR_INVALID_ARGUMENT);
+  CHECK (!crpx_rng_xoroshiro128_starstar (NULL));
+  CHECK (crpx_status_last_error () == CRPX_ERROR_INVALID_ARGUMENT);
+  uint32_t small[] = {1, 2};
+  uint64_t medium[] = {1, 2};
+  const uint32_t expected32[] = {0xe2ac153f, 0x30817eaa, 0x607a3436, 0xb030543b, 0xc1e30385};
+  const uint64_t expected64[] = {UINT64_C (0x1680), UINT64_C (0x16c3804380), UINT64_C (0x86b5b3ad00004380),
+                                 UINT64_C (0x800044a4cd1497b2), UINT64_C (0x73fe9d66c77d08f6)};
+  for (size_t j = 0; j < 5; ++j) {
+    CHECK (crpx_rng_xoroshiro64_starstar (small) == expected32[j]);
+    CHECK (crpx_rng_xoroshiro128_starstar (medium) == expected64[j]);
+  }
   crpx_rng_stream stream = {{1, 2, 3, 4}};
   crpx_rng_stream_jump (&stream);
   const uint64_t jumped[] = {UINT64_C (0x8c7a153956b5f3d1), UINT64_C (0x701f1a713401d85e),

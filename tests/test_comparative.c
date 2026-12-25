@@ -301,6 +301,27 @@ compare_distances (void)
   crpx_tree_distance_result result;
   OK (crpx_tree_comparison_distance (x, y, &result));
   assert (!result.rf && result.weighted_rf == 1 && result.branch_score == 1);
+  /* Shared preparations, mixed length availability and an incompatible rooting. */
+  crpx_tree_comparison *topology, *unrooted;
+  OK (crpx_tree_comparison_new (star, c, 3, true, false, &topology));
+  OK (crpx_tree_comparison_new (star, c, 3, false, true, &unrooted));
+  const crpx_tree_comparison *queries[] = {x, unrooted, y, topology, y};
+  crpx_execution_options plan = {.threads = 2, .block_size = 1};
+  crpx_status statuses[5];
+  crpx_tree_distance_result results[5];
+  results[1].rf = 123;
+  OK (crpx_tree_comparison_distance_batch (NULL, NULL, 0, NULL, NULL, NULL));
+  assert (crpx_tree_comparison_distance_batch (x, queries, 5, results, &plan, statuses)
+          == CRPX_ERROR_INVALID_ARGUMENT);
+  assert (statuses[0] == CRPX_OK && !results[0].rf && results[0].weighted_rf == 0);
+  assert (statuses[1] == CRPX_ERROR_INVALID_ARGUMENT && results[1].rf == 123);
+  assert (statuses[3] == CRPX_OK && results[3].rf == 1 && isnan (results[3].weighted_rf));
+  for (size_t i = 2; i <= 4; i += 2)
+    assert (statuses[i] == CRPX_OK && results[i].weighted_rf == 1 && results[i].branch_score == 1);
+  OK (crpx_tree_comparison_distance_batch (x, queries + 2, 3, results, NULL, NULL));
+  assert (results[0].branch_score == 1 && isnan (results[1].branch_score));
+  crpx_tree_comparison_free (topology);
+  crpx_tree_comparison_free (unrooted);
   double value;
   OK (crpx_tree_comparison_kendall_colijn (x, y, 0, &value));
   assert (value == 0);

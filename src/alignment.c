@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: MIT */
 /* Read sequence alignments and count repeated site patterns for distance and likelihood calculations. */
 #include "alignment.h"
+#include "dna_internal.h"
 #include "char_vector.h"
 #include "file_compression.h"
 #include "hashtable.h"
@@ -213,45 +214,8 @@ crpx_alignment_find_taxon (const crpx_alignment *a, const char *name, size_t *ta
 uint8_t
 crpx_dna_state_mask (unsigned char symbol)
 {
-  if (symbol >= 'a' && symbol <= 'z') symbol = (unsigned char)(symbol - 'a' + 'A');
-  switch (symbol) {
-  case 'A':
-    return 1;
-  case 'C':
-    return 2;
-  case 'G':
-    return 4;
-  case 'T':
-  case 'U':
-    return 8;
-  case 'R':
-    return 5;
-  case 'Y':
-    return 10;
-  case 'S':
-    return 6;
-  case 'W':
-    return 9;
-  case 'K':
-    return 12;
-  case 'M':
-    return 3;
-  case 'B':
-    return 14;
-  case 'D':
-    return 13;
-  case 'H':
-    return 11;
-  case 'V':
-    return 7;
-  case 'N':
-  case 'X':
-  case '?':
-  case '-':
-    return 15;
-  default:
-    return 0;
-  }
+  unsigned char mask = crpx_dna_symbol (symbol);
+  return mask > 15 ? 15 : mask;
 }
 
 crpx_status

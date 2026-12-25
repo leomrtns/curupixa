@@ -8,6 +8,7 @@ The [repository instructions](https://github.com/leomrtns/curupixa/blob/main/AGE
 
 - [Subset selection methods](selection-methods.md) derives the objectives and exchange updates, explains the assumptions behind sampling and compares search costs.
 - [Tree algorithms and performance](tree-algorithms.md) traces storage, rooting, distance, reconciliation and taxon selection decisions to their algorithms and measurements.
+- [Parallelism and vectorisation](performance.md) compares serial calls, reusable batches, worker budgets and compiler optimisations, with timings and allocation counts.
 
 ## Library organisation
 
@@ -62,15 +63,15 @@ The [comparative methods guide](traits.md) describes the shared scoring and reco
 
 ### Repeated evaluations and ownership
 
-Prepare immutable data separately from mutable worker storage. Different workers may share a prepared ancestry index, quartet index or conditional-clade model; they need independent mutable workspaces. No calculation in this branch starts worker threads. OpenMP remains an optional compilation setting; concurrency is controlled by the downstream program.
+Prepare immutable data separately from mutable worker storage. Different workers may share a prepared ancestry index, quartet index or conditional-clade model; they need independent mutable workspaces. Use [batches](parallelism.md) for an explicit thread budget per call or run scalar operations in an application pool. [Codec workers](files.md#codec-workers-and-memory) have separate per-stream limits.
 
 Concurrent jobs can also share immutable character data, substitution models, read-only trees and prepared likelihood bindings. Each job needs its own numerical workspaces, random streams, output arrays and mutable result objects. Retaining a character-data reference is atomic; retaining a live reference does not allow mutation or destruction of an object another worker still uses. Tree edits, workspace reuse and release of the last ownership reference must wait for the affected jobs to finish.
 
 Runtime contexts serialise their random-generator state and logger with separate locks. Retain a context before passing it to another thread, and use `crpx_logger_get_error()` and `crpx_logger_clear_error()` rather than reading or writing its public `error` field concurrently. Direct access to mutable context fields requires exclusive ownership. Independent streams give reproducible per-job draws regardless of scheduling; a shared context's draw order depends on scheduling.
 
-Error handlers and the last reported status belong to the calling thread. Each worker installs its own `crpx_status_set_handler()` binding and restores the previous binding before its callback data expires. A shared logging context may be used by those handlers through `crpx_logger_status_callback`; each worker must keep a live context reference. Callbacks run synchronously and may call library functions: recursive diagnostic delivery is suppressed, preserving the original reported error. Callback implementations must synchronise any shared application state they modify.
+Error handlers and the last reported status belong to the calling thread. Each application worker installs its own `crpx_status_set_handler()` binding and restores the previous binding before its callback data expires. A shared logging context may be used by those handlers through `crpx_logger_status_callback`; each worker must keep a live context reference. Callbacks run synchronously and may call library functions: recursive diagnostic delivery is suppressed, preserving the original reported error. Callback implementations must synchronise any shared application state they modify.
 
-The concurrency regression compares serial and parallel likelihood evaluations and sampled branch histories using shared immutable inputs and separate workspaces. It also checks thread-local handler/error isolation and callback recursion. Stochastic mapping uses the library's local-sign log-gamma implementation so it does not write libc's process-global `signgam`.
+The [concurrency regression](https://github.com/leomrtns/curupixa/blob/main/tests/test_concurrency.c) compares serial and parallel likelihood evaluations, sampled branch histories and determinantal draws from shared preparations. It also checks simultaneous batches with distinct calling-thread handlers, thread-local diagnostics, shared context lifetimes, generator replacement during draws, cached distance callbacks and cyclic callback rejection. Stochastic mapping uses the library's local-sign log-gamma implementation to avoid writes to libc's process-global `signgam`. Configure the process locale before starting workers. Concurrent changes with `setlocale()` can interfere with standard C character classification and formatted I/O.
 
 `crpx_dli_reconcile()` is the prepared DL/ILS entry point. It returns independent optimum records and uses logical rootedness to select a supplied root or all edges. `crpx_dli_reconcile_all_roots()` uses the same recurrence and additionally retains every candidate in a borrowed `crpx_dli_root_scores` view; `best` contains the independent optima. `crpx_dli_get_root_mapping()` extracts any selected candidate's mapping. Structural validation allocates temporary arrays even when the workspace has spare capacity. The detailed fixed-root interface is retained for its lower-memory and per-node/full-species-lineage contracts.
 
@@ -195,7 +196,7 @@ Some accessors return a view of arrays that belong to a workspace. Copy these ar
 
 A workspace is an object storing temporary arrays for a calculation. Create it once, reuse it for successive evaluations and destroy it when finished. Prepared indices can similarly avoid repeating tree setup. These are separate from the input tree, so constructing a tree alone does not allocate reconciliation or likelihood arrays.
 
-Use a different mutable workspace for each simultaneous calculation. Share a read-only model or index only where its interface allows this. Python's `ctypes.CDLL` calls can release the interpreter lock, so the Python interpreter does not protect a shared C workspace from concurrent access. Curupixa does not start worker threads itself.
+Use a different mutable workspace for each simultaneous calculation. Share a read-only model or index only where its interface allows this. Python's `ctypes.CDLL` calls can release the interpreter lock, so the Python interpreter does not protect a shared C workspace from concurrent access. Pass serial options to batches in a Python worker pool. For a single call from Python, a typed C batch can use several workers internally and deliver its status on the calling thread.
 
 ## Migration coverage
 
@@ -286,6 +287,12 @@ For an MCMC implementation, use the [proposal probabilities](moves.md#proposal-r
 See [trees](trees.md) for stable IDs, construction and validation, [discrete characters](characters.md) for prepared likelihoods and [reconstruction](traits.md) for marginal ASR and Sankoff assignments. `continuous_traits.h` adds linear-memory PIC and Brownian ML, with ancestral marginals allocated only on request. These additions leave the score-only interfaces and compact node layout intact.
 
 ## Public API naming and migration
+
+### Parallel execution and random streams
+
+The [batch APIs](parallelism.md) add optional entry points. Existing scalar calls and public object layouts remain compatible. For a static OpenMP build, downstream programs need the [OpenMP runtime link](build-systems.md#optional-parallel-execution). The serial build keeps the same link requirements. File workers require explicit [stream options](files.md#codec-workers-and-memory).
+
+Initialise every random stream before use. The four-word xoshiro256++ sequence is unchanged for seeded streams. Restoring an all-zero stream now produces an argument error on use. The [SplitMix normal and gamma routines](probability.md#random-streams-and-reproducibility) fix the order of successive uniforms. Floating-point output can change on builds that previously chose the opposite order.
 
 ### Tanglegram search update
 
