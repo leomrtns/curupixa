@@ -33,13 +33,20 @@ jobs:
   full-library:
     strategy:
       matrix:
-        shared: ["OFF", "ON"]
+        include:
+          - shared: "OFF"
+            openmp: "ON"
+          - shared: "ON"
+            openmp: "OFF"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Install the optional Zstandard backend
         run: sudo apt-get update && sudo apt-get install -y libzstd-dev pkg-config
-      - run: cmake -S . -B build/full -DCURUPIXA_ENABLE_ZSTD=ON -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=${{ matrix.shared }} -DCMAKE_INSTALL_LIBDIR=lib
+      - run: |
+          cmake -S . -B build/full -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_LIBDIR=lib \
+            -DBUILD_SHARED_LIBS=${{ matrix.shared }} -DCURUPIXA_ENABLE_OPENMP=${{ matrix.openmp }} \
+            -DCURUPIXA_ENABLE_ZSTD=ON
       - run: cmake --build build/full --parallel
       - run: ctest --test-dir build/full --output-on-failure
       - run: cmake --install build/full --prefix "$PWD/installed"
@@ -62,5 +69,5 @@ jobs:
           autoreconf -fi
           mkdir -p build/autotools
           cd build/autotools
-          ../../configure --disable-phylogenetics --enable-zstd
+          ../../configure --disable-phylogenetics --enable-zstd --enable-openmp
           make -j2 check
