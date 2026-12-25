@@ -51,6 +51,8 @@ jobs:
       - run: ctest --test-dir build/full --output-on-failure
       - run: cmake --install build/full --prefix "$PWD/installed"
       - run: python3 tests/check_headers.py installed/include/curupixa --work-dir build/header-check
+        env:
+          CXX: ${{ matrix.openmp == 'ON' && 'c++ -fopenmp' || 'c++' }}
       - name: Run C and C++ example consumers
         run: |
           export PKG_CONFIG_PATH="$PWD/installed/lib/pkgconfig"

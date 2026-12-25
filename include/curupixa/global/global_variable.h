@@ -8,14 +8,14 @@
 #ifndef _global_global_variable_h_
 #define _global_global_variable_h_
 
-#ifdef __cplusplus
-extern "C" {
-#endif /* __cplusplus */
-
 #include "lowlevel.h"
 #include "maths_and_bits.h"
 #include "hash_functions.h" // includes hash_functions_generators.h
 #include "random_number.h"  // includes random_number_generators.h
+
+#ifdef __cplusplus
+extern "C" {
+#endif /* __cplusplus */
 
 /* Allocate a context with one owned reference; NULL reports construction failure. Seed zero requests OS entropy; any other seed is
    reproducible. NULL level selects errors only. */

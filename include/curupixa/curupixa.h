@@ -8,13 +8,6 @@
 #ifndef _curupixa_toplevel_h_
 #define _curupixa_toplevel_h_
 
-#ifdef __cplusplus
-extern "C" {
-#endif /* __cplusplus */
-
 #include "inference.h"
 
-#ifdef __cplusplus
-}
-#endif /* __cplusplus */
 #endif /* if header not defined */

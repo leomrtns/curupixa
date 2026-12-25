@@ -7,10 +7,6 @@
    \brief Provide platform definitions, allocation helpers and logging used by the runtime context. */
 #ifndef _global_lowlevel_h_
 #define _global_lowlevel_h_
-#ifdef __cplusplus
-extern "C" {
-#endif /* __cplusplus */
-
 #if defined(WIN32) || defined(_WIN32) || defined(__WIN32__) || defined(__NT__)
 #define CRPX_OS_WINDOWS
 #elif defined(__linux__) || defined(__unix__) || defined(_POSIX_VERSION)
@@ -61,6 +57,7 @@ extern "C" {
 /* Legacy index in the caller's OpenMP team. Use the worker argument inside a batch.
    Assign random streams by stable job ID, since the runtime can reschedule jobs. */
 #ifdef _OPENMP
+/* GCC 15 and later include C++ templates here. Keep this outside C linkage. */
 #include <omp.h>
 #define CRPX_THREAD_NUM omp_get_thread_num ()
 #else
@@ -102,6 +99,10 @@ extern "C" {
 #define crpx_calloc(...) crpx_calloc_with_errmsg (__FILE__, __LINE__, __VA_ARGS__)
 #define crpx_realloc(...) crpx_realloc_with_errmsg (__FILE__, __LINE__, __VA_ARGS__)
 #define crpx_reallocarray(...) crpx_reallocarray_with_errmsg (__FILE__, __LINE__, __VA_ARGS__)
+
+#ifdef __cplusplus
+extern "C" {
+#endif /* __cplusplus */
 
 /* Retain a reference before publishing the context to another thread. Logging and individual RNG draws use independent locks.
    Direct reads and writes of mutable fields require exclusive access. Use task-specific streams to reproduce results across schedules. */

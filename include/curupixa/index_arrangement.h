@@ -6,11 +6,11 @@
    \brief Enumerate and manipulate combinations and permutations of indices. */
 #ifndef _curupixa_index_arrangement_h_
 #define _curupixa_index_arrangement_h_
+#include "global/global_variable.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif /* __cplusplus */
-
-#include "global/global_variable.h"
 
 typedef struct {
   size_t size, *idx;

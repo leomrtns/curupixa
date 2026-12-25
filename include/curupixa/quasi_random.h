@@ -6,12 +6,12 @@
    \brief Generate context-based additive sequences and Halton points. */
 #ifndef _curupixa_quasi_random_h_
 #define _curupixa_quasi_random_h_
+#include "global/global_variable.h"
+#include "quasi_sequence.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif /* __cplusplus */
-
-#include "global/global_variable.h"
-#include "quasi_sequence.h"
 
 /* Context-based randomised sequence interface. Use quasi_sequence.h for deterministic reset, seek, checked dimensions and Sobol points. Additive
    slopes are initialised randomly. Dimensions are checked at 1..2048; Halton exhaustion fills the result with NAN. Operations
