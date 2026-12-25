@@ -184,25 +184,30 @@ identity (size_t n, double *a)
   for (size_t i = 0; i < n; ++i) a[i * n + i] = 1;
 }
 
-/* A fixed time gives Poisson weights. Integrating over an exponential time
-   gives geometric weights. Both series use the same embedded chain.
+/* A fixed duration gives Poisson weights (z=0). Mixing over a gamma duration
+   gives negative-binomial weights, with mean and scale z expressed in jumps.
+   The exponential case (z=mean) gives geometric weights. Writing the general
+   recurrence using mean=shape*z also handles z rounding to zero at large shape.
    After term j the remaining Poisson weights are bounded by a geometric
    progression starting at w_(j+1). The opt-in approximation returns partial
    sums directly, keeping the omitted probability visible to the caller.
    The normal path also requires negligible *relative* increments for every
    component. Stopping on mass alone can erase a rare, many-step transition. */
 static crpx_status
-weighted_series (const crpx_ctmc *m, double mean, bool geometric, bool matrix, bool transpose, double *power,
+weighted_series (const crpx_ctmc *m, double mean, double z, bool matrix, bool transpose, double *power,
                  double *next, double *out, double tolerance, double *tail)
 {
   size_t n = m->n, length = matrix ? n * n : n;
-  double weight = geometric ? 1 / (1 + mean) : exp (-mean);
+  bool geometric = z > 0 && z == mean;
+  double weight = geometric ? 1 / (1 + mean) : exp (-mean * (z ? log1p (z) / z : 1));
   double ratio = mean / (1 + mean);
   for (size_t i = 0; i < length; ++i) out[i] = weight * power[i];
-  /* Poisson mean <= 64 or geometric ratio <= 1/2. Both tails
-     underflow within 1,100 terms, even for a one-way chain. */
+  /* Poisson mean <= 64. With gamma mean and scale <= 1, successive
+     ratios are <= 1/2 after the first jump. Both tails underflow by term 1,100. */
   for (unsigned j = 1; j <= 1100; ++j) {
-    weight *= geometric ? ratio : mean / j;
+    if (!z) weight *= mean / j;
+    else if (geometric) weight *= ratio;
+    else weight *= (mean + (j - 1) * z) / (j * (1 + z));
     if (tail && j + 1 > mean) {
       double bound = weight / (1 - mean / (j + 1));
       if (bound <= tolerance) {
@@ -241,8 +246,33 @@ normalise (size_t n, double *matrix)
   return CRPX_OK;
 }
 
-/* Large times need only logarithmically many additional products. Renormalise
-   after every square to prevent exponential amplification of row-sum drift. */
+/* The power series acts on B^T. Return probabilities in parent-by-child order. */
+static crpx_status
+restore_rows (size_t n, double *out)
+{
+  for (size_t i = 0; i < n; ++i)
+    for (size_t j = 0; j < i; ++j) {
+      double tmp = out[i * n + j];
+      out[i * n + j] = out[j * n + i];
+      out[j * n + i] = tmp;
+    }
+  return normalise (n, out);
+}
+
+/* Squaring doubles a fixed duration or adds two gamma shapes at a common scale.
+   Normalising at each step prevents exponential amplification of row-sum drift. */
+static crpx_status
+square_transition (size_t n, unsigned squares, double *out, double *work)
+{
+  for (unsigned i = 0; i < squares; ++i) {
+    multiply (n, out, out, work, NULL, NULL);
+    crpx_status status = normalise (n, work);
+    if (status) return status;
+    memcpy (out, work, n * n * sizeof (double));
+  }
+  return CRPX_OK;
+}
+
 static crpx_status
 fixed_matrix (const crpx_ctmc *m, double mean, double *out)
 {
@@ -255,22 +285,9 @@ fixed_matrix (const crpx_ctmc *m, double mean, double *out)
   double *work = malloc (2 * n * n * sizeof (double));
   if (!work) return CRPX_ERROR_ALLOCATION;
   identity (n, work);
-  crpx_status status = weighted_series (m, mean, false, true, false, work, work + n * n, out, 0, NULL);
-  /* The matrix series uses B^T. Restore parent-by-child row order. */
-  if (status == CRPX_OK) {
-    for (size_t i = 0; i < n; ++i)
-      for (size_t j = 0; j < i; ++j) {
-        double tmp = out[i * n + j];
-        out[i * n + j] = out[j * n + i];
-        out[j * n + i] = tmp;
-      }
-    status = normalise (n, out);
-  }
-  for (unsigned i = 0; i < squares && status == CRPX_OK; ++i) {
-    multiply (n, out, out, work, NULL, NULL);
-    status = normalise (n, work);
-    memcpy (out, work, n * n * sizeof (double));
-  }
+  crpx_status status = weighted_series (m, mean, 0, true, false, work, work + n * n, out, 0, NULL);
+  if (!status) status = restore_rows (n, out);
+  if (!status) status = square_transition (n, squares, out, work);
   free (work);
   return status;
 }
@@ -377,6 +394,93 @@ crpx_ctmc_transition (const crpx_ctmc *m, double t, bool exponential, double *ou
   return CRPX_REPORT_STATUS (normalise (n, out));
 }
 
+/* An integer shape is a sum of exponential durations. Repeated squaring uses
+   the existing resolvent and avoids long series for widely dispersed times. */
+static crpx_status
+gamma_integer (const crpx_ctmc *m, double scale, uint32_t shape, double *out)
+{
+  size_t n = m->n, bytes = n * n * sizeof (double);
+  crpx_status status = crpx_ctmc_transition (m, scale, true, out, n * n);
+  if (status || shape == 1) return status;
+  double *work = malloc (2 * bytes);
+  if (!work) return CRPX_ERROR_ALLOCATION;
+  double *base = work + n * n;
+  memcpy (base, out, bytes);
+  uint32_t bit = 1;
+  while (bit <= shape / 2) bit *= 2;
+  for (bit /= 2; bit && status == CRPX_OK; bit /= 2) {
+    multiply (n, out, out, work, NULL, NULL);
+    if (shape & bit) multiply (n, work, base, out, NULL, NULL);
+    else memcpy (out, work, bytes);
+    status = normalise (n, out);
+  }
+  free (work);
+  return status;
+}
+
+crpx_status
+crpx_ctmc_transition_gamma (const crpx_ctmc *m, double mean, double shape, double *out, size_t capacity)
+{
+  if (!m || !out || !isfinite (mean) || mean < 0 || !isfinite (shape) || shape <= 0)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  size_t n = m->n;
+  if (capacity < n * n) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
+  double u = m->rate * mean;
+  if (!isfinite (u)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  if (!u) {
+    identity (n, out);
+    return CRPX_OK;
+  }
+  double z = u / shape;
+  if (!isfinite (z)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  if (shape == 1 || (shape <= UINT32_MAX && shape == floor (shape) && z >= DBL_MIN && mean / shape >= DBL_MIN))
+    return CRPX_REPORT_STATUS (gamma_integer (m, mean / shape, (uint32_t)shape, out));
+
+  /* Halving the scale controls the decay of the count weights. Halving the
+     shape controls the initial mean count at this reduced scale. */
+  unsigned doublings = 0, squares = 0;
+  double scale = 0;
+  if (z > 1) {
+    scale = mean / shape;
+    if (!isfinite (scale)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+    while (z > 1) {
+      z *= .5;
+      scale *= .5;
+      u *= .5;
+      ++doublings;
+    }
+  }
+  while (u > 1 || (doublings && shape > 1)) {
+    shape *= .5;
+    u *= .5;
+    ++squares;
+  }
+  size_t bytes = n * n * sizeof (double);
+  double *work = malloc ((doublings ? 3 : 2) * bytes);
+  if (!work) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+  double *next = work + n * n;
+  identity (n, work);
+  crpx_status status = weighted_series (m, u, z, true, false, work, next, out, 0, NULL);
+  if (!status) status = restore_rows (n, out);
+
+  /* For R(s)=(I-sQ)^-1 the commuting factors satisfy
+     R(2s)^a=(2I-R(s))^-a R(s)^a. The correction is a negative-binomial
+     series with z=1, stochastic step R(s) and initial power R(s)^a. */
+  for (unsigned i = 0; i < doublings && status == CRPX_OK; ++i) {
+    double *step = next + n * n;
+    status = crpx_ctmc_transition (m, scale, true, step, n * n);
+    if (status) break;
+    memcpy (work, out, bytes);
+    crpx_ctmc correction = {.n = n, .step = step};
+    status = weighted_series (&correction, shape, 1, true, false, work, next, out, 0, NULL);
+    if (!status) status = normalise (n, out);
+    scale *= 2;
+  }
+  if (!status) status = square_transition (n, squares, out, work);
+  free (work);
+  return CRPX_REPORT_STATUS (status);
+}
+
 static crpx_status
 apply_matrix (const crpx_ctmc *m, double t, bool exponential, bool transpose, const double *in, double *out)
 {
@@ -432,7 +536,8 @@ apply (const crpx_ctmc *m, double t, bool exponential, bool transpose, const dou
     if (!steps) steps = 1;
     for (unsigned step = 0; step < steps && status == CRPX_OK; ++step) {
       memcpy (power, result, n * sizeof (double));
-      status = weighted_series (m, mean / steps, exponential, false, transpose, power, next, result, tolerance, tail);
+      status = weighted_series (m, mean / steps, exponential ? mean : 0, false, transpose, power, next, result, tolerance,
+                                tail);
     }
   }
   if (status != CRPX_OK) return status;

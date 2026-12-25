@@ -50,8 +50,9 @@ const double *crpx_likelihood_reconstruction_probabilities (const crpx_likelihoo
                                                             crpx_node_id node, size_t pattern);
 /* Retain both sides of each edge for repeated single-branch length changes. The snapshot
    copies weights and messages and borrows the immutable models until freed. It needs no
-   tree, data, model array or workspace after construction. Only fixed lengths without root
-   collapse are supported. Every pattern must have positive likelihood at preparation.
+   tree, data, model array or workspace after construction. Use FIXED with a generator or a transition table.
+   On a collapsed root the first child addresses the combined edge. The
+   second child carries an identity and cannot be varied. Every pattern must have positive likelihood at preparation.
    O(nodes * patterns * states) storage, two tree passes, safe for concurrent reads. */
 typedef struct crpx_likelihood_directions crpx_likelihood_directions;
 typedef struct {
@@ -63,16 +64,37 @@ crpx_status crpx_likelihood_directions_new (const crpx_tree *tree, const crpx_ch
 void crpx_likelihood_directions_free (crpx_likelihood_directions *directions);
 /* Borrow normalised nonnegative vectors until free. Each contains one entry per state.
    exp(log_scale) * parent_side^T P(t) child_side is the unweighted pattern likelihood.
-   The parent side includes the root law. A child ID identifies its incoming edge. */
+   The parent side includes the root law. A child ID identifies its incoming edge.
+   Entries below the double range can round to zero. Grid scores retain log weights for such cuts. */
 crpx_status crpx_likelihood_directions_vectors (const crpx_likelihood_directions *directions, crpx_node_id child,
                                                 size_t pattern, const double **parent_side, const double **child_side,
                                                 double *log_scale);
 /* Weighted log likelihood and its first two derivatives with respect to this edge's
    length >= 0, keeping all other lengths at preparation values. One transition and
    two generator products per pattern. An impossible observation or underflow of the
-   scaled likelihood returns NUMERIC. On error the output remains unchanged. */
+   scaled likelihood returns NUMERIC. A table on the target edge returns UNSUPPORTED
+   because it has no generator. On error the output remains unchanged. */
 crpx_status crpx_likelihood_evaluate_branch_length (const crpx_likelihood_directions *directions, crpx_node_id child,
                                                     double length, crpx_branch_score *out);
+
+/* Score each candidate matrix at one edge without revisiting other edges.
+   Grid and snapshot must share the alphabet. Supply pattern for one independent
+   observation (no multiplicity), or SIZE_MAX to share this edge's candidate across
+   all observations with their original weights. For independent lengths use one
+   call per pattern and weight the resulting log integrals. Prior weights are
+   nonnegative, finite, not all zero, or NULL for uniform. count must equal the
+   number of grid points. Output log_scores[count] contains log likelihoods.
+   Optional log_posterior[count] is normalised for crpx_sample_log_weights().
+   Optional log_integral averages likelihoods under the normalised prior before
+   taking the log. Disjoint caller buffers are valid on success only. An impossible
+   integral returns -INFINITY, or NUMERIC if a posterior was requested. Uses
+   scaled vectors with a log fallback for tiny terms. Evaluation costs
+   O(count * requested patterns * states^2) and allocates no storage.
+   At an unrooted binary storage root, collapse before varying the divided edge. */
+crpx_status crpx_likelihood_evaluate_branch_grid (const crpx_likelihood_directions *directions, crpx_node_id child,
+                                                  const crpx_substitution_model *grid, size_t pattern,
+                                                  const double *prior, size_t count, double *log_scores,
+                                                  double *log_posterior, double *log_integral);
 
 /* Hard-polytomy Sankoff reconstruction, with one coherent optimal assignment (smallest state on exact local ties) and
    all globally admissible node states. UNORDERED is unit change cost, ORDERED is |parent_state-child_state|; both run

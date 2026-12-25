@@ -38,6 +38,15 @@ crpx_status crpx_ctmc_generator_apply (const crpx_ctmc *model, const double *in,
 crpx_status crpx_ctmc_transition (const crpx_ctmc *model, double parameter, bool exponential, double *out,
                                   size_t capacity);
 
+/*! Average exp(t Q) for a gamma duration with finite mean >= 0 and finite shape > 0.
+   Scale = mean/shape. Zero mean gives the identity and shape one an exponential duration.
+   Supply capacity >= states^2 doubles for the row-major result. Use output only on success.
+   Integer powers and negative-binomial uniformisation require O(states^2) scratch
+   and at most cubic work per matrix product. Unrepresentable time-rate products or
+   scales required for broad gamma laws return OVERFLOW. */
+crpx_status crpx_ctmc_transition_gamma (const crpx_ctmc *model, double mean, double shape, double *out,
+                                        size_t capacity);
+
 /*! Evaluate P times the vector in, or P^T times in when transpose=true, with the same time conventions. Input and output
    each hold states doubles and may coincide. Finite signed vectors are accepted. Ordinary fixed
    times use O(states + positive rates) work per Poisson term and O(states) scratch. Tridiagonal

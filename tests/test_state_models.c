@@ -278,7 +278,7 @@ bounded_score (crpx_likelihood_workspace *w)
 }
 
 static void
-scaled_bands (crpx_likelihood_workspace *w)
+scaled_bands (crpx_likelihood_workspace *w, crpx_reconstruction_workspace *rw)
 {
   /* A strongly informative observation below an absorbing edge must survive
      conversion from logs to transition products. */
@@ -292,6 +292,42 @@ scaled_bands (crpx_likelihood_workspace *w)
   double score;
   OK (crpx_likelihood_evaluate (t, data, m, NULL, w, &score));
   SAME (score, 2 * log (1e-200));
+
+  /* At the cut above AB, only the state with likelihood 1e-400 can reach
+     the root. Every length gives the same likelihood under the identity. */
+  crpx_node_id ab = crpx_tree_first_child (t, crpx_tree_root (t));
+  crpx_likelihood_directions *d;
+  OK (crpx_likelihood_directions_new (t, data, &(crpx_branch_models){m, NULL, 0}, NULL, rw, &d));
+  crpx_substitution_model *grid;
+  OK (crpx_substitution_model_grid (m, (double[]){.3, .6}, 2, CRPX_LENGTH_EXACT, CRPX_LENGTH_FLOOR, &grid));
+  double scores[2], posterior[2], integral;
+  OK (crpx_likelihood_evaluate_branch_grid (d, ab, grid, SIZE_MAX, NULL, 2, scores, posterior, &integral));
+  SAME (scores[0], score);
+  SAME (scores[1], score);
+  SAME (integral, score);
+  SAME (posterior[0], log (.5));
+  SAME (posterior[1], log (.5));
+  crpx_likelihood_directions_free (d);
+  crpx_substitution_model_free (grid);
+  crpx_character_data_free (data);
+  crpx_substitution_model_free (m);
+
+  /* Each factor fits a double here, but P[1,1] times the child weight
+     underflows. Only a jump from state 1 to state 2 is possible. */
+  OK (crpx_character_data_from_tip_likelihoods (names, 3, 1, 3, (double[]){1, 1e-100, 0, 1, 1e-100, 0, 0, 1, 0}, NULL,
+                                                false, &data));
+  double pi[] = {0, 1, 0};
+  OK (crpx_substitution_model_rates (3, (double[9]){0}, pi, &m));
+  OK (crpx_likelihood_directions_new (t, data, &(crpx_branch_models){m, NULL, 0}, NULL, rw, &d));
+  crpx_substitution_model *jump;
+  OK (crpx_substitution_model_rates (3, (double[]){0, 0, 0, 0, -1, 1, 0, 0, 0}, pi, &jump));
+  OK (crpx_substitution_model_grid (jump, (double[]){.3, 460}, 2, CRPX_LENGTH_EXACT, CRPX_LENGTH_FLOOR, &grid));
+  OK (crpx_likelihood_evaluate_branch_grid (d, ab, grid, 0, NULL, 2, scores, NULL, NULL));
+  SAME (scores[0], 2 * log (1e-100) - .3);
+  SAME (scores[1], 2 * log (1e-100) - 460);
+  crpx_likelihood_directions_free (d);
+  crpx_substitution_model_free (jump);
+  crpx_substitution_model_free (grid);
   crpx_character_data_free (data);
   crpx_substitution_model_free (m);
   crpx_tree_free (t);
@@ -373,7 +409,7 @@ main (void)
   dense_and_incremental (w);
   large_ordered (w);
   rare_path (w, rw);
-  scaled_bands (w);
+  scaled_bands (w, rw);
   bounded_score (w);
   skewed_frequencies (rw);
   crpx_reconstruction_workspace_free (rw);

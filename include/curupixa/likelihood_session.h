@@ -26,7 +26,10 @@ bool crpx_likelihood_session_pending (const crpx_likelihood_session *session);
    edit=NULL supports scalar/model/edge-array trials on the same tree. Incremental mode requires
    tracked tree revisions and rejects node-count/label edits. Rebuild after untracked mutation. Failed evaluations preserve output; incremental mode also preserves
    accepted numerical buffers. Reject a failed tracked trial to restore its tree. Models can
-   be freed immediately after evaluation: transition values, never their pointer identity, are cached. */
+   be freed immediately after evaluation. Generator kernels are compared by value.
+   For tables, sessions retain the immutable transition storage while in use. Reusing
+   the same table lets the session compare selected grid entries and coefficients.
+   Replacing it invalidates all nodes even if its values coincide. */
 crpx_status crpx_likelihood_session_evaluate (crpx_likelihood_session *session,
                                               const crpx_substitution_model *model,
                                               const crpx_likelihood_options *options,

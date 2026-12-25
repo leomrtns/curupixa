@@ -5,6 +5,7 @@
 #endif
 #include "global/global_variable.h"
 #include "likelihood.h"
+#include "likelihood_session.h"
 #include "diversity.h"
 #include "execution.h"
 #include "distance_generator.h"
@@ -26,7 +27,7 @@ enum { WORKERS = 4, ITERATIONS = 200 };
 struct worker {
   const crpx_tree *tree;
   const crpx_character_data *data;
-  const crpx_substitution_model *model;
+  const crpx_substitution_model *model, *grid;
   const crpx_likelihood_binding *binding;
   const crpx_kdpp *selection;
   uint64_t identifier, history_hash;
@@ -278,16 +279,28 @@ calculate (void *argument)
   /* Construct a private binding alongside the shared one. Both retain the same immutable observations. */
   crpx_likelihood_binding *private_binding;
   OK (crpx_likelihood_binding_new (worker->tree, worker->data, &private_binding));
+  /* Alternate a shared gamma table and a generator. Session commit and rejection
+     must release only this worker's reference to the table. */
+  crpx_tree *copy;
+  crpx_likelihood_session *session;
+  OK (crpx_tree_clone (worker->tree, &copy));
+  OK (crpx_likelihood_session_new (copy, worker->data, &(crpx_likelihood_session_options){true}, &session));
   crpx_likelihood_options options;
   crpx_likelihood_options_init (&options);
-  options.branch_mode = CRPX_BRANCH_SITEWISE_EXPONENTIAL;
   for (size_t i = 0; i < ITERATIONS; i++) {
+    const crpx_substitution_model *model = i % 4 < 2 ? worker->grid : worker->model;
+    options.branch_mode = model == worker->grid ? CRPX_BRANCH_FIXED : CRPX_BRANCH_SITEWISE_EXPONENTIAL;
     options.mean_branch_length = .1 + .01 * (i + worker->identifier);
     double direct, prepared;
-    OK (crpx_likelihood_evaluate (worker->tree, worker->data, worker->model, &options, likelihood, &direct));
+    OK (crpx_likelihood_evaluate (worker->tree, worker->data, model, &options, likelihood, &direct));
     const crpx_likelihood_binding *binding = i % 2 ? worker->binding : private_binding;
-    OK (crpx_likelihood_evaluate_prepared (binding, worker->model, &options, likelihood, &prepared));
+    OK (crpx_likelihood_evaluate_prepared (binding, model, &options, likelihood, &prepared));
     assert (isfinite (direct) && fabs (direct - prepared) < 1e-12);
+    double incremental;
+    OK (crpx_likelihood_session_evaluate (session, model, &options, NULL, &incremental));
+    assert (fabs (direct - incremental) < 1e-12);
+    if (i % 3) OK (crpx_likelihood_session_commit (session));
+    else OK (crpx_likelihood_session_reject (session));
     worker->score += direct;
     crpx_branch_history *history;
     OK (crpx_substitution_bridge_sample (worker->model, .5 + .01 * worker->identifier, 0, 3, 1e-9, 100, uniform,
@@ -306,6 +319,8 @@ calculate (void *argument)
     assert (ids[0] != ids[1] && ids[0] < 4 && ids[1] < 4);
     worker->history_hash = mix (worker->history_hash, ids[0] * 4 + ids[1]);
   }
+  crpx_likelihood_session_free (session);
+  crpx_tree_free (copy);
   crpx_likelihood_binding_free (private_binding);
   crpx_mapping_workspace_free (mapping);
   crpx_likelihood_workspace_free (likelihood);
@@ -384,6 +399,9 @@ main (void)
   OK (crpx_tree_set_rooted (tree, true));
   OK (crpx_character_data_from_states (names, 3, 3, 4, observations, NULL, false, &data));
   OK (crpx_substitution_model_binary_pair (rates, root, &model));
+  crpx_substitution_model *grid;
+  OK (crpx_substitution_model_gamma_grid (model, (double[]){.1, .25, .5}, 3, .7, CRPX_LENGTH_INTERPOLATE,
+                                           CRPX_LENGTH_FLOOR, &grid));
   OK (crpx_likelihood_binding_new (tree, data, &binding));
   const double xy[] = {1, 0, 0, 1, 1, 1, 1, 2};
   const crpx_geometry points = {CRPX_FEATURES, 4, 2, xy, NULL};
@@ -392,7 +410,7 @@ main (void)
   struct worker parallel[WORKERS], serial[WORKERS];
   pthread_t threads[WORKERS];
   for (uint64_t i = 0; i < WORKERS; i++) {
-    parallel[i] = (struct worker){tree, data, model, binding, selection, i, 0, 0};
+    parallel[i] = (struct worker){tree, data, model, grid, binding, selection, i, 0, 0};
     serial[i] = parallel[i];
     calculate (&serial[i]);
   }
@@ -405,6 +423,7 @@ main (void)
   }
   crpx_kdpp_free (selection);
   crpx_likelihood_binding_free (binding);
+  crpx_substitution_model_free (grid);
   crpx_substitution_model_free (model);
   crpx_character_data_free (data);
   crpx_tree_free (tree);

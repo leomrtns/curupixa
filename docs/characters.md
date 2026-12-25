@@ -9,6 +9,7 @@ A site can be a morphological character, an ordered category, a count or a seque
 | [Build observations](#constructing-data) | [character_data.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/character_data.h), [alignment.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/alignment.h) | `crpx_character_data_from_states()`, `crpx_character_data_from_alignment_dna()` |
 | [Score characters](#one-analysis-workspace-per-worker) | [character_analysis.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/character_analysis.h) | `crpx_character_analysis_new()`, `crpx_character_analysis_likelihood()` |
 | [Nominal, ordinal, count and hidden states](#finite-state-features) | [substitution_model.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/substitution_model.h) | `crpx_substitution_model_rates()`, `crpx_substitution_model_ordered()` |
+| [Branch length grids and independent gamma lengths](#branch-length-grids-and-independent-gamma-lengths) | [length_grid.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/length_grid.h), [substitution_model.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/substitution_model.h) | `crpx_substitution_model_grid()`, `crpx_substitution_model_gamma_grid()`, `crpx_substitution_model_gamma()` |
 | [Branch models and derivatives](#branch-models-and-derivatives) | [likelihood.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/likelihood.h), [reconstruction.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/reconstruction.h) | `crpx_likelihood_evaluate_branches()`, `crpx_likelihood_directions_new()` |
 | [Site mixtures and ascertainment](site-models.md) | [site_models.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/site_models.h) | `crpx_site_likelihood_evaluate()`, `crpx_site_likelihood_reconstruct()` |
 | [Proteins, codons and indels](sequences.md#sequence-models) | [sequence_models.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/sequence_models.h) | `crpx_substitution_model_protein()`, `crpx_poisson_indel_evaluate()` |
@@ -99,7 +100,7 @@ Use `parsimony.h` for compact masks of up to 64 states. Choose the analysis wrap
 
 `likelihood.c` checks rootedness in the shared evaluator and in incremental session kernel preparation. A logically unrooted tree is accepted for marginal pruning only when `crpx_substitution_model_is_reversible()` confirms detailed balance with the model's actual root frequencies. Analytic Poisson/F81/HKY models satisfy this property. Explicit generators and binary-pair models must pass the numerical balance test. This is the pulley principle of Felsenstein (1981), doi:10.1007/BF01734359. Symmetry of selected rate parameters alone is insufficient if the supplied root frequencies are not stationary.
 
-Fixed edge transitions obey the semigroup property, so insertion of an artificial binary storage root does not change the likelihood when its two lengths sum to the original edge length. Integrating the two lengths independently under sitewise exponential distributions does not have that property. On a logically unrooted tree with a binary storage root, `CRPX_BRANCH_SITEWISE_EXPONENTIAL` therefore requires the existing `collapse_binary_root` option and an explicit combined `root_edge_value`. Other degree-two vertices remain explicit model edges, as documented in `likelihood.h`.
+Fixed durations under a common reversible generator obey the semigroup property, so insertion of an artificial binary storage root does not change the likelihood when its two lengths sum to the original edge length. Integrating the two lengths independently under sitewise exponential distributions does not have that property. On a logically unrooted tree with a binary storage root, use `collapse_binary_root` for `CRPX_BRANCH_SITEWISE_EXPONENTIAL` and [transition tables](#branch-length-grids-and-independent-gamma-lengths). Supply the combined length or mean in `root_edge_value` when the model reads edge values. Other degree-two vertices remain explicit model edges, as documented in `likelihood.h`.
 
 `reconstruction.c` obtains marginal node-state probabilities through the same guarded likelihood evaluator. Those probabilities may describe internal vertices of an unrooted tree under a reversible stationary model; calling them biological ancestors still requires external rooting information. Joint ancestral maximum-likelihood states require explicit rootedness because maximising an extra artificial root state differs from marginalising it. Prepared likelihood bindings preserve rootedness by cloning the tree. Sessions recheck the live tree and model rather than caching an unchecked interpretation.
 
@@ -114,6 +115,81 @@ The separate [reconstruction module](traits.md#discrete-ancestral-reconstruction
 Construct `crpx_likelihood_binding_new(tree,data,&binding)` once, then call `crpx_likelihood_evaluate_prepared(binding,model,&options,workspace,&score)`. The binding owns a tree snapshot and retains one reference to immutable data. You may release the original tree and your data reference. Rebuild the binding to adopt edits. Release it with `crpx_likelihood_binding_free()` and the worker with `crpx_likelihood_workspace_free()`.
 
 A binding can be shared read-only by workers with independent numerical workspaces. Repeated evaluations reuse the tip mapping, traversal and allocated buffers. A change in transition caching can grow the workspace. Explicit matrix exponentials can allocate temporary storage. Models and edge arrays are read afresh on every evaluation, so interleaving models/bindings cannot reuse stale parameters. `crpx_likelihood_workspace_clear()` explicitly releases retained capacity; the storage-size getter includes that capacity and excludes allocator overhead.
+
+## Branch length grids and independent gamma lengths
+
+Use a transition table when many edges or proposed trees reuse the same lengths. For a character whose rate can change independently on each branch, use a gamma law for the effective length on each edge. This form of heterotachy allows one character to evolve rapidly on one lineage and slowly on another. The gamma shape controls the variation. Each character starts afresh, including repeated observations of the same pattern.
+
+| What determines a branch transition? | Constructor in `substitution_model.h` | Tree lengths or `edge_values` |
+| --- | --- | --- |
+| One specified length per edge | `crpx_substitution_model_grid()` | Lookup lengths |
+| One specified mean per edge, gamma variation about that mean | `crpx_substitution_model_gamma_grid()` | Lookup means |
+| One gamma distribution for the whole tree, independent draws | `crpx_substitution_model_gamma()` | Replaced by the supplied mean and shape |
+| A weighted choice among grid points, independent draws | `crpx_substitution_model_length_mixture()` | Replaced by the supplied distribution |
+
+The example compares two binary traits on a rooted polytomy. The same three numbers serve as fixed lengths in the first calculation and as means in the second. For shape $a$ and mean $\mu$, the standard deviation is $\mu/\sqrt a$. Shape one recovers independent exponential lengths. Larger shapes concentrate lengths around their means.
+
+```c
+#include <curupixa/phylogenetics.h>
+#include <stdio.h>
+
+int main (void)
+{
+  const char *taxa[] = {"A", "B", "C"};
+  const size_t observations[] = {0, 0, 1,  1, 0, 1};  /* One row per trait. */
+  const double t[] = {0.001, 0.01, 0.1};
+  crpx_tree *tree = NULL;
+  crpx_character_data *data = NULL;
+  crpx_likelihood_workspace *work = NULL;
+  crpx_substitution_model *base = NULL, *fixed = NULL, *gamma = NULL;
+  crpx_status s = crpx_tree_from_newick ("[&R] (A:0.001,B:0.01,C:0.1);", &tree, NULL);
+  if (!s) s = crpx_character_data_from_states (taxa, 3, 2, 2, observations, NULL, true, &data);
+  if (!s) s = crpx_substitution_model_poisson (2, &base);
+  if (!s) s = crpx_substitution_model_grid (base, t, 3, CRPX_LENGTH_EXACT, CRPX_LENGTH_FLOOR, &fixed);
+  if (!s) s = crpx_substitution_model_gamma_grid (base, t, 3, 0.5, CRPX_LENGTH_EXACT,
+                                                  CRPX_LENGTH_FLOOR, &gamma);
+  crpx_substitution_model_free (base);  /* Both tables own their matrices. */
+
+  /* Reuse the same worker's buffers for both natural log likelihoods. */
+  double a, b;
+  if (!s) s = crpx_likelihood_workspace_new (&work);
+  if (!s) s = crpx_likelihood_evaluate (tree, data, fixed, NULL, work, &a);
+  if (!s) s = crpx_likelihood_evaluate (tree, data, gamma, NULL, work, &b);
+  if (!s) printf ("Fixed %.8f, independent gamma %.8f\n", a, b);
+  crpx_likelihood_workspace_free (work);
+  crpx_substitution_model_free (gamma);
+  crpx_substitution_model_free (fixed);
+  crpx_character_data_free (data);
+  crpx_tree_free (tree);
+  return s != CRPX_OK;
+}
+```
+
+The example gives `-8.49930607` for fixed lengths and `-8.66311532` for independent gamma lengths. To score a tree without lengths, omit the fixed-length calculation and replace the gamma grid constructor with `crpx_substitution_model_gamma(base, 0.01, 0.5, &gamma)`. To assign relative weights 1, 2 and 3 to the three fixed durations instead, retain the fixed table and use `crpx_substitution_model_length_mixture(fixed, (double[]){1, 2, 3}, 3, &gamma)`. The weights must be finite and non-negative with positive sum. Each constructor integrates once, so scoring needs one matrix per law, irrespective of how many characters, edges or trees use it.
+
+### Selecting the grid
+
+Supply strictly increasing points in the generator's time units. Replace each exact biological zero by a small positive duration, normally `CRPX_LENGTH_FLOOR` ($10^{-12}$). Use the same positive replacement for grid construction and lookup. Positive values below the replacement keep their values. Include the replacement in the table if the tree contains zeros. Missing lengths on lookup edges give `CRPX_ERROR_NOT_FOUND`. The tree itself retains the original lengths.
+
+| Function in `length_grid.h` | Selection and intended use |
+| --- | --- |
+| `crpx_length_grid_distinct()` | Sort observed edge values and merge exact duplicates. Use the returned count for lossless reuse after zero replacement. |
+| `crpx_length_grid_linear()` and `crpx_length_grid_log()` | Space points uniformly in length or log length, including both endpoints. Log spacing concentrates points near short branches. |
+| `crpx_length_grid_empirical()` | Select empirical quantiles, including both extrema for two or more points. Repeated values affect ranks. Use the returned count after ties merge. |
+| `crpx_length_grid_gamma()` | Take the conditional mean in each equal-probability gamma interval. Use equal weights for discrete integration, or use the continuous gamma constructor for direct integration. |
+| `crpx_length_grid_adaptive()` | Bound the absolute interpolation error of each fixed-time transition probability. Pass `crpx_substitution_model_max_exit_rate(base)`, the tolerance and `NULL, 0` for the buffer and capacity to obtain the required count, then repeat with allocated storage. |
+
+`CRPX_LENGTH_EXACT` requires equality in double precision. `CRPX_LENGTH_NEAREST` selects the closest point in length units, including outside the grid, and chooses the smaller length on ties. `CRPX_LENGTH_INTERPOLATE` blends the two neighbouring probability matrices linearly in length. Missing exact matches and extrapolation under interpolation give `CRPX_ERROR_OUT_OF_RANGE`. For tree search, rescore competitive trees at their original lengths. Even small transition errors can change their order.
+
+### Reuse and conditional scores
+
+Use the default `CRPX_BRANCH_FIXED` with every table, including gamma tables. The constructor has already integrated the durations. Share immutable tables between workers, with one numerical workspace per worker. A table stores $G K^2$ probabilities for $G$ points and $K\le512$ states. `crpx_substitution_model_grid_storage_size()` reports its storage in bytes. Borrow keys with `crpx_substitution_model_grid_points()` and row-major matrices with `crpx_substitution_model_grid_matrix()` until model destruction. A common law has no keys and one matrix at index zero. For a single averaged matrix use `crpx_substitution_model_transition_gamma()`. This mathematical operation returns the identity at mean zero.
+
+For a logically unrooted tree, use reversible processes with a common stationary distribution. A binary storage root requires `collapse_binary_root=true` with tables. Give `root_edge_value` the combined biological length or mean for lookup. A common law applies once on this edge. The other half is an exact identity. For distinct laws on different branches, use [branch models](#branch-models-and-derivatives).
+
+To compare candidate lengths on one branch, prepare `crpx_likelihood_directions_new()`, then call `crpx_likelihood_evaluate_branch_grid()` with the child node, a grid over the same states, one pattern index and one prior weight per point (`NULL` for equal weights). Supply a log likelihood buffer of grid size. The optional outputs give normalised log posterior probabilities for `crpx_sample_log_weights()` and the log of the prior-averaged likelihood. For independent lengths multiply each pattern's log integral by its multiplicity and sum. Draw separately for each repeated observation. Passing `SIZE_MAX` as the pattern instead fits one candidate length shared across the observations on this edge.
+
+Use the underlying generator and a fixed duration for derivatives, continuous histories and the Poisson indel process. The [technical appendix](tree-algorithms.md#integrating-a-branch-parameter) gives the independence assumptions, interpolation bound and measured effects on speed and tree rankings.
 
 ## Finite-state features
 
@@ -175,11 +251,11 @@ For a score alone, pass the same `crpx_branch_models` to `crpx_likelihood_evalua
 
 On an unrooted tree, every edge must satisfy detailed balance with the same stationary distribution. A binary storage root divides one edge. Use the same model object on both halves there and whenever collapsing the root. Fixed lengths support any number of children. A directed model with a non-stationary root law requires a rooted tree.
 
-`crpx_likelihood_directions_new()` retains the messages on both sides of every edge. It supports `CRPX_BRANCH_FIXED` with separate edges and needs positive likelihood for each pattern. The result owns the arrays and borrows immutable models until `crpx_likelihood_directions_free()`. Different workers can read it concurrently. Changing other branches, observations or model parameters requires a new snapshot.
+`crpx_likelihood_directions_new()` retains the messages on both sides of every edge. It supports `CRPX_BRANCH_FIXED` and needs positive likelihood for each pattern. On a collapsed binary root vary the combined edge through the first child. Use `crpx_likelihood_evaluate_branch_length()` for a generator or `crpx_likelihood_evaluate_branch_grid()` for discrete candidates. The result owns the arrays and borrows immutable models until `crpx_likelihood_directions_free()`. Different workers can read it concurrently. Changing other branches, observations or model parameters requires a new snapshot.
 
 `crpx_likelihood_directions_vectors()` exposes the parent-side vector $a$ including the root prior, child-side vector $b$ and log scale $c$. For a trial length $t$, let $v=\exp(tQ)b$ and $z=a^\mathsf{T}v$. The pattern log likelihood is $c+\log z$. Its slope is $g=a^\mathsf{T}Qv/z$ and curvature is $a^\mathsf{T}Q^2v/z-g^2$. The reported values sum these quantities with pattern weights. A positive slope indicates a local increase with length. The API evaluates a supplied length. The caller selects any optimisation procedure.
 
-Two tree passes and $O(PVK)$ retained values suffice for $P$ patterns, $V$ nodes and $K$ states. A trial then needs one transition and two generator products per pattern, independent of the number of tips. The derivative calculation uses scaled ordinary probabilities. A zero denominator, including underflow, gives `CRPX_ERROR_NUMERIC`.
+Two tree passes and $O(PVK)$ retained values suffice for $P$ patterns, $V$ nodes and $K$ states. A trial then needs one transition and two generator products per pattern, independent of the number of tips. The exported vectors and derivative calculation use scaled ordinary probabilities. For grid scores the snapshot also retains log vectors wherever scaling would lose very small probabilities. The evaluator sums tiny products in log space. A zero denominator, including underflow, gives `CRPX_ERROR_NUMERIC`.
 
 ### Hidden rates within a trait
 
@@ -255,7 +331,7 @@ Poisson/equal-rates and F81 support arbitrary positive state counts; HKY support
 
 The exponential parameter is a mean length in expected substitutions per site. Integration is independent per supplied edge and per site. Integer pattern weights remain exact repetitions of that sitewise model. An alignment-wide integral with one length per edge shared by all sites defines a different statistical model and is not implemented by averaging transition matrices.
 
-Fixed mode uses each edge's own tree length or an explicit per-node override. Sitewise mode accepts distinct edge means or a common mean without adding branch lengths to the tree. The stem above the root is ignored. An explicit binary-root collapse parameter chooses one process for the edge divided by an artificial root; otherwise both supplied child edges retain their own processes. Other degree-two vertices remain explicit. No topology is modified during scoring.
+Fixed mode with a generator uses each edge's own tree length or an explicit per-node override. Sitewise mode accepts distinct edge means or a common mean without adding branch lengths to the tree. The stem above the root is ignored. An explicit binary-root collapse parameter chooses one process for the edge divided by an artificial root; otherwise both supplied child edges retain their own processes. Other degree-two vertices remain explicit. No topology is modified during scoring.
 
 ### General four-state generators
 
@@ -344,7 +420,7 @@ $$
 \quad\hbox{versus}\quad
 \int\prod_h L_h(\mathbf t)p(\mathbf t)\,d\mathbf t.
 $$
-The first expression is the implemented sitewise model. The second uses one random length per edge shared by all positions and requires a separate integration method; averaged edge matrices alone do not compute it.
+The first expression is the implemented sitewise model. The second uses one random length per edge shared by all positions and requires joint integration. The [gamma and discrete alternatives](#branch-length-grids-and-independent-gamma-lengths) use the first expression. Conditioning on a single edge also permits the second calculation for that edge alone.
 
 For a binary process with a stationary root and two observed zero states joined by one edge, one site's joint likelihood is $f(T)=(1+e^{-2T})/4$. With two repeated sites and $T\sim\mathrm{Exp}(\text{mean }\mu)$,
 $$

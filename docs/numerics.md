@@ -7,7 +7,7 @@
 | [Least squares and SVD](#linear-algebra) | [numerics.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/numerics.h) | `crpx_lstsq()`, `crpx_svd_array()` |
 | [Non-negative least squares](#non-negative-least-squares) | [numerics.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/numerics.h) | `crpx_nnls()` |
 | [Dense and sparse matrices](#linear-algebra) | [svd.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/svd.h) | `crpx_matrix_from_array()`, `crpx_sparse_matrix_new()`, `crpx_svd_decompose()` |
-| [Finite Markov chains](#finite-markov-chains) | [ctmc.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/ctmc.h) | `crpx_ctmc_new()`, `crpx_ctmc_apply()`, `crpx_ctmc_transition()` |
+| [Finite Markov chains](#finite-markov-chains) | [ctmc.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/ctmc.h) | `crpx_ctmc_new()`, `crpx_ctmc_apply()`, `crpx_ctmc_transition()`, `crpx_ctmc_transition_gamma()` |
 | [Gaussian regression and prediction](#covariance-and-regression) | [gaussian.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/gaussian.h) | `crpx_covariance_new()`, `crpx_gaussian_regression()`, `crpx_gaussian_predict()` |
 | [Tails and effect shrinkage](#empirical-statistics) | [empirical_statistics.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/empirical_statistics.h) | `crpx_pareto_tail_fit()`, `crpx_normal_shrinkage()` |
 
@@ -96,6 +96,31 @@ For an explicit speed–accuracy trade-off at $\mu\le64$, `crpx_ctmc_apply_trunc
 
 For exponential durations a tridiagonal generator permits linear-time elimination for each vector product. General chains with $K\ge32$ and $\mu\le1$ use geometric weights $\mu^j/(1+\mu)^{j+1}$ in the same vector recurrence. Other cases form the dense inverse by elimination in $O(K^3)$ time. Computing pivots from the remaining rates and row sums avoids subtraction of nearly equal diagonal updates.
 
+### Gamma-distributed durations
+
+Use `crpx_ctmc_transition_gamma()` when the elapsed time $T$ has mean $t$ and shape $a$. The two-state example returns all four transition probabilities averaged over a gamma distribution with mean 0.2 and shape 2. In particular, `p[1]` is the probability of ending in state one given a start in state zero.
+
+```c
+#include <curupixa/core.h>
+
+crpx_status average_transitions (double p[4])
+{
+  const double q[] = {-2, 2,  1, -1};
+  crpx_ctmc *chain = NULL;
+  crpx_status s = crpx_ctmc_new (2, q, &chain);
+  /* Times have the same units as the reciprocal of each rate in q. */
+  if (!s) s = crpx_ctmc_transition_gamma (chain, 0.2, 2, p, 4);
+  crpx_ctmc_free (chain);
+  return s;
+}
+```
+
+Supply finite $a>0$, finite $t\ge0$ and space for $K^2$ doubles in row-major order. The gamma scale is $b=t/a$ and the variance is $t^2/a$. The Laplace transform gives $E[\exp(TQ)]=(I-bQ)^{-a}$. At zero mean the result is the identity. At shape one the exponential-duration calculation applies. As $a$ increases at fixed mean the transition approaches $\exp(tQ)$. Read the output only after success. Time-rate products and scales outside the working range can give `CRPX_ERROR_OVERFLOW`.
+
+For integer shapes the sum of independent exponential durations gives the required gamma law. Binary powering of the exponential transition takes $O(\log a)$ matrix products. The general method mixes the uniformisation probabilities over gamma time. The count then has negative-binomial weights with $z=b\nu$, $w_0=(1+z)^{-a}$ and $w_j/w_{j-1}=z(a+j-1)/(j(1+z))$. The transition is the sum of $w_j B^j$. This construction applies to directed processes and absorbing states.
+
+For rapid convergence each series uses mean count and scale at most one. Halving the shape at fixed scale permits recovery by matrix squaring. To double the scale, write $R_b=(I-bQ)^{-1}$ and use $R_{2b}^a=(2I-R_b)^{-a}R_b^a$. The first factor has the same negative-binomial expansion with step matrix $R_b$ and $z=1$. The number of scale and shape reductions grows logarithmically. Each initial term costs $O(K(K+E))$ for $E$ positive rates, and each dense product costs $O(K^3)$. The calculation uses $O(K^2)$ scratch. Broad duration distributions can require many dense products, so retain the matrix when reusing its parameters. All calculations use ordinary double probabilities subject to rounding and underflow.
+
 ### Timing and references
 
 The [benchmark](https://github.com/leomrtns/curupixa/blob/main/benchmarks/ctmc.c) compares complete matrices and single products at $t=0.5$ for 20, 61, 128 and 512 states. At 512 states, moving only to adjacent states at rate 0.5 each, a positive vector took 41 µs at fixed time and 12 µs for exponential durations. A fixed-time indicator vector took 269 µs because distant states require more terms. At tolerance $10^{-6}$ the latter took 13 µs with maximum absolute error $1.7\times10^{-8}$. For a dense chain with off-diagonal rates $1/511$, the positive fixed-time product took 1.13 ms. The log product took 7.43 ms for the adjacent-state indicator and 79.2 ms for the dense positive vector. These calls used no heap allocations after preparation.
@@ -110,6 +135,8 @@ taskset -c 0 /tmp/chains
 
 - Jensen (1953), *Markoff chains as an aid in the study of Markoff processes*, Skandinavisk Aktuarietidskrift 36, 87–91. Uniformisation of a continuous-time chain.
 - Norris (1997), *Markov Chains*, Cambridge University Press. Continuous-time transition semigroups and exponential holding times.
+- Higham (2008), *Functions of Matrices*, SIAM. Matrix powers, analytic functions and scaling by squaring.
+- Johnson, Kemp and Kotz (2005), *Univariate Discrete Distributions*, third edition, Wiley. The negative-binomial law as a gamma mixture of Poisson counts.
 
 ## Covariance and regression
 

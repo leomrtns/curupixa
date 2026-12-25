@@ -99,6 +99,7 @@ void
 crpx_substitution_model_free (crpx_substitution_model *m)
 {
   if (m) {
+    crpx_private_grid_free (m->grid);
     free (m->pi);
     free (m->rates);
     crpx_ctmc_free (m->process);
@@ -218,12 +219,19 @@ crpx_status
 crpx_substitution_model_transition (const crpx_substitution_model *m, double t, crpx_branch_mode mode, double *matrix,
                                     size_t capacity)
 {
-  if (mode == CRPX_BRANCH_FIXED_LOG) mode = CRPX_BRANCH_FIXED;
+  if (mode == CRPX_BRANCH_FIXED_LOG) {
+    if (m && m->grid) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
+    mode = CRPX_BRANCH_FIXED;
+  }
   if (!m || !matrix || !isfinite (t) || t < 0 || !valid_mode (mode))
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   size_t n = m->states;
   if (n > SIZE_MAX / n) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   if (capacity < n * n) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
+  if (m->grid) {
+    if (mode != CRPX_BRANCH_FIXED) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
+    return CRPX_REPORT_STATUS (crpx_private_grid_transition (m, t, NULL, matrix));
+  }
   if (m->process) {
     double *temporary = malloc (n * n * sizeof (*temporary));
     if (!temporary) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
@@ -254,13 +262,20 @@ crpx_status
 crpx_substitution_model_apply (const crpx_substitution_model *m, double t, crpx_branch_mode mode, const double *child,
                                double *parent, size_t capacity)
 {
-  if (mode == CRPX_BRANCH_FIXED_LOG) mode = CRPX_BRANCH_FIXED;
+  if (mode == CRPX_BRANCH_FIXED_LOG) {
+    if (m && m->grid) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
+    mode = CRPX_BRANCH_FIXED;
+  }
   if (!m || !child || !parent || child == parent || !isfinite (t) || t < 0 || !valid_mode (mode))
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   size_t n = m->states;
   if (capacity < n) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   for (size_t i = 0; i < n; ++i)
     if (!isfinite (child[i]) || child[i] < 0) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (m->grid) {
+    if (mode != CRPX_BRANCH_FIXED) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
+    return CRPX_REPORT_STATUS (crpx_private_grid_transition (m, t, child, parent));
+  }
   if (m->process)
     return crpx_ctmc_apply (m->process, t, mode == CRPX_BRANCH_SITEWISE_EXPONENTIAL, false, child, parent);
   if (m->rates) {
@@ -299,6 +314,7 @@ crpx_status
 crpx_substitution_model_generator (const crpx_substitution_model *m, double *matrix, size_t capacity)
 {
   if (!m || !matrix) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (m->grid) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
   size_t n = m->states;
   if (n > SIZE_MAX / n) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   if (capacity < n * n) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
@@ -492,6 +508,7 @@ bool
 crpx_substitution_model_is_reversible (const crpx_substitution_model *model)
 {
   if (!model) return false;
+  if (model->grid) return crpx_private_grid_reversible (model->grid);
   const double *rates = model->process ? crpx_ctmc_generator (model->process) : model->rates;
   if (!rates) return true;
   for (size_t i = 0; i < model->states; ++i)
@@ -659,4 +676,22 @@ crpx_substitution_model_hidden (const crpx_substitution_model *visible, size_t c
   free (q);
   crpx_ctmc_free (chain);
   return CRPX_REPORT_STATUS (s);
+}
+
+double
+crpx_substitution_model_max_exit_rate (const crpx_substitution_model *m)
+{
+  if (!m || m->grid) return NAN;
+  const double *q = m->process ? crpx_ctmc_generator (m->process) : m->rates;
+  double hky[16];
+  if (m->hky) {
+    if (crpx_substitution_model_generator (m, hky, 16)) return NAN;
+    q = hky;
+  }
+  double largest = 0;
+  for (size_t i = 0; i < m->states; ++i) {
+    double rate = q ? -q[i * m->states + i] : m->base_decay * (1 - m->pi[i]);
+    largest = fmax (largest, rate);
+  }
+  return largest;
 }

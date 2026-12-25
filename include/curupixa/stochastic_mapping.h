@@ -23,7 +23,7 @@ void crpx_mapping_workspace_free (crpx_mapping_workspace *workspace);
 void crpx_branch_history_free (crpx_branch_history *history);
 /* Times are sorted real state-change times in (0,length); states has count+1 entries including the initial state. Self transitions used by
    uniformisation are removed. Conditional truncation error is bounded by tolerance; if the supplied virtual-event limit cannot achieve it,
-   return CONVERGENCE, no history. Fixed branch lengths only. Sample ancestral endpoint states with
+   return CONVERGENCE, no history. Supply the generator model and a fixed duration. Sample ancestral endpoint states with
    crpx_likelihood_joint_states(sample=true), then call this for each branch. Numerical arrays are retained in workspace; result arrays own
    their memory. */
 crpx_status crpx_substitution_bridge_sample (const crpx_substitution_model *model, double length, size_t first,

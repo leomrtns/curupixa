@@ -7,6 +7,7 @@ This appendix records why several algorithms use different representations of th
 | Question | Sections |
 | --- | --- |
 | What should each tree store? | [Connectivity and traversal](#connectivity-and-traversal), [stable paths](#path-lengths-and-shared-edges) |
+| When can pruning reuse transitions? | [Gamma integration, length grids, interpolation and measurements](#integrating-a-branch-parameter) |
 | Which comparisons can reuse work? | [Splits and dSPR](#splits-and-pruning), [gene reconciliation](#directional-reconciliation) |
 | Which information must a summary retain? | [Tree distributions](#relationships-and-divisions), [taxon scores](#phylogenetic-diversity) |
 | How much search is worthwhile? | [Tanglegram passes](#tanglegram-passes), [search measurements](#tanglegram-measurements) |
@@ -52,6 +53,83 @@ Across all triples every squared pair difference occurs $n-2$ times. Each cross 
 The [likelihood design](characters.md#likelihood-design) grew from the [analytic transition kernels](https://github.com/leomrtns/curupixa/blob/ede4b67/docs/likelihood-design.md). For an exponential length $t$ of mean $\mu$, each scalar transition term $e^{-\lambda t}$ averages to $1/(1+\mu\lambda)$. For a generator $Q$, the matrix version is $(I-\mu Q)^{-1}$. These identities explain the specialised analytic paths and the four-state resolvent. General generators require an explicit check of whether moving the root preserves the likelihood.
 
 For fixed lengths on the same reversible process, splitting one edge into lengths $a,b$ gives $P(a)P(b)=P(a+b)$. Independent exponential lengths on the halves instead give two factors $1/(1+\lambda\mu_a)$ and $1/(1+\lambda\mu_b)$. Their product differs from one factor with mean $\mu_a+\mu_b$. The root-edge policy therefore changes the integrated model. The same distinction applies across sites. A repeated pattern of weight $w$ under independent site lengths contributes $(\mathbb{E}p)^w$. Sharing the length gives $\mathbb{E}(p^w)$. The sitewise option computes the former.
+
+#### What varies across characters and lineages
+
+For character $h$ on biological edge $e$, write $T_{eh}=\mu_e S_{eh}$ with independent multipliers $S_{eh}\sim\mathrm{Gamma}(a,\mathrm{scale}=1/a)$. Then $E[T_{eh}]=\mu_e$ and $\mathrm{Var}(T_{eh})=\mu_e^2/a$. A common law sets every $\mu_e$ to the same value and permits scoring trees without lengths. Edge-specific means preserve systematic length differences. Rates fluctuate independently among lineages for a given character. To model persistence of a rate class along a lineage, use [hidden states](characters.md#hidden-rates-within-a-trait). To give each character a single rate across the entire tree, use [site categories](site-models.md#specifying-the-model).
+
+Conditional on ancestral states, the transition probabilities multiply over edges. Independence lets us integrate each factor before summing over ancestral assignments. Thus the usual pruning recursion works with one averaged matrix per distinct law. This also explains why a single averaged matrix on every edge still allows independent draws. Reusing a numerical expectation imposes no shared realisation.
+
+For example, let the parent be known to have state zero. In the symmetric binary process with unit exit rate, the probability of observing zero at the child is $p(t)=(1+e^{-2t})/2$. Under an exponential length of mean $1/2$, two such observations have probability $(E[p])^2=9/16$ under independent draws and $E[p^2]=7/12$ under one shared draw. The difference is $\mathrm{Var}(p)$. The [reference comparison](characters.md#sitewise-and-shared-edge-marginal-likelihoods) also treats an unknown parent.
+
+For the gamma model the integrated transition is
+
+$$
+M_a(\mu)=E[\exp(TQ)]=(I-\mu Q/a)^{-a}.
+$$
+
+An equal-input generator has one nonzero decay rate $\lambda$. With $f=(1+\lambda\mu/a)^{-a}$ the entries are $M_{ij}=\pi_j(1-f)+\mathbf{1}_{i=j}f$. Evaluate the exponent with `log1p` and the change probability with `expm1` to retain small positive transitions. Shape one gives the exponential result. As $a$ grows at fixed mean the duration converges to $\mu$. For general directed generators, Core uses a [negative-binomial expansion and matrix powers](numerics.md#gamma-distributed-durations). This integrates the continuous law up to numerical precision without choosing duration bins.
+
+The sum of two independent gamma lengths with a common scale has the sum of their shapes. Splitting a mean into two means while keeping the same shape changes the variance. Likewise, rounding or interpolating two half-edges can differ from processing their combined length. A binary storage root on an unrooted tree therefore requires a single transition on the combined edge and an identity on the unused half. Only biological zeros use the positive replacement. This is a modelling convention, especially consequential when a change on that edge would otherwise have probability zero. The raw generator routines retain $P(0)=I$.
+
+#### Reusing a table and scoring one edge
+
+The [grid API](characters.md#branch-length-grids-and-independent-gamma-lengths) separates three operations. Exact lookup caches $P(t)$ or $M_a(t)$ for repeated values. Interpolation approximates a specified value by a convex combination of its two neighbours. Discrete integration computes $\sum_i w_i P(t_i)/\sum_i w_i$ for a specified distribution. That sum is exact for the discrete law. Choosing the conditional mean of each equal-probability gamma interval yields a quadrature approximation for a continuous law. The conditional means preserve the first moment, although replacing each interval by its mean removes variation within intervals.
+
+A table stores $G$ keys and $G K^2$ ordinary double probabilities, with $G$ grid points and $K$ states. Every edge records a matrix pointer and the adjacent matrix's weight after an $O(\log G)$ lookup. Dense projection costs $O(K^2)$ per edge and pattern. A single possible state selects one column in $O(K)$. The reverse pass uses the transpose. Interpolation combines probabilities before taking logarithms, preserving row sums up to round-off. Logarithmic partials protect products on large trees. A transition probability that has already rounded to zero in the table remains zero. Use `CRPX_BRANCH_FIXED_LOG` with the underlying explicit generator for very rare fixed-time paths.
+
+The table owns a copy of the root weights and its matrices. Immutable contents permit concurrent evaluation with independent workspaces. Incremental sessions retain table storage while either the accepted or proposed partials refer to it. Changing tables invalidates the cached result. Preparing a new table at every proposal can outweigh the savings from lookup. Rebuild when the generator, gamma shape or grid changes.
+
+For one edge cut, let $a_h,b_h$ denote the parent and child messages excluding the edge and $c_h$ their combined log scale. With normalised prior weights $q_i$ and candidate matrices $P_i$, define $\ell_{hi}=c_h+\log(a_h^\mathsf{T}P_i b_h)$. The conditional log probability of candidate $i$ is $\log q_i+\ell_{hi}-\log\sum_j q_j\exp(\ell_{hj})$. Two passes prepare all cuts. Scoring one cut then costs $O(G K^2)$ per pattern, independent of tip count. Small products use a log sum. The snapshot retains an extra pair of log vectors only where converting a finite log weight to an ordinary double would lose precision.
+
+For pattern multiplicities $m_h$, the independent score is $\sum_h m_h\log\sum_i q_i\exp(\ell_{hi})$. To share a candidate across characters on this edge alone, pass `SIZE_MAX` and obtain $\log\sum_i q_i\exp(\sum_h m_h\ell_{hi})$. The remaining edges keep their prepared laws in either case. To obtain a marginal posterior for each edge under independent discrete lengths, prepare the other edges with the same integrated law. Marginal posterior draws at separate cuts generally depend through ancestral states. For a joint draw, sample ancestral states under the integrated model, then sample each edge conditional on its endpoints $u,v$ with weights $q_i(P_i)_{uv}$.
+
+#### A grid with a transition error bound
+
+Let $\nu\ge\max_i(-Q_{ii})$. A zero generator needs only the identity. Otherwise write $B=I+Q/\nu$, $x=\nu t$ and $N\sim\mathrm{Poisson}(x)$. Uniformisation gives $P(t)=E[B^N]$. Differentiating twice gives $\nu^2E[B^{N+2}-2B^{N+1}+B^N]$, bounded in absolute value by $2\nu^2$ entrywise. For $x>0$, differentiating the Poisson weights gives another expression, $\nu^2 E[((N-x)^2-N)B^N]/x^2$. Each of the two non-negative terms inside this difference has expectation at most $x$ per entry. Hence
+
+$$
+|P''_{ij}(t)|\le\nu^2\min(2,1/x)\le\frac{2\nu^2}{1/2+x}.
+$$
+
+On an interval of width $h$, linear interpolation has error at most $h^2\sup |P''_{ij}|/8$. Choose points uniform in $y=\sqrt{1/2+\nu t}$. A step $d$ in $y$ gives $\nu h=d(2y+d)$ and an error bound $d^2(1+d/\sqrt 2)^2$. For tolerance $\tau$ the largest step satisfying this bound is $2\sqrt{\tau}/(1+\sqrt{1+2\sqrt{2\tau}})$. Round the interval count upwards. The implementation checks each realised interval against the tighter curvature bound after rounding its endpoints to doubles.
+
+This guarantee applies to absolute transition probabilities under linear interpolation in exact arithmetic. It excludes floating-point error and gives no uniform relative or log likelihood bound near zero. For a grid of gamma means one can conservatively supply $\nu'=\nu\sqrt{1+1/a}$. Differentiating $E[P(tS)]$ introduces $S^2$. The two bounds become $2\nu^2 E[S^2]$ and $\nu E[S]/t$, both covered by the corresponding bounds with $\nu'$.
+
+#### Measurements and references
+
+The [benchmark](https://github.com/leomrtns/curupixa/blob/main/benchmarks/length-grid.c) and [64 saved measurements](https://github.com/leomrtns/curupixa/blob/main/benchmarks/length-grid.tsv) compare prepared pruning with and without tables. The synthetic rooted binary trees have either three lengths ($0.001,0.01,0.1$) or independent log-uniform lengths between the extremes. Observations stay fixed across length regimes. Each time below is the median CPU time per score over three warmed blocks, with one worker, full partial retention disabled, GCC 14.2 and an AMD EPYC 9V74 on a shared host. Setup measures table construction separately. These measurements cover fixed-time reuse and approximation. A gamma table has the same lookup cost but a different construction cost.
+
+| Three exact lengths | Tips | Characters | Ordinary score (ms) | Table setup (ms) | Table score (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| HKY | 50 | 4 | 0.660 | 0.015 | 0.033 |
+| HKY | 50 | 1,000 | 16.56 | 0.014 | 11.62 |
+| LG | 500 | 100 | 878.97 | 0.148 | 46.93 |
+| Ordered, 512 states | 50 | 1 | 88.74 | 228.44 | 37.96 |
+
+The largest absolute difference in total log likelihood with exact lookup was $4.55\times10^{-13}$. For the 500-tip LG case, workspace storage fell from 3,530,696 to 337,096 bytes plus 9,936 shared table bytes. Allocation requests per warmed score fell from 998 to zero. The 512-state table occupied 6,295,728 bytes. Its setup took about five scores to recover on 50 tips. Sparse generators, few evaluations and many distinct lengths favour checking the ordinary path first.
+
+For 50 tips and four LG characters, the search test included the starting tree and both rooted nearest-neighbour interchanges on each internal edge. Lengths followed child identifiers. Among 97 trees there were 4,656 pairs separated by more than $10^{-8}$ natural log likelihood units. A reversal or a new tie within this tolerance counts as a lost ordering.
+
+| Log-spaced points | 8 | 16 | 32 | 64 | 128 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Lost orderings with nearest lookup | 122 | 50 | 23 | 6 | 10 |
+| Lost orderings with linear interpolation | 1 | 0 | 0 | 0 | 0 |
+
+The grids at successive resolutions have different interior points. Increasing the count can move a nearest neighbour further from a particular length. The ranking result depends on the data and score gaps. For example, with 500 tips and four GY94 characters, 32-point interpolation reduced scoring from 40.24 to 10.89 ms but changed the total log likelihood by 0.1094. Check the finalists under the original continuous model.
+
+To reproduce timings with an installed Release build, run the following from the repository root. For allocation counts use a static installation and GNU ld with `-DCOUNT_ALLOCATIONS -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc`.
+
+```sh
+cc -O3 -std=c17 benchmarks/length-grid.c \
+  $(pkg-config --cflags --libs --static curupixa-phylogenetics) -o /tmp/length-grid
+/tmp/length-grid > /tmp/length-grid.tsv
+```
+
+- [Felsenstein (1981)](https://doi.org/10.1007/BF01734359) gives the pruning recursion and reversible root argument.
+- [Martins, Leal and Kishino (2008)](https://doi.org/10.1371/journal.pone.0002651) use independent exponential durations across branches and positions.
+- [Yang (1994)](https://doi.org/10.1007/BF00160154) describes gamma discretisation by equal-probability intervals for site rates. Here the same quadrature can act on edge durations.
+- Jensen (1953), *Markoff chains as an aid in the study of Markoff processes*, gives the uniformisation representation used to derive the interpolation bound.
 
 ## Splits and pruning
 

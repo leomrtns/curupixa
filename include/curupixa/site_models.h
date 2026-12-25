@@ -10,7 +10,8 @@ extern "C" {
 
 /*! Each site draws one category for the entire tree. Supply a borrowed model, a positive
    finite multiplier of branch lengths or prior means, and a positive finite weight before
-   ascertainment. The weights are normalised. Rates keep the supplied scale. */
+   ascertainment. The weights are normalised. Rates keep the supplied scale.
+   A table replaces zero before scaling the length for lookup. A common law takes rate 1 only. */
 typedef struct {
   const crpx_substitution_model *model;
   double rate, weight;

@@ -9,7 +9,7 @@
 #include "reconstruction.h"
 typedef struct {
   double loss, factor, matrix[16];
-  double *dense; /* Optional K-by-K log transitions in workspace storage. */
+  const double *dense; /* Workspace log transitions or a borrowed ordinary grid matrix. */
   double time;
   crpx_branch_mode mode;
 } crpx_log_kernel;

@@ -47,7 +47,7 @@ typedef struct {
 crpx_status crpx_poisson_indel_workspace_new (crpx_poisson_indel_workspace **out);
 void crpx_poisson_indel_workspace_free (crpx_poisson_indel_workspace *workspace);
 /*! Score a fixed alignment under the stationary Poisson indel process (Bouchard-Côté & Jordan, 2013).
-   For K reversible substitution states, supply K+1 character states, with absence last. For DNA
+   Supply a reversible K-state generator model and K+1 character states, with absence last. For DNA
    use crpx_character_data_from_alignment_dna_gap() with a four-state substitution model.
    Each positive-weight column needs a tip with zero absence weight. Weights count columns.
    Accept rooted or unrooted trees and multifurcations. Each edge needs a finite nonnegative

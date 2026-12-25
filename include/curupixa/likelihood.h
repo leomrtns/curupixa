@@ -9,7 +9,7 @@
 #include <stdbool.h>
 #include "character_data.h"
 #include "substitution_model.h"
-/* Unrooted marginal evaluation requires a reversible model stationary at its supplied root frequencies. Joint ancestral maxima require logical rootedness. An artificial binary root in sitewise-exponential mode requires explicit collapse_binary_root; fixed-length reversible pruning obeys the pulley principle. */
+/* Unrooted marginal evaluation requires a reversible model stationary at its supplied root frequencies. Joint ancestral maxima require logical rootedness. Use collapse_binary_root for an artificial binary root with sitewise exponential lengths or transition tables. */
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -81,7 +81,11 @@ crpx_status crpx_likelihood_evaluate_truncated (const crpx_likelihood_binding *b
                                                 crpx_log_likelihood_interval *interval);
 
 /* Standard pruning on any rooted tree, including unary nodes and polytomies. Fixed mode uses tree edge lengths unless edge_values supplies
-   one value per node (root entry ignored). Missing/negative/nonfinite lengths return an error. Exponential mode uses per-node prior means,
+   one value per node (root entry ignored). Missing/negative/nonfinite lengths return an error.
+   With a transition table select FIXED. A common gamma or discrete law supplies the
+   entire edge transition and ignores input lengths. Grids use the stored or overridden
+   length for lookup. Unrooted binary storage roots require explicit collapse for
+   tables. The identity half remains exact even with a positive zero replacement. Exponential mode uses per-node prior means,
    or mean_branch_length for every edge. It integrates lengths independently per EDGE AND SITE, as in the two reference programs; it is not
    a joint shared-edge alignment integral. collapse_binary_root requires two root children, replaces their transitions by one
    root_edge_value kernel and one identity kernel, and ignores their two original edge parameters. For reversible models this treats the

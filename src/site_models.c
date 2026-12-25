@@ -153,9 +153,10 @@ typedef struct {
 
 /* Underflow to zero would force an identity transition on a positive edge. */
 static crpx_status
-scale_parameter (double value, double rate, double *out)
+scale_parameter (double value, double rate, double zero, double *out)
 {
   if (!isfinite (value) || value < 0) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (value == 0) value = zero;
   *out = value * rate;
   return !isfinite (*out) || (value > 0 && *out == 0) ? CRPX_ERROR_OUT_OF_RANGE : CRPX_OK;
 }
@@ -170,13 +171,15 @@ scale_edges (calculation *a, const crpx_likelihood_options *base, double rate)
   a->options = *base;
   a->options.retain_partials = false;
   if (rate == 1) return CRPX_OK;
+  /* Scale the effective biological length, including a table's zero proxy. */
+  double zero = crpx_private_grid_zero (a->model);
   if (base->collapse_binary_root) {
-    crpx_status s = scale_parameter (base->root_edge_value, rate, &a->options.root_edge_value);
+    crpx_status s = scale_parameter (base->root_edge_value, rate, zero, &a->options.root_edge_value);
     if (s != CRPX_OK) return s;
   }
   if (base->branch_mode == CRPX_BRANCH_SITEWISE_EXPONENTIAL && !base->edge_values) {
     if (w->nodes <= (base->collapse_binary_root ? 3u : 1u)) return CRPX_OK;
-    return scale_parameter (base->mean_branch_length, rate, &a->options.mean_branch_length);
+    return scale_parameter (base->mean_branch_length, rate, zero, &a->options.mean_branch_length);
   }
   for (size_t i = 0; i < w->nodes; ++i) {
     w->edges[i] = 0;
@@ -187,7 +190,7 @@ scale_edges (calculation *a, const crpx_likelihood_options *base, double rate)
       crpx_status s = crpx_tree_branch_length (a->tree, (crpx_node_id)i, &v);
       if (s != CRPX_OK) return s;
     }
-    crpx_status s = scale_parameter (v, rate, &w->edges[i]);
+    crpx_status s = scale_parameter (v, rate, zero, &w->edges[i]);
     if (s != CRPX_OK) return s;
   }
   a->options.edge_values = w->edges;
@@ -469,6 +472,9 @@ run (const crpx_tree *tree, const crpx_character_data *data, const crpx_site_cat
   double log_sum = -INFINITY;
   for (size_t c = 0; c < count; ++c) {
     const crpx_site_category *q = categories + c;
+    /* A common law already determines every edge, so scaling the tree
+       would silently discard the requested category rate. */
+    if (q->model && crpx_private_grid_constant (q->model) && q->rate != 1) return CRPX_ERROR_UNSUPPORTED;
     if (!q->model || crpx_substitution_model_states (q->model) != k || !(q->rate > 0) || !isfinite (q->rate) ||
         !(q->weight > 0) || !isfinite (q->weight))
       return CRPX_ERROR_INVALID_ARGUMENT;

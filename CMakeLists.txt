@@ -52,7 +52,7 @@ set(curupixa_phylogenetics_sources
   src/tree.c src/rooting.c src/quartet_distance.c src/tanglegram.c src/tanglegram_rogues.c
   src/dtl.c src/alignment.c src/nexus_common.c src/gff3_format.c src/parsimony.c src/upgma.c
   src/newick_space.c src/spr_distance.c src/ancestry_index.c src/splitset_distances.c src/character_data.c
-  src/character_analysis.c src/substitution_model.c src/sequence_models.c src/indel_process.c src/site_models.c src/likelihood.c src/likelihood_kernel_internal.c
+  src/character_analysis.c src/substitution_model.c src/sequence_models.c src/indel_process.c src/site_models.c src/length_grid.c src/transition_grid.c src/likelihood.c src/likelihood_kernel_internal.c
   src/continuous_traits.c src/reconstruction.c src/sequence_io.c src/dna.c src/minimum_evolution.c src/kmerhash.c src/sequence_hash.c src/topology_distance.c
   src/topology_randomise.c src/clock.c src/particle_weights.c src/tip_correspondence.c src/stochastic_mapping.c
   src/sampling.c src/tree_comparison.c src/triplet_distance.c src/phylogenetic_regression.c src/trait_association.c
@@ -85,7 +85,7 @@ if(CURUPIXA_BUILD_PHYLOGENETICS)
     include/curupixa/gff3_format.h include/curupixa/parsimony.h include/curupixa/reconciliation.h
     include/curupixa/upgma.h include/curupixa/newick_space.h include/curupixa/splitset_distances.h
     include/curupixa/spr_distance.h include/curupixa/ancestry_index.h include/curupixa/taxon_map.h
-    include/curupixa/character_data.h include/curupixa/character_analysis.h include/curupixa/substitution_model.h include/curupixa/sequence_models.h include/curupixa/site_models.h
+    include/curupixa/character_data.h include/curupixa/character_analysis.h include/curupixa/substitution_model.h include/curupixa/sequence_models.h include/curupixa/site_models.h include/curupixa/length_grid.h
     include/curupixa/likelihood.h include/curupixa/continuous_traits.h include/curupixa/reconstruction.h
     include/curupixa/clock.h include/curupixa/molecular_clock.h include/curupixa/particle_weights.h
     include/curupixa/tip_correspondence.h include/curupixa/stochastic_mapping.h include/curupixa/sampling.h
@@ -283,7 +283,7 @@ if(CURUPIXA_BUILD_TESTS)
   find_package(Threads REQUIRED)
   foreach(test_name tree_lengths taxon_scores rooting core tree tree_edit rootedness tree_summary tree_representatives agreement_reference rootedness_phylo summary_review tree_distribution runtime concurrency statistics probability hashing rng_hash graph assignment kmedoids sequence_hash topology topology_proposal alignment
       gff3 phylogenetics svd clustering algorithms
-      character_analysis substitution_model site_models sequence_models state_models likelihood likelihood_prepared likelihood_session continuous_traits reconstruction tree_extensions tree_allocation
+      character_analysis substitution_model site_models length_grid sequence_models state_models likelihood likelihood_prepared likelihood_session continuous_traits reconstruction tree_extensions tree_allocation
       spr reconciliation quartet tanglegram dtl ccp inference tree_search paralog_quartets comparative tree_priors asr_sampling clocks)
     if(NOT CURUPIXA_BUILD_GENE_SPECIES AND test_name MATCHES "^(algorithms|phylogenetics|spr|reconciliation|paralog_quartets)$")
       continue()

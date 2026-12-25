@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MIT */
-/* Check the two matrix functions against analytic values and independent identities. */
+/* Check the matrix functions against analytic values and independent identities. */
 #include "ctmc.h"
 #include <assert.h>
 #include <float.h>
@@ -38,6 +38,77 @@ check_binary (void)
           double y = tr ? -expected[j] + 2 * expected[2 + j] : -expected[2 * j] + 2 * expected[2 * j + 1];
           assert (fabs (v[j] - y) < 1e-13);
         }
+      }
+    }
+  }
+  crpx_ctmc_free (m);
+}
+
+/* A two-state chain has one nonconstant mode with decay rate five. The
+   gamma Laplace transform yields all four entries, even at extreme shapes. */
+static void
+check_gamma (void)
+{
+  const double q[] = {-2, 2, 3, -3};
+  const double shapes[] = {.001, .25, 1, 1.5, 2, 5, 21.5, 1e12, 1e100};
+  const double means[] = {0, 1e-12, .1, 1, 30, 1e5, 1e100};
+  crpx_ctmc *m;
+  OK (crpx_ctmc_new (2, q, &m));
+  double p[4], exponential[4];
+  for (size_t i = 0; i < sizeof (shapes) / sizeof (*shapes); ++i) {
+    double shape = shapes[i];
+    for (size_t j = 0; j < sizeof (means) / sizeof (*means); ++j) {
+      double mean = means[j], loss = -expm1 (-shape * log1p (5 * mean / shape));
+      double expected[] = {1 - .4 * loss, .4 * loss, .6 * loss, 1 - .6 * loss};
+      OK (crpx_ctmc_transition_gamma (m, mean, shape, p, 4));
+      for (size_t k = 0; k < 4; ++k) assert (fabs (p[k] - expected[k]) <= 1e-12 * expected[k]);
+      if (shape == 1) {
+        OK (crpx_ctmc_transition (m, mean, true, exponential, 4));
+        assert (!memcmp (p, exponential, sizeof p));
+      }
+    }
+  }
+  assert (crpx_ctmc_transition_gamma (m, -1, .1, p, 4) == CRPX_ERROR_INVALID_ARGUMENT);
+  assert (crpx_ctmc_transition_gamma (m, 1, 0, p, 4) == CRPX_ERROR_INVALID_ARGUMENT);
+  assert (crpx_ctmc_transition_gamma (m, 1, NAN, p, 4) == CRPX_ERROR_INVALID_ARGUMENT);
+  assert (crpx_ctmc_transition_gamma (m, 1, 1, p, 3) == CRPX_ERROR_OUT_OF_RANGE);
+  assert (crpx_ctmc_transition_gamma (m, DBL_MAX, .1, p, 4) == CRPX_ERROR_OVERFLOW);
+  crpx_ctmc_free (m);
+}
+
+/* Below the absorbing boundary of a one-way chain the number of jumps
+   equals the state. Direct negative-binomial probabilities test nonreversible
+   generators with repeated eigenvalues and many successive rare transitions. */
+static void
+check_gamma_paths (void)
+{
+  enum { n = 36 };
+  double q[n * n] = {0}, p[n * n];
+  for (size_t i = 0; i < n - 1; ++i) {
+    q[i * n + i] = -1;
+    q[i * n + i + 1] = 1;
+  }
+  crpx_ctmc *m;
+  OK (crpx_ctmc_new (n, q, &m));
+  const double shapes[] = {.1, 2, 3.5, 11};
+  const double scales[] = {.00001, .5, 2.5, 10, 1e3};
+  for (size_t i = 0; i < sizeof (shapes) / sizeof (*shapes); ++i) {
+    double shape = shapes[i];
+    for (size_t j = 0; j < sizeof (scales) / sizeof (*scales); ++j) {
+      double scale = scales[j], probability = exp (-shape * log1p (scale));
+      OK (crpx_ctmc_transition_gamma (m, scale * shape, shape, p, n * n));
+      for (size_t h = 0; h < n - 1; ++h) {
+        assert (fabs (p[h] / probability - 1) < 1e-11);
+        probability *= ((shape + h) / (h + 1)) * (scale / (1 + scale));
+      }
+      for (size_t h = 0; h < n; ++h) {
+        double sum = 0;
+        for (size_t k = 0; k < n; ++k) {
+          double value = p[h * n + k];
+          assert (k < h ? value == 0 : value > 0);
+          sum += value;
+        }
+        assert (fabs (sum - 1) < 1e-13);
       }
     }
   }
@@ -89,6 +160,17 @@ check_matrix (size_t n, const double *q)
       assert (error <= cutoff * (transpose ? (n + 1) * .5 : 1) + 1e-14);
     }
   }
+  /* Independent gamma durations with a common scale add their shapes. */
+  double c[64];
+  OK (crpx_ctmc_transition_gamma (m, .8, .4, a, n * n));
+  OK (crpx_ctmc_transition_gamma (m, 3.2, 1.6, b, n * n));
+  OK (crpx_ctmc_transition_gamma (m, 4, 2, c, n * n));
+  for (size_t i = 0; i < n; ++i)
+    for (size_t j = 0; j < n; ++j) {
+      double value = 0;
+      for (size_t k = 0; k < n; ++k) value += a[i * n + k] * b[k * n + j];
+      assert (fabs (value - c[i * n + j]) < 1e-13);
+    }
   crpx_ctmc_free (m);
 }
 
@@ -222,6 +304,8 @@ main (void)
 {
   check_invalid ();
   check_binary ();
+  check_gamma ();
+  check_gamma_paths ();
   check_limit ();
   /* A one-way ring has no short cut to the previous state. Test the
      geometric series against direct elimination, including its tiny tail. */

@@ -18,7 +18,7 @@ phylogenetics_headers = $(top_srcdir)/include/curupixa/rooting.h $(top_srcdir)/i
   $(top_srcdir)/include/curupixa/newick_space.h $(top_srcdir)/include/curupixa/splitset_distances.h \
   $(top_srcdir)/include/curupixa/spr_distance.h $(top_srcdir)/include/curupixa/ancestry_index.h \
   $(top_srcdir)/include/curupixa/character_data.h $(top_srcdir)/include/curupixa/character_analysis.h \
-  $(top_srcdir)/include/curupixa/substitution_model.h $(top_srcdir)/include/curupixa/sequence_models.h $(top_srcdir)/include/curupixa/site_models.h $(top_srcdir)/include/curupixa/likelihood.h \
+  $(top_srcdir)/include/curupixa/substitution_model.h $(top_srcdir)/include/curupixa/sequence_models.h $(top_srcdir)/include/curupixa/site_models.h $(top_srcdir)/include/curupixa/length_grid.h $(top_srcdir)/include/curupixa/likelihood.h \
   $(top_srcdir)/include/curupixa/continuous_traits.h $(top_srcdir)/include/curupixa/reconstruction.h \
   $(top_srcdir)/include/curupixa/quartet_distance.h $(top_srcdir)/include/curupixa/tanglegram.h \
   $(top_srcdir)/include/curupixa/dtl.h $(top_srcdir)/include/curupixa/phylogenetics.h \
@@ -29,7 +29,7 @@ phylogenetics_headers = $(top_srcdir)/include/curupixa/rooting.h $(top_srcdir)/i
   $(top_srcdir)/include/curupixa/tip_correspondence.h
 phylogenetics_sources = rooting.c tree.c sequence_io.c dna.c minimum_evolution.c kmerhash.c sequence_hash.c \
   topology_distance.c topology_randomise.c alignment.c nexus_common.c gff3_format.c parsimony.c upgma.c newick_space.c \
-  splitset_distances.c spr_distance.c ancestry_index.c character_data.c character_analysis.c substitution_model.c sequence_models.c indel_process.c site_models.c \
+  splitset_distances.c spr_distance.c ancestry_index.c character_data.c character_analysis.c substitution_model.c sequence_models.c indel_process.c site_models.c length_grid.c transition_grid.c \
   likelihood.c likelihood_kernel_internal.c continuous_traits.c reconstruction.c quartet_distance.c tanglegram.c tanglegram_rogues.c dtl.c \
   clock.c particle_weights.c sampling.c tree_comparison.c triplet_distance.c phylogenetic_regression.c \
   trait_association.c stochastic_mapping.c tip_correspondence.c

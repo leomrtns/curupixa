@@ -245,20 +245,21 @@ pattern_score (likelihood_access *a, crpx_node_id root)
   return score == -INFINITY ? score : score + *partial_scale (a, root);
 }
 
-/* Reversible stationary marginals obey the pulley principle. Joint ancestral maxima and arbitrary directed rates do not. An exponential
-   integral over two artificial-root edges also differs from one integral over their unsplit edge, so callers must select the existing
-   collapsed-root parameterisation explicitly. */
+/* Only reversible stationary marginals obey the pulley principle here.
+   Integration and grid approximation may change the transition when splitting
+   an edge. Use one kernel for the whole biological edge. */
 static crpx_status
 check_root_interpretation (const crpx_tree *tree, const crpx_substitution_model *model,
                            const crpx_likelihood_options *options, bool joint)
 {
+  if (model->grid && options->branch_mode != CRPX_BRANCH_FIXED) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
   if (crpx_tree_is_rooted (tree)) return CRPX_OK;
   if (joint || !crpx_substitution_model_is_reversible (model)) {
     crpx_diagnostic_message (CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__,
                              "This directed or joint-state likelihood requires an explicitly rooted tree");
     return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
   }
-  if (options->branch_mode == CRPX_BRANCH_SITEWISE_EXPONENTIAL && !options->collapse_binary_root) {
+  if ((model->grid || options->branch_mode == CRPX_BRANCH_SITEWISE_EXPONENTIAL) && !options->collapse_binary_root) {
     crpx_node_id first = crpx_tree_first_child (tree, crpx_tree_root (tree));
     crpx_node_id second = first == CRPX_NODE_NONE ? CRPX_NODE_NONE : crpx_tree_next_sibling (tree, first);
     if (second != CRPX_NODE_NONE && crpx_tree_next_sibling (tree, second) == CRPX_NODE_NONE)
@@ -292,7 +293,8 @@ check_models (const crpx_tree *tree, const crpx_branch_models *models, bool coll
     crpx_node_id a = crpx_tree_first_child (tree, root);
     crpx_node_id b = a == CRPX_NODE_NONE ? CRPX_NODE_NONE : crpx_tree_next_sibling (tree, a);
     if (b != CRPX_NODE_NONE && crpx_tree_next_sibling (tree, b) == CRPX_NODE_NONE &&
-        crpx_branch_model_at (models, a) != crpx_branch_model_at (models, b))
+        (crpx_branch_model_at (models, a) != crpx_branch_model_at (models, b) ||
+         (!collapse && crpx_branch_model_at (models, a)->grid)))
       return CRPX_ERROR_UNSUPPORTED;
   }
   return CRPX_OK;
@@ -308,6 +310,31 @@ cache_matrix (const crpx_substitution_model *m, size_t patterns, crpx_branch_mod
   if (mode == CRPX_BRANCH_FIXED_LOG) return false;
   if (crpx_ctmc_nonzeros (m->process) <= 2 * (m->states - 1)) return false;
   return (mode == CRPX_BRANCH_SITEWISE_EXPONENTIAL && patterns > 1) || patterns > m->states;
+}
+
+/* Resolve edge parameters once for both ordinary and incremental pruning.
+   A storage half-edge must stay an exact identity even when a table maps
+   biological zero to a positive length or integrates out all edge lengths. */
+static crpx_status
+prepare_edge (const crpx_tree *tree, const crpx_substitution_model *model, const crpx_likelihood_options *o,
+              crpx_node_id node, crpx_node_id first, crpx_node_id second, crpx_log_kernel *kernel, double *matrix)
+{
+  if (node == second && model->grid) {
+    memset (kernel, 0, sizeof (*kernel));
+    return CRPX_OK;
+  }
+  double value;
+  if (model->grid && crpx_private_grid_constant (model)) value = 0;
+  else if (node == first) value = o->root_edge_value;
+  else if (node == second) value = 0;
+  else if (o->edge_values) value = o->edge_values[node];
+  else if (o->branch_mode == CRPX_BRANCH_SITEWISE_EXPONENTIAL) value = o->mean_branch_length;
+  else {
+    crpx_status status = crpx_tree_branch_length (tree, node, &value);
+    if (status != CRPX_OK) return status;
+  }
+  if (!isfinite (value) || value < 0) return CRPX_ERROR_INVALID_ARGUMENT;
+  return crpx_private_likelihood_prepare_kernel (model, value, o->branch_mode, kernel, matrix);
 }
 
 static crpx_status
@@ -399,23 +426,13 @@ evaluate_core (const crpx_tree *tree, const crpx_character_data *data, const crp
   }
   double *next_matrix = w->matrices;
   for (size_t node = 0; node < nodes; ++node) if (node != root) {
-    double value;
-    if (node == first) value = o->root_edge_value;
-    else if (node == second) value = 0;
-    else if (o->edge_values) value = o->edge_values[node];
-    else if (o->branch_mode == CRPX_BRANCH_SITEWISE_EXPONENTIAL) value = o->mean_branch_length;
-    else {
-      status = crpx_tree_branch_length (tree, (crpx_node_id)node, &value);
-      if (status != CRPX_OK) goto done;
-    }
-    if (!isfinite (value) || value < 0) { status = CRPX_ERROR_INVALID_ARGUMENT; goto done; }
     const crpx_substitution_model *edge = crpx_branch_model_at (models, node);
     double *matrix = NULL;
     if (cached && cache_matrix (edge, patterns, o->branch_mode, joint)) {
       matrix = next_matrix;
       next_matrix += states * states;
     }
-    status = crpx_private_likelihood_prepare_kernel (edge, value, o->branch_mode, kernels + node, matrix);
+    status = prepare_edge (tree, edge, o, (crpx_node_id)node, first, second, kernels + node, matrix);
     if (status) goto done;
   }
   status = reserve (&w->partials, &w->partial_capacity, blocks * nodes * states);
@@ -570,9 +587,9 @@ crpx_private_likelihood_evaluate_joint (const crpx_tree *tree, const crpx_charac
 /* Optional sessions keep numerical state separate from the canonical tree. Felsenstein's node contraction depends only on child partials,
    incoming child kernels and observations. Changed local dependencies therefore invalidate their upward closure; all other accepted
    partials remain mathematically valid. Each node selects one of two O(patterns*states) slots. A trial writes the other slot only for dirty
-   nodes, and commit flips those selectors. Reject needs no partial copy. Complete kernels and root weights are compared by value, not by
-   model pointer or mutable option-array identity. Two banks and dependency metadata are allocated only when incremental evaluation is
-   enabled. */
+   nodes, and commit flips those selectors. Reject needs no partial copy. Compare generator kernels and root weights by value.
+   For table kernels the session holds a reference, allowing direct grid entry comparison. Only incremental sessions allocate
+   two banks and dependency metadata. */
 struct crpx_likelihood_session {
   crpx_tree *tree;
   const crpx_character_data *data;
@@ -585,6 +602,7 @@ struct crpx_likelihood_session {
   size_t nodes, states, recomputed;
   uint64_t accepted_revision, trial_revision;
   bool incremental, accepted, pending, trial_valid;
+  crpx_transition_grid *accepted_grid, *trial_grid;
   bool accepted_hky, accepted_rates, trial_hky, trial_rates, accepted_process, trial_process;
 };
 
@@ -608,6 +626,8 @@ crpx_likelihood_session_free (crpx_likelihood_session *session)
   free (session->next);
   free (session->selected);
   free (session->dirty);
+  crpx_private_grid_free (session->accepted_grid);
+  crpx_private_grid_free (session->trial_grid);
   free (session);
 }
 
@@ -734,6 +754,9 @@ promote_session (crpx_likelihood_session *s)
       s->bank[0]->matrix_capacity = s->bank[1]->matrix_capacity;
       s->bank[1]->matrix_capacity = capacity;
     }
+    crpx_private_grid_free (s->accepted_grid);
+    s->accepted_grid = s->trial_grid;
+    s->trial_grid = NULL;
     s->accepted_process = s->trial_process;
     s->accepted_hky = s->trial_hky;
     s->accepted_rates = s->trial_rates;
@@ -767,6 +790,8 @@ crpx_likelihood_session_reject (crpx_likelihood_session *s)
   } else if (s->incremental && crpx_tree_revision (s->tree) != s->accepted_revision)
     status = CRPX_ERROR_INVALID_ARGUMENT;
   if (status == CRPX_OK) {
+    crpx_private_grid_free (s->trial_grid);
+    s->trial_grid = NULL;
     s->accepted_revision = crpx_tree_revision (s->tree);
     s->pending = false;
     s->trial_valid = false;
@@ -827,6 +852,9 @@ prepare_session_kernels (crpx_likelihood_session *s, const crpx_substitution_mod
   bool global = !s->accepted || s->accepted_hky != model->hky || s->accepted_rates != (model->rates != NULL) ||
                 memcmp (s->bank[0]->log_pi, s->bank[1]->log_pi, s->states * sizeof (double));
   global |= s->accepted_process != (model->process != NULL);
+  /* A retained immutable table rules out stale hits on allocator address reuse.
+     Compare the particular selected matrices below when the table is unchanged. */
+  global |= s->accepted_grid != model->grid;
   if (model->process) {
     size_t count = s->states * s->states;
     crpx_status status = reserve (&s->bank[1]->matrices, &s->bank[1]->matrix_capacity, count);
@@ -839,19 +867,9 @@ prepare_session_kernels (crpx_likelihood_session *s, const crpx_substitution_mod
     crpx_node_id child = crpx_tree_first_child (s->tree, (crpx_node_id)node);
     if ((child == CRPX_NODE_NONE) != (s->tip_index[node] != SIZE_MAX)) return CRPX_ERROR_INVALID_ARGUMENT;
     crpx_log_kernel kernel;
-    memset (&kernel, 0, sizeof kernel);
-    if (node != root) {
-      double value;
-      if (node == first) value = o->root_edge_value;
-      else if (node == second) value = 0;
-      else if (o->edge_values) value = o->edge_values[node];
-      else if (o->branch_mode == CRPX_BRANCH_SITEWISE_EXPONENTIAL) value = o->mean_branch_length;
-      else {
-        crpx_status status = crpx_tree_branch_length (s->tree, (crpx_node_id)node, &value);
-        if (status != CRPX_OK) return status;
-      }
-      if (!isfinite (value) || value < 0) return CRPX_ERROR_INVALID_ARGUMENT;
-      crpx_status status = crpx_private_likelihood_prepare_kernel (model, value, o->branch_mode, &kernel, NULL);
+    if (node == root) memset (&kernel, 0, sizeof kernel);
+    else {
+      crpx_status status = prepare_edge (s->tree, model, o, (crpx_node_id)node, first, second, &kernel, NULL);
       if (status) return status;
     }
     unsigned int slot = s->selected[node];
@@ -923,7 +941,9 @@ crpx_likelihood_session_evaluate (crpx_likelihood_session *s, const crpx_substit
       }
       if (status == CRPX_OK && (isnan (total) || total > DBL_MAX || (isfinite (total) && total < -DBL_MAX)))
         status = CRPX_ERROR_OVERFLOW;
+      if (status == CRPX_OK) status = crpx_private_grid_retain (model->grid);
       if (status == CRPX_OK) {
+        s->trial_grid = model->grid;
         value = (double)total;
         s->recomputed = 0;
         for (size_t node = 0; node < s->nodes; node++) s->recomputed += s->dirty[node] != 0;

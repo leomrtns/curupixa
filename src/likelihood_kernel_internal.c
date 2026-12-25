@@ -4,6 +4,7 @@
 /* Internal transition and projection calculations shared by likelihood and ancestral reconstruction. */
 #include "likelihood_kernel_internal.h"
 #include <math.h>
+#include <float.h>
 #include <string.h>
 
 double
@@ -20,6 +21,10 @@ crpx_private_likelihood_prepare_kernel (const crpx_substitution_model *m, double
 {
   /* Canonical unused fields permit content-based, lifetime-safe session comparisons. */
   memset (k, 0, sizeof *k);
+  if (m->grid) {
+    if (mode != CRPX_BRANCH_FIXED) return CRPX_ERROR_UNSUPPORTED;
+    return crpx_private_grid_lookup (m->grid, t, &k->dense, &k->factor);
+  }
   if (m->process) {
     k->time = t;
     k->mode = mode;
@@ -125,10 +130,92 @@ project_process (const crpx_substitution_model *m, const crpx_log_kernel *k, boo
   return CRPX_OK;
 }
 
+/* Grid kernels share ordinary matrices. A NULL matrix here is the exact
+   identity on the unused half of a collapsed storage root. */
+static inline double
+grid_entry (const crpx_log_kernel *k, size_t n, size_t i, size_t j)
+{
+  if (!k->dense) return i == j ? 1 : 0;
+  size_t index = i * n + j;
+  double v = k->dense[index];
+  return k->factor ? (1 - k->factor) * v + k->factor * k->dense[n * n + index] : v;
+}
+
+/* Contiguous row updates and a single scale per vector make table reuse
+   inexpensive. Fall back to log summation for extreme observation weights. */
+static void
+project_grid (const crpx_log_kernel *k, size_t n, bool transpose, const double *input, double *out)
+{
+  double largest = -INFINITY;
+  size_t support = 0, selected = 0;
+  for (size_t i = 0; i < n; ++i)
+    if (input[i] != -INFINITY) {
+      if (input[i] > largest) largest = input[i];
+      selected = i;
+      ++support;
+    }
+  if (!k->dense || largest == -INFINITY) {
+    memcpy (out, input, n * sizeof (*out));
+    return;
+  }
+  /* An unambiguous observation selects one column. Avoid scanning the
+     other K-1 columns, particularly for codons and large ordered traits. */
+  if (support == 1) {
+    for (size_t i = 0; i < n; ++i) {
+      double p = transpose ? grid_entry (k, n, selected, i) : grid_entry (k, n, i, selected);
+      out[i] = p ? largest + log (p) : -INFINITY;
+    }
+    return;
+  }
+  double x[CRPX_CTMC_MAX_STATES];
+  bool wide = false;
+  for (size_t i = 0; i < n; ++i) {
+    double log_value = input[i] - largest;
+    if (log_value < -600 && isfinite (log_value)) wide = true;
+    x[i] = exp (log_value);
+    out[i] = 0;
+  }
+  if (!wide) {
+    for (size_t i = 0; i < n; ++i) {
+      const double *p = k->dense + i * n;
+      if (transpose) {
+        if (!x[i]) continue;
+        if (!k->factor)
+          for (size_t j = 0; j < n; ++j) out[j] += x[i] * p[j];
+        else
+          for (size_t j = 0; j < n; ++j) out[j] += x[i] * ((1 - k->factor) * p[j] + k->factor * p[n * n + j]);
+      } else {
+        double sum = 0;
+        if (!k->factor)
+          for (size_t j = 0; j < n; ++j) sum += x[j] * p[j];
+        else
+          for (size_t j = 0; j < n; ++j) sum += x[j] * ((1 - k->factor) * p[j] + k->factor * p[n * n + j]);
+        out[i] = sum;
+      }
+    }
+  }
+  for (size_t i = 0; i < n; ++i) {
+    if (!wide && out[i] >= DBL_MIN) out[i] = largest + log (out[i]);
+    else {
+      double sum = -INFINITY;
+      for (size_t j = 0; j < n; ++j)
+        if (input[j] != -INFINITY) {
+          double p = transpose ? grid_entry (k, n, j, i) : grid_entry (k, n, i, j);
+          if (p) sum = crpx_private_likelihood_log_add (sum, input[j] + log (p));
+        }
+      out[i] = sum;
+    }
+  }
+}
+
 crpx_status
 crpx_private_likelihood_project (const crpx_substitution_model *m, const crpx_log_kernel *k, const double *child,
                                  const double *log_pi, double *out)
 {
+  if (m->grid) {
+    project_grid (k, m->states, false, child, out);
+    return CRPX_OK;
+  }
   if (m->process) return project_process (m, k, false, child, out);
   if (m->hky || m->rates) {
     for (size_t i = 0; i < 4; ++i) {
@@ -149,6 +236,10 @@ crpx_status
 crpx_private_likelihood_project_transpose (const crpx_substitution_model *m, const crpx_log_kernel *k,
                                            const double *parent, const double *log_pi, double *scratch, double *out)
 {
+  if (m->grid) {
+    project_grid (k, m->states, true, parent, out);
+    return CRPX_OK;
+  }
   if (m->process) return project_process (m, k, true, parent, out);
   if (m->rates) {
     for (size_t child = 0; child < 4; child++) {
@@ -169,6 +260,7 @@ double
 crpx_private_likelihood_log_transition (const crpx_substitution_model *model, const crpx_log_kernel *kernel,
                                         size_t parent, size_t child)
 {
+  if (model->grid) return log (grid_entry (kernel, model->states, parent, child));
   if (model->process) return kernel->dense[parent * model->states + child];
   if (model->hky || model->rates) return kernel->matrix[parent * 4 + child];
   double value = kernel->loss + log (model->pi[child]);
@@ -178,12 +270,14 @@ void
 crpx_private_likelihood_project_max (const crpx_substitution_model *model, const crpx_log_kernel *kernel,
                                      const double *child, double *out)
 { /* F81's rank-one off-diagonal part needs only the best two weighted states. */
-  if (model->hky || model->rates || model->process) {
+  if (model->grid || model->hky || model->rates || model->process) {
     const double *matrix = model->process ? kernel->dense : kernel->matrix;
     for (size_t parent = 0; parent < model->states; parent++) {
       out[parent] = -INFINITY;
       for (size_t state = 0; state < model->states; state++) {
-        double value = matrix[parent * model->states + state] + child[state];
+        double entry = model->grid ? log (grid_entry (kernel, model->states, parent, state))
+                                   : matrix[parent * model->states + state];
+        double value = entry + child[state];
         if (value > out[parent]) out[parent] = value;
       }
     }

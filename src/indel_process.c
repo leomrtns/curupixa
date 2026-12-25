@@ -188,7 +188,7 @@ evaluate_alignment (const crpx_tree *tree, const crpx_character_data *data, cons
     return CRPX_ERROR_INVALID_ARGUMENT;
   /* Detailed balance makes the stationary process invariant to the storage root
      on unrooted trees. The same stationary model applies to declared rooted trees. */
-  if (!crpx_substitution_model_is_reversible (model)) return CRPX_ERROR_UNSUPPORTED;
+  if (model->grid || !crpx_substitution_model_is_reversible (model)) return CRPX_ERROR_UNSUPPORTED;
   crpx_status status = prepare_workspace (w, tree, data, model->states);
   if (status) return status;
   double visible;

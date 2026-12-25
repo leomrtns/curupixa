@@ -62,6 +62,8 @@ For a mean-one gamma distribution use `crpx_site_categories_gamma(model, shape, 
 
 Each site draws its category once for the entire tree. Its rate multiplies the fixed edge lengths or the means of the independent sitewise exponential edge priors, including an explicitly collapsed root edge. Pass `NULL` options for fixed lengths from the tree. Every component follows the [likelihood conventions](characters.md#one-analysis-workspace-per-worker) for polytomies, missing lengths and root interpretation. Logically unrooted trees require all components to satisfy detailed balance with their own root frequencies. Integrating exponential lengths at a binary storage root of an unrooted tree requires explicit collapse.
 
+[Independent gamma lengths](characters.md#branch-length-grids-and-independent-gamma-lengths) allow a character's effective rate to vary from edge to edge. Combine them with a site category by supplying a gamma table of edge means. Each category scales the means before lookup, so the grid must cover the scaled range. A biological zero takes its positive replacement before scaling. For a common gamma law or a common discrete length mixture, set the category rate to one and specify the desired mean or distribution in the model itself.
+
 ## Conditioning on selection
 
 Filter entries describe the true tip states at collection. Set `exclude_constant[x] = 1` when a feature that has state $x$ at every tip was always omitted. Other entries must be zero.

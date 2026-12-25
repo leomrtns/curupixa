@@ -9,6 +9,7 @@
 #include <stdbool.h>
 #include "status.h"
 #include "ctmc.h"
+#include "length_grid.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -16,7 +17,7 @@ extern "C" {
 typedef struct crpx_substitution_model crpx_substitution_model;
 /* FIXED_LOG requests log-domain transitions for explicit generators during likelihood
    pruning, including reconstruction. It preserves the FIXED time convention. Ordinary
-   matrix/vector outputs remain probabilities in both fixed modes. */
+   matrix/vector outputs remain probabilities in both fixed modes. A table accepts only FIXED. */
 typedef enum { CRPX_BRANCH_FIXED, CRPX_BRANCH_SITEWISE_EXPONENTIAL, CRPX_BRANCH_FIXED_LOG } crpx_branch_mode;
 /* Poisson/F81/HKY are immutable reversible models. Lengths are expected substitutions per site: stationary mean exit rate is one (the one-
    state model is constant). Frequencies are positive finite weights, normalised on construction. Poisson/equal-rates supports any positive
@@ -62,14 +63,60 @@ crpx_status crpx_substitution_model_binary_pair (const double rates[8], const do
 /* GTR, exchangeabilities ordered AC,AG,AT,CG,CT,GT. Positive weights and frequencies are normalised; stationary mean exit rate is one. */
 crpx_status crpx_substitution_model_gtr (const double frequencies[4], const double exchangeabilities[6],
                                          crpx_substitution_model **out);
+/* Average exp(TQ) for a gamma duration with supplied mean >= 0 and shape > 0.
+   Zero mean is the mathematical identity here. Returns an ordinary row-major
+   matrix of states^2 doubles. Accepts a generator model, including HKY and F81. */
+crpx_status crpx_substitution_model_transition_gamma (const crpx_substitution_model *model, double mean, double shape,
+                                                      double *matrix, size_t capacity);
+
+/* Immutable, reusable transition tables. Use the returned model with the ordinary
+   likelihood, reconstruction, branch override and session APIs in CRPX_BRANCH_FIXED
+   mode. Each constructor copies inputs and sets *out=NULL on error. The base must
+   be a generator model. Release the base and result independently with
+   crpx_substitution_model_free(). The table stores one K-by-K probability matrix
+   per point (K <= CRPX_CTMC_MAX_STATES), shared across edges and evaluations.
+   A table defines transitions, not a generator for stochastic bridges or derivatives. */
+typedef enum { CRPX_LENGTH_EXACT, CRPX_LENGTH_NEAREST, CRPX_LENGTH_INTERPOLATE } crpx_length_lookup;
+/* Points must increase strictly after mapping zero to the supplied positive proxy
+   (usually CRPX_LENGTH_FLOOR). Apply the same replacement to input lengths. EXACT
+   requires a match. NEAREST selects the closer endpoint in length units (ties go
+   down, outside lengths use the closest end). INTERPOLATE mixes adjacent matrices
+   linearly and rejects extrapolation. Lookup costs O(log count). */
+crpx_status crpx_substitution_model_grid (const crpx_substitution_model *base, const double *points, size_t count,
+                                          crpx_length_lookup lookup, double zero, crpx_substitution_model **out);
+/* Each length is the mean of a gamma law. Draws are independent across branches
+   AND characters. Use this for edge-specific means, including means from tree lengths. */
+crpx_status crpx_substitution_model_gamma_grid (const crpx_substitution_model *base, const double *means, size_t count,
+                                                double shape, crpx_length_lookup lookup, double zero,
+                                                crpx_substitution_model **out);
+/* One common gamma law on every edge, independent per edge and character.
+   The supplied mean (zero maps to CRPX_LENGTH_FLOOR) replaces tree lengths.
+   As for length_mixture, no edge lengths are needed. */
+crpx_status crpx_substitution_model_gamma (const crpx_substitution_model *base, double mean, double shape,
+                                           crpx_substitution_model **out);
+/* Average a grid's matrices with count finite nonnegative weights of positive total.
+   Every edge and character independently draws from this common distribution.
+   No table is retained by the result beyond the single averaged matrix. */
+crpx_status crpx_substitution_model_length_mixture (const crpx_substitution_model *grid, const double *weights,
+                                                    size_t count, crpx_substitution_model **out);
+/* Borrow the sorted grid until model destruction. Returns NULL and count zero for a
+   common law or an ordinary generator. Storage includes all owned arrays and the
+   model itself, excluding allocator overhead. Returns zero bytes for a non-table. */
+const double *crpx_substitution_model_grid_points (const crpx_substitution_model *model, size_t *count);
+size_t crpx_substitution_model_grid_storage_size (const crpx_substitution_model *model);
+/* Borrow a single row-major matrix in grid order. Index zero selects the sole
+   transition for a common law. Returns NULL for invalid inputs. */
+const double *crpx_substitution_model_grid_matrix (const crpx_substitution_model *model, size_t index);
+
 void crpx_substitution_model_free (crpx_substitution_model *model);
 size_t crpx_substitution_model_states (const crpx_substitution_model *model);
-/* True when the supplied root frequencies satisfy detailed balance with Q. This is the pulley-principle condition for root-independent
+/* True when the supplied root frequencies satisfy detailed balance with Q (the base Q for tables). This is the pulley-principle condition for root-independent
    marginal likelihood (Felsenstein, 1981). Numerical tolerance is 64*DBL_EPSILON. */
 bool crpx_substitution_model_is_reversible (const crpx_substitution_model *model);
 const double *crpx_substitution_model_frequencies (const crpx_substitution_model *model);
-/* Row-major P[parent_state][child_state]. parameter is a fixed length or the mean of an independent exponential prior; zero is the identity
-   in both modes. In exponential mode this averages a transition for one site, not a complete alignment with one shared random edge length.
+/* Row-major P[parent_state][child_state]. For generator models the parameter is a fixed length
+   or the mean of an independent exponential prior. Zero gives the identity. For tables pass FIXED
+   and a grid lookup length (any finite nonnegative placeholder for a common law). In exponential mode this averages a transition for one site, not a complete alignment with one shared random edge length.
    Output is committed on success. */
 crpx_status crpx_substitution_model_transition (const crpx_substitution_model *model, double parameter,
                                                 crpx_branch_mode mode, double *matrix, size_t capacity);
@@ -77,7 +124,10 @@ crpx_status crpx_substitution_model_transition (const crpx_substitution_model *m
    dense matrix. HKY uses a four-state analytic matrix. */
 crpx_status crpx_substitution_model_apply (const crpx_substitution_model *model, double parameter,
                                            crpx_branch_mode mode, const double *child, double *parent, size_t capacity);
-/* Generator Q for inspection/testing; row-major, negative diagonal. */
+/* Largest exit rate for adaptive grid construction. Returns NAN for NULL
+   or a table. Time O(states), no allocations. */
+double crpx_substitution_model_max_exit_rate (const crpx_substitution_model *model);
+/* Generator Q for inspection/testing, row-major, non-positive diagonal. Tables return UNSUPPORTED. */
 crpx_status crpx_substitution_model_generator (const crpx_substitution_model *model, double *matrix, size_t capacity);
 #ifdef __cplusplus
 }

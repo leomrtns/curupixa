@@ -51,7 +51,7 @@ The [character-analysis guide](characters.md#likelihood-and-parsimony) describes
 
 ### Marginal likelihood ASR
 
-`crpx_likelihood_reconstruct()` returns $P(X_v=s\mid\text{all tip observations})$ for every node, state and pattern. It combines downward subtree likelihoods with an upward message containing the root prior and observations outside that subtree. Downward partials alone provide a different conditional quantity at non-root nodes. The supplied root distribution, finite-state model, ambiguity weights, fixed versus sitewise-exponential edges and artificial binary-root collapse have exactly the same interpretation as `crpx_likelihood_evaluate()`. Root stems remain excluded. The function ignores the retention flag because reconstruction requires downward partials.
+`crpx_likelihood_reconstruct()` returns $P(X_v=s\mid\text{all tip observations})$ for every node, state and pattern. It combines downward subtree likelihoods with an upward message containing the root prior and observations outside that subtree. Downward partials alone provide a different conditional quantity at non-root nodes. The supplied root distribution, finite-state model, ambiguity weights, [fixed, discretised or independently integrated lengths](characters.md#branch-length-grids-and-independent-gamma-lengths) and artificial binary-root collapse have exactly the same interpretation as `crpx_likelihood_evaluate()`. Root stems remain excluded. The function ignores the retention flag because reconstruction requires downward partials.
 
 Poisson, F81 and HKY use detailed balance in the upward pass. Work per node and pattern is linear in the number of states for Poisson and F81. HKY uses a four-state analytic log kernel. For an arbitrary generator the upward pass applies the transposed transition. Use `crpx_likelihood_reconstruct_branches()` to specify [different processes on different branches](characters.md#branch-models-and-derivatives). For features evolving at different rates, [site mixtures](site-models.md) average node probabilities over the categories conditional on the observations.
 
@@ -90,7 +90,7 @@ Joint maxima require a logically rooted tree. Conditional draws follow the [marg
 
 For stochastic histories, first sample ancestral endpoints, then call `crpx_substitution_bridge_sample()` for each branch and pattern. It returns real change times and visited states, omitting virtual self transitions. With likelihood overrides or a collapsed root, use the effective branch parameters from that likelihood rather than the original stored lengths. Uniformisation truncation has an explicit conditional error bound. Choose a tolerance and a virtual-event limit; insufficient capacity or numerical accuracy returns `CRPX_ERROR_CONVERGENCE`, without a history. Rare endpoints can require a larger limit or looser tolerance.
 
-The bridge calculation requires a fixed length. If the likelihood integrated out that length, supply a conditional length draw before simulating the bridge. See [Hobolth and Stone (2009)](https://doi.org/10.1214/09-AOAS247).
+The bridge calculation requires a generator model and a fixed length. For a discrete distribution, sample the length conditional on both sampled endpoints using weights proportional to the prior weight times the corresponding transition probability. If the likelihood integrated out that length, supply a conditional length draw before simulating the bridge. See [Hobolth and Stone (2009)](https://doi.org/10.1214/09-AOAS247).
 
 ### Shared calculations
 
