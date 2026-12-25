@@ -2,7 +2,7 @@
 
 [Capability map](README.md) · [Phylogenetics](phylogenetics.md) · Include `<curupixa/phylogenetics.h>` and link `curupixa::phylogenetics`.
 
-Read an alignment for site patterns and distances, an annotation for genomic intervals, or [a byte sequence for indexing](files.md#substring-and-edit-distance). For trees in NEXUS use [newick_space.h](trees.md#newick-and-nexus).
+For large FASTA or FASTQ files, [read one record at a time](#streaming-records). Read a complete alignment for site patterns and distances, an annotation for genomic intervals, or [a byte sequence for indexing](files.md#substring-and-edit-distance). For trees in NEXUS use [newick_space.h](trees.md#newick-and-nexus).
 
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
@@ -12,13 +12,75 @@ Read an alignment for site patterns and distances, an annotation for genomic int
 | [Calculate DNA distances](#alignments) | [alignment.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/alignment.h) | `crpx_alignment_pairwise_distance()`, `crpx_alignment_distance_matrix()` |
 | [Proteins, codons and gaps](#sequence-models) · [Poisson indels](#poisson-indel-process) | [sequence_models.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/sequence_models.h) | `crpx_substitution_model_protein()`, `crpx_substitution_model_gy94()`, `crpx_alignment_gap_blocks()`, `crpx_poisson_indel_evaluate()` |
 | [Read GFF3 or compressed streams](#gff3-annotations-and-compressed-input) | [gff3_format.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/gff3_format.h), [file_compression.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/file_compression.h) | `crpx_gff3_read()`, `crpx_gff3_query()`, `crpx_file_open()` |
-| [Count k-mers and hash windows](#rolling-sequence-hashes) | [kmerhash.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/kmerhash.h), [rolling_hash.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/rolling_hash.h), [sequence_hash.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/sequence_hash.h) | `crpx_kmer_iterator_new()`, `crpx_rolling_hash_new()`, `crpx_sequence_hash_new()` |
+| [Enumerate k-mers and hash windows](#rolling-sequence-hashes) | [kmerhash.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/kmerhash.h), [rolling_hash.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/rolling_hash.h), [sequence_hash.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/sequence_hash.h) | `crpx_kmer_iterator_new()`, `crpx_rolling_hash_new()`, `crpx_sequence_hash_new()` |
+
+## Streaming records
+
+Open a [Core stream](files.md) in read mode. The reader borrows it exclusively and reuses storage proportional to the longest record. Copy fields before passing them to asynchronous workers. The independently implemented reader uses the buffered record approach of [Heng Li’s kseq.h](https://github.com/attractivechaos/klib/blob/master/kseq.h). The parser accepts wrapped sequences and wrapped printable FASTQ qualities, including lines beginning with @ or +. Blank lines, missing identifiers, empty sequences and mismatched quality lengths give `CRPX_ERROR_PARSE`. FASTA records have a `NULL` quality pointer. Stop reading after any error. Free the reader before closing the stream. Reading takes linear time in the input size.
+
+```c
+#include <curupixa/phylogenetics.h>
+
+crpx_status count_bases (crpx_file *input, size_t *total)
+{
+  crpx_sequence_reader *reader;
+  crpx_sequence_record record;
+  crpx_status s = crpx_sequence_reader_new (input, &reader);
+  if (s) return s;
+  *total = 0;
+  while ((s = crpx_sequence_reader_next (reader, &record)) == CRPX_OK) {
+    /* Each view expires on the next call. */
+    if (record.length > SIZE_MAX - *total) { s = CRPX_ERROR_OVERFLOW; break; }
+    *total += record.length;
+  }
+  crpx_sequence_reader_free (reader);
+  return s == CRPX_ERROR_NOT_FOUND ? CRPX_OK : s;
+}
+```
+
+## IUPAC comparison and translation
+
+DNA ambiguity codes specify sets of permitted bases according to the International Union of Pure and Applied Chemistry (IUPAC). For four-state DNA likelihood and parsimony, obtain a mask for each symbol with `crpx_dna_state_mask()`. N, X, ? and gaps allow all four bases there. For explicit absence use [gap observations](#gap-observations). The proportion of differences and the Jukes–Cantor (JC69) and Kimura two-parameter (K2P) distances exclude ambiguous pairs. Exact k-mer and DNA rolling windows restart after ambiguity. The general polynomial byte hash and split-rotation sequence hash use different recurrences from the historical biomcmc-lib salted rotation. Rebuild stored hashes when changing algorithms.
+
+`crpx_dna_compare()` compares two equal-length sequences in linear time. Letter case is immaterial and U is equivalent to T. For an ambiguity such as R (A or G) compared with A, the mismatch depends on the policy.
+
+| Policy | Mismatch rule for permitted sets $A,B$ | R against A |
+| --- | --- | --- |
+| `CRPX_DNA_EXACT` | Count one when the two sets differ | 1 |
+| `CRPX_DNA_COMPATIBLE` | Count one when the sets are disjoint | 0 |
+| `CRPX_DNA_DELETE_AMBIGUOUS` | Skip sites with multiple possibilities in either row | Omitted |
+| `CRPX_DNA_FRACTIONAL` | Compute the expected mismatch under independent uniform choices from each set, $1-\frac{\lvert A\cap B\rvert}{\lvert A\rvert\lvert B\rvert}$. | 0.5 |
+
+A site is skipped if either sequence has a question mark there. A gap also excludes that site unless `gaps_as_state` is true. If `exceeded` is true, `differences` and `compared` describe only the sites visited before stopping. For packed unambiguous words use `crpx_dna_packed_distance()` to count differing two-bit pairs in a machine word.
+
+Use `crpx_dna_compare_batch()` for a single reference against $q$ equal-length rows. Supply $q$ scores in input order and an optional status per row. With `INFINITY` as the bound, the integer policies accumulate counts over the entire row. A finite bound preserves the exact prefix up to and including the first excess difference. A malformed symbol beyond that prefix remains unread. Each row takes at most $O(L)$ work and constant scratch for $L$ sites. The [batch scheduler](parallelism.md) groups short rows.
+
+For repeated scans, `crpx_dna_queries_new()` copies $q$ aligned rows of length $L$ and partitions sites by equality of masks in $O(qL)$ time and space. Share this index read-only. Each `crpx_dna_queries_compare()` call writes $q$ caller-owned scores, evaluating shared columns once and $v$ variable columns per row in $O(L+q(v+1))$ time. With a finite stopping bound, shared columns are compared first, so a partial count may cover different sites from a left-to-right scan. Release the index with `crpx_dna_queries_free()`.
+
+```c
+#include <curupixa/phylogenetics.h>
+#include <string.h>
+
+int main (void)
+{
+  /* GCN encodes alanine for every third base. Reserve room for a terminator. */
+  char peptide[4];
+  crpx_status s = crpx_dna_translate ("ATGGCNTAA", 9, 0, false, NULL, peptide);
+  return s != CRPX_OK || strcmp (peptide, "MA*") != 0;
+}
+```
+
+Use `crpx_dna_reverse_complement()` with a separate buffer of `length+1` bytes. For `crpx_dna_translate()` reserve `length/3 + 1` bytes using integer division. Choose either strand and a frame from 0 to 2 counted from its 5′ end. Translation omits an incomplete final codon. Gaps and question marks are invalid. A codon with several possible products yields X. Supply a 64-character TCAG-ordered table to change genetic code. Translation takes linear time and constant scratch space.
+
+For a spliced coding sequence (CDS) pass the indices of its segments in transcription order to `crpx_gff3_cds_new()`. Select one transcript using the Parent attributes. Provide embedded or attached sequence data. The function checks intervals, strand and phases, trims the initial phase and keeps bases completing codons at later junctions. Free the joined coding sequence with `free()`.
 
 ## Alignments
 
-`crpx_alignment_read(path, true, &alignment)` reads FASTA or a NEXUS DNA, RNA or nucleotide matrix. The parser accepts labelled interleaved rows and sequential rows. Use `crpx_alignment_new()` for arrays of names and sequences. Check `crpx_alignment_is_aligned()` before treating records as columns. Use `crpx_alignment_find_taxon()` to find the row by name. Alignment-owned names and sequences last until `crpx_alignment_free()`. Export with `crpx_alignment_write_fasta()`.
+Use `crpx_alignment_read(path, true, &alignment)` for FASTA or a NEXUS DNA, RNA or nucleotide matrix. For text already in memory use `crpx_alignment_from_text()`. The NEXUS parser accepts labelled interleaved rows and sequential rows. To start with arrays of unique names and sequences, call `crpx_alignment_new()`.
 
-With compaction enabled, `crpx_alignment_site_patterns()` maps original sites to repeated patterns. `crpx_alignment_pattern_weights()` gives their multiplicities. For [likelihood](characters.md), `crpx_character_data_from_alignment_dna()` converts DNA ambiguity into observation weights. For pairwise distances only positions at which both symbols are unambiguous A, C, G, T or U count. Repeated patterns count with their multiplicities.
+With the compaction argument set to `true`, all rows must have equal length. Use `false` to accept FASTA records of different lengths. Check `crpx_alignment_is_aligned()` before treating records as columns. Use `crpx_alignment_find_taxon()` to find a row by name. Names and sequences belong to the alignment until `crpx_alignment_free()`. Export with `crpx_alignment_write_fasta()`.
+
+With compaction enabled, `crpx_alignment_site_patterns()` maps each original column to a distinct pattern of symbols across taxa. `crpx_alignment_pattern_weights()` gives their multiplicities. For [likelihood](characters.md), `crpx_character_data_from_alignment_dna()` converts DNA ambiguity into observation weights. For pairwise distances only positions at which both symbols are unambiguous A, C, G, T or U count. Repeated patterns count with their multiplicities.
 
 ```c
 #include <curupixa/phylogenetics.h>
@@ -35,30 +97,30 @@ crpx_status sequence_difference (double *distance, size_t *used)
 }
 ```
 
-Choose `CRPX_DISTANCE_P` for the proportion $p$ of differences, `CRPX_DISTANCE_JC69` for $-3\log(1-4p/3)/4$, or `CRPX_DISTANCE_K2P` for $-\log(1-2P-Q)/2-\log(1-2Q)/4$ with transition and transversion fractions $P,Q$. Saturation gives positive infinity on a successful pair query. An empty comparison returns `CRPX_ERROR_NOT_FOUND`. The packed matrix represents both cases by NaN. Resolve these entries before [distance-based reconstruction](distances.md#distance-based-construction).
+For comparable positions, a transition exchanges A with G or C with T. Other substitutions are transversions. Choose `CRPX_DISTANCE_P` for the proportion $p$ of differences, `CRPX_DISTANCE_JC69` for $-3\log(1-4p/3)/4$, or `CRPX_DISTANCE_K2P` for $-\log(1-2P-Q)/2-\log(1-2Q)/4$ with transition and transversion fractions $P,Q$. Saturation gives positive infinity on a successful pair query. An empty comparison returns `CRPX_ERROR_NOT_FOUND`. In the packed matrix from `crpx_alignment_distance_matrix()` both cases give `NaN`. Free the matrix with `crpx_distance_matrix_free()`. Resolve these entries before [distance-based reconstruction](distances.md#distance-based-construction).
 
 ### NEXUS metadata and compatibility flags
 
-The `_with_options()` readers take an explicit mask. A zero mask disables both options. `CRPX_ALIGNMENT_CAPTURE_CHARSETS` retains contiguous intervals from `SETS` or `ASSUMPTIONS` blocks in file order. `CRPX_ALIGNMENT_ALLOW_MISSING_GAP` accepts historical `MISSING=-` input. Combine flags when both behaviours are needed. Unsupported disjoint or stepped intervals return `CRPX_ERROR_UNSUPPORTED`, while malformed coordinates return `CRPX_ERROR_PARSE`. [Alignment interface](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/alignment.h)
+To retain named groups of sites or accept older NEXUS conventions, pass a combination of flags to the `_with_options()` readers. A zero mask disables both options. `CRPX_ALIGNMENT_CAPTURE_CHARSETS` retains contiguous intervals from `SETS` or `ASSUMPTIONS` blocks in file order. `CRPX_ALIGNMENT_ALLOW_MISSING_GAP` accepts historical `MISSING=-` input. Combine flags when both behaviours are needed. Unsupported disjoint or stepped intervals return `CRPX_ERROR_UNSUPPORTED`, while malformed coordinates return `CRPX_ERROR_PARSE`. [Alignment interface](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/alignment.h)
 
 ```c
 #include <curupixa/alignment.h>
 
-int main(void)
+int main (void)
 {
   const char *text = "#NEXUS\nBEGIN DATA;\nDIMENSIONS NTAX=2 NCHAR=4;\n"
                      "FORMAT DATATYPE=DNA;\nMATRIX\na ACGT\nb TGCA\n;\nEND;\n"
                      "BEGIN SETS;\nCHARSET first = 1-2;\nEND;\n";
   /* Capture the named interval alongside the compacted site patterns. */
   crpx_alignment *alignment = NULL;
-  crpx_status status = crpx_alignment_from_text_with_options(
+  crpx_status status = crpx_alignment_from_text_with_options (
     text, true, CRPX_ALIGNMENT_CAPTURE_CHARSETS, &alignment);
-  if (status == CRPX_OK && crpx_alignment_charset_count(alignment)) {
+  if (status == CRPX_OK && crpx_alignment_charset_count (alignment)) {
     const char *name = NULL;
     size_t start = 0, end = 0;
-    status = crpx_alignment_charset(alignment, 0, &name, &start, &end);
+    status = crpx_alignment_charset (alignment, 0, &name, &start, &end);
   }
-  crpx_alignment_free(alignment);
+  crpx_alignment_free (alignment);
   return status == CRPX_OK ? 0 : 1;
 }
 ```
@@ -69,13 +131,13 @@ int main(void)
 | `crpx_alignment_charset_count()` | Count declarations, with zero for a null alignment or disabled capture. |
 | `crpx_alignment_charset()` | Borrow a name and zero-based half-open `[start,end)` interval. Output pointers are required and stay unchanged on failure. A single site has `end=start+1`. |
 
-`crpx_nexus_strip_comments()` removes nested comments from text and preserves newlines, quoted labels and doubled apostrophes. It returns an owned string or a parse offset for unmatched brackets or quotes. Tree readers interpret rooting annotations before discarding comments.
+`crpx_nexus_strip_comments()` removes nested comments from text and preserves newlines, quoted labels and doubled apostrophes. Release the returned string with `free()`. For unmatched brackets or quotes, inspect the parse offset on failure. Tree readers interpret rooting annotations before discarding comments.
 
 The example retains `first` with `[0,2)`, corresponding to NEXUS's inclusive one-based sites 1–2. Coordinates index original sites even when equal columns share a compact pattern. Names and intervals last until the alignment is freed. Capture preserves sequence data, pattern ordering and DNA ambiguity masks. [NEXUS, Maddison, Swofford and Maddison (1997)](https://doi.org/10.1093/sysbio/46.4.590)
 
 ## Sequence models
 
-[sequence_models.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/sequence_models.h) converts equal-length rows into discrete characters for [likelihood and parsimony](characters.md) or [ancestral reconstruction](traits.md). Choose how to interpret one column or group of columns.
+Use [sequence_models.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/sequence_models.h) to convert equal-length rows into discrete characters for [likelihood and parsimony](characters.md) or [ancestral reconstruction](traits.md). Choose how to interpret one column or group of columns.
 
 | Observation | Constructor | Interpretation |
 | --- | --- | --- |
@@ -90,7 +152,7 @@ The constructors copy the observations. With `compact=true` identical observatio
 
 ### Protein matrices
 
-`crpx_substitution_model_protein(matrix, frequencies, &model)` uses the published stationary frequencies when `frequencies` is `NULL`. To change composition, supply 20 positive weights in `CRPX_PROTEIN_ALPHABET` order, `ARNDCQEGHILKMFPSTWYV`. The same order identifies reconstructed states. B permits D or N, Z permits E or Q, J permits I or L, and X, `?` and `-` permit any residue. Other symbols, including a stop, give `CRPX_ERROR_PARSE`.
+First convert the alignment with `crpx_character_data_from_alignment_protein()`. Then match the substitution process to the same alphabet. `crpx_substitution_model_protein(matrix, frequencies, &model)` uses the published stationary frequencies when `frequencies` is `NULL`. To change composition, supply 20 positive weights in `CRPX_PROTEIN_ALPHABET` order, `ARNDCQEGHILKMFPSTWYV`. The same order identifies reconstructed states. B permits D or N, Z permits E or Q, J permits I or L, and X, `?` and `-` permit any residue. Other symbols, including a stop, give `CRPX_ERROR_PARSE`.
 
 The model uses symmetric exchangeabilities $r_{ij}$ with off-diagonal rates $Q_{ij}=c\,r_{ij}\pi_j$. The normalisation $-\sum_i\pi_i Q_{ii}=1$ puts lengths in expected substitutions per residue. For fixed lengths, reversible substitution models support rooted and unrooted trees, including multifurcations. This example obtains the probability of alanine at a specified internal node on a rooted tree.
 
@@ -141,7 +203,7 @@ For reproducibility, the numerical estimates use the precision of the [IQ-TREE r
 
 ### Codon model
 
-`crpx_character_data_from_alignment_codons()` reads complete triplets from the first column. `crpx_codon_state(i)` returns a borrowed triplet for $i=0,\ldots,60$ in TCAG order under the standard code, skipping TAA, TAG and TGA. Other indices return `NULL`. U denotes T. Each IUPAC ambiguity or `?` expands to compatible sense codons. For example, TGN permits TGT, TGC and TGG. A whole `---` is unknown. A partial gap or triplet permitting only stops gives `CRPX_ERROR_PARSE`. A row length indivisible by three gives `CRPX_ERROR_INVALID_ARGUMENT`.
+A codon represents three consecutive aligned nucleotides. `crpx_character_data_from_alignment_codons()` reads complete triplets from the first column. `crpx_codon_state(i)` returns a borrowed triplet for $i=0,\ldots,60$ in TCAG order under the standard code, skipping TAA, TAG and TGA. Other indices return `NULL`. U denotes T. Each IUPAC ambiguity code or `?` expands to compatible sense codons. For example, TGN permits TGT, TGC and TGG. A whole `---` is unknown. A partial gap or triplet permitting only stops gives `CRPX_ERROR_PARSE`. A row length indivisible by three gives `CRPX_ERROR_INVALID_ARGUMENT`.
 
 For `crpx_substitution_model_gy94(kappa, omega, frequencies, &model)` provide positive transition multiplier $\kappa$, non-negative nonsynonymous multiplier $\omega$, and 61 positive codon weights or `NULL` for equal frequencies. Among the 526 directed single-nucleotide changes, the rate is proportional to the target codon frequency multiplied by $\kappa$ for a transition and by $\omega$ for an amino acid change. Both factors can apply. Other instantaneous changes have rate zero. The mean rate is one change per codon. This [Goldman and Yang (1994)](https://doi.org/10.1093/oxfordjournals.molbev.a040153) variant uses a common nonsynonymous multiplier across amino acid pairs. At $\omega=0$, amino acid classes become disconnected. Protein and codon models each require $O(K^2)$ construction time and space.
 
@@ -190,13 +252,13 @@ crpx_status gap_runs (crpx_character_data **out)
 }
 ```
 
-These counts describe the observed alignment. Inferring deletion direction or event counts requires additional assumptions. [Simmons and Ochoterena (2000)](https://doi.org/10.1093/sysbio/49.2.369) discuss how gap boundaries affect the interpretation of indels as characters. Selecting intervals from the observed gaps enriches the sample for indels. For a likelihood of prespecified regions, supply those regions directly. Combining gap counts with a fifth state for the same columns can count the same evidence twice.
+These counts describe the observed alignment. Inferring deletion direction or event counts requires additional assumptions. [Simmons and Ochoterena (2000)](https://doi.org/10.1093/sysbio/49.2.369) discuss how gap boundaries affect the interpretation of indels as characters. Selecting intervals from the observed gaps enriches the sample for insertions and deletions (indels). For a likelihood of prespecified regions, supply those regions directly. Combining gap counts with a fifth state for the same columns can count the same evidence twice.
 
 ### Poisson indel process
 
-`crpx_poisson_indel_evaluate()` scores a fixed alignment under the [Poisson indel process of Bouchard-Côté and Jordan (2013)](https://doi.org/10.1073/pnas.1220450110). It integrates over origins and deletions of individual characters. Insertions have a constant rate $\lambda$ per lineage. Each present character disappears at rate $\mu$. Both rates must be positive and finite in the time units of the substitution generator. The mean sequence length at stationarity is $\lambda/\mu$. The [TKF91 process](https://doi.org/10.1007/BF02193625) instead makes the total insertion rate depend on sequence length. Both describe single-character events. For linked gap stretches see [gap observations](#gap-observations).
+`crpx_poisson_indel_evaluate()` scores a fixed alignment under the [Poisson indel process of Bouchard-Côté and Jordan (2013)](https://doi.org/10.1073/pnas.1220450110). It integrates over origins and deletions of individual characters. Insertions have a constant rate $\lambda$ per lineage. Each present character disappears at rate $\mu$. Both rates must be positive and finite in the time units of the substitution generator. The mean sequence length at stationarity is $\lambda/\mu$. The [Thorne–Kishino–Felsenstein process (TKF91)](https://doi.org/10.1007/BF02193625) instead makes the total insertion rate depend on sequence length. Both describe single-character events. For linked gap stretches see [gap observations](#gap-observations).
 
-Use a stationary reversible model on $K$ present states with $K+1$ observation states, reserving the last for absence. In the final column below, unknown observations permit both presence and absence.
+Use a stationary reversible substitution generator on $K$ present states with $K+1$ observation states, reserving the last for absence. Transition tables give `CRPX_ERROR_UNSUPPORTED`. In the final column below, unknown observations permit both presence and absence.
 
 | Observations | Substitution model | Known presence, unknown identity | Absence | Unknown |
 | --- | --- | --- | --- | --- |
@@ -242,35 +304,58 @@ $$
 \log \mathcal L=-M-\log(L!)+\sum_p w_p\log I_p.
 $$
 
-The implementation uses log space and counts compulsory presences to exclude impossible origins. Pruning visits each node once per distinct pattern and makes one substitution projection per edge. The second pass sums origins. For $V$ nodes, scratch occupies $O(VK)$ plus the substitution kernel's own storage. Tests check the two-tip formula, ambiguous tip weights and zero-length edges. For two symbols and three tips, the probabilities of all 26 visible single-column alignments sum to $M e^{-M}$. Moving the root from the trifurcation onto an edge preserves each probability.
+The calculation uses log probabilities. An origin is impossible if any tip outside its subtree requires the character to be present. Pruning visits each node once per distinct pattern and makes one substitution projection per edge. The second pass sums origins. For $V$ nodes, scratch occupies $O(VK)$ plus the substitution kernel's own storage. Tests check the two-tip formula, ambiguous tip weights and zero-length edges. For two symbols and three tips, the probabilities of all 26 visible single-column alignments sum to $M e^{-M}$. Moving the root from the trifurcation onto an edge preserves each probability.
 
 ## GFF3 annotations and compressed input
 
-Read with `crpx_gff3_read()` and visit `crpx_gff3_feature_count()` features using `crpx_gff3_feature_at()`. For example, find `ID` with `crpx_gff3_find_attribute()`, then call `crpx_gff3_attribute_value_count()` and `crpx_gff3_attribute_value()`. `crpx_gff3_sequence()` retrieves an associated sequence by identifier. Attach external sequences with `crpx_gff3_set_sequences()` or parse an in-memory document with `crpx_gff3_from_text()`. Export with `crpx_gff3_write()` and release with `crpx_gff3_free()`.
+A General Feature Format version 3 (GFF3) document describes features such as genes and coding sequences on named sequences. Read it with `crpx_gff3_read()` and visit `crpx_gff3_feature_count()` features using `crpx_gff3_feature_at()`. For example, find `ID` with `crpx_gff3_find_attribute()`, then call `crpx_gff3_attribute_value_count()` and `crpx_gff3_attribute_value()`. `crpx_gff3_sequence()` retrieves an associated sequence by identifier. Attach external sequences with `crpx_gff3_set_sequences()` or parse an in-memory document with `crpx_gff3_from_text()`. Export with `crpx_gff3_write()` and release with `crpx_gff3_free()`.
 
 The parsed annotation object owns the records. Each feature view remains valid until the object is freed. The reader converts GFF3 one-based closed coordinates to zero-based half-open intervals, so a feature written as `1..10` has `start=0,end=10`. All overlap queries use that convention and include nested and overlapping features. Comma-separated attribute values remain distinct from percent-escaped commas within one value.
 
-The writer preserves comments and unknown directives in the annotation section; embedded FASTA is normalised by the alignment parser. External FASTA attachment copies data and links the exact first identifier in each description to the decoded sequence identifier. Duplicate first identifiers fail without replacing the existing sequences.
+The writer preserves comments and unknown directives in the annotation section. The alignment parser normalises embedded FASTA records. External FASTA attachment copies data and links the exact first identifier in each description to the decoded sequence identifier. Duplicate first identifiers fail without replacing the existing sequences.
 
-The parser follows the [Sequence Ontology GFF3 format specification](https://github.com/The-Sequence-Ontology/Specifications/blob/master/gff3.md) for field syntax, escaping, strands, phases and sequence regions. It requires `##gff-version 3` and a phase for `CDS`. The parser retains `Target` and `Gap` as attributes. Validate the ontology and parent graph separately if your analysis relies on them. `%00` returns `UNSUPPORTED` because public strings are NUL-terminated. Features crossing a circular origin may extend beyond a declared sequence region, as permitted by GFF3. `crpx_gff3_query()` scans the feature array, including overlapping intervals.
+The parser follows the [Sequence Ontology GFF3 format specification](https://github.com/The-Sequence-Ontology/Specifications/blob/master/gff3.md) for field syntax, escaping, strands, phases and sequence regions. It requires `##gff-version 3` and a phase for coding sequences (`CDS`). The phase gives the number of bases before the first complete codon starts, measured from the feature's 5′ end in the direction of translation. The parser retains `Target` and `Gap` as attributes. Validate the ontology and parent graph separately if your analysis relies on them. An encoded zero byte (`%00`) gives `CRPX_ERROR_UNSUPPORTED` because public strings are NUL-terminated. Features crossing a circular origin may extend beyond a declared sequence region, as permitted by GFF3. `crpx_gff3_query()` scans the feature array, including overlapping intervals.
+
+The following query looks for genes overlapping the last base of a feature occupying sites 1 to 10.
+
+```c
+#include <curupixa/phylogenetics.h>
+#include <stdio.h>
+
+int main (void)
+{
+  const char *text = "##gff-version 3\n"
+                     "chr1\t.\tgene\t1\t10\t.\t+\t.\tID=g1\n";
+  crpx_gff3 *doc = NULL;
+  size_t hit, count;
+  crpx_status s = crpx_gff3_from_text (text, &doc);
+  /* Site 10 is [9,10) in the zero-based query. Expect one hit at index 0. */
+  if (!s) s = crpx_gff3_query (doc, "chr1", 9, 10, "gene", &hit, 1, &count);
+  if (!s && count) printf ("First overlapping feature %zu\n", hit);
+  crpx_gff3_free (doc);
+  return s != CRPX_OK;
+}
+```
+
+For larger inputs, read the required capacity from `count` on `CRPX_ERROR_OUT_OF_RANGE`, then repeat the query with sufficient space. To enumerate declared sequence regions, use `crpx_gff3_region_count()` and `crpx_gff3_region_at()`. Visit attributes by index with `crpx_gff3_attribute_count()` and `crpx_gff3_attribute_key()`. Borrow the embedded alignment with `crpx_gff3_sequences()`. Use `crpx_gff3_to_text()` for in-memory export.
 
 For raw or compressed input see [Core file streams](files.md#compressed-streams). The same stream interface underlies the biological readers.
 
 ## Rolling sequence hashes
 
-`kmerhash.h` provides an exact two-bit canonical DNA iterator for `k=1..32`. Each step returns the original sequence position, forward and reverse-complement encodings, the canonical encoding, orientation and a seeded final hash. A/C/G/T/U are case-insensitive; other bytes break the contiguous window. The iterator borrows the input sequence and never joins bases across an ambiguous character or gap. For longer windows use `crpx_sequence_hash_new()` and compare original strings to resolve hash collisions.
+A k-mer is a stretch of $k$ consecutive symbols. To treat a DNA k-mer and its reverse complement as the same word, use `kmerhash.h` with $1\le k\le32$. Encode each base in two bits and choose the smaller of the two strand encodings as the canonical value. Each step returns the original sequence position, forward and reverse-complement encodings, the canonical encoding, orientation and a seeded final hash. A, C, G, T and U are case-insensitive. Other bytes interrupt the window. The iterator borrows the input sequence and never joins bases across an ambiguous character or gap. For longer windows use `crpx_sequence_hash_new()` and compare original strings to resolve hash collisions.
 
 For arbitrary bytes, use the [Core rolling hash](files.md#sliding-windows).
 
-Create each iterator with `crpx_rolling_hash_new()` or `crpx_kmer_iterator_new()`. Advance with `crpx_rolling_hash_next()` or `crpx_kmer_iterator_next()` until `CRPX_ERROR_NOT_FOUND`. To reuse the iterator on another sequence, call `crpx_rolling_hash_reset()` or `crpx_kmer_iterator_reset()`.
+Create each iterator with `crpx_rolling_hash_new()` or `crpx_kmer_iterator_new()`. Load the first sequence and each subsequent one with `crpx_rolling_hash_reset()` or `crpx_kmer_iterator_reset()`. Advance with `crpx_rolling_hash_next()` or `crpx_kmer_iterator_next()` until `CRPX_ERROR_NOT_FOUND`. Finish with `crpx_rolling_hash_free()` or `crpx_kmer_iterator_free()`.
 
 ### Split-rotation alternative
 
-The `crpx_sequence_hash_*` functions use the 33/31-bit split rotation of [ntHash2 (Kazemi et al., 2022)](https://doi.org/10.1093/bioinformatics/btac564). Rotating the two subwords separately increases the rotation period from 64 to 1023. The initial window costs $O(k)$ and later valid windows $O(1)$, with fixed-size tables. These remain finite 64-bit hashes with possible collisions; applications requiring exact identities should compare the underlying words when hashes match.
+The `crpx_sequence_hash_*` functions use the 33/31-bit split rotation of [ntHash2 (Kazemi et al., 2022)](https://doi.org/10.1093/bioinformatics/btac564). Rotating the two subwords separately increases the rotation period from 64 to 1023. The initial window costs $O(k)$ and later valid windows $O(1)$, with fixed-size tables. The 64-bit hashes can collide. For exact identities, compare the underlying words when hashes match.
 
-Choose `CRPX_HASH_DNA`, `CRPX_HASH_PROTEIN` or `CRPX_HASH_BYTES` at construction. DNA accepts A/C/G/T/U in either case, treats U as T and breaks a window at any other byte. It updates forward and reverse-complement hashes together; their sum is invariant to strand orientation. The returned orientation flag records which strand hash is smaller, with ties assigned to forward. DNA windows can exceed 32 bases, whereas `kmerhash.h` retains its exact two-bit encoding for $k\leq32$.
+Choose `CRPX_HASH_DNA`, `CRPX_HASH_PROTEIN` or `CRPX_HASH_BYTES` at construction. DNA accepts A/C/G/T/U in either case, treats U as T and breaks a window at any other byte. It updates forward and reverse-complement hashes together. Their sum is invariant to strand orientation. The returned orientation flag records which strand hash is smaller, with ties assigned to forward. DNA windows can exceed 32 bases, whereas `kmerhash.h` retains its exact two-bit encoding for $k\leq32$.
 
-Protein mode maps ASCII letters to 26 case-insensitive codes. Other bytes, including gaps and stops, break the window. Byte mode accepts all 256 values literally, including zero. `crpx_sequence_hash_set_map` can define a reduced alphabet: equal codes share a symbol-table entry, and code 256 breaks the window. This allows protein grouping without embedding a particular biological scoring scheme. DNA maps retain the four complementary codes `0..3`; the complement is `3-code`.
+Protein mode maps ASCII letters to 26 case-insensitive codes. Other bytes, including gaps and stops, break the window. Byte mode accepts all 256 values literally, including zero. To group symbols into a smaller alphabet, pass a code per byte to `crpx_sequence_hash_set_map()`. Equal codes identify the same symbol. Code 256 interrupts the window. This allows protein grouping without embedding a particular biological scoring scheme. DNA maps retain the four complementary codes `0..3`. The complement is `3-code`.
 
 The iterator borrows the input. Keep it unchanged until reset or destruction and give each worker its own iterator. `next` returns `CRPX_ERROR_NOT_FOUND` at exhaustion and leaves the supplied result unchanged. All positions refer to the original byte sequence, including positions after an invalid character.
 
@@ -298,13 +383,13 @@ crpx_status count_windows (const char *sequence, size_t size, size_t *out)
 }
 ```
 
-With DNA seed zero, the DNA iterator uses ntHash 2.4.0's original base constants and canonical sums. Other seeds and alphabets use Curupixa's reproducible SplitMix-derived symbol tables; those outputs have their own format. Protein mode uses the split-rotation recurrence and the selected alphabet map. [aaHash (Wong et al., 2023)](https://doi.org/10.1093/bioadv/vbad162) is a related protein-specific method.
+With DNA seed zero, the DNA iterator uses ntHash 2.4.0's original base constants and canonical sums. Other seeds and alphabets use Curupixá's reproducible SplitMix-derived symbol tables. Those outputs have their own format. Protein mode uses the split-rotation recurrence and the selected alphabet map. [aaHash (Wong et al., 2023)](https://doi.org/10.1093/bioadv/vbad162) is a related protein-specific method.
 
 ### Provenance and checks
 
-The one-step rotations and DNA constants follow the MIT-licensed [ntHash source](https://github.com/bcgsc/ntHash), commit `c26bd4572a19de81e30d55042dbd33c1fd21d4b6`. Its notice is retained in `LICENSES/ntHash-MIT.txt` and installed with the library. The arbitrary-distance rotation, iterator, maps and protein/byte interfaces were written for Curupixa.
+The one-step rotations and DNA constants follow the MIT-licensed [ntHash source](https://github.com/bcgsc/ntHash), commit `c26bd4572a19de81e30d55042dbd33c1fd21d4b6`. Its notice is retained in `LICENSES/ntHash-MIT.txt` and installed with the library. The arbitrary-distance rotation, iterator, maps and protein/byte interfaces were written for Curupixá.
 
-Tests compare incremental updates with freshly initialised windows for all three alphabets, reverse-complement invariance, invalid-character gaps and reduced alphabets. Window lengths include 1, 2, 31–33, 64–65 and 1023–1024. A separate local comparison compiled the original ntHash implementation and checked 75,591 DNA hash values for tested lengths 3..2050. The ntHash API crashed at length one in that comparison; lengths one and two were checked from the recurrence and Curupixa's direct-window tests instead.
+Tests compare incremental updates with freshly initialised windows for all three alphabets, reverse-complement invariance, invalid-character gaps and reduced alphabets. Window lengths include 1, 2, 31–33, 64–65 and 1023–1024. A separate local comparison compiled the original ntHash implementation and checked 75,591 DNA hash values for tested lengths 3..2050. The ntHash API crashed at length one in that comparison. Lengths one and two were checked from the recurrence and Curupixá's direct-window tests instead.
 
 ## References
 
@@ -312,57 +397,5 @@ Tests compare incremental updates with freshly initialised windows for all three
 - [Kimura (1980)](https://doi.org/10.1007/BF01731581). Separate transition and transversion corrections.
 - [Maddison, Swofford and Maddison (1997)](https://doi.org/10.1093/sysbio/46.4.590). NEXUS format.
 - [File formats and sequence indexing](references.md). Format specifications, method sources and attributions.
-
-## Streaming records
-
-Open a [Core stream](files.md) in read mode. The reader borrows it exclusively and reuses storage proportional to the longest record. Copy fields before passing them to asynchronous workers. The independently implemented reader uses the buffered record approach of [Heng Li’s kseq.h](https://github.com/attractivechaos/klib/blob/master/kseq.h). The parser accepts wrapped sequences and wrapped printable FASTQ qualities, including lines beginning with @ or +. Blank lines, missing identifiers, empty sequences and mismatched quality lengths give PARSE. FASTA records have a NULL quality. Reading takes linear time in the input size.
-
-```c
-#include <curupixa/phylogenetics.h>
-
-crpx_status count_bases (crpx_file *input, size_t *total)
-{
-  crpx_sequence_reader *reader;
-  crpx_sequence_record record;
-  crpx_status s = crpx_sequence_reader_new (input, &reader);
-  if (s) return s;
-  *total = 0;
-  while ((s = crpx_sequence_reader_next (reader, &record)) == CRPX_OK) {
-    /* Each view expires on the next call. */
-    if (record.length > SIZE_MAX - *total) { s = CRPX_ERROR_OVERFLOW; break; }
-    *total += record.length;
-  }
-  crpx_sequence_reader_free (reader);
-  return s == CRPX_ERROR_NOT_FOUND ? CRPX_OK : s;
-}
-```
-
-## IUPAC comparison and translation
-
-Four-state DNA likelihood and parsimony expand IUPAC sets using `crpx_dna_state_mask()`. N, X, ? and gaps allow all four bases there. For explicit absence use [gap observations](#gap-observations). Conventional p, JC69 and K2P distances delete ambiguous pairs. Exact k-mer and DNA rolling windows restart after ambiguity. The general polynomial byte hash and split-rotation sequence hash use different recurrences from the historical biomcmc-lib salted rotation. Rebuild stored hashes when changing algorithms.
-
-`crpx_dna_compare()` counts mismatches and comparable sites in linear time. EXACT compares masks, COMPATIBLE tests disjointness, DELETE_AMBIGUOUS omits multi-base symbols and FRACTIONAL adds $1-|A\cap B|/(|A||B|)$ per site. Thus R against A contributes 1, 0, no observation or 0.5 respectively. Gaps can form a fifth state. A question mark always skips the pair. A score exceeding the bound is partial. For packed unambiguous words use `crpx_dna_packed_distance()` to count differing two-bit pairs in a machine word.
-
-Use `crpx_dna_compare_batch()` for a single reference against $q$ equal-length rows. Supply $q$ scores in input order and an optional status per row. With `INFINITY` as the bound, the integer policies accumulate counts over the entire row. A finite bound preserves the exact prefix up to and including the first excess difference. A malformed symbol beyond that prefix remains unread. Each row takes at most $O(L)$ work and constant scratch for $L$ sites. The [batch scheduler](parallelism.md) groups short rows.
-
-For repeated scans, `crpx_dna_queries_new()` copies $q$ aligned rows of length $L$ and partitions sites by equality of masks in $O(qL)$ time and space. Share this index read-only. Each `crpx_dna_queries_compare()` call writes $q$ caller-owned scores, evaluating shared columns once and $v$ variable columns per row in $O(L+q(v+1))$ time. Release the index with `crpx_dna_queries_free()`.
-
-```c
-#include <curupixa/phylogenetics.h>
-#include <string.h>
-
-int main (void)
-{
-  /* GCN encodes alanine for every third base. Reserve room for a terminator. */
-  char peptide[4];
-  crpx_status s = crpx_dna_translate ("ATGGCNTAA", 9, 0, false, NULL, peptide);
-  return s != CRPX_OK || strcmp (peptide, "MA*") != 0;
-}
-```
-
-Use `crpx_dna_reverse_complement()` with a separate output buffer. Translation accepts either strand and a zero-based frame. A codon with several possible products yields X. Supply a 64-character TCAG-ordered table to change genetic code. Translation takes linear time and constant scratch space.
-
-For a spliced coding sequence pass CDS indices in transcription order to `crpx_gff3_cds_new()`. Select one transcript using the Parent attributes. Provide embedded or attached sequence data. The function checks intervals, strand and phases, trims the initial phase and keeps bases completing codons at later junctions. Free the joined coding sequence with `free()`.
-
 - [NCBI genetic codes](https://www.ncbi.nlm.nih.gov/Taxonomy/Utils/wprintgc.cgi) gives the standard and alternative translation tables.
 - [GFF3 specification](https://github.com/The-Sequence-Ontology/Specifications/blob/master/gff3.md) defines strand-relative CDS phase.

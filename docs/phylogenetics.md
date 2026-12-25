@@ -2,34 +2,34 @@
 
 [Capability map](README.md) · [First program](README.md#first-program)
 
-Include [`<curupixa/phylogenetics.h>`](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/phylogenetics.h) and link `curupixa::phylogenetics`. This component also includes [Core](core.md) and [Runtime](runtime.md).
+Include [`<curupixa/phylogenetics.h>`](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/phylogenetics.h) and link `curupixa::phylogenetics`. This gives access to tree operations, sequence data and evolutionary models as well as [Core](core.md) and [Runtime](runtime.md). Use `crpx_tree` for one tree or `crpx_tree_space` for a weighted sample.
 
 ## Tree structure and rearrangement
 
 | Topic | Methods |
 | --- | --- |
-| [Trees and collections](trees.md) | Newick, NEXUS, rooting declarations, validation, traversal, node IDs, weighted samples |
-| [Roots and branch lengths](rooting.md) | Rerooting, midpoint, minimum variance, MAD, normalisation, tip diversity loss, split means, OLS and NNLS |
-| [Sampling, tree moves and trial likelihoods](moves.md) | Random histories, resolution, NNI, SPR, proposal probabilities, rollback and incremental likelihood |
+| [Trees and collections](trees.md) | Read Newick or NEXUS, check rooting and branch lengths, visit nodes by ID and manage weighted samples. |
+| [Roots and branch lengths](rooting.md) | Place a root by midpoint, minimum variance or minimal ancestor deviation (MAD). Normalise lengths, measure diversity loss, average lengths by split or fit them by ordinary (OLS) or non-negative least squares (NNLS). |
+| [Sampling, tree moves and trial likelihoods](moves.md) | Generate histories, resolve polytomies, interchange neighbouring subtrees (NNI), prune and regraft (SPR), calculate proposal probabilities, undo moves and update likelihoods. |
 
 ## Comparison and summary
 
 | Topic | Methods |
 | --- | --- |
-| [Tree distances and reconstruction](distances.md) | RF, dSPR, assignment, branch scores, path and cophenetic distances (rooted and unrooted), triplets, quartets, single and complete linkage, UPGMA, NJ, BioNJ and balanced minimum evolution |
-| [Tanglegrams and rogue taxa](tanglegrams.md) | Order linked tips, count crossings, rank taxa and find minimum removals, including many-to-one maps |
-| [Taxon scores and diversity](taxon-scores.md) | Rank rogue taxa by distance or agreement, select diverse subsets, identify tied optima and measure successive diversity losses |
-| [Consensus and representative trees](summaries.md) | Extended consensus, empirical and CCD1 MAP, MCC, HIPSTR, quartet search, medoid distances, credible sets, MAST, KAST and MAPminer |
+| [Tree distances and reconstruction](distances.md) | Compare splits by Robinson–Foulds (RF), assignment or branch score. Compare paths, shared ancestry, triplets or quartets. Estimate subtree prune and regraft distance (dSPR). Build trees by single, complete or average linkage (UPGMA), neighbour joining (NJ and BioNJ) or balanced minimum evolution. |
+| [Tanglegrams and rogue taxa](tanglegrams.md) | Order tips on two trees to reduce crossings between linked tips. Rank taxa or find the fewest tips to remove, including for many-to-one matches. |
+| [Taxon scores and diversity](taxon-scores.md) | Identify taxa that contribute to disagreement, select diverse subsets, identify tied optima and measure successive diversity losses. |
+| [Consensus and representative trees](summaries.md) | Estimate an extended consensus, a high-credibility topology (MCC or HIPSTR), the most probable tree (empirical or CCD1 MAP) or a topology with high quartet agreement. Select medoids, construct credible sets, identify agreement subtrees (MAST and KAST) or prune taxa with MAPminer. |
 
 ## Data and models
 
 | Topic | Methods |
 | --- | --- |
-| [Sequences, annotations and files](sequences.md) | Streaming FASTA and FASTQ, NEXUS, GFF3, CDS extraction, translation, IUPAC comparisons, alignment distances, protein and codon models, gap blocks, the Poisson indel process, k-mers, rolling hashes and substring queries |
-| [Discrete character models](characters.md) | Nominal and ordered traits, copy counts, hidden classes, branch-specific rates, derivatives, [length grids and independent gamma lengths](characters.md#branch-length-grids-and-independent-gamma-lengths), site mixtures, ascertainment and parsimony |
-| [Ancestral states and comparative methods](traits.md) | ASR, stochastic mapping, univariate and multivariate Brownian models, OU, PIC, PGLS, logistic mixed models and trait association |
-| [Duplication, transfer and loss](dtl.md) | Costs, mappings, root search and partition function. [DL and ILS](gene_species.md) also use gene-to-species maps. |
+| [Sequences, annotations and files](sequences.md) | Read FASTA, FASTQ, NEXUS and GFF3. Extract and translate coding sequences, compare ambiguous bases (IUPAC) and alignments, score protein, codon and indel models or enumerate k-mers and calculate rolling hashes. |
+| [Discrete character models](characters.md) | Score nominal and ordered traits, copy counts and hidden classes by likelihood or parsimony. Calculate derivatives and specify branch rates, [length grids and independent gamma lengths](characters.md#branch-length-grids-and-independent-gamma-lengths), site mixtures and ascertainment corrections. |
+| [Ancestral states and comparative methods](traits.md) | Reconstruct ancestral states and sample histories. Fit Brownian motion, use Ornstein–Uhlenbeck covariances, calculate independent contrasts and study associations by phylogenetic regression or logistic mixed models. |
+| [Duplication, transfer and loss](dtl.md) | Map a gene family onto a species tree, choose a root and calculate event costs or a partition function. See [Gene and species trees](gene_species.md) for incomplete lineage sorting. |
 
-For [assignment, spanning trees and clustering](graphs.md), [files](files.md) or [hash tables and statistics](containers.md) use the Core interfaces included by this header.
+For [assignment, spanning trees and clustering](graphs.md), [files](files.md) or [hash tables](containers.md) use the Core interfaces included by this header.
 
 For time conversion and particle resampling, see [Dates and rates](priors.md#dates-rates-and-likelihood) and [Particle weights](priors.md#numerical-smc-primitives) in the inference guide. Both operations use `curupixa::phylogenetics`.

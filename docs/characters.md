@@ -4,6 +4,8 @@
 
 A site can be a morphological character, an ordered category, a count or a sequence position. Start with a feature-by-taxon matrix and one state alphabet. For features with different alphabets, score each group under its own model and add log likelihoods if the groups are independent. See [continuous traits](traits.md#continuous-traits) for measurements and [ancestral reconstruction](traits.md) for internal states.
 
+Likelihood measures how probable the observations are under a specified tree and model. Parsimony gives the minimum cost of state changes over all assignments to internal nodes. Both calculations work on trees with multifurcations. Use a rooted tree when the direction of change matters. On an unrooted tree the storage root is the node from which Curupixá traverses the tree. Its position need not represent an ancestor.
+
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
 | [Build observations](#constructing-data) | [character_data.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/character_data.h), [alignment.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/alignment.h) | `crpx_character_data_from_states()`, `crpx_character_data_from_alignment_dna()` |
@@ -13,14 +15,14 @@ A site can be a morphological character, an ordered category, a count or a seque
 | [Branch models and derivatives](#branch-models-and-derivatives) | [likelihood.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/likelihood.h), [reconstruction.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/reconstruction.h) | `crpx_likelihood_evaluate_branches()`, `crpx_likelihood_directions_new()` |
 | [Site mixtures and ascertainment](site-models.md) | [site_models.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/site_models.h) | `crpx_site_likelihood_evaluate()`, `crpx_site_likelihood_reconstruct()` |
 | [Proteins, codons and indels](sequences.md#sequence-models) | [sequence_models.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/sequence_models.h) | `crpx_substitution_model_protein()`, `crpx_poisson_indel_evaluate()` |
-| [HKY and F81](#models-and-statistical-assumptions) · [GTR and rates](#general-four-state-generators) | [substitution_model.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/substitution_model.h) | `crpx_substitution_model_hky()`, `crpx_substitution_model_gtr()` |
+| [Hasegawa–Kishino–Yano (HKY) and Felsenstein 1981 (F81)](#models-and-statistical-assumptions) · [General time-reversible (GTR) and directed models](#general-four-state-generators) | [substitution_model.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/substitution_model.h) | `crpx_substitution_model_hky()`, `crpx_substitution_model_gtr()` |
 | [Score parsimony](#parsimony-models) | [character_analysis.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/character_analysis.h), [parsimony.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/parsimony.h) | `crpx_character_analysis_parsimony()`, `crpx_parsimony_score()` |
 | [Evaluate repeatedly](#repeated-evaluation-and-reconstruction) · [Bound truncation error](#bounded-approximation) | [likelihood.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/likelihood.h) | `crpx_likelihood_binding_new()`, `crpx_likelihood_evaluate_prepared()` |
 | [Incremental evaluation](moves.md#accepted-and-trial-likelihoods) | [likelihood_session.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/likelihood_session.h) | `crpx_likelihood_session_evaluate()` |
 
 ## Likelihood and parsimony
 
-For a tree with tips A, B and C and complete non-negative lengths, this function scores one binary site. Its states are ordered by the `names` array. The [complete example](https://github.com/leomrtns/curupixa/blob/main/examples/discrete_characters.c) compares three branch models and parsimony.
+For a tree with tips A, B and C and complete non-negative lengths, this function scores one binary site. The states in `states` follow the order in `names`. On success, `*log_likelihood` is the natural logarithm of the probability of observing 0, 0 and 1 under a symmetric two-state model. The [complete example](https://github.com/leomrtns/curupixa/blob/main/examples/discrete_characters.c) compares three branch models and parsimony.
 
 ```c
 #include <curupixa/phylogenetics.h>
@@ -48,11 +50,11 @@ crpx_status score_site (const crpx_tree *tree, double *log_likelihood)
 
 ### Constructing data
 
-Give every taxon a unique, non-empty name that matches a tree tip exactly. Tip and data order may differ. Constructors copy input arrays and return an opaque owned object; constructor failure sets its output pointer to `NULL`. The tree, data, model and analysis workspace have separate destructors.
+Give every taxon a unique, non-empty name that matches a tree tip exactly. Tip and data order may differ. Constructors copy input arrays and return an object that you own. On failure, the output pointer is set to `NULL`. The tree, data, model and analysis workspace have separate destructors.
 
-Use `crpx_character_data_from_states()` for arbitrary discrete state indices `0..states-1`, with `SIZE_MAX` for an unknown observation. `crpx_character_data_from_binary()` accepts `0`, `1` and `UINT8_MAX` for unknown. `crpx_character_data_from_masks()` accepts nonzero sets of allowed states for up to 64 states; the low bit denotes state zero. `crpx_character_data_from_tip_likelihoods()` accepts nonnegative finite observation weights for any positive state count, including counts above 64. At least one state per taxon/site must have positive weight. `crpx_character_data_from_alignment_dna()` converts an existing DNA alignment and preserves IUPAC ambiguities.
+Use `crpx_character_data_from_states()` for arbitrary discrete state indices `0..states-1`, with `SIZE_MAX` for an unknown observation. `crpx_character_data_from_binary()` accepts `0`, `1` and `UINT8_MAX` for unknown. `crpx_character_data_from_masks()` accepts nonzero sets of allowed states for up to 64 states. The low bit denotes state zero. `crpx_character_data_from_tip_likelihoods()` accepts nonnegative finite observation weights for any positive state count, including counts above 64. At least one state per taxon/site must have positive weight. `crpx_character_data_from_alignment_dna()` converts an existing DNA alignment and preserves ambiguity codes from the International Union of Pure and Applied Chemistry (IUPAC), such as R for A or G.
 
-State and mask inputs have site-major layout `[site][taxon]`. General observation-weight inputs have layout `[site][taxon][state]`. An unknown observation has weight one for every state. These are likelihood weights for the observation conditional on the true state; normalising an ambiguous observation to sum to one changes its likelihood by a constant and is unnecessary.
+State and mask inputs have site-major layout `[site][taxon]`. General observation-weight inputs have layout `[site][taxon][state]`. An unknown observation has weight one for every state. These are likelihood weights for the observation conditional on the true state. An ambiguous observation assigns weight one to each possible state and zero to the others. Normalising the weights to sum to one would change the likelihood by a constant factor.
 
 Optional compaction combines exactly equal columns and sums their nonnegative integer site weights with overflow checks. Pattern values use `[pattern][taxon][state]` layout. Read `crpx_character_data_patterns()` for the compressed count. `crpx_character_data_pattern_data()`, `crpx_character_data_pattern_weights()` and `crpx_character_data_site_patterns()` return borrowed arrays of values, weights and original-site-to-pattern indices. Their lifetimes end when the object is freed. Zero site weights are permitted. Empty alignments with zero sites evaluate to zero total log likelihood or parsimony score after taxon/model validation.
 
@@ -62,59 +64,63 @@ Dense pattern storage costs $O(PNS)$ doubles for $P$ patterns, $N$ taxa and $S$ 
 
 ### One analysis workspace per worker
 
-Create an unbound `crpx_character_analysis`, then call `crpx_character_analysis_likelihood()` or `crpx_character_analysis_parsimony()`. Each call validates the taxon mapping. The workspace borrows the inputs for the duration of each call. Immutable data/models and a read-only tree can be shared across workers with separate analysis workspaces. Mutating or freeing a shared tree requires application-level synchronisation.
+Create a workspace with `crpx_character_analysis_new()`. You can change the tree and observations between calls to `crpx_character_analysis_likelihood()` or `crpx_character_analysis_parsimony()`. Each call validates the taxon mapping. The workspace borrows the inputs for the duration of each call. Workers with separate workspaces can share the immutable data and models and read the same tree. Mutating or freeing a shared tree requires application-level synchronisation.
 
 For several trees and one observation set, use `crpx_character_analysis_likelihood_batch()` or `crpx_character_analysis_parsimony_batch()`. Create one `crpx_character_analysis_new()` workspace for each [worker slot](parallelism.md), pass the array and slot count and release each with `crpx_character_analysis_free()` after the last batch. Supply a score and optionally a status per tree. Each tree follows the scalar rooting, length and polytomy rules. Pattern order within a tree remains fixed.
 
-Both batches return totals. Likelihood scoring reuses one pattern of partials per worker, even when `retain_partials` is set. Leave `edge_values` null to use individual tree lengths in fixed mode. An override array applies to every tree in node ID order. Repeat a selected tree with a scalar call for per-pattern scores or partial vectors.
+Both batches return one total per tree. A partial likelihood at a node is the likelihood of the observations below that node, conditional on its state. Each worker stores one pattern of partial likelihoods at a time, even when `retain_partials` is set. Leave `edge_values` null to use individual tree lengths in fixed mode. An override array applies to every tree in node ID order. Repeat a selected tree with a scalar call for per-pattern scores or partial vectors.
 
-The likelihood method accepts an immutable substitution model and branch options. NULL branch options use each non-root node's stored incoming-edge length. The numerical likelihood workspace is available through a borrowed accessor for per-pattern log likelihoods and scaled partial-vector inspection. Refreshing an evaluation invalidates previous borrowed numerical views.
+The likelihood method accepts an immutable substitution model and branch options. `NULL` branch options use each non-root node's stored incoming-edge length. Read the log likelihood for each pattern with `crpx_character_analysis_pattern_log_likelihoods()`. To inspect partial likelihoods, borrow the numerical workspace with `crpx_character_analysis_likelihood_workspace()`. The next evaluation invalidates these views.
 
-In sitewise exponential mode, each edge length has an independent exponential prior at each site. The log likelihood for patterns $p$ with weights $w_p$ is
+In sitewise exponential mode each edge length has an independent exponential prior at each site. For pattern $p$ with weight $w_p$, let $a_{pi}(x_i)$ be the observation weight at tip $i$ in state $x_i$. Sum over assignments $x$ to all nodes, with root probability $\pi(x_r)$ and transition matrix $P_{uv}(t)$ on edge $u\to v$. The weighted log likelihood is
+
 $$
-\sum_p w_p\log\left[\sum_{\text{ancestral states}}\pi_{\text{root}}\prod_e\mathbb E_{t_e}\{P_e(t_e)\}\right].
+\sum_p w_p\log\left[\sum_x\pi(x_r)
+  \prod_{i\ \mathrm{tip}}a_{pi}(x_i)
+  \prod_{u\to v}\mathbb E_{t_{uv}}[P_{uv}(t_{uv})_{x_u x_v}]\right].
 $$
+
 Sharing a single random length per edge across an alignment changes the integral. See the [two-site example](#sitewise-and-shared-edge-marginal-likelihoods).
 
-`crpx_likelihood_options_init()` sets fixed-length defaults. Set `branch_mode=CRPX_BRANCH_SITEWISE_EXPONENTIAL` and `mean_branch_length` to average each supplied edge with the same exponential mean. Alternatively, `edge_values` gives one nonnegative value per node: fixed lengths or exponential means according to the selected mode. The root entry is ignored.
+`crpx_likelihood_options_init()` sets fixed-length defaults. Set `branch_mode=CRPX_BRANCH_SITEWISE_EXPONENTIAL` and `mean_branch_length` to average each supplied edge with the same exponential mean. Alternatively, `edge_values` gives one nonnegative value per node. The mode determines whether these are fixed lengths or exponential means. The root entry is ignored.
 
-An artificial binary root splits one unrooted edge into two supplied edges. For fixed lengths their sum determines the transition along that edge. With independent exponential priors, those two edge lengths instead sum to a different prior from one exponential length. Set `collapse_binary_root=true` and provide `root_edge_value` to treat the two root-child edges as one kernel with the supplied length or prior mean; this requires exactly two root children. Their original two edge parameters are then ignored. Other degree-two vertices remain explicit edges. The example shows both prior choices so the score's statistical meaning is visible in downstream code.
+A binary storage root divides one unrooted edge into two. For fixed lengths under the same reversible process, the transition depends on their sum. Two independent exponential lengths have a sum with a different distribution from a single exponential length. Set `collapse_binary_root=true` and supply the combined length or mean in `root_edge_value` to use a single transition. This requires exactly two root children and supersedes both original parameters. Other degree-two vertices retain their incident edges.
 
-Likelihood work uses logs and per-node scales. `crpx_likelihood_workspace_log_partial()` provides normalised log partials and a log scale; adding that scale recovers their unnormalised logs. The ordinary partial accessor exponentiates into a borrowed scratch vector and can underflow very small state contributions. Workspaces retain their largest allocated capacity for reuse; free and recreate a workspace to release earlier large allocations. Retaining every partial costs $O(PVS)$ doubles for $V$ nodes; `retain_partials=false` reuses $O(VS)$ working storage and disables partial queries, while retaining per-pattern log likelihoods.
+Likelihood work uses logs and per-node scales. `crpx_likelihood_workspace_log_partial()` provides normalised log partials and a log scale. Adding that scale recovers their unnormalised logs. The ordinary partial accessor exponentiates into a borrowed scratch vector and can underflow very small state contributions. Workspaces retain their largest allocated capacity for reuse. Call `crpx_likelihood_workspace_clear()` to release retained storage. Retaining every partial costs $O(PVS)$ doubles for $V$ nodes. Setting `retain_partials=false` reuses $O(VS)$ working storage and disables partial queries, while retaining per-pattern log likelihoods.
 
 ### Parsimony models
 
-NULL change costs with a zero cost count selects unordered, equal-cost Sankoff parsimony. A change costs one and an unchanged state costs zero. Hard polytomies and unary nodes are handled directly. The implementation takes $O(EPS)$ work for $E$ edges and $P$ patterns, with $S$ states; it uses the minimum child cost to avoid an extra state loop.
+Pass `NULL` for the costs and zero for the number of entries to use unordered, equal-cost Sankoff parsimony. A change costs one and an unchanged state costs zero. Nodes with one child and hard polytomies (simultaneous divergences into more than two children) enter the calculation as given. Reusing the minimum cost for each child reduces the work to $O(EPS)$ for $E$ edges, $P$ patterns and $S$ states.
 
-For general Sankoff costs, provide a row-major matrix `cost[parent_state][child_state]` containing finite nonnegative entries and a zero diagonal. Directed/asymmetric costs are supported, so changing the root can change the result. This mode takes $O(EPS^2)$ work. Parsimony treats each positive observation weight as an allowed state and ignores its magnitude; use an explicit cost matrix to represent unequal change costs.
+For general Sankoff costs, provide a row-major matrix `cost[parent_state][child_state]` containing finite nonnegative entries and a zero diagonal. Directed/asymmetric costs are supported, so changing the root can change the result. This mode takes $O(EPS^2)$ work. Parsimony treats each positive observation weight as an allowed state and ignores its magnitude. Use an explicit cost matrix to represent unequal change costs.
 
-The returned total uses pattern weights; the per-pattern score accessor returns unweighted scores. Unit-cost totals are checked exactly up to $2^{53}$, the range of consecutive integers in `double`; larger totals return `CRPX_ERROR_OVERFLOW`. General floating-point costs use checked floating-point accumulation. Scalar outputs remain unchanged on failure, and a failed parsimony call clears the pattern-score view.
+The returned total uses pattern weights. The per-pattern score accessor returns unweighted scores. Unit-cost totals are checked exactly up to $2^{53}$, the range of consecutive integers in `double`. Larger totals return `CRPX_ERROR_OVERFLOW`. General floating-point costs use checked floating-point accumulation. Scalar outputs remain unchanged on failure, and a failed parsimony call clears the pattern-score view.
 
 Use `parsimony.h` for compact masks of up to 64 states. Choose the analysis wrapper to share arbitrary-state data with likelihood or to supply a cost matrix.
 
 | Header | Entry points | Behaviour |
 | --- | --- | --- |
-| [parsimony.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/parsimony.h) | `crpx_parsimony_workspace_new()`, `crpx_parsimony_score()` and `crpx_parsimony_score_alignment()` | Equal-cost unordered Sankoff scoring for 1–64 states, ambiguity masks and hard polytomies. Pattern-major masks and optional weights give checked weighted totals and optional unweighted pattern scores. One mutable worker buffer per concurrent call; unit costs are root invariant. |
+| [parsimony.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/parsimony.h) | `crpx_parsimony_workspace_new()`, `crpx_parsimony_score()` and `crpx_parsimony_score_alignment()` | Equal-cost unordered Sankoff scoring for 1–64 states, ambiguity masks and hard polytomies. Pattern-major masks and optional weights give checked weighted totals and optional unweighted pattern scores. One mutable worker buffer per concurrent call. Unit costs are root invariant. |
 
 ### Likelihood and reconstruction
 
-`likelihood.c` checks rootedness in the shared evaluator and in incremental session kernel preparation. A logically unrooted tree is accepted for marginal pruning only when `crpx_substitution_model_is_reversible()` confirms detailed balance with the model's actual root frequencies. Analytic Poisson/F81/HKY models satisfy this property. Explicit generators and binary-pair models must pass the numerical balance test. This is the pulley principle of Felsenstein (1981), doi:10.1007/BF01734359. Symmetry of selected rate parameters alone is insufficient if the supplied root frequencies are not stationary.
+To score an unrooted tree, use a model that satisfies detailed balance with its root frequencies. For states $i,j$, this means $\pi_i P_{ij}(t)=\pi_j P_{ji}(t)$, so reversing an edge preserves the likelihood. This is the pulley principle ([Felsenstein 1981](https://doi.org/10.1007/BF01734359)). The evaluator and incremental sessions check this condition with `crpx_substitution_model_is_reversible()`. The analytic Poisson, F81 and HKY models satisfy it. Explicit generators and binary-pair models must pass a numerical check. Symmetry of selected rates alone cannot establish stationarity.
 
-Fixed durations under a common reversible generator obey the semigroup property, so insertion of an artificial binary storage root does not change the likelihood when its two lengths sum to the original edge length. Integrating the two lengths independently under sitewise exponential distributions does not have that property. On a logically unrooted tree with a binary storage root, use `collapse_binary_root` for `CRPX_BRANCH_SITEWISE_EXPONENTIAL` and [transition tables](#branch-length-grids-and-independent-gamma-lengths). Supply the combined length or mean in `root_edge_value` when the model reads edge values. Other degree-two vertices remain explicit model edges, as documented in `likelihood.h`.
+Under one reversible generator $P(t_1)P(t_2)=P(t_1+t_2)$. Independent exponential averaging and grid approximations can break this identity. For a logically unrooted tree with a binary storage root, use `collapse_binary_root` with `CRPX_BRANCH_SITEWISE_EXPONENTIAL` and [transition tables](#branch-length-grids-and-independent-gamma-lengths). Supply the combined length or mean in `root_edge_value` when the model reads edge values.
 
-`reconstruction.c` obtains marginal node-state probabilities through the same guarded likelihood evaluator. Those probabilities may describe internal vertices of an unrooted tree under a reversible stationary model; calling them biological ancestors still requires external rooting information. Joint ancestral maximum-likelihood states require explicit rootedness because maximising an extra artificial root state differs from marginalising it. Prepared likelihood bindings preserve rootedness by cloning the tree. Sessions recheck the live tree and model rather than caching an unchecked interpretation.
+Use `crpx_likelihood_reconstruct()` to obtain each node's state probabilities conditional on all the observations. The same reversibility check applies to unrooted trees. Interpreting internal nodes as biological ancestors requires external rooting information. Joint maximum-likelihood assignments require a rooted tree because maximising over an extra root state differs from summing over it. Prepared bindings preserve the rootedness of the copied tree. Sessions recheck the live tree and model.
 
-`character_analysis.c` delegates likelihood to the same evaluator. Its unordered unit-cost parsimony, `parsimony.c`, and ordered parsimony in `reconstruction.c` are root invariant. A custom cost matrix on an unrooted tree must be symmetric and satisfy the triangle inequality. Symmetry makes reversal harmless; the triangle inequality makes insertion/suppression of an artificial root harmless. Directed or non-metric matrices require explicit rootedness. The shared check is in `parsimony_internal.h`; the transformation kernels themselves remain private.
+Unit-cost and ordered parsimony scores are root invariant. For a custom matrix on an unrooted tree, symmetry preserves the cost when an edge is reversed. The triangle inequality ensures that inserting a root within an edge cannot lower the minimum cost. Curupixá requires both conditions. Use an explicitly rooted tree for directed or non-metric costs.
 
 ### Repeated evaluation and reconstruction
 
 Use `crpx_likelihood_workspace_new()` to prepare numerical storage. For one evaluation call `crpx_likelihood_evaluate()`. For repeated changes to a fixed tree's parameters, prepare a binding. For trial topologies, consider [sessions](moves.md#accepted-and-trial-likelihoods).
 
-The separate [reconstruction module](traits.md#discrete-ancestral-reconstruction) supplies full-data marginal ASR and coherent/global-state parsimony reconstructions without adding work to score-only calls. [Continuous traits](traits.md#continuous-traits) provide linear-memory PIC and Brownian fitting with optional ancestral marginals. The [trait example](https://github.com/leomrtns/curupixa/blob/main/examples/trait_analysis.c) composes these interfaces.
+For [ancestral state reconstruction](traits.md#discrete-ancestral-reconstruction), request marginal state probabilities or an optimal parsimony assignment and the states possible in any optimum. For [continuous traits](traits.md#continuous-traits), calculate phylogenetically independent contrasts and fit Brownian motion in linear memory, with optional marginal estimates at ancestral nodes. The [trait example](https://github.com/leomrtns/curupixa/blob/main/examples/trait_analysis.c) uses both interfaces.
 
 Construct `crpx_likelihood_binding_new(tree,data,&binding)` once, then call `crpx_likelihood_evaluate_prepared(binding,model,&options,workspace,&score)`. The binding owns a tree snapshot and retains one reference to immutable data. You may release the original tree and your data reference. Rebuild the binding to adopt edits. Release it with `crpx_likelihood_binding_free()` and the worker with `crpx_likelihood_workspace_free()`.
 
-A binding can be shared read-only by workers with independent numerical workspaces. Repeated evaluations reuse the tip mapping, traversal and allocated buffers. A change in transition caching can grow the workspace. Explicit matrix exponentials can allocate temporary storage. Models and edge arrays are read afresh on every evaluation, so interleaving models/bindings cannot reuse stale parameters. `crpx_likelihood_workspace_clear()` explicitly releases retained capacity; the storage-size getter includes that capacity and excludes allocator overhead.
+A binding can be shared read-only by workers with independent numerical workspaces. Repeated evaluations reuse the tip mapping, traversal and allocated buffers. A change in transition caching can grow the workspace. Explicit matrix exponentials can allocate temporary storage. Models and edge arrays are read afresh on every evaluation, so interleaving models/bindings cannot reuse stale parameters. `crpx_likelihood_workspace_clear()` explicitly releases retained capacity. `crpx_likelihood_workspace_storage_size()` includes that capacity and excludes allocator overhead.
 
 ## Branch length grids and independent gamma lengths
 
@@ -165,7 +171,7 @@ int main (void)
 }
 ```
 
-The example gives `-8.49930607` for fixed lengths and `-8.66311532` for independent gamma lengths. To score a tree without lengths, omit the fixed-length calculation and replace the gamma grid constructor with `crpx_substitution_model_gamma(base, 0.01, 0.5, &gamma)`. To assign relative weights 1, 2 and 3 to the three fixed durations instead, retain the fixed table and use `crpx_substitution_model_length_mixture(fixed, (double[]){1, 2, 3}, 3, &gamma)`. The weights must be finite and non-negative with positive sum. Each constructor integrates once, so scoring needs one matrix per law, irrespective of how many characters, edges or trees use it.
+The example gives `-8.49930607` for fixed lengths and `-8.66311532` for independent gamma lengths. To score a tree without lengths, omit the fixed-length calculation and replace the gamma grid constructor with `crpx_substitution_model_gamma(base, 0.01, 0.5, &gamma)`. To assign relative weights 1, 2 and 3 to the three fixed durations instead, retain the fixed table and use `crpx_substitution_model_length_mixture(fixed, (double[]){1, 2, 3}, 3, &gamma)`. The weights must be finite and non-negative with positive sum. A grid stores one matrix per point. With a common gamma distribution or a common discrete mixture, the constructor integrates once and all branches use the same averaged matrix.
 
 ### Selecting the grid
 
@@ -183,11 +189,11 @@ Supply strictly increasing points in the generator's time units. Replace each ex
 
 ### Reuse and conditional scores
 
-Use the default `CRPX_BRANCH_FIXED` with every table, including gamma tables. The constructor has already integrated the durations. Share immutable tables between workers, with one numerical workspace per worker. A table stores $G K^2$ probabilities for $G$ points and $K\le512$ states. `crpx_substitution_model_grid_storage_size()` reports its storage in bytes. Borrow keys with `crpx_substitution_model_grid_points()` and row-major matrices with `crpx_substitution_model_grid_matrix()` until model destruction. A common law has no keys and one matrix at index zero. For a single averaged matrix use `crpx_substitution_model_transition_gamma()`. This mathematical operation returns the identity at mean zero.
+Use the default `CRPX_BRANCH_FIXED` with every table, including gamma tables. Gamma and mixture constructors have already integrated over the durations. Share immutable tables between workers, with one numerical workspace per worker. A table stores $G K^2$ probabilities for $G$ points and $K\le512$ states. `crpx_substitution_model_grid_storage_size()` reports its storage in bytes. Borrow keys with `crpx_substitution_model_grid_points()` and row-major matrices with `crpx_substitution_model_grid_matrix()` until model destruction. A common law has no keys and one matrix at index zero. For a single averaged matrix use `crpx_substitution_model_transition_gamma()`. This mathematical operation returns the identity at mean zero.
 
 For a logically unrooted tree, use reversible processes with a common stationary distribution. A binary storage root requires `collapse_binary_root=true` with tables. Give `root_edge_value` the combined biological length or mean for lookup. A common law applies once on this edge. The other half is an exact identity. For distinct laws on different branches, use [branch models](#branch-models-and-derivatives).
 
-To compare candidate lengths on one branch, prepare `crpx_likelihood_directions_new()`, then call `crpx_likelihood_evaluate_branch_grid()` with the child node, a grid over the same states, one pattern index and one prior weight per point (`NULL` for equal weights). Supply a log likelihood buffer of grid size. The optional outputs give normalised log posterior probabilities for `crpx_sample_log_weights()` and the log of the prior-averaged likelihood. For independent lengths multiply each pattern's log integral by its multiplicity and sum. Draw separately for each repeated observation. Passing `SIZE_MAX` as the pattern instead fits one candidate length shared across the observations on this edge.
+To compare candidate lengths on one branch, prepare `crpx_likelihood_directions_new()`, then call `crpx_likelihood_evaluate_branch_grid()` with the child node, a grid over the same states, one pattern index and one prior weight per point (`NULL` for equal weights). Supply a log likelihood buffer of grid size. The optional outputs give normalised log posterior probabilities for `crpx_sample_log_weights()` and the log of the prior-averaged likelihood. For independent lengths multiply each pattern's log integral by its multiplicity and sum. Draw separately for each repeated observation. Pass `SIZE_MAX` as the pattern to score each candidate length shared by all observations on this edge.
 
 Use the underlying generator and a fixed duration for derivatives, continuous histories and the Poisson indel process. The [technical appendix](tree-algorithms.md#integrating-a-branch-parameter) gives the independence assumptions, interpolation bound and measured effects on speed and tree rankings.
 
@@ -247,29 +253,31 @@ int main (void)
 }
 ```
 
-For a score alone, pass the same `crpx_branch_models` to `crpx_likelihood_evaluate_branches()` with a likelihood workspace. The baseline supplies the root distribution. To vary the process along the tree, give `by_node` one model pointer per node and set `count` to the node count. A null entry selects the baseline. Each pointer refers to the incoming edge, so the root slot is ignored. All models must use the same states in the same order. Use `crpx_likelihood_reconstruct_branches()` for marginal probabilities or `crpx_likelihood_joint_states_branches()` for joint assignments and conditional draws.
+The log likelihood at length 0.25 is `-12.928827`. The positive slope of `2.900717` means a small increase in that length would improve the score.
+
+For a score alone, pass the same `crpx_branch_models` to `crpx_likelihood_evaluate_branches()` with a likelihood workspace. The baseline model in `models` specifies the root distribution. To vary the process along the tree, give `by_node` one model pointer per node and set `count` to the node count. A null entry selects the baseline. Each pointer refers to the incoming edge, so the root slot is ignored. All models must use the same states in the same order. Use `crpx_likelihood_reconstruct_branches()` for marginal probabilities or `crpx_likelihood_joint_states_branches()` for joint assignments and conditional draws.
 
 On an unrooted tree, every edge must satisfy detailed balance with the same stationary distribution. A binary storage root divides one edge. Use the same model object on both halves there and whenever collapsing the root. Fixed lengths support any number of children. A directed model with a non-stationary root law requires a rooted tree.
 
-`crpx_likelihood_directions_new()` retains the messages on both sides of every edge. It supports `CRPX_BRANCH_FIXED` and needs positive likelihood for each pattern. On a collapsed binary root vary the combined edge through the first child. Use `crpx_likelihood_evaluate_branch_length()` for a generator or `crpx_likelihood_evaluate_branch_grid()` for discrete candidates. The result owns the arrays and borrows immutable models until `crpx_likelihood_directions_free()`. Different workers can read it concurrently. Changing other branches, observations or model parameters requires a new snapshot.
+`crpx_likelihood_directions_new()` stores a conditional likelihood vector for each side of every edge. It supports `CRPX_BRANCH_FIXED` and needs positive likelihood for each pattern. On a collapsed binary root vary the combined edge through the first child. Use `crpx_likelihood_evaluate_branch_length()` for a generator or `crpx_likelihood_evaluate_branch_grid()` for discrete candidates. The result owns the arrays and borrows immutable models until `crpx_likelihood_directions_free()`. Different workers can read it concurrently. Changing other branches, observations or model parameters requires a new snapshot.
 
-`crpx_likelihood_directions_vectors()` exposes the parent-side vector $a$ including the root prior, child-side vector $b$ and log scale $c$. For a trial length $t$, let $v=\exp(tQ)b$ and $z=a^\mathsf{T}v$. The pattern log likelihood is $c+\log z$. Its slope is $g=a^\mathsf{T}Qv/z$ and curvature is $a^\mathsf{T}Q^2v/z-g^2$. The reported values sum these quantities with pattern weights. A positive slope indicates a local increase with length. The API evaluates a supplied length. The caller selects any optimisation procedure.
+`crpx_likelihood_directions_vectors()` exposes the parent-side vector $a$ including the root prior, child-side vector $b$ and log scale $c$. For a trial length $t$, let $v=\exp(tQ)b$ and $z=a^\mathsf{T}v$. The pattern log likelihood is $c+\log z$. Its slope is $g=a^\mathsf{T}Qv/z$ and curvature is $a^\mathsf{T}Q^2v/z-g^2$. The reported values sum these quantities with pattern weights. A positive slope indicates a local increase with length. An optimiser can use the slope and curvature to select the next trial length.
 
 Two tree passes and $O(PVK)$ retained values suffice for $P$ patterns, $V$ nodes and $K$ states. A trial then needs one transition and two generator products per pattern, independent of the number of tips. The exported vectors and derivative calculation use scaled ordinary probabilities. For grid scores the snapshot also retains log vectors wherever scaling would lose very small probabilities. The evaluator sums tiny products in log space. A zero denominator, including underflow, gives `CRPX_ERROR_NUMERIC`.
 
 ### Hidden rates within a trait
 
-With $K$ visible states and $H$ classes, joint state $cK+i$ represents visible state $i$ in class $c$. For visible generator $Q$, class generator $R$ and multipliers $r_c$, the joint generator is $\mathrm{diag}(r)\otimes Q+R\otimes I_K$. A jump changes just one coordinate. The root probabilities are the products of the two sets of normalised root weights.
+To let the rate of change vary along a lineage, augment the observed state with an unobserved rate class. With $K$ visible states and $H$ classes, joint state $cK+i$ represents visible state $i$ in class $c$. For visible generator $Q$, class generator $R$ and multipliers $r_c$, the joint generator is $\mathrm{diag}(r)\otimes Q+R\otimes I_K$. A jump changes just one coordinate. The root probabilities are the products of the two sets of normalised root weights.
 
 Call `crpx_character_data_expand_hidden(data, H, &expanded)` once. The copy repeats the likelihood of each visible observation for every class while preserving the compressed patterns, site indices and weights. Score `expanded` with the joint model. Sum the reconstructed probabilities at $cK+i$ over $c$ to obtain the marginal probability of visible state $i$. Release both character objects independently with `crpx_character_data_free()`. For a category fixed over the entire tree for each feature, use [site mixtures and ascertainment](site-models.md).
 
 ### State count and cost
 
-The ceiling `CRPX_CTMC_MAX_STATES` is 512 for explicit generators, including the product $HK$ in hidden models. The analytic equal-rates and F81 models accept larger alphabets. A general model stores $O(K^2)$ entries. For $D$ positive off-diagonal rates a [Core transition product](numerics.md#finite-markov-chains) takes $O(K+D)$ work per uniformisation term. The term count depends on the rates, time and contributions from rare states.
+The ceiling `CRPX_CTMC_MAX_STATES` is 512 for explicit generators, including the product $HK$ in hidden models. The analytic equal-rates and F81 models accept larger alphabets. A general model stores $O(K^2)$ entries. In uniformisation the number of potential jumps has a Poisson distribution. Some jumps leave the state unchanged. Summing over the possible numbers of jumps gives the transition probabilities of the continuous-time Markov process. For $D$ positive off-diagonal rates a [Core transition product](numerics.md#finite-markov-chains) takes $O(K+D)$ work per uniformisation term. The term count depends on the rates, time and contributions from rare states.
 
 For a short feature matrix, pruning applies transitions directly. When log partials span a wide range, the calculation groups entries of similar magnitude and combines the projected groups in log space. For many patterns a dense transition can be reused. This cache costs up to $8EK^2$ bytes on $E$ edges with eight-byte doubles. Joint maximisation uses the full cache for explicit generators. At 512 states and 1,000 edges this is 1.95 GiB. Conditional sampling can compute a single transition row at the selected parent. Measure retained workspace bytes with `crpx_likelihood_workspace_storage_size()`.
 
-Default fixed-length pruning uses ordinary double transition products and log partials. An individual transition smaller than the representable range can become zero. For example, exactly 180 jumps of a Poisson process with mean one have log probability $-1-\log(180!)$. To retain such paths in likelihood and ASR, initialise `crpx_likelihood_options` and set `branch_mode = CRPX_BRANCH_FIXED_LOG`. Explicit generators then use log-domain uniformisation for $t\max_i(-q_{ii})\le2048$. Larger products give a range error. This costs extra work. For an optional faster calculation with a reported error interval see [bounded approximation](#bounded-approximation).
+Default fixed-length pruning uses ordinary double transition products and log partials. An individual transition smaller than the representable range can become zero. For example, exactly 180 jumps of a Poisson process with mean one have log probability $-1-\log(180!)$. To retain such paths in likelihood and ancestral reconstruction, initialise `crpx_likelihood_options` and set `branch_mode = CRPX_BRANCH_FIXED_LOG`. Explicit generators then use log-domain uniformisation for $t\max_i(-q_{ii})\le2048$. Larger products give a range error. This costs extra work. For an optional faster calculation with a reported error interval see [bounded approximation](#bounded-approximation).
 
 The [feature benchmark](https://github.com/leomrtns/curupixa/blob/main/benchmarks/feature-likelihood.c) scores four features on eight tips using a prepared binding and streaming partials. With GCC 14 at `-O3` on an AMD EPYC 9V74, the [saved run](https://github.com/leomrtns/curupixa/blob/main/benchmarks/feature-likelihood.tsv) took about 0.7 ms per 61-state score. At 512 states it took 31.9 ms for local ordered changes and 42.0 ms for a dense generator. Both retained 76,552 workspace bytes, excluding the model, observations, binding and temporary storage. The dense control uses equal exchangeabilities and checks the score against analytic Poisson pruning. Timing depends on the observed states.
 
@@ -308,7 +316,7 @@ Truncating the [uniformisation series](numerics.md#computation-and-approximation
 
 For a retained child partial $b$ with maximum absolute error $e_b$, transition projection has error at most $e_b+\delta\max b$ where $\delta$ bounds the omitted probability. This follows because the full transition has row sums one. When multiplying two nonnegative messages $u,v$, the error is bounded by $e_u(\max v+e_v)+e_v\max u$. Propagating these bounds requires one extra number per node. Adding the root bound to the retained probability gives an upper bound for the pattern. The implementation also caps this probability at the product of the largest observation weights across tips. The reported endpoints sum pattern log bounds with their original weights.
 
-At tolerance $10^{-12}$ the [benchmark](https://github.com/leomrtns/curupixa/blob/main/benchmarks/feature-likelihood.tsv) took 1.09 ms for the 512-state ordered model with interval width $1.21\times10^{-6}$ log units. The dense case took 29.6 ms with width 0.0105. Here the approximation helped most when only neighbouring states could change directly. The width describes each actual calculation, so choose the acceptable error for the comparison at hand.
+At tolerance $10^{-12}$ the [benchmark](https://github.com/leomrtns/curupixa/blob/main/benchmarks/feature-likelihood.tsv) took 1.09 ms for the 512-state ordered model with interval width $1.21\times10^{-6}$ log units. The dense case took 29.6 ms with width 0.0105. Here the approximation helped most when only neighbouring states could change directly. To rank two trees, compare their intervals and refine the scores if the intervals overlap.
 
 ### References for feature models
 
@@ -327,11 +335,11 @@ The [reference audit](#likelihood-reference-audit) traces the transition formula
 
 The [branch integral](tree-algorithms.md#integrating-a-branch-parameter) explains why splitting an edge at the storage root or sharing one length across sites changes the integrated model.
 
-Poisson/equal-rates and F81 support arbitrary positive state counts; HKY supports DNA in A,C,G,T order. The stationary mean substitution rate is one, except for the constant one-state process. Frequency weights must be positive and finite. Constructors normalise them with checked arithmetic. Fixed transition matrices use analytic exponential decays; the sitewise exponential-prior mode replaces each decay by its analytic Laplace transform. No numerical eigensystem is used.
+Poisson/equal-rates and F81 support arbitrary positive state counts. HKY uses DNA in A, C, G, T order. The stationary mean substitution rate is one, except for the constant one-state process. Frequency weights must be positive and finite. Constructors normalise them with checked arithmetic. Fixed transition matrices use analytic exponential decays. Averaging over an exponential length replaces each decay by its analytic Laplace transform. Both expressions are available in closed form.
 
-The exponential parameter is a mean length in expected substitutions per site. Integration is independent per supplied edge and per site. Integer pattern weights remain exact repetitions of that sitewise model. An alignment-wide integral with one length per edge shared by all sites defines a different statistical model and is not implemented by averaging transition matrices.
+The exponential parameter is a mean length in expected substitutions per site. Integration is independent per supplied edge and per site. Integer pattern weights remain exact repetitions of that sitewise model. For lengths shared by all sites, integrate the product of site likelihoods over the common lengths.
 
-Fixed mode with a generator uses each edge's own tree length or an explicit per-node override. Sitewise mode accepts distinct edge means or a common mean without adding branch lengths to the tree. The stem above the root is ignored. An explicit binary-root collapse parameter chooses one process for the edge divided by an artificial root; otherwise both supplied child edges retain their own processes. Other degree-two vertices remain explicit. No topology is modified during scoring.
+Fixed mode with a generator uses each edge's own tree length or an explicit per-node override. Sitewise mode accepts distinct edge means or a common mean without adding branch lengths to the tree. The stem above the root is ignored. An explicit binary-root collapse parameter chooses one process for the edge divided by an artificial root. By default, each child edge retains its process. Other degree-two vertices remain explicit. The topology is preserved during scoring.
 
 ### General four-state generators
 
@@ -345,17 +353,19 @@ For two binary traits, `crpx_substitution_model_binary_pair()` builds states 00,
 
 ### Workspaces and partials
 
-Character data and substitution models are immutable and separately owned. A numerical workspace borrows no tree, data or model after returning. Re-evaluating validates the leaf-name mapping and rebuilds analytic edge kernels, traversal and downward partials. This conservative full refresh prevents stale model/length/topology caches. Independent workers can share read-only inputs while retaining separate workspaces; MPI communication and work partitioning belong to the application.
+Character data and substitution models are immutable and separately owned. Each ordinary evaluation borrows inputs for the duration of the call. It checks the mapping from tip names to data rows and recalculates edge transitions, traversal order and partial likelihoods from tips to root. This prevents accidental reuse after changes to the model, lengths or topology. Workers can share read-only inputs while retaining separate workspaces. An application using the Message Passing Interface (MPI) distributes the work and transfers the results between processes.
 
-Likelihood calculation uses log-space conditional vectors. Every child is incorporated with log-sum-exp; per-node normalisation and scales bound the stored vectors. Impossible data return negative infinity with a successful status. Zero-weight patterns contribute nothing. Scalar outputs remain unchanged on error, and failed calls invalidate cached views. Getters expose per-pattern logs, normalised downward log partials and corresponding scales. Ordinary partials use a separate exponentiated scratch vector whose tiny components can underflow; the log accessor preserves those contributions.
+The conditional likelihood at a node combines contributions from all children in log space. Normalisation at each node limits the range of stored values. An impossible observation gives negative infinity with a successful status. Zero-weight patterns contribute zero. On error, scalar outputs remain unchanged and cached views become invalid. The accessors return per-pattern log likelihoods, normalised log partials and their scales. Use the log accessor to inspect components that would underflow after exponentiation.
 
-Retaining all partials uses $O(PVS)$ doubles for patterns $P$, nodes $V$ and states $S$. Streaming reuses $O(VS)$ partial storage, retains $O(P)$ pattern logs and disables node-partial getters. [Transition storage](#state-count-and-cost) depends on the model. Input pattern storage separately uses $O(PNS)$ doubles for taxa $N$. The current data representation prioritises an explicit common interface; sparse-tip encodings can be added later without changing the tree backbone.
+Retaining all partials uses $O(PVS)$ doubles for patterns $P$, nodes $V$ and states $S$. Streaming reuses $O(VS)$ partial storage, retains $O(P)$ pattern logs and disables node-partial getters. [Transition storage](#state-count-and-cost) depends on the model. Input pattern storage separately uses $O(PNS)$ doubles for taxa $N$.
 
-Poisson/F81 projection uses a stationary weighted sum and one state-wise combination, giving $O(PES)$ work for $E$ edges. HKY uses a cached four-state log transition per edge. Kernels are prepared once per evaluation, rather than per pattern. Tiny-time HKY series avoid cancellation at low transition rates; the integrated kernel uses positive algebra. Extended-range intermediates retain sub-double transitions on the tested Linux platform. Extremely ill-conditioned HKY inputs on platforms without a wider `long double` range can return a recoverable overflow status; no such runtime was tested here.
+For Poisson and F81, multiplying by a transition matrix takes one stationary weighted sum and one calculation per state. This costs $O(PES)$ across $P$ patterns and $E$ edges with $S$ states. For HKY the calculation stores one four-state log transition matrix per edge for reuse across patterns.
+
+For short HKY branches, series expansions avoid cancellation. The integrated formula uses sums of positive terms. On the tested Linux platform, intermediate calculations in `long double` retained transitions too small for `double`. When both types have the same range, extreme inputs may produce a recoverable overflow error. The tests did not cover platforms with that restriction.
 
 ### Parsimony through the same interface
 
-The common analysis wrapper consumes the same names, patterns, ambiguity and site weights for likelihood and Sankoff parsimony. Equal change costs use $O(PES)$ work; a general directed state-cost matrix uses $O(PES^2)$. Parsimony interprets positive tip observation weights as allowed states, ignoring their magnitude. Branch lengths and likelihood models do not affect parsimony. The existing compact mask-based parsimony API remains available independently.
+With `crpx_character_analysis_parsimony()`, reuse the names, patterns, ambiguity and site weights from likelihood scoring. Equal change costs take $O(PES)$ work. A general directed cost matrix takes $O(PES^2)$. Positive observation weights indicate allowed states irrespective of magnitude. Only topology and the state costs enter the recursion. The separate `crpx_parsimony_score()` accepts compact state masks.
 
 ### Validation
 
@@ -379,7 +389,7 @@ In the instrumented static build, 100 evaluations after warm-up reused a binding
 
 ## Likelihood reference audit
 
-The local biomcmc-recomb and guenomu implementations both calculate an HKY transition averaged over an exponential branch-length distribution, then use pruning and weighted site-pattern log likelihoods. Guenomu adds scaling and equal-weight site categories. Curupixa uses these mathematical ideas with explicit immutable models, separate worker-owned workspaces and recoverable errors.
+The local biomcmc-recomb and guenomu implementations both calculate an HKY transition averaged over an exponential branch-length distribution, then use pruning and weighted site-pattern log likelihoods. Guenomu adds scaling and equal-weight site categories. Curupixá uses these mathematical ideas with explicit immutable models, separate worker-owned workspaces and recoverable errors.
 
 ### Sources and implemented assumptions
 
@@ -387,14 +397,14 @@ The local biomcmc-recomb and guenomu implementations both calculate an HKY trans
 | --- | --- |
 | `../biomcmc-recomb/src/likelihood.c:46–80` | HKY normalisation, analytic decay rates and exponential-averaged transitions. |
 | `../biomcmc-recomb/src/likelihood.c:94–134` | Pruning and weighted site likelihoods using the same averaged matrix on each edge. |
-| `../biomcmc-recomb/src/update_chain_params.c:156–179` | Proposed segment mean branch length updates the transition matrix; individual edge lengths are absent from this calculation. |
+| `../biomcmc-recomb/src/update_chain_params.c:156–179` | The proposed segment mean determines the transition matrix for every edge. |
 | `../guenomu/lib/phylogeny.c:285–304` | Empirical frequencies, discrete gamma category means and initial averaged matrices. |
 | `../guenomu/lib/phylogeny.c:332–378` | Closed-form HKY projectors, decay rates and exponential averaging. |
 | `../guenomu/lib/likelihood.c:64–134` | Per-pattern/category scaling, root-edge evaluation and log-space category averaging. |
 | `../guenomu/src/main.c:168` | The importance-sampling path selects the constant likelihood implementation. |
 | `../guenomu/src/test/main_likelihood.c:31–47` | The standalone test invokes the actual likelihood engine. |
 
-The model in [Martins, Leal and Kishino (2008), DOI 10.1371/journal.pone.0002651](https://pmc.ncbi.nlm.nih.gov/articles/PMC2440540/) explicitly assumes independent branch lengths across edges and alignment positions, conditional on the segment's mean. This supports the sitewise interpretation of the executable reference code. Guenomu's category mixture makes the mean vary between site categories; its matrices still integrate exponential branches within each category.
+The model in [Martins, Leal and Kishino (2008), DOI 10.1371/journal.pone.0002651](https://pmc.ncbi.nlm.nih.gov/articles/PMC2440540/) explicitly assumes independent branch lengths across edges and alignment positions, conditional on the segment's mean. This supports the sitewise interpretation of the executable reference code. Guenomu's category mixture makes the mean vary between site categories. Within each category the matrices integrate over exponentially distributed lengths.
 
 ### Transition model and units
 
@@ -402,7 +412,7 @@ Use A,C,G,T state order, stationary frequencies $\pi$, $\pi_R=\pi_A+\pi_G$ and $
 $$
 D=2\left[\kappa(\pi_A\pi_G+\pi_C\pi_T)+\pi_R\pi_Y\right]
 $$
-and set each diagonal to the negative row sum. This gives stationary mean substitution rate one, so fixed lengths and exponential means use expected substitutions per site. The positive analytic decay rates are $0$, $1/D$, $(\kappa\pi_R+\pi_Y)/D$ and $(\kappa\pi_Y+\pi_R)/D$. Writing the associated projectors as $\Pi_k$, the fixed and averaged transitions are
+and set each diagonal entry to the negative sum of the off-diagonal rates in its row. This gives stationary mean substitution rate one, so fixed lengths and exponential means use expected substitutions per site. The non-negative decay rates are $0$, $1/D$, $(\kappa\pi_R+\pi_Y)/D$ and $(\kappa\pi_Y+\pi_R)/D$. Writing the associated projectors as $\Pi_k$, the fixed and averaged transitions are
 $$
 P(t)=\sum_k\Pi_k e^{-a_k t},\qquad
 \bar P(\mu)=\int_0^\infty P(t)\mu^{-1}e^{-t/\mu}\,dt
@@ -410,37 +420,37 @@ P(t)=\sum_k\Pi_k e^{-a_k t},\qquad
 $$
 Here $\mu$ is the mean length. At zero mean the transition matrix is the identity. The reference code uses the density $e^{-t/\mu}/\mu$ for positive $\mu$. Its accompanying text printed the exponent with the wrong sign.
 
-For arbitrary-state F81, $Q_{ij}=\pi_j/(1-\sum_s\pi_s^2)$ for $i\ne j$. Uniform frequencies give the equal-rates/Poisson model; with $K>1$ states its decay rate is $K/(K-1)$. The binary equal-rates case therefore has $P_{00}(t)=(1+e^{-2t})/2$. Curupixa handles the one-state constant process separately.
+For arbitrary-state F81, $Q_{ij}=\pi_j/(1-\sum_s\pi_s^2)$ for $i\ne j$. Uniform frequencies give the equal-rates Poisson model. With $K>1$ states its decay rate is $K/(K-1)$. The binary equal-rates case therefore has $P_{00}(t)=(1+e^{-2t})/2$. Curupixá handles the one-state constant process separately.
 
 ### Sitewise and shared-edge marginal likelihoods
 
-Curupixa's `CRPX_BRANCH_SITEWISE_EXPONENTIAL` matches the reference's independent-edge, independent-site integration. Pattern compression remains valid: each pattern's averaged likelihood can be raised to its integer weight. Each supplied edge may have a distinct exponential mean. An alignment-wide shared-edge integral defines a different model:
+With `CRPX_BRANCH_SITEWISE_EXPONENTIAL` each edge length varies independently across sites and edges. Raising a pattern's averaged likelihood to its integer weight therefore accounts for repeated observations. Each edge may have a distinct mean. Write $L_h(\mathbf t)$ for the likelihood at site $h$ given edge lengths $\mathbf t$ with joint density $p$. The following expressions give the likelihood with independent lengths (left) and shared lengths (right).
 $$
 \prod_h\int L_h(\mathbf t)p(\mathbf t)\,d\mathbf t
 \quad\hbox{versus}\quad
 \int\prod_h L_h(\mathbf t)p(\mathbf t)\,d\mathbf t.
 $$
-The first expression is the implemented sitewise model. The second uses one random length per edge shared by all positions and requires joint integration. The [gamma and discrete alternatives](#branch-length-grids-and-independent-gamma-lengths) use the first expression. Conditioning on a single edge also permits the second calculation for that edge alone.
+The [gamma and discrete alternatives](#branch-length-grids-and-independent-gamma-lengths) also use the first expression. The second requires joint integration. When only one edge varies, `crpx_likelihood_evaluate_branch_grid()` with pattern `SIZE_MAX` and prior weights evaluates the shared-length integral under a discrete distribution on that edge.
 
 For a binary process with a stationary root and two observed zero states joined by one edge, one site's joint likelihood is $f(T)=(1+e^{-2T})/4$. With two repeated sites and $T\sim\mathrm{Exp}(\text{mean }\mu)$,
 $$
 \mathbb E[f(T)^2]=\frac{1+2/(1+2\mu)+1/(1+4\mu)}{16},\qquad
 \mathbb E[f(T)]^2=\left[\frac{1+1/(1+2\mu)}{4}\right]^2.
 $$
-At $\mu=0.5$, these equal $7/48$ and $9/64$ respectively. The difference arises because the second model couples the two sites through their shared length.
+At $\mu=0.5$ the shared-length likelihood $\mathbb E[f(T)^2]$ is $7/48$. With independent lengths the likelihood $\mathbb E[f(T)]^2$ is $9/64$. A short shared edge favours agreement at both sites simultaneously.
 
 ### Root-edge convention
 
-The references treat an artificial binary root as superfluous. Guenomu directly connects its two root children with one transition matrix. A fixed process satisfies $P(t_1)P(t_2)=P(t_1+t_2)$, so splitting an edge preserves its path likelihood. Independently averaged exponential edges generally satisfy $\bar P(\mu_1)\bar P(\mu_2)\ne\bar P(\mu_1+\mu_2)$.
+In both reference calculations a binary storage root represents a position on an edge. Guenomu directly connects its two root children with one transition matrix. A fixed process satisfies $P(t_1)P(t_2)=P(t_1+t_2)$, so splitting an edge preserves its path likelihood. Independently averaged exponential edges generally satisfy $\bar P(\mu_1)\bar P(\mu_2)\ne\bar P(\mu_1+\mu_2)$.
 
-The default curupixa convention attaches one process to each supplied non-root edge. The explicit binary-root collapse option instead uses one specified effective root-edge parameter and an identity process on the other half. This preserves the reference's single root-edge interpretation without silently inferring an exponential prior from two supplied half-edges. A root at a degree-three internal node avoids artificial edge splitting naturally. The root stem never contributes an additional transition.
+The default Curupixá convention attaches one process to each supplied non-root edge. The explicit binary-root collapse option instead uses one specified effective root-edge parameter and an identity process on the other half. This preserves the reference's single root-edge interpretation without silently inferring an exponential prior from two supplied half-edges. A root at a degree-three internal node avoids artificial edge splitting naturally. The root stem never contributes an additional transition.
 
 ### Numerical and concurrency checks
 
 - Biomcmc-recomb stores loop indices and partial-vector pointers at file scope (`likelihood.c:29–32`), so concurrent evaluations share mutable scratch state. Its pruning lacks scaling and can underflow on large trees.
 - Guenomu allocates `lnmax` arrays with `malloc` (`phylogeny.c:200–203`), then initialises tip scales only for category indices greater than zero (`phylogeny.c:49–55`). Category-zero tip scales are read uninitialised by likelihood evaluation.
 - Guenomu exposes a nominal state-count argument but requires four states (`phylogeny.h:60`). Generic state handling requires new loops and storage contracts.
-- A zero total frequency for purines or pyrimidines causes division by zero in the legacy analytic projectors. Curupixa requires positive finite frequency weights and checks representability after normalisation.
-- Global real/dummy likelihood function pointers and cyclic proposal-vector ownership belong to the original applications. Curupixa keeps scoring mode, data ownership and cache validity in explicit objects.
+- A zero total frequency for purines or pyrimidines causes division by zero in the legacy analytic projectors. Curupixá requires positive finite frequency weights and checks representability after normalisation.
+- Global real/dummy likelihood function pointers and cyclic proposal-vector ownership belong to the original applications. Curupixá keeps scoring mode, data ownership and cache validity in explicit objects.
 
-Both reference sources credit Leonardo de Oliveira Martins and carry GPL-2.0-or-later notices (2006 and 2009 respectively). Derived Curupixa sources retain that attribution and are now offered under MIT with the author’s confirmed rights.
+Both reference sources credit Leonardo de Oliveira Martins and carry GPL-2.0-or-later notices (2006 and 2009 respectively). Derived Curupixá sources retain that attribution and are now offered under MIT with the author’s confirmed rights.

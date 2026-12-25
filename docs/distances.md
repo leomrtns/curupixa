@@ -2,7 +2,7 @@
 
 [Capability map](README.md) · [Phylogenetics](phylogenetics.md) · Include `<curupixa/phylogenetics.h>` and link `curupixa::phylogenetics`.
 
-Choose a distance by the relationships or lengths that matter to the comparison. To reuse a comparison, fix a common tip order and prepare both trees in that order.
+For two trees on the same taxa, choose a distance according to what could differ. Robinson–Foulds (RF) distance counts clades or splits present in just one tree. To estimate how many subtree pruning and regrafting moves separate the trees, use the approximate distance (dSPR). Branch scores also reflect changes in length. Path differences measure how far apart the tips lie, and cophenetic distances measure how much of each path the tips share. If your input is a distance matrix, go to [distance-based construction](#distance-based-construction) to infer a tree.
 
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
@@ -14,11 +14,11 @@ Choose a distance by the relationships or lengths that matter to the comparison.
 | [Linkage, UPGMA, NJ and BioNJ](#distance-based-construction) | [upgma.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/upgma.h) | `crpx_tree_upgma()`, `crpx_tree_neighbour_joining()`, `crpx_tree_bionj()` |
 | [Balanced minimum evolution](#balanced-minimum-evolution) | [minimum_evolution.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/minimum_evolution.h) | `crpx_bme_score()`, `crpx_bme_optimise_nni()` |
 
-Related chapters cover [gene–species adapters and paralogs](paralogs.md#mapped-tree-distances), [tanglegram crossing counts](tanglegrams.md) and [the effect of deleting individual taxa](taxon-scores.md). The general phylogenetics library compares corresponding coordinates. The gene–species library constructs those coordinates from a copy map.
+For trees with several gene copies per species, see [gene-to-species comparisons](paralogs.md#mapped-tree-distances). For linked tip orders or tips whose removal improves agreement, see [tanglegrams](tanglegrams.md) and [taxon scores](taxon-scores.md).
 
 ## RF distance
 
-Use `crpx_tree_rf_distance()` for topology alone. The third argument selects rooted clades or unrooted splits.
+The [Robinson–Foulds distance](https://doi.org/10.1016/0025-5564(81)90043-2) counts groups found in exactly one tree. Pass `true` as the third argument of `crpx_tree_rf_distance()` to compare rooted clades, the descendant tips of each internal node. Both trees must be logically rooted. Pass `false` to compare the two sets of tips separated by each edge (an unrooted split), regardless of the stored roots.
 
 ```c
 #include <curupixa/phylogenetics.h>
@@ -30,13 +30,15 @@ crpx_status split_distance (const crpx_tree *a, const crpx_tree *b, size_t *rf)
 }
 ```
 
-RF comparison requires unique, matching tip labels. It ignores child ordering, internal labels, edge lengths, trivial splits and repeated unary clades. Rooted comparison counts rooted clades; unrooted comparison canonicalises complementary splits. This calculation allocates separate descendant bitsets in `O(nodes × ceil(leaves/64))` space.
+For example, the unrooted trees `((A,B),C,D)` and `((A,C),B,D)` each have one internal split, and the splits differ. Their RF distance is two. Both trees must have the same set of unique tip names. The comparison ignores child order, internal labels, edge lengths and trivial groups such as a single tip. Repeated groups along unary paths count once. Either side of a split identifies the same split. Storing the descendant sets as bits takes $O(V\lceil T/64\rceil)$ words for $V$ nodes and $T$ tips.
 
 ## Path matrices
 
-[`topology_distance.h`](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/topology_distance.h) provides direct path queries and complete tip-distance matrices. Matrix construction merges descendant leaf lists in postorder and writes each pair once where its paths meet. Distances are accumulated with non-negative addition, without subtracting two potentially large root distances. Unary nodes and multifurcations remain supported, root stems are excluded, and logical rootedness does not change path distances. The returned leaf order follows increasing node IDs.
+The patristic distance between tips is the sum of lengths on the path connecting them. In [`topology_distance.h`](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/topology_distance.h) you can measure one path or every pair of tips. The calculation supports unary nodes and multifurcations, excludes the root stem and gives the same answer under either interpretation of the root.
 
-`crpx_tree_patristic_distance()` measures one path. For a matrix pass `NAN` from `<math.h>` to require lengths, or supply a finite non-negative replacement for each absent length. A replacement of one counts edges on a length-free tree. In a partially annotated tree it combines measured and imputed edges. The packed output needs quadratic storage in tips, with linear scratch and $O(VT)$ work for $V$ nodes and $T$ tips.
+For a complete matrix, merge lists of descendant tips in postorder. Add the two downward distances where each pair of paths meets. This avoids subtracting two potentially large root distances. Each pair is written once. Rows follow increasing tip IDs.
+
+Use `crpx_tree_patristic_distance()` for one path. With `crpx_tree_patristic_matrix()` pass `NAN` from `<math.h>` to require lengths, or supply a finite non-negative replacement for each absent length. A replacement of one counts edges on a length-free tree. In a partially annotated tree it combines measured and imputed edges. The packed matrix stores one value per unordered pair, with linear working space and $O(VT)$ work for $V$ nodes and $T$ tips. This example assumes at least two tips.
 
 ```c
 #include <curupixa/phylogenetics.h>
@@ -56,10 +58,12 @@ crpx_status first_pair (const crpx_tree *tree, double *distance)
 
 | Header | Entry points | Behaviour |
 | --- | --- | --- |
-| [distance_matrix.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/distance_matrix.h) | `crpx_distance_matrix_new()`, `crpx_distance_matrix_set()`, `crpx_distance_matrix_get()`; `crpx_species_distances_add_genes()` | Packed off-diagonal nonnegative distances; diagonal zero and NaN missing. Species aggregation keeps means, minima and counts separately, skips NaNs and validates the complete map before mutation. SIZE_MAX excludes a gene. |
-| [tip_correspondence.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tip_correspondence.h) | `crpx_tip_correspondence_new()` / `crpx_tip_correspondence_free()` | Owned arrays match exactly the same unique named tips. Missing tips cause an error rather than automatic pruning; gene-copy identity uses explicit maps instead. |
+| [distance_matrix.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/distance_matrix.h) | `crpx_distance_matrix_new()`, `crpx_distance_matrix_set()`, `crpx_distance_matrix_get()`, `crpx_species_distances_add_genes()` | Use non-negative distances, a zero diagonal and `NAN` for missing pairs. When pooling by species, keep means, minima and counts separately. Missing pairs are skipped and the complete map is checked before mutation. `SIZE_MAX` excludes a gene. |
+| [tip_correspondence.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tip_correspondence.h) | `crpx_tip_correspondence_new()`, `crpx_tip_correspondence_free()` | Match the same unique tip names in both trees. Missing tips produce an error. Supply explicit maps for gene copies. |
 
 ## Tree comparisons
+
+For a single comparison, match taxa by name. For repeated comparisons, prepare a numerical copy of each tree once, listing tips in a common order. The table pairs each direct call with its reusable equivalent.
 
 | Quantity | Matching labels, one pair | Prepared tip order, repeated pairs |
 | --- | --- | --- |
@@ -87,15 +91,17 @@ crpx_status prepare_paths (const crpx_tree *tree, const crpx_node_id *tips,
 }
 ```
 
-Length coordinates require complete non-negative lengths. With `with_lengths=false`, `crpx_tree_comparison_distance()` sets its length fields to NaN. Calls requesting weighted coordinates explicitly return an error if those coordinates are unavailable. Free each preparation with `crpx_tree_comparison_free()`. For $V$ nodes, $T$ selected tips and $W=\lceil T/64\rceil$, preparation takes $O(VT+T^2+V W\log V)$ worst-case work and $O(VW+T^2)$ storage.
+To compare lengths, supply complete non-negative edge lengths and pass `true` for `with_lengths`. Otherwise `crpx_tree_comparison_distance()` marks its length fields as `NAN` and functions that require lengths return an error. Free each preparation with `crpx_tree_comparison_free()`. For $V$ nodes, $T$ selected tips and $W=\lceil T/64\rceil$, preparation takes $O(VT+T^2+V W\log V)$ worst-case work and $O(VW+T^2)$ storage.
 
 Supply distinct tip IDs. The same position must identify the same taxon in the other tree's array. The object copies the numerical representation, so changes to the original tree require a new preparation. `crpx_tree_comparison_distance()` returns RF, weighted RF and branch score together.
 
-RF counts nontrivial split differences. Weighted RF sums absolute edge-length differences. Branch score takes their Euclidean norm. The length measures include pendant edges. Sorted split rows are prepared once. Repeated comparisons merge them in linear work in the number of stored words, without allocation. Repeated splits from unary vertices have their lengths added. An unrooted binary storage root contributes a single combined edge. Root stems are ignored.
+Topological RF counts differences in non-trivial clades or splits. For weighted RF, sum the absolute differences in length for corresponding edges, including terminal edges. For the branch score, take the square root of the sum of squared differences. Use length zero for a relationship absent from a tree. Add the lengths of repeated relationships along paths through nodes with a single child. Combine the two halves of an edge divided by a binary storage root in an unrooted tree. Exclude root stems.
 
-The result reports the number of taxa, the original tip counts and the split counts. You can divide RF by the sum of the two split counts, weighted RF by `length_scale`, or branch score by `branch_scale` when the denominator is positive. Branch score's denominator is the square root of the sum of squared edge lengths from both trees. These denominators describe the chosen comparison coordinates. Report missing species separately.
+The preparation sorts splits once. Repeated comparisons merge the sorted lists in time linear in the number of stored words, with no further allocation.
 
-Path difference compares pairwise tip distances directly. Choose lengths or edge counts. A degree-two storage root is suppressed in the unrooted calculation. Other unary vertices contribute to edge counts. The one-off path wrapper always uses unrooted paths. The prepared comparison follows the requested orientation. All one-off wrappers match complete, unique label sets through `tip_correspondence.h`.
+The result includes the number of selected taxa, the original tip counts and both split counts. For optional normalisation divide RF by the sum of the two split counts, weighted RF by `length_scale` (the sum of lengths in both representations) or branch score by `branch_scale` (the square root of the sum of squared lengths in both). Check that the denominator is positive. Report missing species separately.
+
+Path difference is the Euclidean distance between the two vectors of pairwise tip distances. Choose lengths or edge counts. In the unrooted calculation a degree-two storage root is suppressed. Other unary vertices contribute to edge counts. `crpx_tree_path_difference()` always uses unrooted paths. The prepared comparison follows the requested orientation. All direct calls above require complete, unique matching labels.
 
 ### One reference and many trees
 
@@ -115,7 +121,7 @@ crpx_status compare_many (const crpx_tree_comparison *reference,
 }
 ```
 
-For [greedy dSPR](#greedy-dspr-and-hdist-conventions), `crpx_tree_spr_distance_batch()` accepts trees directly. It indexes the reference labels and extracts its unrooted splits once. Each query must contain exactly those unique tip labels. The worker restores the reference leaf order before extracting query splits, preserving scalar tie choices even when the node IDs differ. As in `crpx_tree_spr_distance()`, polytomies are allowed and branch lengths play no part.
+For [greedy dSPR](#greedy-dspr-and-hdist-conventions), an estimate of the number of subtree moves, `crpx_tree_spr_distance_batch()` takes trees directly. It indexes the reference labels and extracts unrooted splits once. Each query must contain exactly those unique tip labels. Each worker restores reference tip order before extracting query splits so that ties resolve as in `crpx_tree_spr_distance()` even when node IDs differ. Polytomies are allowed and branch lengths play no part.
 
 Create `crpx_batch_workers(count, &options)` distinct workspaces with `crpx_spr_workspace_new()`. Pass the array and its size immediately before the result array. Reserve these workspaces exclusively until return and reuse them across batches, then release each with `crpx_spr_workspace_free()`. Each worker uses one extra tip permutation alongside the usual query splitset and assignment storage. Batch scoring invalidates pruning traces. To inspect the taxa pruned for one result, enable recording and repeat that pair with the scalar call.
 
@@ -123,17 +129,19 @@ Both calls write `count` results and optionally `count` statuses in input order.
 
 ### Cophenetic distances
 
-The two one-off cophenetic functions require matching logical rootedness. Their prepared equivalents use the orientation selected during preparation. Both accept polytomies. The topology function uses edge counts and the length function requires complete non-negative lengths.
+A cophenetic distance compares the paths shared by pairs of tips. The two direct cophenetic functions require matching logical rootedness. Their prepared equivalents use the orientation selected during preparation. Both accept polytomies. The topology function counts edges. The length function requires complete non-negative lengths.
 
-On rooted trees the topology distance is $\lVert m_1-m_2\rVert_2$. Each pair contributes the depth in edges of its most recent common ancestor. The terminal coordinates are all one. The length distance is $\lVert M_1-M_2\rVert_2$, using root-to-ancestor lengths and each pendant length. These are the two endpoints of the [Kendall–Colijn metric](https://doi.org/10.1093/molbev/msw124). The rooted interpolation function also accepts $0\le\lambda\le1$ and compares $(1-\lambda)m+\lambda M$.
+On a rooted tree build two vectors, $m$ for edge counts and $M$ for lengths. Each contains one entry per pair and one extra entry per tip. For each pair record the distance from the root to the most recent common ancestor, in edges or length units. For each tip record one in $m$ and its terminal length in $M$.
 
-For an unrooted tree Curupixá uses a shared-path extension. Choose each tip $k$ in turn as the start of a path to two other tips $i,j$. The shared part ends at the median of the three tips. From pairwise distances $d$ its length is
+The distances $\lVert m_1-m_2\rVert_2$ and $\lVert M_1-M_2\rVert_2$ give the two endpoints of the [Kendall–Colijn metric](https://doi.org/10.1093/molbev/msw124). For intermediate weights $0\le\lambda\le1$, the rooted interpolation function compares $(1-\lambda)m+\lambda M$.
+
+For an unrooted tree, take each tip $k$ in turn as a reference. The paths from $k$ to two other tips $i,j$ coincide up to the vertex where the paths diverge. Using the pairwise distances $d$, the shared length is
 
 $$
 g_k(i,j)=(d_{ik}+d_{jk}-d_{ij})/2.
 $$
 
-Compute the Euclidean distance between the two vectors for each $k$, then take the root mean square across all $n$ choices. The result is independent of the storage root and retains differences in terminal lengths. At least three tips are required. There is no biological root estimate.
+Compute the Euclidean distance between the two vectors for each $k$, then take the root mean square across all $n$ choices. This Curupixá extension is independent of the storage root and retains differences in terminal lengths. At least three tips are required. The reference tips supply arbitrary starting points for measuring paths and carry no claim of ancestry.
 
 For $\Delta_{ij}=d^{(1)}_{ij}-d^{(2)}_{ij}$, expanding the squared differences and grouping terms by tip gives
 
@@ -147,9 +155,11 @@ The identity combines all reference tips in quadratic time. The packed preparati
 
 The [tree appendix](tree-algorithms.md#all-possible-reference-tips) derives the quadratic formula and explains the precision trade-off between cached sums and pairwise subtraction.
 
-Use `crpx_tree_comparison_new()` when both preparations fit in memory and will be scored repeatedly. Each off-diagonal tip pair occupies four bytes per topology coordinate and eight more per requested length coordinate. Rooted indices store both paths and ancestor coordinates. Unrooted indices store paths alone. Allow additional space for the split rows.
+Use `crpx_tree_comparison_new()` when both preparations fit in memory and will be compared repeatedly. For each pair of distinct tips, storing an edge count takes four bytes and storing the corresponding length takes eight more. Rooted indices store both the path between tips and the distance from the root to their common ancestor. Unrooted indices store paths alone. Allow additional space for the split rows.
 
-For large trees, prepare a `crpx_cophenetic_index` per tree and endpoint. This is also the implementation of the two one-off cophenetic functions. A preorder interval identifies every ancestor of the source tip. On rooted trees, a side branch inherits the height where it joins that path. On unrooted trees, accumulate the distance up to the joining vertex and down the side branch. Each pass produces one row, which can be discarded as soon as the sums above have been updated. For $V$ nodes, preparation and space are $O(V)$ and a comparison takes $O(nV)$ time. Reuse the immutable reference with any number of partners.
+For large trees, prepare a `crpx_cophenetic_index` per tree for either edge counts or lengths. Both direct cophenetic functions use this representation. A preorder traversal assigns consecutive positions to each subtree, so the ancestor test reduces to checking an interval. On rooted trees, each tip in a side branch receives the depth at which that branch joins the path from the root to the reference tip. On unrooted trees, add the distances from the reference tip to the joining vertex and down the side branch.
+
+One pass computes a row. Once its contribution has been added to the sums above, discard it. For $V$ nodes, preparation and space are $O(V)$ and a comparison takes $O(nV)$ time. Reuse the immutable reference with any number of partners.
 
 ```c
 #include <curupixa/phylogenetics.h>
@@ -171,21 +181,21 @@ In the [500-tip benchmark](https://github.com/leomrtns/curupixa/blob/main/benchm
 
 ### Triplet and quartet indices
 
-`triplet_distance.h` follows the prepared-index and result conventions of `quartet_distance.h`. Triplets use the supplied root, quartets are unrooted. Both return agreement, disagreement and unresolved counts without picking a treatment of unresolved cases. Exact enumeration costs O(n³) for triplets and O(n⁴) for quartets.
+A rooted triplet records which two of three tips share the more recent ancestor. An unrooted quartet records which two pairs of four tips lie on opposite sides of an internal edge. A polytomy can leave either relationship unresolved. The results give separate counts for agreement, disagreement and unresolved cases. Enumerating all subsets takes $O(n^3)$ time for triplets and $O(n^4)$ for quartets.
 
 ### Missing species and repeated copies
 
-Trees on {A,B,C,D} and {A,B,C,E} fail complete-label matching. If your analysis deliberately compares A,B,C, supply those three tip IDs to the prepared interface; the original tip counts remain available. Splits with no selected tips disappear from the representation and repeated induced splits combine. KC and path coordinates retain distances through the supplied root and unary vertices rather than rerooting or silently contracting the input.
+Trees on {A,B,C,D} and {A,B,C,E} fail complete-label matching. To compare A,B,C alone, supply those three tip IDs for each prepared comparison. The original tip counts remain available. Splits with no selected tips disappear and repeated splits on the remaining taxa combine. Kendall–Colijn and path distances retain the original paths through the supplied root and unary vertices.
 
-For gene/species comparisons, `crpx_gene_species_comparison_new()` uses every gene copy. Several copies mapped to one species expand that species tip into a zero-length polytomy once during preparation. The object reports `gene_copies`, `represented_species` and `total_species`. An absent gene supplies no observation for its species; it cannot supply a split coordinate. Keep these coverage counts alongside a normalised score when comparing gene families. This explicit copy-expansion distance has different semantics from the ASTRAL-Pro quartet objective.
+For gene and species trees, `crpx_gene_species_comparison_new()` uses every gene copy. Several copies mapped to one species expand that species tip into a multifurcation with zero-length edges once during preparation. Read `gene_copies`, `represented_species` and `total_species` alongside a normalised score when comparing gene families. An absent species contributes no tips. This measures distance after expanding species into copies. The ASTRAL-Pro objective instead counts classes of gene-tree quartets.
 
-Rooted RF in `topology_distance.c` and rooted preparations in `tree_comparison.c` require explicit rootedness. Kendall–Colijn comparisons additionally require rooted preparations. Unrooted RF, weighted splits, branch scores, patristic distances and path differences remain available for either logical interpretation. `quartet_distance.c` uses computational ancestry to obtain root-independent paths. Rooted triple preparation in `triplet_distance.c` requires a biological root; use quartets for unrooted topology comparison.
+For rooted RF, Kendall–Colijn distances and rooted triplets, supply a logically rooted tree. Choose rooted preparations for the rooted vector comparisons. Unrooted RF, weighted splits, branch scores, patristic distances and path differences remain available for either logical interpretation. Use quartets to compare groups of four independently of root placement.
 
-`splitset_distances.c` and `spr_distance.c` compare canonical unrooted bipartitions. The former uses the packed `uint64_t` bipartition representation, and the latter accepts either those splitsets or packed input. Their results do not change when only the storage root changes. `upgma.c` declares UPGMA and single-linkage hierarchies rooted; neighbour joining and BioNJ produce logically unrooted trees.
+Both `splitset_distances.h` and `spr_distance.h` use a consistent orientation to store unrooted splits in `uint64_t` words. Supply prepared split sets or packed rows of bits to the subtree pruning and regrafting (SPR) routines.
 
 ### Stable path coordinates and repeated comparisons
 
-Prepared comparisons and stationary OU covariance use the same postorder traversal. At the lowest common ancestor of a pair, add the distances down the two paths. This preserves short distances even when the tips share a long ancestral edge. Each requested pair contributes once. The traversal skips subtrees with no selected tips and omits edges above the common ancestor of all selected tips.
+Prepared comparisons and stationary Ornstein–Uhlenbeck covariance use the same postorder traversal. At the lowest common ancestor of a pair, add the distances down the two paths. This preserves short distances even when the tips share a long ancestral edge. Each requested pair contributes once. The traversal skips subtrees with no selected tips and omits edges above the common ancestor of all selected tips.
 
 Each operation still validates the stored lengths. An explicit fallback for missing lengths counts as a successful read. Standalone patristic matrices write directly to the output because this was faster in benchmarks. A unary prefix above the first branching node triggers the selected-node traversal to avoid overflow on that prefix.
 
@@ -193,42 +203,42 @@ Comparison indices pack off-diagonal pair coordinates, omit rooted KC coordinate
 
 ### Choosing a distance
 
-Use RF to count splits present in only one tree, assignment to measure their minimum matching cost, or greedy dSPR to estimate the number of pruning moves. The two `crpx_gene_species_*` calls below require `<curupixa/gene_species.h>` and `curupixa::gene_species`. The [mapped comparisons chapter](paralogs.md#mapped-tree-distances) lists the full set of adapters.
+Use RF to count splits present in only one tree. To measure how many taxon memberships would have to change to align disagreeing splits, use minimum-cost assignment. Greedy dSPR estimates how many subtree pruning and regrafting (SPR) moves separate the trees. The two `crpx_gene_species_*` calls below require `<curupixa/gene_species.h>` and `curupixa::gene_species`. See [mapped comparisons](paralogs.md#mapped-tree-distances) for other gene-to-species operations.
 
 | Entry point | Result and assumptions |
 | --- | --- |
 | `crpx_tree_rf_distance()` in `topology_distance.h` | Exact rooted or unrooted RF for two trees with unique matching tip labels. |
-| `crpx_splitset_compare()` in `splitset_distances.h` | Exact unrooted split RF and/or assignment h-distance on explicitly matched taxon bits. Positive smaller-side penalties for unmatched splits. Request RF alone to avoid assignment work. |
-| `crpx_gene_species_split_distances()` | Same RF/positive-penalty assignment, with species leaves expanded into the gene-copy taxon space. |
-| `crpx_tree_spr_distance()` in `spr_distance.h` | Unrooted greedy dSPR, exact RF, historical h-distance, common-cherry-reduced h-distance and a separate crossing-prune diagnostic. Unique matching labels. |
+| `crpx_splitset_compare()` in `splitset_distances.h` | Exact unrooted RF and minimum assignment cost (h-distance) with a common taxon order. An unmatched split costs the number of taxa on its smaller side. Request RF alone to avoid assignment work. |
+| `crpx_gene_species_split_distances()` | The same RF and assignment costs after expanding each species into its gene copies. |
+| `crpx_tree_spr_distance()` in `spr_distance.h` | Estimated unrooted dSPR, exact RF, historical h-distance before and after merging shared tip pairs and the number of removals crossing a remaining split. Requires unique matching labels. |
 | `crpx_splitset_spr_distance()` | Same heuristic on precomputed splitsets sharing an explicit taxon bit order. Useful for repeated comparisons. |
-| `crpx_gene_species_spr_distance()` | Same heuristic with an explicit gene-leaf to species-leaf map and expanded gene-copy taxon space. |
+| `crpx_gene_species_spr_distance()` | The same heuristic after mapping gene copies to species and expanding each represented species tip. |
 
-The topology scores in this table ignore lengths, stems and internal labels. Split extraction ignores trivial edges, deduplicates identical splits and handles polytomies without resolving them. One expanded species tip represents a multifurcation among its gene copies; absent species contribute no bits. Within-species gene relationships can consequently remain unresolved in the expanded species tree.
+The topology scores in this table ignore lengths, stems and internal labels. Split extraction ignores trivial edges, deduplicates identical splits and handles polytomies without resolving them. One expanded species tip represents a multifurcation among its gene copies. Absent species contribute no bits. Within-species gene relationships can consequently remain unresolved in the expanded species tree.
 
-Each preparation sorts pointers to its canonical rows once. Repeated RF merges those sorted rows without allocating scratch. For $s$ splits and $W$ words per row, sorting takes $O(sW\log s)$ and a merge takes $O(sW)$. Assignment uses `crpx_bipartition_xor_count()` to count differing bits directly, then the Jonker–Volgenant solver on a square cost matrix. The original row order still determines dSPR ties.
+Assign one bit to each taxon. If two rows differ at $d$ positions among $T$ taxa, their cost is $\min(d,T-d)$ because either side represents the same split. `crpx_bipartition_xor_count()` counts differing positions. The Jonker–Volgenant algorithm finds a minimum total assignment on the square cost matrix. For $s$ splits of $W$ words each, sorting takes $O(sW\log s)$ and repeated RF comparisons merge the sorted rows in $O(sW)$ without allocating storage. Original row order can still break ties in dSPR.
 
 `crpx_splitset_get()` gives access to individual bipartitions. Iterate from zero to `crpx_splitset_count() - 1` using a strict less-than test on the count. Keep the taxon-to-bit order identical when preparing a second tree. Release each set with `crpx_splitset_free()`.
 
 ### Greedy dSPR and hdist conventions
 
-See [splits and pruning](tree-algorithms.md#splits-and-pruning) for the effect of common-cherry collapse on runtime and assignment ties.
+A cherry is a pair of tips sharing an internal neighbour. If both trees have that cherry, the two tips can be treated as a single group when searching for disagreements. See [splits and pruning](tree-algorithms.md#splits-and-pruning) for timings and tie handling.
 
-The heuristic removes common splits, compresses common cherries, finds a minimum-cost matching between remaining splits, chooses a small matched disagreement, prunes it, and repeats. `spr` counts these pruning rounds. `spr_extra` counts rounds in which the selected prune straddles both sides of a remaining gene split.
+The heuristic removes shared splits from consideration, merges shared cherries, and matches the remaining splits at minimum cost. It then removes a small set of taxa on which a matched pair disagrees and repeats. `spr` counts pruning rounds. `spr_extra` counts rounds in which the removed set spans both sides of a remaining split of the first tree.
 
-This greedy estimate has no guarantee of equalling, bounding or defining a metric for exact SPR distance. Equal-cost assignment ties, taxon bit order and comparison direction can affect it. The tree adapter uses the first tree's leaf node order for bits; the explicit splitset interface gives the caller control of that order. It stops when either disagreeing split list is empty. An unresolved tree can therefore have positive RF and zero dSPR against a resolved tree.
+This is a heuristic. The result can differ from the exact SPR distance in either direction and need not satisfy the metric axioms. Ties, taxon order and the order of the two trees can affect it. `crpx_tree_spr_distance()` assigns bits in the first tree's tip ID order. Explicit split sets let you choose this order. The calculation stops when either list of disagreeing splits is empty, so a poorly resolved tree can have positive RF and zero estimated dSPR against a fully resolved tree.
 
-The `hdist` and `reduced_hdist` fields preserve the historical **zero dummy-edge penalty** used within genefam-dist's dSPR algorithm. In contrast, `crpx_splitset_compare()` charges the smaller-side cardinality for an unmatched split. These agree when both trees have the same number of unique splits, including ordinary strictly binary trees with the same taxa. Use the positive-penalty interface when unequal resolution should incur a cost. Neither interface applies an implicit normalisation.
+The fields `hdist` and `reduced_hdist` use genefam-dist's historical convention of zero cost for an unmatched split. In `crpx_splitset_compare()` that cost equals the size of the smaller side. Both conventions agree for equal counts of unique splits, including fully resolved unrooted binary trees on the same taxa. Use the positive penalty if unequal resolution should incur a cost. Both report unnormalised costs.
 
-Curupixá evaluates a single remaining split pair. Discordant quartets therefore have RF 2, h-distance 2 and dSPR 1. Tests against 160 seeded random pairs of binary trees with 4–12 taxa matched every RF result and every non-degenerate h-distance; the reference returned zero in 18 one-pair cases. SPR counts matched in 134 pairs. The remaining counts and crossing-prune diagnostics can differ because the new assignment solver and split processing choose different ties.
+For two quartets with different resolutions, the last pair of splits contributes RF 2, h-distance 2 and dSPR 1. Across 160 seeded random pairs of binary trees with 4–12 taxa, all RF results and all non-degenerate h-distances matched the reference. The reference returned zero in 18 cases with one pair of splits left. SPR counts matched in 134 pairs. Counts of moves and of removals spanning both sides of a split can differ when the assignment solver and split processing resolve ties differently.
 
-Tree-derived splitsets batch unmatched-row restriction across common-cherry collapse. The smallest canonical cherry is still selected at each step; sorting/deduplication happens once after a non-empty collapse sequence. When no cherry collapses, unmatched row order remains intact because it breaks assignment ties. The packed interface retains eager reduction for arbitrary, potentially incompatible rows. This improves repeated tree comparisons without changing their reported scores or pruning traces or allocating more workspace.
+For splits extracted from trees, choose the smallest shared cherry in canonical order at each step. Restrict the disagreeing splits to the surviving taxa and sort and remove duplicate rows once after all possible merges. If no cherry merged, preserve row order to break assignment ties. Arbitrary packed rows may be incompatible and require restriction after each merge. Grouping these updates for trees speeds repeated comparison while preserving scores, pruning histories and workspace size.
 
 #### Memory and parallel use
 
-Construct one `crpx_spr_workspace` per concurrent worker. Construction allocates only its small control object. Subsequent calls reuse capacity; `crpx_spr_workspace_storage_size()` reports owned bytes excluding allocator overhead, and `clear()` releases retained capacity. No borrowed tree or splitset pointers survive a call. Multiple threads may read shared input trees/splitsets with separate workspaces; mutation and destruction require caller synchronisation.
+Construct one `crpx_spr_workspace` per concurrent worker. Construction allocates only a small control object. Later calls reuse capacity. `crpx_spr_workspace_storage_size()` reports owned bytes excluding allocator overhead. `crpx_spr_workspace_clear()` releases retained capacity. Input trees and split sets can be shared read-only with separate workspaces. The calculation borrows them only during each call. Synchronise mutation and destruction.
 
-For $a,b$ input splits and $T$ taxon bits, scratch costs $O((a+b)\lceil T/64\rceil + \max(a,b)^2)$ storage. It stores scalar assignment costs and recomputes bitsets only for selected matches, replacing the reference's all-pairs disagreement bitsets. One square assignment costs $O(\max(a,b)^3)$ time; pruning may require several assignments. This remains an optional expensive calculation. Tree adapters additionally extract descendant bitsets in $O(V\lceil T/64\rceil)$ storage. Precompute splitsets when appropriate, and use RF alone when assignment/SPR is unnecessary.
+For $a,b$ input splits and $T$ taxa, temporary storage costs $O((a+b)\lceil T/64\rceil + \max(a,b)^2)$. Keep scalar costs for all pairs but recompute the differing bits only for selected matches. This avoids storing a bit set per pair as in the reference. Each square assignment costs $O(\max(a,b)^3)$ time and several may be needed. Extracting descendant sets from a tree also uses $O(V\lceil T/64\rceil)$ storage. Reuse prepared splits for repeated comparisons and request RF alone when that suffices.
 
 #### Original taxa in approximate SPR pruning
 
@@ -243,23 +253,23 @@ Enable `crpx_spr_workspace_set_record_pruned_taxa(workspace, true)` before a com
 
 Recording adds linear storage in taxa and retains each original taxon at most once per trace. Consume borrowed views before the next comparison, setting change, clear or free. Scalar results use the same algorithm with recording enabled or disabled. The greedy estimate and trace depend on input order and assignment ties and describe one reconstruction. [Algorithm provenance](references.md#split-distances-and-all-root-reconciliation)
 
-The packed measure `CRPX_SPR_COMPARE_DSPR` follows Curupixa's existing heuristic policy. `CRPX_SPR_COMPARE_DSPR_BIOMC2` explicitly preserves biomc2's cherry-collapse order, split restriction and cached assignment convention while sharing the implementation. A zero-taxon compatibility round can contribute to that policy's scalar count and is omitted from the taxon trace. The trace-round count therefore need not equal the reported dSPR count. RF and Hdist retain their declared units and padding conventions.
+With `CRPX_SPR_COMPARE_DSPR` the packed comparison uses the heuristic described above. Use `CRPX_SPR_COMPARE_DSPR_BIOMC2` to reproduce the order of cherry merges, restriction to surviving taxa and reuse of assignment costs in biomc2. Under that convention a round can count towards the distance even if it removes no taxa. Such a round leaves no record in the list of pruned taxa, so the length of that list can differ from the distance. The choice between these two heuristics leaves the RF and h-distance conventions unchanged.
 
 ### Ordinary quartet comparisons
 
 | Header | Entry points | Behaviour |
 | --- | --- | --- |
-| [triplet_distance.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/triplet_distance.h) | `crpx_triplet_index_new()`, `crpx_triplet_topology()`, `crpx_triplet_compare()` | Rooted triples require rooted input and explicit distinct tips. Topology codes distinguish unresolved and the three resolutions. Comparison is allocation-free cubic work; preparation stores pairwise MRCA depths. Use quartets for unrooted topology. |
+| [triplet_distance.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/triplet_distance.h) | `crpx_triplet_index_new()`, `crpx_triplet_topology()`, `crpx_triplet_compare()` | Rooted triples require rooted input and explicit distinct tips. Topology codes distinguish unresolved and the three resolutions. For each pair of tips, store the depth of their most recent common ancestor. Comparing all triples takes cubic time without further allocation. Use quartets for unrooted topology. |
 
 For complete matching labels use `crpx_tree_quartet_distance()` or `crpx_tree_triplet_distance()`. For repeated comparisons prepare `crpx_quartet_index_new()` or `crpx_triplet_index_new()` with the same taxon order. Query an individual resolution with `crpx_quartet_topology()` or `crpx_triplet_topology()`. Release indices with `crpx_quartet_index_free()` or `crpx_triplet_index_free()`.
 
-`crpx_quartet_index_new()` prepares topological pairwise distances between selected, distinct tips. The arrays for two trees must list corresponding tips in the same order. Extra unselected tips are permitted; labels and branch lengths are ignored. `crpx_quartet_topology()` returns the induced topology of one quartet, including unresolved topology. `crpx_quartet_compare()` returns resolved agreement, resolved conflict, one-sided resolution and jointly unresolved counts. `crpx_quartet_disagreements()` counts unequal topologies, treating two unresolved quartets as agreement. The separate counts permit another weighting or normalisation without repeating enumeration.
+`crpx_quartet_index_new()` prepares topological pairwise distances between selected, distinct tips. The arrays for two trees must list corresponding tips in the same order. Extra unselected tips are permitted. Labels and branch lengths are ignored. `crpx_quartet_topology()` returns the induced topology of one quartet, including unresolved topology. `crpx_quartet_compare()` returns resolved agreement, resolved conflict, one-sided resolution and jointly unresolved counts. `crpx_quartet_disagreements()` counts unequal topologies, treating two unresolved quartets as agreement. The separate counts permit another weighting or normalisation without repeating enumeration.
 
-Preparation uses an ancestry index and costs $O(V\log V+N^2\log V)$ time and $O(N^2)$ retained storage for $V$ nodes and $N$ selected tips. Repeated comparison allocates no memory and enumerates all $\binom{N}{4}$ quartets. This is an exact reference implementation for modest taxon counts, not the subquartic counting machinery of large-scale quartet-distance packages.
+Preparation uses an ancestry index and costs $O(V\log V+N^2\log V)$ time and $O(N^2)$ retained storage for $V$ nodes and $N$ selected tips. Repeated comparison allocates no memory and enumerates all $\binom{N}{4}$ quartets. Reserve exact enumeration for modest taxon counts. Specialised large-scale packages can count quartets in less than quartic time.
 
 ### Tanglegrams with unequal sizes
 
-A tanglegram links tips on two trees. Use `crpx_tanglegram_score()` to count crossings as supplied or `crpx_tanglegram_optimise()` for a local search and `crpx_tanglegram_crossing_fraction()` to divide by the number of link pairs with distinct endpoints on both sides. Distinct trees can share a leaf order and have zero crossings. The separate [Tanglegrams chapter](tanglegrams.md#which-tips-to-remove) distinguishes incident crossings, the minimum number of deletions and the improvement after reoptimisation.
+A tanglegram links tips on two trees. Call `crpx_tanglegram_workspace_new()` with pairs of tip IDs to specify the links. Use `crpx_tanglegram_score()` to count crossings in the original orders or `crpx_tanglegram_optimise()` to seek better orders. Then call `crpx_tanglegram_crossing_fraction()` to divide by the number of link pairs with distinct endpoints on both sides. Distinct trees can share a leaf order and have zero crossings. The separate [Tanglegrams chapter](tanglegrams.md) distinguishes crossings per tip, the minimum number of deletions and the improvement after reoptimisation.
 
 ## Distance-based construction
 
@@ -267,17 +277,17 @@ Allocate a matrix with `crpx_distance_matrix_new()` and supply entries with `crp
 
 The merge table described in the [Core clustering chapter](graphs.md#binary-merges-and-linkage) stores numbered observations and limb lengths. Pass it to `crpx_tree_from_dendrogram(d, labels, &tree)` to copy the labels in matrix order and create the nodes in preorder. A `NULL` label array selects decimal observation IDs. Conversion takes linear time and storage plus the label bytes. The tree survives `crpx_dendrogram_free(d)`. Release it with `crpx_tree_free(tree)`. The direct tree constructors below perform both steps.
 
-UPGMA, complete linkage and single linkage use nearest-neighbour chains with `O(n²)` time and distance storage. NJ and BioNJ use `O(n³)` time and `O(n²)` storage. Inputs remain unchanged, complete finite matrices are required, and tie selection is deterministic. UPGMA weighs clusters by their numbers of tips. NJ/BioNJ callers explicitly choose whether to retain negative estimated limbs or clamp them, redistributing a negative limb's pair distance to its partner where possible.
+For $n$ taxa, average linkage (UPGMA), complete linkage and single linkage use nearest-neighbour chains with $O(n^2)$ time and distance storage. Average linkage weights clusters by their tip counts. Neighbour joining (NJ) and BioNJ use $O(n^3)$ time and $O(n^2)$ storage. All require complete finite matrices, preserve the input and break ties deterministically. For NJ and BioNJ, choose whether to retain negative estimated lengths or set them to zero and adjust the partner's length to preserve the pair distance where possible.
 
 BioNJ follows the variance reduction in [Gascuel (1997)](https://academic.oup.com/mbe/article-pdf/14/7/685/11165731/1gasc.pdf), using the variance difference $V_{bk}-V_{ak}$ when weighting the $a$ distance by $\lambda$. This differs from the sign used in the local biomcmc-lib implementation. The final two-cluster distance is split equally over an artificial binary root, preserving the pair's path distance. These deliberate changes have focused regression examples in `tests/test_topology.c`.
 
 | Header | Entry points | Behaviour |
 | --- | --- | --- |
-| [upgma.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/upgma.h) | `crpx_tree_upgma()`, `crpx_tree_single_linkage()`, `crpx_tree_complete_linkage()`, `crpx_tree_from_dendrogram()`, `crpx_tree_neighbour_joining()`, `crpx_tree_bionj()` | Read-only complete finite matrices and copied labels. All three linkage methods return rooted hierarchies in quadratic time/storage; NJ/BioNJ return unrooted trees in cubic time/quadratic storage. Negative-limb preservation or clamping is explicit; clamping can change patristic distances. |
+| [upgma.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/upgma.h) | `crpx_tree_upgma()`, `crpx_tree_single_linkage()`, `crpx_tree_complete_linkage()`, `crpx_tree_from_dendrogram()`, `crpx_tree_neighbour_joining()`, `crpx_tree_bionj()` | Read-only complete finite matrices and copied labels. All three linkage methods return rooted hierarchies in quadratic time and space. NJ and BioNJ return unrooted trees in cubic time and quadratic space. Choose whether to preserve negative lengths or set them to zero, which can change patristic distances. |
 
 ## Balanced minimum evolution
 
-Supply a complete finite distance matrix and one leaf ID per row. Both calls use unrooted topology, accepting either logical rooting. Internal vertices must have degree three except for an optional degree-two storage root. A multifurcation gives UNSUPPORTED. The Pauplin score sums $2^{-h_{ij}}d_{ij}$ over unordered leaf pairs, where $h_{ij}$ counts internal vertices on the path after suppressing the storage root. Existing lengths do not enter this criterion.
+Balanced minimum evolution (BME) estimates total tree length from the topology and observed pair distances. Prefer smaller scores. For a complete finite matrix with at least two taxa, list one distinct leaf ID per row covering every tip. Both calls use unrooted topology and ignore existing lengths. Internal vertices must have degree three except for an optional degree-two storage root. A multifurcation gives `CRPX_ERROR_UNSUPPORTED`. The Pauplin score sums $2^{-h_{ij}}d_{ij}$ over unordered leaf pairs, where $h_{ij}$ counts internal vertices on the path after suppressing the storage root.
 
 ```c
 #include <curupixa/phylogenetics.h>
@@ -293,7 +303,9 @@ crpx_status improve (const crpx_tree *tree, const crpx_node_id *order,
 }
 ```
 
-Balanced averages give both children weight one half. For an edge AB|CD, interchanging A and C decreases the score by $(D_{AB}+D_{CD}-D_{BC}-D_{AD})/4$, where D averages over the adjacent subtrees. A postorder table supplies descendant averages and the ancestor path supplies the outside average. Each pass costs $O(n^2)$ time and storage. Search takes the best improving move until the move budget or a local optimum within numerical tolerance. Inspect `result->local_optimum`. The owned output is unrooted with stable IDs and labels. Reassess internal labels after rearrangement and [fit lengths](rooting.md#fitting-a-fixed-topology) separately. Free the output with `crpx_tree_free()`.
+For a nearest-neighbour interchange (NNI), write $AB\mid CD$ for the four subtrees around an internal edge. Let $D_{AB}$ denote the mean distance between tips of $A$ and $B$, giving each child half the weight at every branching. Exchanging $A$ and $C$ reduces the score by $(D_{AB}+D_{CD}-D_{BC}-D_{AD})/4$ when positive. A postorder table holds descendant averages. The path towards the root gives the average for the remaining side.
+
+Each pass takes $O(n^2)$ time and storage. Repeat the best improving move until the budget runs out or no neighbour improves the score within numerical tolerance. Check `result->local_optimum`. The returned unrooted tree preserves IDs and labels and has no lengths, including the stem. Reassess internal labels and [fit lengths](rooting.md#fitting-a-fixed-topology) separately. Free it with `crpx_tree_free()`.
 
 - [Pauplin (2000)](https://doi.org/10.1007/s002390010075) derives tree length from leaf distances.
 - [Lefort et al. (2015)](https://doi.org/10.1093/molbev/msv150) discuss balanced minimum evolution and topology search in FastME.

@@ -2,27 +2,29 @@
 
 [Development and migration](developer.md) · [Using batches](parallelism.md) · [Random stream timings](generators.md#measuring-streams) · [Compression measurements](files.md#codec-workers-and-memory)
 
+This appendix compares three ways to reduce the cost of repeated calculations. First, prepare the parts shared by all comparisons once. Next, divide independent comparisons among processor cores. Within each comparison, the compiler can sometimes apply one instruction to several values at once (vectorisation). The timings separate these effects where possible.
+
 ## Scheduling small jobs
 
-For a repeated comparison there are two separate decisions. Preparing the common input once reduces the work per item, even in a serial batch. Dividing the items among workers helps when each worker saves enough time to cover dispatch, synchronisation and additional memory traffic. The dSPR results below illustrate both effects. All individual dSPR evaluations run serially, including the assignment and cherry reduction steps.
+For example, to estimate subtree prune and regraft distance (dSPR) from one tree to many others, index the reference tree once. This saves work even with a single worker. Splitting the comparisons among workers helps when the savings exceed the costs of dispatch, synchronisation and additional memory traffic. Each worker computes one distance at a time, including the assignment and reduction of shared pairs of sibling tips (cherries).
 
-With `block_size = 0`, most batches use a target amount of work $B$ and a cheap estimate $u$ of the size of one job. The block length is $g=\max(1,\lfloor B/\max(1,u)\rfloor)$. The estimates distinguish short jobs from long ones without scanning or timing the inputs during setup.
+A block is a group of consecutive jobs assigned to one worker. With `block_size = 0`, most batches use a target amount of work $B$ and a cheap estimate $u$ of the size of one job. The block length is $g=\max(1,\lfloor B/\max(1,u)\rfloor)$. The estimates distinguish short jobs from long ones without scanning or timing the inputs during setup.
 
 | Batch | Target $B$ | Units $u$ per job |
 | --- | ---: | --- |
 | DNA | 16,384 | Sites per row |
-| Prepared RF and branch score | 1,024 | Taxa in the reference |
-| DL and ILS | 512 | Nodes in the first gene tree |
+| Robinson–Foulds (RF) distance and branch score with a prepared reference | 1,024 | Taxa in the reference |
+| Gene duplication, loss and incomplete lineage sorting | 512 | Nodes in the first gene tree |
 | k-means++ starts and determinantal draws | 256 | Rows in the input |
 | dSPR, likelihood, parsimony and generic callbacks | 1 | One item |
 
-For $m>0$ jobs and a positive thread budget $t$, the scheduler allows up to $\min(t,\max(1,\lfloor m/g\rfloor))$ workers. It runs one block on the caller when only one worker is needed. Otherwise, OpenMP distributes contiguous blocks dynamically, including a possible final partial block. The parallel region uses at most the available processor count reported by the runtime. Dynamic adjustment, thread limits, nesting and serial builds can lower that further. The scratch bound from `crpx_batch_workers()` uses one item per block for a zero block size, so it also covers methods that group many items.
+For $m>0$ jobs and a positive thread budget $t$, the scheduler allows up to $\min(t,\max(1,\lfloor m/g\rfloor))$ workers. It runs one block on the caller when only one worker is needed. Otherwise, OpenMP distributes contiguous blocks dynamically, including a possible final partial block. The parallel region uses at most the available processor count reported by the runtime. Dynamic adjustment, thread limits, nesting and serial builds can lower that further. The upper bound on the number of workspaces from `crpx_batch_workers()` uses one item per block for a zero block size, so it also covers methods that group many items.
 
-A short first family, early DNA cutoffs, skewed tree distances and different CPU speeds can all change the best block size. The defaults are conservative estimates. Set `block_size = 1` to distribute expensive items independently, or raise the size to group many cheap jobs. Keep a single outer layer of parallelism.
+A first gene family with unusually few tips, early stopping in DNA comparisons, uneven tree distances and different processor speeds can all change the best block size. The defaults are conservative estimates. Set `block_size = 1` to distribute expensive items independently, or raise the size to group many cheap jobs. When an application already distributes these jobs across threads, set `threads = 1` inside each job.
 
 ### Timings
 
-The [batch measurements](https://github.com/leomrtns/curupixa/blob/main/benchmarks/batches.tsv) give elapsed microseconds per whole batch. Each row below shows the median of seven timing blocks. The scalar column repeats the ordinary API in a loop. The remaining columns request a thread budget with the default block size. The full file also contains an eight-thread request and explicit single-item blocks. The host exposed five logical CPUs with a four-CPU time quota. An eight-thread request could therefore use at most five workers.
+The [batch measurements](https://github.com/leomrtns/curupixa/blob/main/benchmarks/batches.tsv) give elapsed microseconds per whole batch. Each row below shows the median of seven timing blocks. The scalar column gives the time for a loop of individual calls. The remaining columns give times at three requested thread limits with the default block size. The full file also contains an eight-thread request and explicit single-item blocks. The host exposed five logical CPUs with a four-CPU time quota. An eight-thread request could therefore use at most five workers.
 
 | Work per batch | Scalar loop (µs) | Budget 1 (µs) | Budget 2 (µs) | Budget 4 (µs) |
 | --- | ---: | ---: | ---: | ---: |
@@ -44,15 +46,15 @@ In `host_dna` the host distributed 256 rows among four OpenMP iterations. Reques
 
 ### Memory and reuse
 
-For 32 dSPR comparisons at 100 tips, indexing the reference labels and extracting the reference splits once reduced library allocation calls from 36,608 to 17,473 and cumulative requests from 2.94 to 1.28 MB. Query split extraction and the distance algorithm still allocate temporary storage. The [tree appendix](tree-algorithms.md) covers the cost of more distant pairs.
+When estimating 32 dSPR distances between trees with 100 tips each, indexing the reference labels and extracting the reference splits once reduced library allocation calls from 36,608 to 17,473 and cumulative requests from 2.94 to 1.28 MB. Curupixá still allocates temporary storage to extract the splits of each query tree and to compute the distance. The [tree appendix](tree-algorithms.md) covers the cost of more distant pairs.
 
-For 128 draws of eight rows from 512, the serial loop made 128 allocations totalling 4,726,784 bytes. A four-thread batch made one allocation of 147,712 bytes, four times the scratch required to perform a single draw. Per-worker scratch can raise peak memory even when total allocation traffic falls. The likelihood batch reuses the partials of one pattern at a time because the output contains only totals. Retained capacity in reused workspaces can reflect an earlier, larger calculation.
+For 128 draws of eight rows from a set of 512 using [determinantal sampling](diversity.md#determinants-and-sampling), the serial loop made 128 allocations totalling 4,726,784 bytes. A four-thread batch made one allocation of 147,712 bytes, four times the scratch required to perform a single draw. Reserving temporary storage per worker can raise peak memory even when the total number of bytes requested falls. When computing a batch of likelihoods, Curupixá returns only totals. It can therefore reuse storage for intermediate likelihoods after each site pattern. Retained capacity in reused workspaces can reflect an earlier, larger calculation.
 
 ### Reproducing the batch measurements
 
-The [driver](https://github.com/leomrtns/curupixa/blob/main/benchmarks/batches.c) uses deterministic inputs. Each tree size has one random binary reference and six queries with exchanged tip labels. The reconciliation maps assign two gene copies to each represented species, first scoring rooted trees and then searching the unrooted trees. Character models use eight patterns, four states and branch lengths of 0.125. The numerical experiments use 12 features, eight centres or eight selected rows. The DNA experiment uses eight symbols including ambiguities and gaps.
+The [driver](https://github.com/leomrtns/curupixa/blob/main/benchmarks/batches.c) uses deterministic inputs. Each tree size has one random binary reference and six queries with exchanged tip labels. For reconciliation, the driver assigns two gene copies to each represented species. It first scores rooted gene trees, then searches over root placements on unrooted gene trees. Character models use eight patterns, four states and branch lengths of 0.125. The numerical experiments use 12 features, eight centres or eight selected rows. The DNA experiment uses eight symbols including ambiguities and gaps.
 
-Preparation precedes timing. One warm-up call determines the repetitions per block. `CLOCK_MONOTONIC` measures each block, including batch setup, dispatch, completion and disposal of cluster results. The driver checks an output statistic for every item against its scalar value. Separate tests compare complete sampled indices, partitions and individual fields. In an extra untimed call, GNU linker wrappers count requests to `malloc`, `calloc` and `realloc` from linked objects. They exclude internal allocations by shared runtimes. The counts describe warmed workspaces. Shared-host contention, cache reuse across the small query pool and the absence of unrelated dSPR pairs limit extrapolation.
+Preparation precedes timing. One warm-up call determines the repetitions per block. `CLOCK_MONOTONIC` measures each block, including batch setup, dispatch, completion and disposal of cluster results. The driver checks an output statistic for every item against its scalar value. Separate tests compare complete sampled indices, partitions and individual fields. In an extra untimed call, GNU linker wrappers count requests to `malloc`, `calloc` and `realloc` from linked objects. They exclude internal allocations by shared runtimes. The counts describe warmed workspaces. Interpret the timings in light of the shared host, the small set of repeated queries and the use of related trees for dSPR.
 
 Run from a checkout with GCC and GNU ld. The recorded Linux run used GCC 14.2, an AMD EPYC 9V74 and a passive wait policy. The environment settings apply to the benchmark process only.
 
@@ -70,22 +72,24 @@ OMP_WAIT_POLICY=PASSIVE OMP_MAX_ACTIVE_LEVELS=2 "$b/batches" > "$b/batches.tsv"
 
 ### Concurrency checks
 
-[Thread ownership](developer.md#repeated-evaluations-and-ownership) summarises the sharing rules and stress cases. The serial and OpenMP test suites also ran with ThreadSanitizer. The OpenMP run used Clang 19, LLVM libomp and [Archer](https://github.com/llvm/llvm-project/tree/main/openmp/tools/archer) to describe OpenMP synchronisation to ThreadSanitizer. The runtime option below limits reports from uninstrumented dependencies. These checks cover the executed paths. Applications must also check their callbacks, dependencies and shared object lifetimes.
+[Thread ownership](developer.md#repeated-evaluations-and-ownership) summarises the sharing rules and stress cases. The serial and OpenMP test suites also ran with ThreadSanitizer. The OpenMP run used Clang 19, LLVM libomp and [Archer](https://github.com/llvm/llvm-project/tree/main/openmp/tools/archer) to describe OpenMP synchronisation to ThreadSanitizer. The option `ignore_noninstrumented_modules=1` limits reports from dependencies built without ThreadSanitizer instrumentation. These checks cover the executed paths. Applications must also check their callbacks, dependencies and shared object lifetimes.
 
 ```sh
 # Set ARCHER to the installed libarcher.so matching the LLVM runtime.
 CC=clang cmake -S . -B build/races -DCURUPIXA_ENABLE_OPENMP=ON \
   -DCMAKE_C_FLAGS="-O1 -g -fsanitize=thread -fno-omit-frame-pointer"
 cmake --build build/races
-OMP_TOOL_LIBRARIES="$ARCHER" TSAN_OPTIONS=ignore_noninstrumented_modules=1 \
-  ctest --test-dir build/races --output-on-failure
+(cd build/races && OMP_TOOL_LIBRARIES="$ARCHER" TSAN_OPTIONS=ignore_noninstrumented_modules=1 \
+  ctest --output-on-failure)
 ```
 
 ## Compiler experiments
 
-For a portable build, the change with the largest consistent benefit was decoding IUPAC symbols by table lookup and accumulating integer counts for full DNA comparisons. On 4,096 mixed sites, `crpx_dna_compare` took 23.8 → 10.5 µs with GCC and 32.4 → 12.5 µs with Clang. A finite threshold still requires the exact prefix ending at the first excess difference.
+For DNA comparison the largest consistent gain in portable builds came from looking up ambiguity codes in a table and accumulating integer counts. Each code represents a set of possible bases under the convention of the International Union of Pure and Applied Chemistry (IUPAC). On 4,096 mixed sites, the time per `crpx_dna_compare()` call fell from 23.8 to 10.5 µs with GCC and from 32.4 to 12.5 µs with Clang. When a cutoff applies, the function must still report counts for the exact prefix ending at the first difference beyond the threshold.
 
-The [driver](https://github.com/leomrtns/curupixa/blob/main/benchmarks/vectorisation.c) compares the same public calls at `cda8ab8` and after the change (`table` in the [measurements](https://github.com/leomrtns/curupixa/blob/main/benchmarks/vectorisation.tsv)). Each cell gives median CPU time per call before → after. All columns use microseconds except the two XOR columns, which use nanoseconds.
+The [driver](https://github.com/leomrtns/curupixa/blob/main/benchmarks/vectorisation.c) compares the same public calls at `cda8ab8` and after the change (`table` in the [measurements](https://github.com/leomrtns/curupixa/blob/main/benchmarks/vectorisation.tsv)). Each cell gives median CPU time per call before → after. The bit set columns use nanoseconds and the others use microseconds.
+
+The AVX2/FMA builds enable 256-bit vector instructions and fused multiply-add operations. LTO denotes link-time optimisation. ACGT and Mixed compare complete DNA rows. Cutoff 8 stops after the ninth difference. The two exclusive OR (XOR) columns count differences between bit sets of the indicated lengths. Facility measures the [facility location calculation](diversity.md#coverage-and-representation).
 
 | Library build | ACGT | Mixed | Cutoff 8 | XOR 500 (ns) | XOR 32,768 (ns) | k-means | Facility |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -95,14 +99,14 @@ The [driver](https://github.com/leomrtns/curupixa/blob/main/benchmarks/vectorisa
 | Clang 19.1.7 | 31.1 → 12.4 | 32.4 → 12.5 | 0.79 → 0.40 | 11.9 → 11.9 | 406 → 419 | 231 → 233 | 1737 → 1629 |
 | Clang + AVX2/FMA | 35.6 → 3.6 | 36.1 → 3.6 | 0.72 → 0.38 | 7.5 → 10.3 | 150 → 152 | 231 → 239 | 1730 → 1631 |
 
-Clang vectorised the full integer comparison four sites at a time with AVX2. GCC showed little further gain from those flags on DNA. Both compilers accelerated long `crpx_bipartition_xor_count` calls with the same flags. GCC used scalar `POPCNT` instructions and Clang used vector byte shuffles. The compiler flags change several instructions at once. Clustering and facility selection showed no consistent advantage across compilers. Only enable AVX2/FMA when every deployment CPU supports both.
+Clang vectorised the full integer comparison four sites at a time with AVX2. GCC showed little further gain from those flags on DNA. Both compilers accelerated long `crpx_bipartition_xor_count()` calls with the same flags. GCC used scalar `POPCNT` instructions to count set bits and Clang used vector byte shuffles. The compiler flags change several instructions at once. Clustering and facility selection showed no consistent advantage across compilers. Only enable AVX2/FMA when every deployment CPU supports both.
 
 ### Workloads and checks
 
 - DNA cycled through 64 rows against a repeating ACGT reference, with substitution probability 1/16. Mixed rows replace every nineteenth site with one of `RYN-?Ua`. Independent masks check compatibility counts with gaps skipped, including the prefix through difference nine for cutoff eight.
 - XOR cycled through 64 random pairs at each bit length and checked every result against individual bit comparisons.
-- `crpx_kmeans_run` used 512 points in 32 dimensions, eight separated groups and eight fixed initial rows. It checked all labels and the within-group sum of squares to relative tolerance 10⁻¹².
-- `crpx_facility_select` used full greedy selection of eight rows from a 256 × 256 similarity matrix. Direct rescoring verified every choice and cumulative objective.
+- The `crpx_kmeans_run()` test used 512 points in 32 dimensions, eight separated groups and eight fixed initial rows. The driver checked all labels and the within-group sum of squares to relative tolerance 10⁻¹².
+- The `crpx_facility_select()` test used full greedy selection of eight rows from a 256 × 256 similarity matrix. The driver checked each choice and cumulative score by scoring the subset again.
 
 All ten builds produced identical checksums on these cases. Input generation preceded timing. Calls included assertions, allocation and disposal. The linked objects requested 10,384 bytes in five allocations per k-means call, 4,096 in two per facility call and zero for DNA and XOR. Linker wrappers count `malloc` and `calloc` requests. Peak resident memory depends on the allocator and input storage.
 
@@ -112,7 +116,7 @@ The ordinary Linux static tests also use GNU linker wrappers to measure allocati
 
 On a shared Linux AMD EPYC 9V74, each process ran on one pinned CPU. The driver measured five blocks with `clock()` and recorded minimum, median and maximum time per call. The table takes the median of three process medians, varying build order between runs. The unchanged workloads illustrate timing variability, especially on short inputs. These data describe serial calls on one host.
 
-Run from the current checkout with Bash and GNU ld. Set `src` to a separate checkout of `cda8ab8` for the baseline. Use a fresh build directory per combination. Compile the driver separately with GCC to keep the same call boundary even with link-time optimisation (LTO).
+Run from the current checkout with Bash and GNU ld. Set `src` to a separate checkout of `cda8ab8` for the baseline. Use a fresh build directory per combination. Compile the driver separately with GCC so that even a build with LTO measures calls through the public interface.
 
 ```bash
 src=.  # or a checkout of cda8ab8

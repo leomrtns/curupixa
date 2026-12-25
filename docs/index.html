@@ -20,6 +20,10 @@
       .markdown-section #capability-map + p + table td:first-child { min-width: 12em; }
       .markdown-section #capability-map + p + table td:last-child { min-width: 14em; }
     }
+    /* Keep a header filename together when the table has room. */
+    @media (min-width: 1200px) {
+      .markdown-section table:first-of-type td a[href*="/include/curupixa/"] { overflow-wrap: normal; }
+    }
     /* On narrow screens stack the links, header names and calls for each topic. */
     @media (max-width: 960px) {
       .markdown-section { max-width: 95%; overflow-wrap: anywhere; }
@@ -37,7 +41,11 @@
     .sidebar li { margin: 2px 0; line-height: 1.4; }
     .sidebar .sidebar-nav li a { white-space: normal; padding: 3px 0; }
     .sidebar .sidebar-nav ul ul { margin-left: 0; padding-left: 1rem; }
-    .sidebar .sidebar-nav li:not(:has(> a)) { color: #334155; font-weight: 600; }
+    /* Group pages by indentation. The active page also has a border and an underline. */
+    .sidebar .sidebar-nav li, .sidebar .sidebar-nav li > p, .sidebar .sidebar-nav li > a,
+    .sidebar .sidebar-nav li.active > a { font-weight: 400; }
+    .sidebar .sidebar-nav li:not(:has(> a)) { color: #334155; margin-top: .65em; }
+    .sidebar .sidebar-nav li.active > a { text-decoration: underline; text-underline-offset: .2em; }
     .markdown-section .katex-display { overflow-x: auto; overflow-y: hidden; padding: 0.5em 0; }
   </style>
 </head>

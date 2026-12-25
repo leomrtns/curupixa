@@ -2,23 +2,28 @@
 
 [Development and migration](developer.md) · [General phylogenetics](phylogenetics.md) · [Gene and species trees](gene_species.md) · [Inference](inference.md)
 
-This appendix records why several algorithms use different representations of the same tree. Measurements refer to the revisions in the linked experiments. The component chapters give the current interfaces and ownership rules.
+Several algorithms need different information from the same tree. This appendix explains what to store, how to reuse it and when the extra memory pays off. Each measurement refers to the revision in the linked experiment. Consult the component chapters for current interfaces and ownership rules.
 
 | Question | Sections |
 | --- | --- |
 | What should each tree store? | [Connectivity and traversal](#connectivity-and-traversal), [stable paths](#path-lengths-and-shared-edges) |
-| When can pruning reuse transitions? | [Gamma integration, length grids, interpolation and measurements](#integrating-a-branch-parameter) |
-| Which comparisons can reuse work? | [Splits and dSPR](#splits-and-pruning), [gene reconciliation](#directional-reconciliation) |
+| When can repeated likelihood calculations reuse transitions? | [Gamma integration, length grids, interpolation and measurements](#integrating-a-branch-parameter) |
+| How do several moves lead to the same topology? | [Proposal probabilities for seven tips](#four-ways-to-propose-the-same-tree) |
+| Which comparisons can reuse work? | [Splits and subtree moves](#splits-and-pruning), [gene reconciliation](#directional-reconciliation) |
 | Which information must a summary retain? | [Tree distributions](#relationships-and-divisions), [taxon scores](#phylogenetic-diversity) |
 | How much search is worthwhile? | [Tanglegram passes](#tanglegram-passes), [search measurements](#tanglegram-measurements) |
 
 ## Connectivity and traversal
 
-The [original design notes](https://github.com/leomrtns/curupixa/blob/ede4b67/docs/tree-design.md) describe the transition from biomcmc-lib to stable IDs. The [current tree guide](trees.md#tree-design) records the editing and invalidation rules. Connectivity consists of parent, first child and next sibling, three 32-bit indices occupying 12 bytes per slot on the measured ABI. A binary parent reaches its second child through the first child's sibling. A third child uses another step in that same list. A sister lookup in a binary workspace is symmetric, while a next-sibling link follows the stored order.
+A node in a phylogenetic tree may have two children, a single child or several children. To represent both with the same storage, keep three 32-bit indices per vertex, identifying its parent, first child and next sibling. This occupied 12 bytes per vertex on the tested platform. To visit a second child, follow the first child's sibling link. Follow one more link for a third child. At a binary node, an optional sister index gives either child directly from the other. The next-sibling link works only in stored order.
 
-An array of these triples supports both high-degree nodes and densely packed binary trees. Keeping labels, incoming lengths and working arrays separate saves space across a collection. For $V$ slots, two traversal orders add $8V$ bytes on this ABI. Depth and sister indices each add $4V$ bytes. A worker can keep traversal state for the current tree while the remaining sample holds only connectivity and requested annotations. A change to biological interpretation can invalidate a score even with identical links. A path-length edit can invalidate weighted scores while preserving every split. Cache keys must cover the inputs used by the calculation.
+The [original design notes](https://github.com/leomrtns/curupixa/blob/ede4b67/docs/tree-design.md) describe the transition from biomcmc-lib to stable node IDs. The [current tree guide](trees.md#tree-design) explains which changes invalidate cached results.
 
-The [native benchmark](https://github.com/leomrtns/curupixa/blob/main/benchmarks/tree-pairs-2026-12-21/REPORT.md) compared Curupixá `7fe76b1` and biomcmc-lib `d3cfbfe` through two adapters in one executable. Both libraries constructed 1,000 random-shaped binary trees from shared histories. Ten sweeps traversed the collection. The move trial used 1,000 matched leaf-prune and leaf-regraft descriptors. Times are median microseconds per tree or operation over five pinned subprocess runs, GCC `-O3`, excluding input generation.
+Keeping labels, branch lengths and working arrays separate saves space across a collection. On the tested platform, two traversal orders for $V$ vertices add $8V$ bytes. Depth and sister indices each add $4V$ bytes. A worker can keep these arrays for the current tree while the other trees retain only their links and requested annotations.
+
+When caching a score, track changes to each input that can affect it. A change in biological rooting can invalidate a score even with identical links. A change in a branch length can invalidate weighted scores while preserving every split.
+
+The [native benchmark](https://github.com/leomrtns/curupixa/blob/main/benchmarks/tree-pairs-2026-12-21/REPORT.md) called Curupixá `7fe76b1` and biomcmc-lib `d3cfbfe` from one executable. Both libraries built 1,000 binary trees from the same random histories and traversed the collection ten times. For subtree pruning and regrafting (SPR), we chose the same tip to prune and the same edge to regraft onto in both libraries for each of 1,000 moves. Times are median microseconds per tree or operation over five runs pinned to a processor, compiled with GCC `-O3`. They exclude input generation.
 
 | Operation | 50 tips, Curupixá / biomcmc | 500 tips, Curupixá / biomcmc |
 | --- | ---: | ---: |
@@ -27,15 +32,19 @@ The [native benchmark](https://github.com/leomrtns/curupixa/blob/main/benchmarks
 | Cached postorder | 1.13 / 0.50 | 9.49 / 18.96 |
 | SPR, refresh and postorder | 2.49 / 1.00 | 11.13 / 14.21 |
 
-At 50 tips, link-time optimisation reduced the last pair to 0.99 / 0.86 µs. At 500 tips the compact representation performed well across many trees. The design therefore retained one general tree and concentrated on work done during traversal. The experiment includes accessors and validation. It leaves the cost of one repeatedly traversed cache-resident tree open. A separate binary representation would also have to repay conversion and synchronisation costs after rearrangements.
+At 50 tips, link-time optimisation reduced the times for SPR and traversal to 0.99 and 0.86 µs respectively. At 500 tips the compact representation performed well across many trees, so subsequent work concentrated on calculations during traversal. The experiment includes accessor calls and validation. Repeated traversal of one tree small enough to fit in the processor cache may give different results. A separate binary representation would also incur conversion and synchronisation costs after rearrangements.
 
-The report separates requested heap, retained allocations and process peak resident set size. Peak RSS includes inputs, code, shared libraries and scratch from earlier phases. The retained size of a prepared index is the more useful quantity when deciding how many workers can share a reference.
+The report separates the sum of requested heap bytes, allocations still in use and peak resident set size (RSS), the maximum process memory resident in physical RAM. Peak RSS includes inputs, code, shared libraries and temporary storage from earlier phases. To budget for concurrent workers, count a shared reference index once and each worker's private storage separately.
 
 ## Path lengths and shared edges
 
-Let $u$ be the lowest common ancestor of $i$ and $j$. Computing $d_{ij}=h_i+h_j-2h_u$ from root depths can lose both descendant paths. With a shared length of $10^{20}$, adding one can leave a double unchanged. In the archived regression this changed a distance of one to zero. Accumulating the two local paths below the common ancestor preserves the small difference. The same issue affects stationary Ornstein–Uhlenbeck covariance, proportional to $\exp(-\alpha d_{ij})$. A test with scale $1/2$ and $\alpha d_{ij}=3$ distinguishes $0.5e^{-3}$ from $0.5$.
+To measure the length of the path between tips $i,j$, let $h_i,h_j$ be their distances from the storage root and $h_u$ the distance to their lowest common ancestor $u$. Computing $d_{ij}=h_i+h_j-2h_u$ can lose both descendant paths to rounding. With a shared length of $10^{20}$, adding one can leave a double unchanged. In the archived regression this changed a distance of one to zero.
 
-At an internal node, pair the descendant lists of different children. Every unordered pair appears once, at its lowest common ancestor. This replaces repeated independent ancestor searches. At 500 tips, the [saved improvement trials](https://github.com/leomrtns/curupixa/blob/main/benchmarks/tree-pairs-2026-12-21/improvements/summary.csv) reduced random-tree patristic matrix construction from 3,504 to 439 µs. The corresponding caterpillar times were 3,420 and 794 µs. Routing every ordinary matrix through a general selected-node callback slowed the direct case. The direct writer remains useful alongside the shared traversal for prepared comparisons and covariance. For stationary Ornstein–Uhlenbeck covariance, scaling positive paths by the decay rate before combining them reduces cancellation. Packing only needed coordinates reduced the retained heap of two weighted unrooted comparison indices from about 16.18 to 4.14 MB in the later native trial.
+Adding the two paths below $u$ preserves the small difference. This matters for stationary Ornstein–Uhlenbeck covariance, proportional to $\exp(-\alpha d_{ij})$ for decay rate $\alpha$. A test with scale $1/2$ and $\alpha d_{ij}=3$ distinguishes $0.5e^{-3}$ from $0.5$.
+
+At an internal node, pair the descendant lists of different children. Every unordered pair appears once, at its lowest common ancestor. This avoids repeated ancestor searches. At 500 tips, the [saved trials](https://github.com/leomrtns/curupixa/blob/main/benchmarks/tree-pairs-2026-12-21/improvements/summary.csv) reduced the time to build a matrix of tip distances from 3,504 to 439 µs on a random tree. For a caterpillar, a tree with all internal vertices along one path, the corresponding times were 3,420 and 794 µs.
+
+Passing each distance through a callback for arbitrary subsets slowed construction of complete matrices. For this reason the direct matrix writer coexists with a shared traversal for prepared comparisons and covariance. For stationary Ornstein–Uhlenbeck covariance, scaling positive paths by the decay rate before combining them reduces cancellation. Storing only the required entries reduced the heap retained by two weighted unrooted comparison indices from about 16.18 to 4.14 MB in the later native trial.
 
 ### All possible reference tips
 
@@ -50,15 +59,17 @@ Across all triples every squared pair difference occurs $n-2$ times. Each cross 
 
 ### Integrating a branch parameter
 
-The [likelihood design](characters.md#likelihood-design) grew from the [analytic transition kernels](https://github.com/leomrtns/curupixa/blob/ede4b67/docs/likelihood-design.md). For an exponential length $t$ of mean $\mu$, each scalar transition term $e^{-\lambda t}$ averages to $1/(1+\mu\lambda)$. For a generator $Q$, the matrix version is $(I-\mu Q)^{-1}$. These identities explain the specialised analytic paths and the four-state resolvent. General generators require an explicit check of whether moving the root preserves the likelihood.
+When branch lengths are uncertain, we can average over their distribution before evaluating the likelihood if each observation on each edge has an independent length. For rate matrix $Q$ and fixed length $t$, the transition matrix is $P(t)=\exp(tQ)$. Under an exponential distribution of mean $\mu$, each scalar transition term $e^{-\lambda t}$ averages to $1/(1+\mu\lambda)$. Its matrix counterpart is $(I-\mu Q)^{-1}$, called the resolvent here. This is the basis of the [analytic transitions](https://github.com/leomrtns/curupixa/blob/ede4b67/docs/likelihood-design.md) in the [likelihood implementation](characters.md#likelihood-design). Check reversibility and stationarity before treating root placement as arbitrary.
 
-For fixed lengths on the same reversible process, splitting one edge into lengths $a,b$ gives $P(a)P(b)=P(a+b)$. Independent exponential lengths on the halves instead give two factors $1/(1+\lambda\mu_a)$ and $1/(1+\lambda\mu_b)$. Their product differs from one factor with mean $\mu_a+\mu_b$. The root-edge policy therefore changes the integrated model. The same distinction applies across sites. A repeated pattern of weight $w$ under independent site lengths contributes $(\mathbb{E}p)^w$. Sharing the length gives $\mathbb{E}(p^w)$. The sitewise option computes the former.
+For a common generator, splitting an edge of fixed duration into two successive segments gives $P(a)P(b)=P(a+b)$. Independent exponential lengths on the halves give two factors $1/(1+\lambda\mu_a)$ and $1/(1+\lambda\mu_b)$. Their product differs from the single factor with mean $\mu_a+\mu_b$. Splitting an edge can therefore change the integrated model.
+
+A similar distinction applies across sites. If $p$ is the probability of a pattern conditional on the lengths and the pattern occurs $w$ times, independent lengths across repetitions contribute $(\mathbb{E}p)^w$. A common draw shared by those repetitions contributes $\mathbb{E}(p^w)$. The sitewise option computes the former.
 
 #### What varies across characters and lineages
 
 For character $h$ on biological edge $e$, write $T_{eh}=\mu_e S_{eh}$ with independent multipliers $S_{eh}\sim\mathrm{Gamma}(a,\mathrm{scale}=1/a)$. Then $E[T_{eh}]=\mu_e$ and $\mathrm{Var}(T_{eh})=\mu_e^2/a$. A common law sets every $\mu_e$ to the same value and permits scoring trees without lengths. Edge-specific means preserve systematic length differences. Rates fluctuate independently among lineages for a given character. To model persistence of a rate class along a lineage, use [hidden states](characters.md#hidden-rates-within-a-trait). To give each character a single rate across the entire tree, use [site categories](site-models.md#specifying-the-model).
 
-Conditional on ancestral states, the transition probabilities multiply over edges. Independence lets us integrate each factor before summing over ancestral assignments. Thus the usual pruning recursion works with one averaged matrix per distinct law. This also explains why a single averaged matrix on every edge still allows independent draws. Reusing a numerical expectation imposes no shared realisation.
+Conditional on ancestral states, the transition probabilities multiply over edges. Independence lets us integrate each factor before summing over ancestral assignments. We can then apply the usual pruning recursion with one averaged matrix per distinct distribution. Using the same expectation on every edge still allows independent draws.
 
 For example, let the parent be known to have state zero. In the symmetric binary process with unit exit rate, the probability of observing zero at the child is $p(t)=(1+e^{-2t})/2$. Under an exponential length of mean $1/2$, two such observations have probability $(E[p])^2=9/16$ under independent draws and $E[p^2]=7/12$ under one shared draw. The difference is $\mathrm{Var}(p)$. The [reference comparison](characters.md#sitewise-and-shared-edge-marginal-likelihoods) also treats an unknown parent.
 
@@ -68,9 +79,11 @@ $$
 M_a(\mu)=E[\exp(TQ)]=(I-\mu Q/a)^{-a}.
 $$
 
-An equal-input generator has one nonzero decay rate $\lambda$. With $f=(1+\lambda\mu/a)^{-a}$ the entries are $M_{ij}=\pi_j(1-f)+\mathbf{1}_{i=j}f$. Evaluate the exponent with `log1p` and the change probability with `expm1` to retain small positive transitions. Shape one gives the exponential result. As $a$ grows at fixed mean the duration converges to $\mu$. For general directed generators, Core uses a [negative-binomial expansion and matrix powers](numerics.md#gamma-distributed-durations). This integrates the continuous law up to numerical precision without choosing duration bins.
+For an equal-input generator, the rate of a change to state $j$ is proportional to its stationary frequency $\pi_j$, regardless of the state of origin. There is one non-zero decay rate $\lambda$. With $f=(1+\lambda\mu/a)^{-a}$ the entries are $M_{ij}=\pi_j(1-f)+\mathbf{1}_{i=j}f$. Evaluate the exponent with `log1p` and the change probability with `expm1` to retain small positive transitions. Shape one gives the exponential result. As $a$ grows at fixed mean the duration converges to $\mu$. For directed generators, Core uses a [negative-binomial expansion and matrix powers](numerics.md#gamma-distributed-durations) to integrate the continuous distribution up to numerical precision.
 
-The sum of two independent gamma lengths with a common scale has the sum of their shapes. Splitting a mean into two means while keeping the same shape changes the variance. Likewise, rounding or interpolating two half-edges can differ from processing their combined length. A binary storage root on an unrooted tree therefore requires a single transition on the combined edge and an identity on the unused half. Only biological zeros use the positive replacement. This is a modelling convention, especially consequential when a change on that edge would otherwise have probability zero. The raw generator routines retain $P(0)=I$.
+For two independent gamma lengths with the same scale, their sum has that scale and the sum of their shapes. Splitting a mean into two while keeping the same shape changes the variance. Likewise, rounding or interpolating two half-edges can differ from processing the combined length.
+
+When a binary storage root divides one unrooted edge, use a single transition on the combined edge and an identity on the unused half. In a length grid, replace a biological zero by a small positive length (default $10^{-12}$). This choice can give a change on that edge positive probability. The raw generator routines retain $P(0)=I$.
 
 #### Reusing a table and scoring one edge
 
@@ -80,13 +93,19 @@ A table stores $G$ keys and $G K^2$ ordinary double probabilities, with $G$ grid
 
 The table owns a copy of the root weights and its matrices. Immutable contents permit concurrent evaluation with independent workspaces. Incremental sessions retain table storage while either the accepted or proposed partials refer to it. Changing tables invalidates the cached result. Preparing a new table at every proposal can outweigh the savings from lookup. Rebuild when the generator, gamma shape or grid changes.
 
-For one edge cut, let $a_h,b_h$ denote the parent and child messages excluding the edge and $c_h$ their combined log scale. With normalised prior weights $q_i$ and candidate matrices $P_i$, define $\ell_{hi}=c_h+\log(a_h^\mathsf{T}P_i b_h)$. The conditional log probability of candidate $i$ is $\log q_i+\ell_{hi}-\log\sum_j q_j\exp(\ell_{hj})$. Two passes prepare all cuts. Scoring one cut then costs $O(G K^2)$ per pattern, independent of tip count. Small products use a log sum. The snapshot retains an extra pair of log vectors only where converting a finite log weight to an ordinary double would lose precision.
+To compare trial lengths on one edge, separate the tree into its two parts at that edge. For pattern $h$, let $a_h,b_h$ denote the parent and child likelihood vectors excluding this transition and $c_h$ their combined log scale. The parent vector includes the root frequencies. For normalised prior weights $q_i$ and trial matrices $P_i$, define $\ell_{hi}=c_h+\log(a_h^\mathsf{T}P_i b_h)$. The conditional log probability of candidate $i$ is $\log q_i+\ell_{hi}-\log\sum_j q_j\exp(\ell_{hj})$.
 
-For pattern multiplicities $m_h$, the independent score is $\sum_h m_h\log\sum_i q_i\exp(\ell_{hi})$. To share a candidate across characters on this edge alone, pass `SIZE_MAX` and obtain $\log\sum_i q_i\exp(\sum_h m_h\ell_{hi})$. The remaining edges keep their prepared laws in either case. To obtain a marginal posterior for each edge under independent discrete lengths, prepare the other edges with the same integrated law. Marginal posterior draws at separate cuts generally depend through ancestral states. For a joint draw, sample ancestral states under the integrated model, then sample each edge conditional on its endpoints $u,v$ with weights $q_i(P_i)_{uv}$.
+Two tree passes prepare these vectors for every edge. Scoring one edge then costs $O(G K^2)$ per pattern, independent of tip count. Small products use a log sum. The snapshot retains an extra pair of log vectors only where converting a finite log weight to a double would lose precision.
+
+For pattern multiplicities $m_h$, the independent score is $\sum_h m_h\log\sum_i q_i\exp(\ell_{hi})$. To share a candidate across characters on this edge alone, pass `SIZE_MAX` as the pattern index to `crpx_likelihood_evaluate_branch_grid()`. The score becomes $\log\sum_i q_i\exp(\sum_h m_h\ell_{hi})$. The remaining edges keep their prepared distributions in either case.
+
+To obtain a marginal posterior for each edge under independent discrete lengths, prepare the other edges with the same integrated distribution. Their posterior lengths generally depend on one another through ancestral states. For a joint draw, sample ancestral states under the integrated model, then sample each edge conditional on its endpoints $u,v$ with weights $q_i(P_i)_{uv}$.
 
 #### A grid with a transition error bound
 
-Let $\nu\ge\max_i(-Q_{ii})$. A zero generator needs only the identity. Otherwise write $B=I+Q/\nu$, $x=\nu t$ and $N\sim\mathrm{Poisson}(x)$. Uniformisation gives $P(t)=E[B^N]$. Differentiating twice gives $\nu^2E[B^{N+2}-2B^{N+1}+B^N]$, bounded in absolute value by $2\nu^2$ entrywise. For $x>0$, differentiating the Poisson weights gives another expression, $\nu^2 E[((N-x)^2-N)B^N]/x^2$. Each of the two non-negative terms inside this difference has expectation at most $x$ per entry. Hence
+To limit the absolute error of linear interpolation, bound how quickly each transition probability can bend between grid points. Let $\nu\ge\max_i(-Q_{ii})$ be an upper bound on the exit rates. A zero generator needs only the identity. Otherwise write $B=I+Q/\nu$, $x=\nu t$ and $N\sim\mathrm{Poisson}(x)$. Uniformisation represents $P(t)=E[B^N]$ as an average over random numbers of discrete steps.
+
+Differentiating twice gives $\nu^2E[B^{N+2}-2B^{N+1}+B^N]$, bounded in absolute value by $2\nu^2$ entrywise. For $x>0$, differentiating the Poisson weights gives another expression, $\nu^2 E[((N-x)^2-N)B^N]/x^2$. Each of the two non-negative terms inside this difference has expectation at most $x$ per entry. Hence
 
 $$
 |P''_{ij}(t)|\le\nu^2\min(2,1/x)\le\frac{2\nu^2}{1/2+x}.
@@ -98,7 +117,9 @@ This guarantee applies to absolute transition probabilities under linear interpo
 
 #### Measurements and references
 
-The [benchmark](https://github.com/leomrtns/curupixa/blob/main/benchmarks/length-grid.c) and [64 saved measurements](https://github.com/leomrtns/curupixa/blob/main/benchmarks/length-grid.tsv) compare prepared pruning with and without tables. The synthetic rooted binary trees have either three lengths ($0.001,0.01,0.1$) or independent log-uniform lengths between the extremes. Observations stay fixed across length regimes. Each time below is the median CPU time per score over three warmed blocks, with one worker, full partial retention disabled, GCC 14.2 and an AMD EPYC 9V74 on a shared host. Setup measures table construction separately. These measurements cover fixed-time reuse and approximation. A gamma table has the same lookup cost but a different construction cost.
+The [benchmark](https://github.com/leomrtns/curupixa/blob/main/benchmarks/length-grid.c) and [64 saved measurements](https://github.com/leomrtns/curupixa/blob/main/benchmarks/length-grid.tsv) compare likelihood calculations on prepared trees with and without tables. The synthetic rooted binary trees have either three lengths ($0.001,0.01,0.1$) or independent log-uniform lengths between the extremes. Observations stay fixed across length regimes. The models include Hasegawa–Kishino–Yano (HKY) for DNA, Le–Gascuel (LG) for proteins, Goldman–Yang (GY94) for codons and an ordered trait with 512 states.
+
+Each time below is the median CPU time per score over three blocks after warm-up, with one worker, full partial retention disabled, GCC 14.2 and an AMD EPYC 9V74 on a shared host. Setup measures table construction separately. These measurements cover fixed-time reuse and approximation. A gamma table has the same lookup cost but a different construction cost.
 
 | Three exact lengths | Tips | Characters | Ordinary score (ms) | Table setup (ms) | Table score (ms) |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -131,25 +152,91 @@ cc -O3 -std=c17 benchmarks/length-grid.c \
 - [Yang (1994)](https://doi.org/10.1007/BF00160154) describes gamma discretisation by equal-probability intervals for site rates. Here the same quadrature can act on edge durations.
 - Jensen (1953), *Markoff chains as an aid in the study of Markoff processes*, gives the uniformisation representation used to derive the interpolation bound.
 
+## Four ways to propose the same tree
+
+When implementing Markov chain Monte Carlo (MCMC) on trees, decide what the random draw selects. A uniform draw from the distinct nearest-neighbour interchange (NNI) neighbours of an unrooted binary tree is symmetric. Choose one of $n-3$ internal edges and one of two alternative pairings. Each neighbour then has probability $1/[2(n-3)]$ in either direction. With seven tips this gives $1/8$.
+
+In [Curupixá's topology proposal API](moves.md#proposing-a-tree-topology), the draw instead selects a cut edge, then a target edge. This lets NNI and subtree prune and regraft (SPR) share the operation for moving one side of a cut. NNI restricts the target to edges separated from the cut by one intervening edge. A different set of targets can be available after the move.
+
+### Counting targets by hand
+
+Take the unrooted tree `[&U] (a,(b,c),(d,(e,(f,g))));`. Use tip `a` as the reference for naming edges. The diagram groups its seven tips into the four branches incident on the central edge. A and C each contain several tips. The letters identify the same groups before and after the move.
+
+```text
+       Before, AB|CD                   After, AC|BD
+
+   A=(b,c)       C=(e,(f,g))      A=(b,c)        B=a
+          \     /                        \      /
+           o---o                          o----o
+          /     \                        /      \
+       B=a       D=d            C=(e,(f,g))       D=d
+```
+
+An unrooted binary tree with seven tips has seven terminal and four internal edges. All eleven have at least one eligible target. For each first edge, inspect the branches adjoining either end. Every adjoining branch that leads to an internal vertex gives two targets beyond that vertex. A branch ending at a tip gives none.
+
+For example, at the outer end of A the two branches end at `b` and `c`. At its inner end B ends at `a`, while the central edge leads to C and D. Thus A has two targets. After the move, C adjoins A and leads to two further targets, raising A's count to four. The same counting rule gives the remaining rows.
+
+| Cut | Forward target | All eligible targets before | Inverse target | All eligible targets after |
+| --- | --- | ---: | --- | ---: |
+| A | C | 2 | B | 4 |
+| B | D | 4 | A | 2 |
+| C | A | 4 | D | 6 |
+| D | B | 4 | C | 2 |
+
+For the first row, detach A, join the other two edges at the cut and insert A on C. Undoing this requires detaching A again and inserting it on B. The ordered pair of edge choices is what the API calls a representation of the move. In the code, the two IDs for restoring the old topology are `inverse_first` and `inverse_second`.
+
+### Two ways of calculating the Hastings correction
+
+Suppose the state records only the branching order of the labelled tips. All four rows give the same new topology. Add their probabilities to find the marginal proposal probability, meaning the chance of getting that topology by any route. Write $T$ for the starting tree and $T'$ for the proposed tree.
+
+$$
+q(T'\mid T)=\frac{1}{11}\left(\frac12+\frac14+\frac14+\frac14\right)=\frac5{44},
+\qquad
+q(T\mid T')=\frac{1}{11}\left(\frac14+\frac12+\frac16+\frac12\right)=\frac{17}{132}.
+$$
+
+The marginal reverse-to-forward ratio is $17/15$. This value applies to this topology pair under the two-stage sampling rule. A uniform topology prior cancels the prior ratio in the acceptance calculation. It leaves the proposal ratio unchanged.
+
+Curupixá reports probabilities for the particular row drawn. Write $r$ for that pair of choices, $r'$ for its inverse and $p_T(r)$ for its probability on tree $T$. With the same reference tip, each pair $(T,r)$ maps to exactly one pair $(T',r')$, and applying the inverse restores the original pair. This one-to-one correspondence is the bijection used in the acceptance calculation. It treats child order and the unrooted storage position as immaterial. An exact rollback of the stored tree, including those details, uses the edit record.
+
+For target weight $\pi(T)$, accept the proposed row with probability
+
+$$
+\min\left(1,\frac{\pi(T')p_{T'}(r')}{\pi(T)p_T(r)}\right).
+$$
+
+Multiplying by $\pi(T)p_T(r)$ gives the smaller of the two directional weights. The same expression follows from the reverse row, so summing over paired rows gives detailed balance. In the first row the proposal factor is $1/2$. At equal target weights, drawing this row and accepting has probability $(1/22)(1/2)=1/44$. Its inverse has probability $(1/44)(1)=1/44$. This explains why the [example program](moves.md#reading-the-probabilities) can use the selected pair's correction without enumerating all routes. Applying a second correction for the marginal ratio would count the asymmetry twice.
+
+The [enumeration test](https://github.com/leomrtns/curupixa/blob/main/tests/test_topology_proposal.c) sums all routes to each labelled topology independently. The biomc2 integration used the selected pair's correction for its inner NNI Metropolis step. Its initial proposals combining birth and death moves used separate selection rules. Their probabilities require their own derivation.
+
+- [Hastings (1970)](https://doi.org/10.1093/biomet/57.1.97) gives the correction for a proposal with different probabilities in the two directions.
+- [Green (1995)](https://doi.org/10.1093/biomet/82.4.711) gives the more general construction pairing auxiliary variables with their inverses.
+
 ## Splits and pruning
 
-Represent a bipartition by a packed side and a common taxon order. Complementation leaves the split unchanged. In projected gene-family comparisons a shared presence mask restricts that complement to observed species. In the [species projection](paralogs.md), copies on both sides can support two different species splits. A missing species can go on either side of either split. One mask represents all $2^r$ completions for $r$ missing species. Conditioning on a mask differs from declaring every missing species to lie on the opposite side.
+Cutting an edge divides the tips into two groups. Store either side as a bit set in a common taxon order. Taking the complement represents the same split. In comparisons of gene families, use a shared bit set (the presence mask) to take the complement only among observed species. In the [species projection](paralogs.md), copies on both sides can support two different species splits. A missing species can go on either side of either split. One mask represents all $2^r$ completions for $r$ missing species, leaving those placements undecided.
 
-During [approximate dSPR](distances.md#greedy-dspr-and-hdist-conventions) the surviving taxa instead occupy a shorter prefix. Restricting a row to fewer taxa can change its smaller side, make it trivial or make it equivalent to another row. Repeated canonicalisation and sorting after each common cherry dominated some nearby-tree comparisons. Compatible tree rows allow a batch of restrictions followed by one deduplication. The optimisation preserved the baseline scores and pruning traces. Arbitrary packed rows can conflict, so they retain eager reduction. When no cherry collapses, preserving row order matters because assignment ties can change the next prune.
+To estimate [subtree pruning and regrafting distance (dSPR)](distances.md#greedy-dspr-and-hdist-conventions), store surviving taxa in the first positions of a shrinking array of bits. Removing taxa from a split can change its smaller side, leave a single tip on one side or make it identical to another split. A pair of tips with the same internal neighbour forms a cherry. Repeatedly choosing a standard side and sorting after each shared cherry merged took most of the time in some comparisons of similar trees.
 
-The improvement trial at 500 tips reduced the five-move comparison from 9,699 to 3,197 µs and the twenty-move comparison from 21,510 to 13,886 µs. Both versions exceeded the 20-second process budget on independent 500-tip pairs. A timeout supplies no distance or per-pair speed ratio. Exact agreement with an earlier optimisation of the same code also differs from agreement with another library. On 160 small binary pairs the historical comparison matched all RF scores and 134 greedy SPR counts. Assignment ties and stopping rules affect the pruning path.
+Within a tree the splits are compatible, so several merges can precede a single removal of duplicate rows. This preserved baseline scores and pruning histories. Arbitrary input rows can conflict, so reduce them after each merge. When no cherry merges, preserve row order because assignment ties can change the next group pruned.
+
+At 500 tips the improved version reduced the comparison time for trees separated by five moves from 9,699 to 3,197 µs. For twenty moves the time fell from 21,510 to 13,886 µs. Both versions exceeded the 20-second process budget for independent 500-tip pairs, leaving their relative speed and distance unknown. On 160 small binary pairs, comparison with the historical implementation matched all Robinson–Foulds (RF) scores and 134 greedy SPR counts. Ties and stopping rules affect which taxa are pruned.
 
 ### Distance kernel experiments
 
 The [distance driver](https://github.com/leomrtns/curupixa/blob/main/benchmarks/distance-kernels.c) and [results](https://github.com/leomrtns/curupixa/blob/main/benchmarks/distance-kernels.tsv) cover three choices about what work to omit. The driver measures process CPU seconds in a Linux x86-64 GCC release build and counts explicit allocations in the timed loops. A single-copy family makes within-species-pair means and minima identical. The direct route took 0.197 CPU seconds for 500 repetitions against 0.239 through general aggregation, with agreement across six aggregation policies. Bounded DNA comparison found the same ten nearest sequences in 0.051 seconds against 1.199 for 20 scans with early good matches. The gain depends on when a tight cutoff becomes available.
 
-For missing $d_{ij}$ the four-point rule uses the larger cross sum minus the witness distance. On an additive tree the two largest quartet sums coincide. A witness with unequal cross sums therefore determines the missing value exactly. Equal cross sums supply an upper bound. Taking the smallest available bound gave mean absolute error 0.021 over the 190 single-pair masks of a 20-tip additive example, against 2.684 for a path bound and 4.011 for an ultrametric witness. The [completion guide](graphs.md#incomplete-distances) describes the higher cost and sensitivity to noise and repeated imputation.
+For a missing distance $d_{ij}$, choose two other taxa $k,l$ with all five remaining distances known. Calculate the cross sums $A=d_{ik}+d_{jl}$ and $B=d_{il}+d_{jk}$. On an additive tree the largest two of $A,B,d_{ij}+d_{kl}$ coincide. When $A\ne B$, this determines $d_{ij}=\max(A,B)-d_{kl}$. Equal cross sums give an upper bound.
+
+Taking the smallest available bound gave mean absolute error 0.021 over the 190 single-pair omissions on a 20-tip additive example, against 2.684 for a path bound and 4.011 for an ultrametric estimate. The [completion guide](graphs.md#incomplete-distances) describes the higher cost and sensitivity to noise and repeated imputation.
 
 ## Directional reconciliation
 
-A gene edge separates two components. A message from one side consists of its mapped species ancestor and accumulated costs. In postorder combine both child messages. In preorder the component seen by a child combines its sister with the parent's outside message. Joining opposite messages scores a candidate root. This is the central reuse in the biomcmc-lib and genefam-dist algorithm. The [DL/ILS guide](reconciliation.md#recurrence-and-lineage-identity) illustrates the two sweeps. The species index stores an Euler tour and range minima for constant-time lowest common ancestor queries. A rooted gene tree needs only its declared root. An unrooted binary gene tree has $2N_g-3$ distinct edges for $N_g\ge2$ copies, including the single edge represented by two children at an artificial binary root.
+To score every possible gene-tree root against the same rooted species tree, cut each gene edge in turn conceptually. For each side store the mapped species ancestor and accumulated costs for the component on that side. First visit children before their parents to combine each pair of child components. Then visit parents before children to combine the sister subtree with the portion outside the parent subtree. Combining the two sides of an edge gives the score for a root on that edge. This reuse is central to the biomcmc-lib and genefam-dist algorithm.
 
-For $N_r$ represented species let $P$ sum the mapped gene-edge path lengths on the induced, contracted species tree, counting edges. A binary gene tree has $N_g-1-D$ speciations after accounting for $D$ duplications. Each speciation accounts for the first descent on each side, leaving $L_r=P-2(N_g-1-D)$ losses. Every induced species edge is occupied. Removing the first lineage from each of $2N_r-2$ edges gives
+See the [duplication, loss and incomplete lineage sorting (DL/ILS) guide](reconciliation.md#recurrence-and-lineage-identity) for the two sweeps. The species index records a traversal that revisits each parent after each child (an Euler tour). Minimum depths on intervals of this tour give constant-time lowest common ancestor queries after preparation. For rooted gene trees evaluate only the declared root. An unrooted binary gene tree has $2N_g-3$ distinct edges for $N_g\ge2$ copies, counting the two children of an artificial binary root as one edge.
+
+For $N_r$ represented species, retain those species in a rooted binary species tree and contract unary paths. Let $P$ be the total number of species edges traversed by the mapped gene edges. A rooted binary gene tree has $N_g-1-D$ speciations after accounting for $D$ duplications. Each speciation accounts for the first descent on each side, leaving $L_r=P-2(N_g-1-D)$ losses. Every induced species edge is occupied. Removing the first lineage from each of $2N_r-2$ edges gives the number of extra lineages
 
 $$
 I=P-(2N_r-2)=L_r-2D+2(N_g-N_r).
@@ -157,7 +244,7 @@ $$
 
 The correction counts excess copies over represented species. Absent species in the full species tree do not enter $N_r$. On an uncontracted tree subtract the number of occupied edges instead. The same root must supply $D$ and $L_r$ in the identity. In a stored regression two roots give $(D,L_r,I)=(6,19,11)$ and $(5,17,11)$. Both minimise the lineage score. The independent optimum records preserve which root supplied each result. Extra lineages count crossings under a specified mapping. They cannot by themselves identify the cause of discordance.
 
-Transfer changes the state space. For each gene component the [DTL recurrence](dtl.md#dtl-reconciliation) retains a score for each possible species state. Undated transfers use minima outside the donor's ancestral line and descendants. For dated transfers, the two best recipients in each interval suffice to exclude the donor. Reconstructing traceback choices from scores saves a full choice matrix. The cost is $O(GK)$ time and storage for $G$ gene nodes and $K$ prepared species states. Time slicing can make $K$ large. The root-stem origin and the exclusion of hidden duplications and transfer-loss chains define the histories over which this optimum is exact.
+Allowing transfers requires considering several species placements for each gene component. The [duplication, transfer and loss (DTL) recurrence](dtl.md#dtl-reconciliation) retains a score for each possible placement. Undated transfers use minima outside the donor's ancestral line and descendants. For dated transfers, the two best recipients in each interval suffice to exclude the donor. Reconstructing choices from scores saves a full choice matrix. The cost is $O(GK)$ time and storage for $G$ gene nodes and $K$ prepared species states. Dividing time into intervals can make $K$ large. Exactness applies to histories starting on the root stem and excluding hidden duplications and transfer-loss chains.
 
 ### Measured effect of reuse
 
@@ -177,23 +264,31 @@ Both all-edge DL/ILS evaluators already used directional passes. Their differenc
 
 Merging identical topologies preserves empirical frequencies if the weights add. Marginal bipartition counts discard which relationships occurred together. A binary division records that a particular parent was resolved into two particular children. The [two-sample counterexample](tree-distributions.md#conditional-clade-probabilities) has identical marginal clade counts and different conditional probabilities. This is why a split-only sample needs an explicit construction rule.
 
-For unrooted samples a common reference tip orients the side of each split away from that tip. For any fixed tip this is a one-to-one coding of the nontrivial splits. Choosing a different tip preserves the number of distinct coded splits, so minimising that count cannot select a preferred terminal rooting. The choice can change which divisions appear together and hence a fitted conditional model. It leaves canonical unrooted equality unchanged.
+For unrooted samples, place a temporary root on the edge leading to a common reference tip. Store the side of each split excluding that tip. Either side determines the other by complementation. The number of distinct non-trivial groups is therefore identical for all choices of reference tip. See [shared rooting](summaries.md#shared-rooting) for an example.
 
-On the directed graph of observed divisions, a dynamic programme combines two child optima and a local term. Using log marginal support gives the [HIPSTR credibility objective](summaries.md#hipstr-and-mrhipstr). Ranking the number of majority relationships first gives MrHIPSTR. Using the log conditional probability of that specific division gives the CCD1 mode. Restricting the credibility comparison to complete observed binary topologies gives MCC. Recombination enlarges the search space, but the graph still restricts the allowed divisions. Constructing messages on one tree costs a traversal. Combining observations from many trees depends on the resulting graph size.
+Changing the reference tip alters the parent and child groups in the fitted conditional tables. For the empirical conditional clade distribution (CCD1) on fully resolved trees with the same tips and weights, the resulting probability of an unrooted topology is invariant. To see this, let $f_v$ denote the weighted frequency of the three groups of tips meeting at an internal vertex $v$ of the candidate, and $f_e$ the frequency of its internal edge split $e$. Every binary division contributes the frequency of its three groups divided by the frequency of its parent group. The temporary root division and the group containing all tips except the reference have frequency one. Thus for a candidate with observed divisions,
+
+$$
+p(T)=\frac{\prod_{v\ \mathrm{internal}} f_v}{\prod_{e\ \mathrm{internal}} f_e}.
+$$
+
+Both products refer only to unrooted relationships. A missing vertex division gives probability zero for every choice of reference tip. This argument uses the empirical ratios. A different model with extra conditioning or smoothing would require a separate check.
+
+For binary reconstruction, link each observed group to its two children for each observed division. Process smaller groups first so that every child optimum is available when scoring its parent. Add the two child optima to a local term. Log support of the group gives the [HIPSTR credibility objective](summaries.md#hipstr-and-mrhipstr). Counting majority relationships before comparing log credibility gives MrHIPSTR. Log conditional probability of that specific division gives the most probable CCD1 topology. Restricting the credibility comparison to observed binary topologies gives maximum clade credibility (MCC). Combining subdivisions can yield new trees but the available divisions still constrain the search. Its cost depends on how many distinct groups and divisions occur across all trees.
 
 A greedy draw of compatible bipartitions can reach the same topology in several orders. Its realised sequence of choices has a probability, while the topology probability requires summing over all such paths. This distinction determines which samplers can supply a proposal probability to a Metropolis–Hastings calculation.
 
 ## Phylogenetic diversity
 
-The [taxon guide](taxon-scores.md#selecting-a-diverse-subset) separates instability across trees from the length retained on one tree. A tip can move frequently and still contribute a long terminal edge. Maximising branch coverage on one rooted tree is a special case of weighted union coverage with nested or disjoint descendant sets. That structure strengthens the generic greedy approximation to an exact result for every feasible subset size.
+Phylogenetic diversity (PD) sums the lengths connecting the selected tips and, on a rooted tree, the root. The [taxon guide](taxon-scores.md#selecting-a-diverse-subset) separates instability across trees from the length retained on one tree. A tip can move frequently and still contribute a long terminal edge. On a rooted tree, selecting any descendant of an edge adds that edge to the set of paths covered. Because descendant sets are nested or disjoint, a greedy choice gives an exact optimum for every feasible subset size.
 
 For rooted selection, start at the root. For unrooted selection with a mandatory tip, start at that tip. Otherwise a farthest eligible tip from any eligible tip is a diameter endpoint. Start there with gain zero. The next choice completes a diameter. An optimum of every size of at least two can include this endpoint.
 
 Within each rooted subtree the first selected path earns its incoming edge. Further selections earn only previously uncovered lengths. Merge the child sequences in decreasing marginal gain and add the incoming length to the first choice. Non-negative lengths preserve this order. With mandatory tips, allocate the connecting paths to those tips first, then apply the same rule to the remaining branches. This gives the maximum sum for every feasible prefix. Ties use original tip IDs.
 
-Only the best path at each node can still gain length from the parent edge. One reverse traversal propagates those paths. A single sort of the resulting tip gains replaces rescanning after each addition. Time is $O(V+n\log n)$ and space is $O(V)$, including temporary storage.
+Only the best path at each node can still gain length from the parent edge. Propagate these paths from children to parents and sort the resulting tip gains once. For $V$ vertices and $n$ tips this takes $O(V+n\log n)$ time and $O(V)$ space, including temporary storage.
 
-With mandatory tips, their connecting paths already contribute to the initial value. Assign each remaining path only the uncovered portion. An equally optimal ordering can exchange tied tips. Forcing the opposite membership of each free tip and resolving at fixed size detects such alternatives. This extra search is valuable for classifying indispensable taxa and unnecessary for returning one optimum.
+Ties can permit equally good orderings with different tips. To classify a tip at a fixed size, force the opposite choice of whether to include it and optimise again. The extra search identifies indispensable taxa. Skip it when one optimum suffices.
 
 ### Taxon score measurements
 
@@ -201,9 +296,9 @@ Median CPU time in microseconds at 500 tips, from five timed blocks on an AMD EP
 
 | Calculation | Comparison method | Current method |
 | --- | ---: | ---: |
-| All RF decreases | Rebuild induced splitsets 322,212 | Compare original rows 1,398 |
+| All RF decreases | Rebuild each reduced split set, 322,212 | Compare original rows, 1,398 |
 | Prepared RF | Previous hash matching 106 | Merge sorted rows 6.7 |
-| Assignment distance | Previous implementation 149,724 | Direct XOR and Jonker–Volgenant 37,702 |
+| Assignment distance | Previous implementation, 149,724 | Compare bits by exclusive OR and solve the assignment by Jonker–Volgenant, 37,702 |
 | Rooted PD for every size | Rescan remaining paths 448 | Propagate and sort 57 |
 | Unrooted PD for every size | Rescan remaining paths 399 | Propagate and sort 68 |
 
@@ -211,17 +306,19 @@ PD ordering uses a prepared snapshot, which cost another 15–16 microseconds. A
 
 ## Tanglegram passes
 
-For a fixed opposite order, let $r(a)$ be the opposite rank of link $a$. Putting child block $A$ before $B$ costs
+A tanglegram shows two trees with links between corresponding tips. To minimise crossings, hold the second tree's tip order fixed and reorder the first tree. Let $r(a)$ denote the position in the second tree of the endpoint of link $a$. For two children with sets of links $A$ and $B$, putting $A$ before $B$ costs the number of pairs that appear in the opposite order,
 
 $$
 C(A,B)=\sum_{a\in A}\sum_{b\in B} [r(a)>r(b)].
 $$
 
-Each link pair with distinct source tips contributes at exactly one node, their lowest common ancestor. Rotations below that node leave the two descendant sets unchanged. A binary node can therefore choose the cheaper of $C(A,B)$ and $C(B,A)$ independently. Ties preserve its current orientation. A traversal from descendants to ancestors merges sorted rank lists and counts inversions during each merge.
+Each pair of links with distinct tips on the first tree contributes at exactly one node, their lowest common ancestor. Changing the order below that node leaves the two descendant sets unchanged. At each binary node choose the cheaper of $C(A,B)$ and $C(B,A)$ independently. Keep the current order on ties. A traversal from descendants to ancestors merges sorted rank lists and counts pairs in reverse order (inversions) during each merge.
 
-With $V$ nodes, $E$ links and height $h$, a binary pass takes $O(V+Eh)$ time and $O(V+E)$ storage. Balanced trees give logarithmic height. A caterpillar can require quadratic work. Initial scoring and mean-rank passes on binary trees use a Fenwick tree in $O(V+E\log V)$ time.
+With $V$ nodes, $E$ links and height $h$, a binary pass takes $O(V+Eh)$ time and $O(V+E)$ storage. Balanced trees have logarithmic height. A caterpillar can require quadratic work. For initial scoring and for passes that order children by mean rank, a Fenwick tree stores cumulative counts of link endpoints up to each rank. This takes $O(V+E\log V)$ time on binary trees.
 
-At a polytomy of degree $d$ the exact pass computes all block-pair costs and tries each child as the last member of each subset. The recurrence is $F(S)=\min_{j\in S}[F(S\setminus\{j\})+\sum_{i\in S\setminus\{j\}}C(i,j)]$ with $F(\varnothing)=0$. The subset step takes $O(d^2 2^d)$ time and $O(2^d+d^2)$ storage. For $m$ descendant links, block comparisons and sorting for the next ancestor cost $O(dm+m\log m)$. If any node on the moving side has more than ten children, that side uses mean ranks during heuristic passes. Unary vertices and polytomies retain their degrees.
+At a polytomy with $d$ children, calculate the crossing costs for every pair of child blocks. Let $F(S)$ be the smallest cost of ordering a subset $S$ of the children. Try each child as the last member of this subset. The recurrence is $F(S)=\min_{j\in S}[F(S\setminus\{j\})+\sum_{i\in S\setminus\{j\}}C(i,j)]$ with $F(\varnothing)=0$.
+
+The subset step takes $O(d^2 2^d)$ time and $O(2^d+d^2)$ storage. For $m$ descendant links, block comparisons and sorting for the next ancestor cost $O(dm+m\log m)$. If any node on the moving side has more than ten children, that side uses mean ranks during heuristic passes. Unary vertices and polytomies retain their degrees.
 
 A one-sided pass solves the rooted problem exactly up to that degree limit. Two-sided global search can then enumerate just the other side. On a rooted enumerated tree, assigning tied ranks within undecided subtrees omits their internal crossings and gives a lower bound. Branches with bounds at least as high as the best score can be skipped. When neither side has an exact one-sided solver, the full search enumerates both sets of permutations and includes cuts on unrooted sides. Worst-case search is exponential for binary trees and factorial in node degrees.
 
@@ -229,7 +326,7 @@ With an unrooted side, moving a tip from the beginning to the end of a circular 
 
 ### Tanglegram measurements
 
-Median search time in microseconds per pair, excluding preparation, across five passes on an AMD EPYC 9V74 with GCC 14.2 and `-O3`. The [driver and reproduction commands](https://github.com/leomrtns/curupixa/blob/main/benchmarks/tanglegram.c) generate fixed-seed binary trees. The [TSV](https://github.com/leomrtns/curupixa/blob/main/benchmarks/tanglegram.tsv) includes preparation, allocation requests, totals and pairwise comparisons with commit `db85aaf`.
+The table gives median search time in microseconds per pair, excluding preparation, across five passes on an AMD EPYC 9V74 with GCC 14.2 and `-O3`. The [driver and reproduction commands](https://github.com/leomrtns/curupixa/blob/main/benchmarks/tanglegram.c) generate binary trees from a fixed seed. The [measurements](https://github.com/leomrtns/curupixa/blob/main/benchmarks/tanglegram.tsv) include preparation, allocation requests, totals and pairwise comparisons with commit `db85aaf`. Mean rank sorts by average position in the other tree. Alternate repeatedly optimises one side at a time. Certify also attempts a proof of optimality.
 
 | First tips / reference tips | Pairs | Previous | Mean rank | Alternate | Certify |
 | --- | ---: | ---: | ---: | ---: | ---: |

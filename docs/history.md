@@ -1,6 +1,8 @@
 # Historical validation and licence records
 
-The dates and revisions below identify the code, build environment and licence reviewed at each stage. For the terms of the MIT distribution see [incorporated code and notices](#mit-transition-and-incorporated-code).
+These are records of earlier releases. For the current distribution see [licence terms and notices](#mit-transition-and-incorporated-code). The [first audit](#mit-relicensing-feasibility-audit) and [intermediate review](#provenance-review-after-the-numerical-and-rng-replacements) explain how the project reached those terms.
+
+The [test results](#local-validation) apply to the builds named in each section. In particular, the [default for trees without a rooting declaration changed in 0.3.1](#rooted-input-default-031). See [reading trees](trees.md) for the current rules.
 
 ## MIT relicensing feasibility audit
 
@@ -12,7 +14,7 @@ The [findings CSV](https://github.com/leomrtns/curupixa/blob/main/docs/261107.li
 
 ### What changing a licence requires
 
-A copyright holder can offer their own work under another licence. Previously issued GPL permissions continue for previous releases. Third-party GPL adaptations need permission from the relevant holders or replacement with independently implemented/permissively sourced code; small edits, renamed variables, a C-to-C++ translation or a new API do not establish independent authorship. See the [GNU licensing FAQ](https://www.gnu.org/licenses/gpl-faq.en.html) and [GPLv3 section 5](https://www.gnu.org/licenses/gpl-3.0.html#section5).
+A copyright holder may offer the same work under a different licence. The GPL permissions already granted to earlier users still apply. For a third-party GPL adaptation, releasing under MIT requires permission from the relevant holders or a replacement written independently or obtained under compatible terms. Renaming variables, translating C into C++ or changing an interface alone cannot establish independent authorship. See the [GNU licensing FAQ](https://www.gnu.org/licenses/gpl-faq.en.html) and [GPLv3 section 5](https://www.gnu.org/licenses/gpl-3.0.html#section5).
 
 [US Copyright Office Circular 61](https://www.copyright.gov/circs/circ61.pdf) distinguishes program expression from functional algorithms. Assessing a particular port requires tracing its source, specification and implementation history under the applicable law.
 
@@ -20,16 +22,16 @@ The [MIT licence](https://opensource.org/license/mit) requires retention of copy
 
 ### Sources flagged in November 2026
 
-| Area | Current evidence | MIT path | Expected effort |
+| Area | Evidence at the first audit | Proposed action | Expected effort |
 | --- | --- | --- | --- |
-| `lib/prob_distribution.c` | Explicit R Core Team/R 2.9.1 Rmath derivation at lines 1–4; about 1,282 lines, with normal/gamma/Poisson CDFs, quantiles and auxiliary series/approximations. Some later routines are new, so this is not a claim that every line is copied. | Replace the R-derived kernels and review associated coefficients/comments, or obtain suitable permission. Standard C maths can cover some operations; specialised tails/quantiles need an independently documented or verified permissive numerical implementation. | Largest task; numerical validation is substantial. |
-| `lib/index_arrangement.[ch]` | Explicit GSL/Brian Gough attribution; implementation about 307 lines. | Reimplement permutation/combination iteration, ranks and related helpers from specifications, preserving the API and tested boundary conventions where appropriate. | Small to moderate. |
-| `lib/quasi_random.[ch]` | Explicit GSL/O. Teytaud and R qrng provenance; implementation about 160 lines. | Independently implement Halton/radical inverses and Korobov operations from mathematical definitions, or replace with a verified permissive implementation. | Small to moderate; document scrambling and sequence changes. |
-| `lib/quasi_random_constants.h` | Active prime list documents regeneration; disabled `#if 0` block retains GSL/Trolltech provenance. | Retain/regenerate mathematical prime values with recorded provenance; remove unnecessary copied historical source from the new release. | Small. Mathematical prime values are different from a copied implementation. |
-| `lib/global/hash_functions_generators.c` | Mixed origins across about 827 lines; multiple portable-lib and mailund/hash citations alongside permissive-origin algorithms. | Audit per function and macros, not by the file's single GPL header. Replace unresolved portions or re-source exact variants from verified originals. | Moderate overall; some functions are tiny. |
-| `lib/global/random_number_generators.c` | Mixed origins across about 414 lines, including portable-lib and testingRNG citations. | Verify each generator's original grant and variant; replace copied intermediary changes, or remove unused generator choices. | Moderate; reproducibility/seed-state checks matter. |
-| `lib/global/random_number.c` | portable-lib fasthash citation in the integer reduction helper; existing legacy sampling helpers also merit provenance review. | Review the cited helper and sampling implementations, rather than assuming a newly wrapped RNG clears all old code. | Small to moderate. |
-| `lib/global/maths_and_bits.c` | A Stack Overflow citation remains in `crpx_ordered_combination_n_k`; other code cites bit hacks/geohash sources. | Check whether the present implementation still copies the answer. If so replace independently or satisfy applicable terms; verify exact bit-hack/geohash grants. | Small, but outside the GPL-only search. |
+| `lib/prob_distribution.c` | Lines 1–4 attributed code to R Core Team and R 2.9.1 Rmath. The roughly 1,282 lines included normal, gamma and Poisson distribution functions, quantiles, auxiliary series, approximations and later additions. | Obtain permission or replace the affected routines and review their coefficients and comments. For tails and quantiles beyond the standard C functions, document an independent implementation or verify the licence of a suitable source. | Largest task because of the required numerical validation. |
+| `lib/index_arrangement.[ch]` | About 307 lines with an attribution to the GNU Scientific Library (GSL) and Brian Gough. | Reimplement permutations, combinations, iteration, ranks and auxiliary functions from specifications. Preserve the interface and tested boundary conventions where appropriate. | Small to moderate. |
+| `lib/quasi_random.[ch]` | About 160 lines citing GSL, O. Teytaud and the R package qrng. | Implement Halton sequences, radical inverses and Korobov operations from mathematical definitions or a verified permissive source. | Small to moderate, including documenting changes to scrambling and sequences. |
+| `lib/quasi_random_constants.h` | The prime list included instructions for regenerating it. A disabled `#if 0` block cited GSL and Trolltech. | Record the derivation of the primes and remove redundant historical source from the release. | Small. |
+| `lib/global/hash_functions_generators.c` | About 827 lines with mixed origins, including portable-lib and mailund/hash citations and algorithms from permissive sources. | Check the original version and terms for each function and macro. Replace portions of uncertain origin. | Moderate overall, with some very small functions. |
+| `lib/global/random_number_generators.c` | About 414 lines of mixed origin, including portable-lib and testingRNG citations. | Verify the grants covering each generator variant. Replace changes introduced by intermediate sources or remove unused variants. | Moderate, including checks on seeding and reproducibility. |
+| `lib/global/random_number.c` | The integer reduction function cited portable-lib fasthash. | Check the function and the older sampling routines separately from the new generator interface. | Small to moderate. |
+| `lib/global/maths_and_bits.c` | `crpx_ordered_combination_n_k` cited Stack Overflow. Other functions cited bit manipulation and geohash sources. | Check for any code taken from the answer, replacing it independently or complying with its terms. Verify the grants for bit manipulation and geohash functions. | Small, requiring checks beyond the GPL sources. |
 
 The local citations to GSL, qrng and R prompted checks of the implementation history behind each formula.
 
@@ -40,39 +42,39 @@ The terms covering an original hash implementation may differ from the terms cov
 | Current family or source | Evidence and next action |
 | --- | --- |
 | Mailund helpers | `crpx_hash_jenkins_mailund_seed32`, `crpx_hash_mailund_seed32`, `crpx_hash_rotating_seed32` explicitly cite mailund/hash. Its [repository identifies GPL-3.0](https://github.com/mailund/hash). Seek original-author permission, independently implement the specification, or replace/remove the helpers. Jenkins' algorithm name alone does not clear the Mailund adaptation. |
-| portable-lib helpers | FNV, fasthash/fastmix, Hsieh, MetroHash variants and several RNGs cite [portable-lib](https://github.com/opencoff/portable-lib), identified as GPL-2.0 at repository level. Individual files can have different original grants; the exact cited file revisions were not retrieved successfully during this audit, so file-specific clearance remains unresolved. |
-| SipHash | Its [original project](https://github.com/veorq/SipHash) explicitly offers CC0, MIT and Apache-with-LLVM-exception options. Curupixa retains original-author attribution. Compare the exact incorporated variant and preserve the chosen licence notice; this is a strong retention candidate. |
-| xoroshiro/xoshiro | [The original xoroshiro128+ source](https://prng.di.unimi.it/xoroshiro128plus.c) grants public-domain dedication with a permissive fallback. Re-source the required historical variant and remove any separately licensed intermediary additions. This does not automatically clear every other RNG in curupixa. |
-| MurmurHash/FNV and simple mixers | Curupixa comments identify public-domain/CC0 origins for several of these. Verify the exact original files, constants, helper macros and any added code before retaining them under a permissive release. Treat these as candidates, not already-cleared copies. |
-| MetroHash | The [current original project's licence](https://github.com/jandrewrogers/MetroHash/blob/master/LICENSE) is Apache-2.0. This provides a potential GPL-free route after variant comparison, with Apache notices retained; it is not an MIT-only grant. |
-| Fast-hash | The [original project](https://github.com/ztanml/fast-hash) exists separately from portable-lib. Inspect and preserve its exact source-file licence before reuse; repository availability is not permission. |
+| portable-lib helpers | FNV, fasthash/fastmix, Hsieh, MetroHash variants and several RNGs cite [portable-lib](https://github.com/opencoff/portable-lib), identified as GPL-2.0 at repository level. Individual files may have different grants. The cited revisions were unavailable at the first audit. |
+| SipHash | Its [original project](https://github.com/veorq/SipHash) explicitly offers CC0, MIT and Apache-with-LLVM-exception options. Curupixa retains original-author attribution. Compare the exact incorporated variant and preserve the chosen licence notice. |
+| xoroshiro/xoshiro | [The original xoroshiro128+ source](https://prng.di.unimi.it/xoroshiro128plus.c) grants public-domain dedication with a permissive fallback. Re-source the required historical variant and remove any separately licensed intermediary additions. Check every other generator separately. |
+| MurmurHash/FNV and simple mixers | Curupixa comments identify public-domain/CC0 origins for several of these. Verify the exact original files, constants, helper macros and any added code before retaining them under a permissive release. |
+| MetroHash | The [current original project's licence](https://github.com/jandrewrogers/MetroHash/blob/master/LICENSE) is Apache-2.0. Compare the variants and retain the Apache notices for any incorporated code. |
+| Fast-hash | The [original project](https://github.com/ztanml/fast-hash) exists separately from portable-lib. Inspect and preserve its exact source-file licence before reuse. |
 | PCG/testingRNG/other collections | [PCG's minimal C download](https://www.pcg-random.org/download.html) labels its example Apache-2.0. Do not infer an entire collection's copied-file rights from its root licence or from another implementation of the same algorithm. |
 
 For exact replacements, test byte outputs, endian handling, seeds/state layout and random sequences. If a different algorithm is chosen, rename/version its interface and document changed reproducibility. Hash speed and statistical quality need separate validation from copyright provenance.
 
 ### Phylogenetic algorithms and earlier replacements
 
-The author’s confirmation covered his contributions to tree operations, LCA queries, reconciliation, dSPR, likelihood, ASR, comparative methods and data models. Their mathematical references identify the scientific sources.
+The author’s confirmation covered his contributions to tree operations, lowest common ancestor (LCA) queries, reconciliation, approximate subtree prune and regraft distance (dSPR), likelihood, ancestral state reconstruction (ASR), comparative methods and data models. Their mathematical references identify the scientific sources.
 
-The review traced the hash table, suffix array, dense SVD, simplex and assignment code separately. For example, the hash table used open addressing and the simplex source documented the replacement of an incomplete GSL draft. Citations to Rec-I-DCM3, GOPTICS, SVDLIBC or the Hungarian library identified earlier sources to check against the implementation history.
+The review traced the hash table, suffix array, dense singular value decomposition (SVD), simplex and assignment code separately. For example, the hash table used open addressing and the simplex source documented the replacement of an incomplete GSL draft. Citations to Rec-I-DCM3, GOPTICS, SVDLIBC or the Hungarian library identified earlier sources to check against the implementation history.
 
 ### Distribution beyond the runtime library
 
-- All four tracked `m4/ax_*.m4` macros have their own permissive copying notices. Preserve those notices; they need not become MIT or be removed merely because they support GNU build tools. Generated Autotools helpers need their own notice/exception review in release tarballs; using a GPL compiler/build tool does not alone make the library GPL.
-- `lib/global/__unused.c` and disabled source blocks are still tracked/distributed even when uncompiled. Review/remove unresolved copies from the future MIT source distribution; keeping historical versions in Git does not require rewriting history or erasing their notices.
-- Older exploratory `tests/check_*` and `tests/dieharder*` files need a source-distribution review. External libcheck/Dieharder test-tool use is different from shipping copied GPL test code. They do not belong in the runtime dependency assessment by default.
-- Preserve independent notices for optional zlib/bzip2/liblzma dependencies when packaging/distributing them. Their optional presence is not evidence of a GPL runtime dependency here.
-- The logo has separately documented image provenance in the README. A software MIT notice does not automatically relicense images or documentation obtained from other authors.
+The November review also covered files distributed with the library.
+
+- Each of the four `m4/ax_*.m4` macros had its own permissive copying notice. The review called for retaining these notices and checking the exceptions for generated Autotools helpers in release archives.
+- The distribution included `lib/global/__unused.c` and disabled source blocks. Unresolved copies could be removed from later archives while retaining Git history and the original notices.
+- The reviewers distinguished the use of external testing tools such as libcheck and Dieharder from the distribution of copied code in `tests/check_*` and `tests/dieharder*`. The latter required a separate review.
+- The optional zlib, bzip2 and liblzma libraries retained their respective licensing terms when redistributed.
+- The README documented the origin of the logo. Images and documentation by other authors remained subject to their own terms.
 
 ### Proposed sequence at the time of the audit
 
-1. Record the ownership confirmation and keep the present GPL release intact while preparing replacements. Pin exact upstream source revisions and grants for every retained third-party component.
-2. Re-source permissive hash/RNG originals, independently replace unresolved small helpers, and remove unnecessary historical source copies. Keep the historical bibliography and add a separate current third-party notices/provenance manifest.
-3. Replace the GSL/qrng combinatorics and quasi-random code from documented mathematical specifications. Preserve behaviour where needed; document changed sequences otherwise.
-4. Replace the R-derived probability kernels. Preserve robust log tails, quantiles and convergence/error behaviour; compare against high-precision numerical oracles and existing regressions.
-5. Review the remaining modules, headers, tests, generated distribution and notices. Only then update LICENSE, per-file SPDX/copyright statements, README/docs/package metadata and release notes together. Run the full numerical/package/header/downstream checks.
-
-The proposed sequence required recording the precise source of each replacement and retaining the original notices and scientific citations.
+1. Record the ownership confirmation, preserve the GPL release and identify the upstream source revision and grant for each retained third-party contribution.
+2. Obtain permissively licensed originals for hashes and random number generators (RNGs). Replace helpers of uncertain origin, remove redundant copies and retain the historical bibliography alongside the new third-party notices.
+3. Implement the combinatorial and quasi-random routines from mathematical descriptions. Document any changes in generated sequences relative to GSL and `qrng`.
+4. Replace the probability routines derived from R. Compare log tail probabilities, quantiles, convergence and error handling against high-precision calculations and earlier tests.
+5. Review sources, headers, tests, distribution archives and notices together. Update the licence, file notices, documentation, package metadata and release notes. Test the numerical results, packages, headers and downstream applications.
 
 ### Scope and limitations
 
@@ -94,10 +96,10 @@ The owner-controlled notices were changed to MIT only after those removals and t
 
 | Incorporated source | Applicable notice and scope |
 | --- | --- |
-| SciPy/Xsf numerical approximations and coefficients; modified JV assignment | SciPy and Cephes BSD-3-Clause notices, including the assignment source notice, remain in `LICENSES/`. Source pins are recorded in the numerical and graph/clustering guides. |
-| ntHash DNA constants and split-rotation lineage | MIT notice retained in `LICENSES/ntHash-MIT.txt`; the source pin and output compatibility are in the sequence-hashing guide. |
-| MetroHash, Pelican and TestingRNG adaptations | Apache-2.0 text and named attributions retained in `LICENSES/Apache-2.0.txt` and `RNG-hash-NOTICE.txt`; these portions remain subject to those terms. |
-| FastHash, PCG, SuperFastHash and MT19937 | Respective MIT or BSD notices retained in `LICENSES/`, with original authors and source records in the RNG/hash guide. |
+| SciPy/Xsf numerical approximations and coefficients, modified Jonker–Volgenant assignment | SciPy and Cephes BSD-3-Clause notices, including the assignment source notice, remain in `LICENSES/`. See [numerical sources](probability.md) and [graph algorithms](graphs.md) for the source versions. |
+| ntHash DNA constants and split-rotation lineage | MIT notice retained in `LICENSES/ntHash-MIT.txt`. See [sequence hashing](sequences.md) for the source version and output compatibility. |
+| MetroHash, Pelican and TestingRNG adaptations | Apache-2.0 text and named attributions retained in `LICENSES/Apache-2.0.txt` and `RNG-hash-NOTICE.txt`. These portions remain subject to those terms. |
+| FastHash, PCG, SuperFastHash and MT19937 | Respective MIT or BSD notices retained in `LICENSES/`, with original authors and source records in the [generator and hash guide](generators.md). |
 | SipHash and hash-prospector | CC0 and Unlicense grants retained. Jenkins, Murmur, FNV, Romu and Blackman/Vigna generator grants are recorded in the existing notices and source records. |
 | Wang Yi's wyhash/wyrand family | Original [Unlicense grant](https://github.com/wangyi-fudan/wyhash/blob/master/LICENSE) additionally shipped as `LICENSES/Wyhash-Unlicense.txt`. |
 | Interleave/deinterleave helpers | The original [geohash-int BSD-3-Clause grant](https://github.com/yinqiwen/geohash-int/blob/master/LICENSE), Copyright 2013 yinqiwen, is shipped as `LICENSES/Geohash-BSD-3-Clause.txt`. The bit-reversal snippets also have Sean Eron Anderson's explicit [individual-snippet public-domain grant](https://graphics.stanford.edu/~seander/bithacks.html). |
@@ -106,13 +108,13 @@ The ordered-combination implementation counts lexicographic suffixes. Its source
 
 ### Removed variants
 
-RRMixer, NASAM, Moremur and the distinct historical Stafford `entropy` mixer had blog descriptions without an established original permission record. Their active implementations and declarations were removed. Context generator IDs 2 and 13 are now rejected rather than reassigned, joining previously retired ID 19. The default xoshiro256++ streams and retained generator outputs are unchanged. The [integer-mixer guide](generators.md#integer-mixers-and-small-state-generators) preserves algorithm-class pseudocode, mathematical descriptions and original links for possible reinstatement after permission is established.
+RRMixer, NASAM, Moremur and the distinct historical Stafford `entropy` mixer had blog descriptions without an established original permission record. Their active implementations and declarations were removed. Context generator IDs 2 and 13 are now rejected rather than reassigned, joining previously retired ID 19. The default xoshiro256++ streams and retained generator outputs are unchanged. The [historical descriptions](#variants-removed-pending-permission) preserve the mathematics, pseudocode and original links for possible reinstatement if permission is obtained. See [integer mixers](generators.md#integer-mixers-and-small-state-generators) for alternatives in the current API.
 
 ### Build tools and other material
 
-The four tracked Autoconf Archive macros and the FSF `INSTALL` file retain their own permissive copying notices. Generated Autotools support files in a source distribution retain their original licences and distribution exceptions; these tool files are separate from the compiled library. A source distribution can therefore contain GPL-labelled build helpers with exceptions while the runtime code is offered under MIT and the recorded permissive component terms.
+The four tracked Autoconf Archive macros and the Free Software Foundation’s `INSTALL` file retain their own permissive copying notices. Generated Autotools support files in a source distribution retain their original licences and distribution exceptions. A source distribution can therefore contain GPL-labelled build helpers with exceptions while the runtime code is offered under MIT and the recorded permissive component terms.
 
-Optional compression libraries retain their own terms; they are not relicensed by Curupixa. The owl image has the separately documented public-domain provenance in the README. Documentation containing historical GPL names remains historical evidence, rather than an assertion that those implementations are active dependencies. `LICENSES/` is included in source distributions and installed notices.
+Optional compression libraries retain their own terms. The README records the public-domain origin of the owl image. The references to former GPL implementations document how the project replaced them. Source packages and installed notices both include `LICENSES/`.
 
 Retain those notices when redistributing relevant binary or source components. The top-level MIT licence applies to the project's own contributions, with incorporated third-party terms preserved.
 
@@ -126,15 +128,19 @@ The review removed `lib/global/__unused.c` because its origins remained uncertai
 
 ### Remaining records to establish
 
-| Area | Current evidence and required record |
+The following issues were open at this stage. The [subsequent review](#mit-transition-and-incorporated-code) records the decisions on individual components.
+
+| Area | Evidence at the intermediate review |
 | --- | --- |
-| Evensen and Stafford blog mixers | `crpx_hashint_rrmixer64`, `crpx_hashint_nasam64`, `crpx_hashint_moremur64`, `crpx_hashint_entropy`, and the corresponding RRMixer/Moremur generator alternatives cite blog posts. Retain an explicit original permission record or replace/remove the affected variants before claiming complete permissive provenance. No GPL derivation was established for these in this pass. |
-| `global/maths_and_bits.c` | Interleave/deinterleave and ordered-combination helpers retain bit-hack, geohash and Stack Overflow references. Their exact code history and applicable grants still need to be recorded. Stack Overflow licensing is a separate question from GPL provenance. |
+| Evensen and Stafford blog mixers | The sources for `crpx_hashint_rrmixer64`, `crpx_hashint_nasam64`, `crpx_hashint_moremur64`, `crpx_hashint_entropy` and the corresponding RRMixer and Moremur generators cited blog posts. The review found no GPL origin and requested explicit permission or replacement. |
+| `global/maths_and_bits.c` | The bit interleaving, deinterleaving and ordered-combination functions cited bit manipulation techniques, geohash and Stack Overflow. The review called for tracing the origins and permissions for each, including the separate terms for Stack Overflow. |
 | Source distributions | Retain all third-party notices, review generated Autotools helpers under their own exceptions, and keep image/documentation rights separate. The four tracked `m4/ax_*.m4` files have permissive copying notices. |
 
 The [7 November inventory](#mit-relicensing-feasibility-audit) lists the code present before these changes.
 
 ## Local validation
+
+Each record gives the number of test suites available at that revision. The tests covered different configurations as the library evolved. The sanitised builds used AddressSanitizer (ASan) for memory errors and UndefinedBehaviorSanitizer (UBSan) for undefined operations. The test environment traced processes, which prevented LeakSanitizer from running in the builds indicated below.
 
 ### Hosted macOS runner selection
 
@@ -144,57 +150,69 @@ GitHub lists `macos-15-intel` among its standard hosted runners, which are free 
 
 ### Optional tree edits, sessions and metadata
 
-Static and shared Release builds with core, runtime, phylogenetics, gene/species and inference enabled pass all 51 CTest suites. The additions cover edit rollback and allocation failures, rooted/anchored-unrooted proposal inverses and descriptor probabilities, full/incremental likelihood agreement, original-taxon pruning traces and optional NEXUS metadata. Compression and CPU-instruction options retain their disabled defaults.
+All 51 CTest suites passed in static and shared Release builds with Core, Runtime, General phylogenetics, Gene and species trees and Inference enabled. Compression and optional processor instructions were disabled.
 
-The installed 85-header interface passes 176 standalone, repeated and combined-order C17/C++17 checks with strict warnings and an acyclic include graph. Unchanged discrete-character example consumers run against static and shared installations with their existing likelihood/parsimony reference values. The complete edit and alignment examples in the optional-state guide also compile and run. [Lifecycles and examples](moves.md#optional-state-for-repeated-phylogenetic-analyses)
+Tests checked that an edit could be undone after allocation failures. For rooted trees and unrooted trees oriented from a reference tip, the tests checked how to reverse a move and how likely each ordered choice of edges was. Other checks compared incremental and complete likelihood calculations, tracked original taxa through pruning and verified optional NEXUS metadata.
+
+The 85 installed headers passed 176 C17 and C++17 compilation checks with strict warnings. Tests included each header alone, repeatedly and in combination with others. The include graph contained no cycles. The discrete-character examples gave the same likelihood and parsimony results with static and shared installations. The examples of tree edits and alignments also compiled and ran. See [trying and undoing changes](moves.md#trying-and-undoing-changes).
 
 ### Probability and GSL-derived replacements, 22 November 2026
 
-The replacement kernels pass all 37 suites in strict static, shared and ASan/UBSan builds. The lower-library-only configuration passes 27 suites; all five phyloSMC suites pass against the updated sibling checkout. The 74 installed public headers pass 154 C17/C++17 checks. Autotools passes 37 suites and produces an archive containing the new sources, private coefficient tables and BSD notices.
+The replacement probability functions passed all 37 suites in strict static, shared and ASan/UBSan builds. The build with General phylogenetics alone passed 27 suites. All five phyloSMC suites passed against the updated checkout. The 74 installed public headers passed 154 C17 and C++17 checks. The Autotools build passed 37 suites and produced an archive containing the new sources, private coefficient tables and BSD notices.
 
-Leak detection remains disabled under the tracing environment. Optional SciPy/mpmath checks exercise 5,000 gamma log-CDF cases and 1,000 gamma quantile cases, excluding reference underflow from relative-error comparisons. The worst observed scaled log-CDF discrepancy in the checked shape range was 1.15e-14. High-precision fixtures cover large-shape and tiny-tail cases separately.
+With leak detection disabled under process tracing, the tests included 5,000 evaluations of the logarithm of the gamma cumulative distribution function (log CDF) and 1,000 gamma quantiles against SciPy and mpmath. Relative errors excluded cases where the reference value underflowed. The largest scaled log CDF discrepancy in the tested shape range was `1.15e-14`. Separate high-precision tests covered large shapes and small tail probabilities.
 
-Poisson tests check both mean and variance across means 1, 100 and one million. The [numerical guide](probability.md#probability-kernels-and-provenance) records provenance, changed random sequences, timing results and the accepted inverse-function cost trade-off.
+The Poisson tests compared both the sample mean and variance with their expected values for means of 1, 100 and one million. The [numerical guide](probability.md#probability-kernels-and-provenance) describes the sources, changes to random sequences, timings and the cost of evaluating inverse functions.
 
 ### Molecular clocks and phyloSMC integration, 22 November 2026
 
-All 37 suites pass in strict C17 static, shared and address/undefined-behaviour sanitised builds. The general-phylogenetics-only shared build passes 27 suites, and Autotools passes 37. The 74 installed public headers pass 154 standalone/repeated/combined C17/C++17 checks. Clock densities match independent lognormal/exponential formulas; sampled rates have the specified arithmetic means.
+All 37 suites passed in strict C17 static, shared and ASan/UBSan builds. The shared build with General phylogenetics alone passed 27 suites, and Autotools passed 37. The 74 installed public headers passed 154 C17 and C++17 checks, individually, repeatedly and in combination.
 
-Tests check dated-tip consistency, invalid temporal proposals, strict-clock point masses, log-weight normalisation, conditional-ESS temperatures and zero-weight resampling. The separate phyloSMC engine passes analytic evidence and online-weighting tests using these primitives. Installed CMake and Python clients call its shared API. Relative library search paths now allow installed component dependencies to be found beside their libraries on the tested Linux platform; the installed executable also runs without a development library path. No macOS runtime, large-data speed or leak-check result is claimed.
+Clock densities agreed with independent lognormal and exponential formulae. Sampled rates reproduced the specified arithmetic means. Further tests covered tip dates, invalid time proposals, the single allowed rate of a strict clock, normalisation of log weights, temperatures chosen by conditional effective sample size and resampling with zero weights.
+
+The separate phyloSMC engine passed tests for analytic evidence and sequential weight updates using these functions. Installed CMake and Python programs called its shared libraries. On Linux the installed executable found neighbouring libraries through relative search paths. This test covered neither macOS nor large datasets. Leak detection was disabled.
 
 ### Comparative methods and sampling, 22 November 2026
 
-The expanded source passes 36 suites in strict C17 static, shared and AddressSanitizer/UndefinedBehaviourSanitizer builds. The lower-library-only shared build passes 27 suites. LeakSanitizer remains disabled under the tracing environment. All 71 installed public headers pass 148 standalone/repeated/combined C17/C++17 checks, and the Python example calls all three libraries.
+All 36 suites passed in strict C17 static, shared and ASan/UBSan builds. The shared build with General phylogenetics alone passed 27 suites. Process tracing prevented leak checks. The 71 installed public headers passed 148 C17 and C++17 checks individually, repeatedly and in combination. The Python example used all three libraries. Additional `ctypes` calls tested Sobol sequences, tree sampling and prior densities.
 
-Additional ctypes calls exercise the new Sobol and tree-prior sampling/density interfaces. New tests enumerate non-reversible four-state assignments to check likelihood, marginal ASR and joint maxima, and compare conditional ancestral draws with exact probabilities. Independent binary-process formulas check transitions and exponential integration. Bridge samples have correct endpoints and change constraints; the binary-process conditional event mean agrees with its analytic value.
+For a non-reversible four-state model, exhaustive enumeration of node states gave independent checks on the likelihood, marginal ancestral state probabilities, most likely joint assignment and conditional samples. For a two-state process, independent calculations verified transitions and integration over exponential branch lengths. Histories sampled conditional on their endpoints satisfied the specified endpoints and change constraints. Their mean number of events agreed with the analytic conditional mean.
 
-Scoary pairing results match exhaustive edge-disjoint path enumeration for every four-tip category assignment. Gaussian fits and OU conditional moments match independent calculations. Weighted comparisons check storage-root invariance, known split-length differences and agreement with existing RF; triplets distinguish resolved and unresolved cases. Prior tests integrate two-tip birth–death densities, including critical and subcritical cases, and distinguish PDA from Yule/coalescent shape frequencies.
+- Scoary pairings agreed with exhaustive enumeration of edge-disjoint paths for every assignment of categories to four tips.
+- Gaussian fits and conditional moments under the Ornstein–Uhlenbeck model agreed with independent calculations.
+- Distance tests checked invariance to the storage root and known differences in split lengths. For example, one pair of trees gave an ordinary Robinson–Foulds (RF) distance of 2 and a length-weighted RF distance of 10. The ordinary distance agreed with the separate RF calculation. Triplet tests distinguished resolved and unresolved topologies.
+- Two-tip birth–death densities integrated correctly for the tested rates, including critical and subcritical cases. The tests distinguished tree shape frequencies under the uniform distribution over labelled topologies (PDA), Yule and coalescent models.
+- Tests of constrained trees checked topology probabilities, rejected invalid parent graphs and resolved a polytomy with 4,000 tips. Comparisons using gene-to-species mappings retained every gene copy and reported how many species were absent.
 
-Constraint tests verify topology probabilities, reject invalid parent graphs and resolve a 4,000-tip polytomy. Mapped comparisons retain all gene copies and report absent-species coverage. These small exact and distribution checks do not establish performance on large genomic data. Dense regression, enumeration-based triplet/quartet comparisons and finite uniformisation limits are documented in the [comparative guide](traits.md).
+The tests of exact values and distributions used small examples. See the [comparative guide](traits.md) for the limits of dense regression, [tree distances](distances.md) for triplet and quartet enumeration and [sampling assumptions](priors.md#tree-priors) for prior conditioning. The transition calculations also imposed a finite limit on the uniformisation series.
 
-Autotools passes all 36 suites; its distribution check builds, tests, installs, uninstalls and cleans the release archive successfully. See [sampling assumptions](priors.md#tree-priors) for prior conditioning and numerical sequence limits.
+All 36 Autotools suites passed. The distribution check built, tested, installed, uninstalled and cleaned the release archive.
 
 ### Three-library branch, 21 November 2026
 
-The 21 November build passed all 33 regression suites in strict C17 static and shared builds and an AddressSanitizer/UndefinedBehaviourSanitizer build. Leak detection is disabled because LeakSanitizer cannot operate under the environment's tracing. The general-phylogenetics-only shared configuration passes 25 suites without linking either upper library. The existing likelihood, parsimony, PCM and ASR tests remain in that lower-only configuration.
+All 33 suites passed in strict C17 static, shared and ASan/UBSan builds with leak detection disabled. A shared build with General phylogenetics alone passed 25 suites. At that revision this library contained likelihood, parsimony, phylogenetic comparative methods and ancestral state reconstruction. The exported symbols of General phylogenetics excluded the gene-to-species adapters and reconciliation by lowest common ancestor (LCA) mapping.
 
-The installed 61 public headers pass 128 standalone/repeated/combined C17/C++17 checks. Installed and relocated CMake/pkg-config clients exercise each component for static, shared and lower-only installations. Dynamic-symbol inspection confirms that gene/species adapters and LCA reconciliation are absent from the lower library. Autotools full and lower-only checks pass 33 and 25 suites respectively. A distribution check passes installation, uninstall and cleanup checks; the archive was subsequently refreshed with the final unrooted NNI addition, which passes the current static/shared/sanitised suites.
+The 61 installed public headers passed 128 C17 and C++17 compilation checks individually, repeatedly and in combination. CMake and pkg-config clients used the static, shared and single-library installations both before and after relocation. The full and single-library Autotools builds passed 33 and 25 suites respectively. The distribution check included installation, removal and cleanup. After the archive was updated, the final unrooted nearest-neighbour interchange (NNI) implementation passed the static, shared and sanitised suites.
 
-New mathematical tests include analytic finite-history DTL partitions, dated transfer restrictions, independently reconstructed root mappings, quartet resolution counts, paralog quartet classes, normalised conditional-clade distributions and sampling of unseen amalgamations. Unequal-size tanglegram tests compare the optimum for every simple link subset between two- and three-tip stars with independent permutation enumeration.
+Tests of duplication, transfer and loss (DTL) checked analytic sums over finite histories, dated transfer restrictions and independent reconstructions of root mappings. Other tests counted quartet resolutions, classified quartets with paralogues, checked that conditional clade probabilities summed to one and sampled previously unseen combinations of clades. For star trees with two and three tips, the tanglegram optimum agreed with exhaustive permutation searches for every possible subset of links.
 
-These checks establish the tested contracts, not large-data speed or equivalence to a continuous-time DTL model or the full ASTRAL search. See [Comparison and inference interfaces](paralogs.md#paralogy-aware-quartet-objective) for precise model boundaries.
+The tests addressed these individual calculations. Comparing large datasets, continuous-time DTL models or the full ASTRAL search would require separate experiments. See [paralogy-aware quartet comparisons](paralogs.md#paralogy-aware-quartet-objective).
 
 ### Downstream trait API update, 7 November 2026
 
-The update prompted by branchtraits passes 26/26 suites in both a strict static Debug ASan/UBSan build and a strict shared Release build with all three codecs. All 5 unchanged branchtraits suites pass against the updated checkout, including CLI/Python and C example integration. Builds and fixtures stay inside curupixa's `build/` directory.
+The update for branchtraits passed 26 suites in both a strict static Debug ASan/UBSan build and a strict shared Release build with all three compression formats available at the time. The five unchanged branchtraits suites passed, including the command line, Python and C examples. Builds and test data stayed inside `build/`.
 
-The 51 installed public headers pass 108 standalone/repeated/combined-order C17/C++17 checks; their local include graph is acyclic. Private kernel headers remain uninstalled. The complete trait example compiles and runs as both C17 and C++17 against the installed shared package. Autotools bootstrap, strict build/check, installation and XZ-enabled distribution checks pass all 26 suites too.
+The 51 installed public headers passed 108 C17 and C++17 checks individually, repeatedly and in combination. The include graph was acyclic. Private headers stayed in the source tree. The complete trait example ran as C17 and C++17 against the installed shared library. Autotools passed its bootstrap, strict build, 26 test suites, installation and distribution checks with XZ enabled.
 
-New scientific tests exhaustively enumerate discrete node-state assignments and global parsimony optima on tiny trees. Independent dense Gaussian covariance/precision calculations check Brownian likelihood and every ancestral mean/variance; PIC includes hand-calculated contrasts. Zero/missing/signed lengths, unknown/soft observations, directed costs, polytomies, unary nodes, ties, one-state and 70-state alphabets, snapshot destruction and concurrent workers are covered.
+Tests enumerated discrete node states and global parsimony optima on small trees. Independent calculations with dense Gaussian covariance and precision matrices checked the Brownian likelihood and every ancestral mean and variance. Tests of phylogenetically independent contrasts included hand calculations.
 
-Rooting tests check stable IDs/labels/taxa and all pairwise tip distances, and inject every transaction allocation failure. Annotated star-tree tests at 1,000/2,000/4,000 tips prove cached appends avoid validator allocations even with label/length changes. The static linker-wrapped rate test records 0 allocations, 0 mappings and 0 validations for 100 warmed prepared calls, versus 1,000/100/100 for ordinary calls. The default unstripped shared object measures 381,760 bytes; immediate measured residency remains 120 KiB. Tree-only clients have identical linked code/data sizes with individual and umbrella headers and omit the new ASR/PCM modules.
+Cases included zero, missing and signed lengths, unknown states and uncertain observations, directed costs, polytomies, unary nodes, ties and alphabets of one or 70 states. Tests also covered destruction of stored trees and simultaneous workers.
 
-No MPI multi-rank runtime, cross-platform run or leak-check coverage is claimed. ASan uses `detect_leaks=0` because the execution environment wraps processes with ptrace. See [the observation-by-observation guide](traits.md) and [footprint measurements](developer.md#headers-and-memory-footprint).
+Rooting tests tracked identifiers, labels, taxa and all pairwise tip distances. Each allocation during a rooting operation was forced to fail in turn. On annotated star trees with 1,000, 2,000 and 4,000 tips, appending to a validated tree required no new allocations for validation, even after changes to labels and lengths.
+
+Linker instrumentation recorded no allocations, mappings or validations in 100 calls after preparation. The ordinary calls required 1,000 allocations, 100 mappings and 100 validations. The unstripped shared object measured 381,760 bytes on disk and occupied 120 KiB of resident memory immediately after loading. Tree-only clients linked the same amount of code and data with individual and umbrella headers. In both cases the linker omitted the new ancestral reconstruction and comparative methods.
+
+The measurements covered one platform and process. Multi-process MPI runs and leak checks were outside this test. ASan used `detect_leaks=0` under `ptrace`. See the [comparative methods](traits.md) and [footprint measurements](developer.md#headers-and-memory-footprint).
 
 ### Earlier migration/build validation
 
@@ -204,35 +222,35 @@ Validated on 6–7 November 2026 with GCC 13.3.0, CMake 3.28.3 and Python 3.12.8
 
 | Configuration | Result |
 | --- | --- |
-| Static Release, optional dependencies disabled (6 November) | 19/19 CTest suites passed; current source also builds without optional dependencies. |
+| Static Release, optional dependencies disabled (6 November) | 19/19 CTest suites passed. |
 | Static Release, zlib 1.3, bzip2 1.0.8 and liblzma 5.4.5 enabled | 19/19 suites passed. |
 | Shared Release, all three codecs enabled, strict warnings (7 November) | 21/21 suites passed. |
-| Debug, optional codecs disabled, `-Wall -Wextra -Wpedantic -Werror`, AddressSanitizer and UndefinedBehaviourSanitizer (7 November) | 21/21 suites passed. Earlier all-codec sanitised run passed the then-current 19 suites. |
+| Debug, optional codecs disabled, `-Wall -Wextra -Wpedantic -Werror`, AddressSanitizer and UndefinedBehaviorSanitizer (7 November) | 21/21 suites passed. Earlier all-codec sanitised run passed the then-current 19 suites. |
 | OpenMP 4.5, Release, all codecs enabled | 19/19 suites passed. |
-| Autotools, all codecs, OpenMP and strict warnings (7 November) | 21/21 `make check` suites passed; bootstrap, install and XZ-enabled `make distcheck` passed. |
+| Autotools, all codecs, OpenMP and strict warnings (7 November) | 21/21 `make check` suites passed. Bootstrap, installation and XZ-enabled `make distcheck` passed. |
 | CMake build from the Autotools release tarball, XZ enabled (7 November) | 21/21 suites passed. |
 
 The suites cover containers, trees, runtime ownership/threading, statistics, probability functions, hashing, suffix indexing, topology operations/construction/collections, alignment patterns and distances, compression, GFF3, parsimony/reconciliation, minimisation, SVD, clustering, assignment/edit/split distances, analytic substitution models, generic character data and phylogenetic likelihoods.
 
-Scientific regressions include probability tails and quantile support, BioNJ branch distances, OPTICS border points, weighted parsimony overflow, mapped multi-copy splits and scaled matrix reconstruction. Parser tests cover malformed input, quotes/comments, deep trees, large polytomies, locale-independent decimal scores and compressed-stream integrity. Cladistic regressions compare RF and assignment costs with independent implementations, test one-pair assignments, polytomies, repeated copies, word boundaries and workspace reuse. A legacy genefam-dist driver and curupixa agreed on every RF and non-degenerate h-distance for 160 seeded binary-tree pairs; documented one-pair corrections and heuristic tie differences appear in the [distance guide](paralogs.md#mapped-tree-distances).
+Scientific regressions include probability tails and quantile support, BioNJ branch distances, OPTICS border points, weighted parsimony overflow, mapped multi-copy splits and scaled matrix reconstruction. Parser tests cover malformed input, quotes/comments, deep trees, large polytomies, locale-independent decimal scores and compressed-stream integrity. Cladistic regressions compare RF and assignment costs with independent implementations, test one-pair assignments, polytomies, repeated copies, word boundaries and workspace reuse. A legacy genefam-dist driver and curupixa agreed on every RF and non-degenerate h-distance for 160 seeded binary-tree pairs. See the corrections for single pairs and differences in tie breaking in the [distance guide](distances.md#greedy-dspr-and-hdist-conventions).
 
 All-root reconciliation tests rebuild every edge-rooted gene tree independently and compare duplication/full-loss scores with the existing rooted reconciler, and represented-loss/extra-lineage scores with independently pruned species trees. Cases include unequal species depths, absent species, repeated gene copies, one-tip inputs and unsupported polytomies. Ancestry snapshots match parent-walk LCA for all node pairs in the test tree and remain usable after destroying that tree.
 
-New model tests compare analytic kernels against independently constructed generators, uniformisation exponentials and pivoted resolvents. Likelihood tests enumerate complete small-tree state assignments independently of pruning, check fixed and sitewise exponential modes, artificial-root semantics, partial vectors, and deep-tree log-space stability. Generic character/parsimony tests cover more than 64 states, custom costs, ambiguous observations, overflow and concurrent workers sharing immutable inputs. XZ now passes the same codec tests as gzip/bzip2: concatenated members, empty streams, mixed line/block reads, truncation, trailing garbage and payload corruption. XZ-specific tests also cover valid four-byte padding between/after streams.
+New model tests compare analytic kernels against independently constructed generators, uniformisation exponentials and pivoted resolvents. Likelihood tests enumerate complete small-tree state assignments independently of pruning, check fixed and sitewise exponential modes, artificial-root semantics, partial vectors, and deep-tree log-space stability. Generic character/parsimony tests cover more than 64 states, custom costs, ambiguous observations, overflow and concurrent workers sharing immutable inputs. The XZ, gzip and bzip2 tests covered concatenated members, empty streams, alternating line and block reads, truncated data, trailing garbage and corrupted payloads. XZ-specific tests also cover valid four-byte padding between/after streams.
 
-Cross-API read/write checks with Python's gzip, bz2 and lzma modules passed for a 1,000,003-byte input. The sanitised run used `ASAN_OPTIONS=detect_leaks=0`: LeakSanitizer cannot operate under the execution environment's ptrace wrapper. Address/undefined-behaviour checks ran; this run does not establish leak-check coverage.
+Curupixá and Python’s `gzip`, `bz2` and `lzma` modules successfully read each other’s output for a 1,000,003-byte input. The sanitised run checked memory access and undefined behaviour with `ASAN_OPTIONS=detect_leaks=0` because process tracing prevented leak detection.
 
 ### Consumer and package checks
 
 - Fresh installed static/shared libraries linked and ran from separate C and C++ consumer projects. The new gene/species example compiled and ran as C17 and C++17 against both installed variants.
-- All 49 installed headers compiled independently and repeatedly as C17 and C++17 with strict warnings; combined forward/reverse/shuffled orders also passed (104 compilation checks). Both source and installed header dependency graphs were acyclic. Private runtime, constant and substitution-model headers were absent from the installed API.
+- All 49 installed headers compiled independently and repeatedly as C17 and C++17 with strict warnings. The 104 compilation checks included combining headers in forward, reverse and shuffled order. Both source and installed header dependency graphs were acyclic. Private runtime, constant and substitution-model headers were absent from the installed API.
 - The public discrete-character example compiled and ran against freshly installed static/shared CMake packages as both C17 and C++17, including fixed/sitewise likelihood and the same-data parsimony interface.
 - A Python `ctypes` smoke test evaluated binary likelihood and parsimony and destroyed all objects. The fixed example returned log likelihood `-5.3920926373562` and parsimony score `3`.
-- Installed OpenMP-built static/shared packages worked from C++-only CMake projects with OpenMP discovery disabled. An installed all-codec shared consumer also worked with codec package discovery disabled; codec development headers remain private build requirements.
+- Installed OpenMP-built static/shared packages worked from C++-only CMake projects with OpenMP discovery disabled. An installed all-codec shared consumer also worked with codec package discovery disabled. Building the library itself required codec development headers.
 - A parent project built and ran through `add_subdirectory()` and `curupixa::curupixa`, with curupixa tests and installation disabled by default.
 - CMake and pkg-config consumers worked with an overridden installation prefix. pkg-config also worked after moving a prefix with a nested relative library directory, and with a separately configured absolute library directory.
-- The default shared object measured 345,624 bytes on disk and 120 KiB resident immediately after loading in the measured process. Static tree-only clients had identical text/data/bss sizes with narrow and umbrella includes, and no likelihood/reconciliation/SPR/SVD/GFF3 symbols; see [memory measurements](developer.md#headers-and-memory-footprint).
-- `git diff --check` passed. New required CMake templates are visible to Git; generated build products remain ignored.
+- The default shared object measured 345,624 bytes on disk and 120 KiB resident immediately after loading in the measured process. Static tree-only clients had identical text/data/bss sizes with narrow and umbrella includes, and no likelihood/reconciliation/SPR/SVD/GFF3 symbols. See [memory measurements](developer.md#headers-and-memory-footprint).
+- `git diff --check` passed. Git tracked the required CMake templates and ignored generated files.
 
 ### Reproduce the default checks
 
@@ -243,49 +261,63 @@ cmake -S . -B build/cmake -DCMAKE_BUILD_TYPE=Release
 cmake --build build/cmake --parallel
 (cd build/cmake && ctest --output-on-failure)
 ```
-The parenthesised CTest invocation also works with the declared CMake 3.16 minimum. Separate build directories preserve other configurations. Optional feature switches and installation instructions appear in the developer README.
+
+The parenthesised CTest invocation also works with the declared CMake 3.16 minimum. Separate build directories preserve other configurations. Optional feature switches and installation instructions appear in [building and installing](build-systems.md).
 
 ### Limits of this validation
 
-Autoconf 2.71, Automake 1.16.5, Libtool 2.4.7 and liblzma 5.4.5 were available for this update. Autotools bootstrapping and distribution checks ran in an isolated source snapshot inside `build/`, so generated scripts did not modify the working source checkout. The strict Autotools check also exposed and corrected a maths-library probe: the real `sqrt` prototype and a volatile function pointer now avoid builtin declaration warnings and optimiser elimination when the caller enables `-Werror`. CMake remains the primary route for recursive developer clones; see the [build-system decision](build-systems.md).
+The build used Autoconf 2.71, Automake 1.16.5, Libtool 2.4.7 and liblzma 5.4.5. Running Autotools on an isolated copy of the sources inside `build/` kept generated scripts out of the working tree. A strict build revealed a problem in the test for the maths library. Using the declared prototype for `sqrt` and a volatile function pointer prevented declaration warnings under `-Werror` and stopped the optimiser removing the call. See the [build-system decision](build-systems.md).
 
 Optional codecs remain disabled by default. No system packages were installed. This run did not test an MPI application across ranks, macOS, Windows, another compiler architecture or a cross-compiled runtime. Threaded tests exercised arbitrary POSIX worker threads and explicit streams. The library itself introduces no MPI runtime dependency. Algorithmic limits and remaining biomcmc-lib functionality are recorded separately in the [migration inventory](developer.md#migration-coverage).
 
 ### Logical rootedness and tree distributions (0.3.0)
 
-All 59 CTest suites passed in Release shared and static builds and in a Debug AddressSanitizer/UndefinedBehaviourSanitizer build. ThreadSanitizer passed runtime, concurrent likelihood/mapping, tree representatives and shared-distribution sampling. The numerical-only build passed its four suites; a phylogenetics-only build also passed its configured suites. Installed headers passed 186 standalone, repeated and combined C17/C++17 checks. Installed C/C++ consumers and the Python example ran successfully.
+In 0.3.0 a tree without a rooting declaration was treated as unrooted. [Version 0.3.1](#rooted-input-default-031) changed this default. Tests distinguished the biological root from the node used to traverse the tree in memory. They covered explicit annotations, cloning, consistency within a collection, invalidation after changes and restoration after undo. Reconciliation still used two passes for unrooted gene trees.
 
-New regressions check default unrooted metadata, explicit annotations, cloning, collection consistency, revision invalidation and undo restoration. Independent reviews covered biological-root requirements separately from storage traversal and retained the two-pass unrooted reconciliation. Point-summary tests include unsampled HIPSTR and quartet improvements, alternative storage roots, entry-order changes, multiple 64-bit words, tiny weights and explicit search limits.
+All 59 suites passed in Release shared and static builds and a Debug ASan/UBSan build. ThreadSanitizer checks covered Runtime, concurrent likelihoods and mappings, representative trees and sampling from shared distributions. The numerical build passed its four suites. The build with General phylogenetics alone passed its configured tests. Installed headers passed 186 individual, repeated and combined C17 and C++17 checks. Installed C and C++ clients and the Python example ran successfully.
 
-Binary MAST/KAST dynamic programmes matched exhaustive subset searches in 60 built-in five-tip cases and 160 independent six/seven-tip collections, including alternate unrooted storage orientations and every returned witness. Empirical and CCP sampling tests compare the matching evaluators, preserve topology masses across duplicates, and reproduce serial results with four concurrent workers sharing immutable distributions.
-
-The quartet tests covered local search, the shared-root tests covered terminal edges and MAPminer used heuristic search for large removal sets. Multifurcating agreement searches used finite budgets. See the [method limits](summaries.md) for the corresponding guarantees.
+- Tests of highest independent posterior subtree reconstruction (HIPSTR) included a reconstructed topology absent from the sample. Quartet tests checked improvements by local search. Inputs included changes of storage root and sample order, taxon sets spanning several 64-bit words, very small weights and explicit search limits.
+- On binary trees, dynamic programming for maximum agreement subtrees (MAST) and their common kernel (KAST) agreed with exhaustive searches on 60 five-tip cases and 160 independent collections of six or seven tips. The checks covered alternative orientations of unrooted trees and every returned subtree. Searches on multifurcating trees had finite budgets.
+- Tests compared empirical and conditional clade probability (CCP) samples with the probabilities calculated by the corresponding evaluators. Combining duplicate observations preserved topology probabilities. Four workers sharing immutable distributions reproduced the serial results.
+- Tests of a common rooting considered terminal edges. MAPminer used a heuristic to search large sets of taxa for removal. See the [summary methods](summaries.md) for what each search guarantees.
 
 ### Rooted input default (0.3.1)
 
-All 59 suites passed again in Release shared/static builds and under AddressSanitizer/UndefinedBehaviourSanitizer, with leak detection disabled for this tracing environment. Five ThreadSanitizer suites passed: rootedness, representatives, treespace sampling, runtime and concurrency. All 90 installed headers passed 186 standalone/repeated/combined C17/C++17 checks. Separate installed C17 and C++17 consumers exercised the default rooted trifurcation, warning callback, logical unrooting and reader-policy API; the Python example ran against the fresh installation.
+From 0.3.1 the reader treats unmarked binary and multifurcating trees as rooted by default. Tests covered explicit rooting declarations, comments, quoted labels, conflicting annotations and NEXUS `TREE` and `UTREE` commands. Input tests checked trees spanning the 4,096-byte buffer, writing and rereading files, empty input and failures while appending to a collection.
 
-Parser regressions cover binary and multifurcating rooted defaults, explicit rooted/unrooted annotations, comments and quoted labels, conflicting declarations, NEXUS TREE/UTREE, streaming across the 4,096-byte buffer, file round trips, empty input and transactional append failures. Logical unrooting retains connectivity, labels, lengths and IDs while invalidating metadata-dependent analyses. NJ/BioNJ tests check unrooted output for ordinary and degenerate inputs; rooted-only rejection tests now declare unrooted fixtures explicitly. A second source audit checked constructors, clone/derived metadata, shared root guards and default dispatch. Module-map and complete dependency-graph freshness checks passed.
+Changing the logical flag to unrooted preserved connectivity, labels, lengths and identifiers. Calculations depending on the previous flag had to be repeated. Tests for neighbour joining and BioNJ confirmed unrooted output for ordinary and degenerate cases. Tests of rooting requirements declared unrooted examples explicitly. A second review covered constructors, copies, metadata of derived trees and checks on the logical root. The module map and dependency graph were up to date at this revision.
+
+All 59 suites passed in Release shared and static builds and under ASan/UBSan with leak detection disabled. Five ThreadSanitizer suites passed, covering rootedness, representative trees, sampling from a collection, Runtime and concurrency. All 90 installed headers passed 186 individual, repeated and combined C17 and C++17 checks. Separate C17 and C++17 clients tested the default rooted trifurcation, warning callback, logical unrooting and choice of reading policy. The Python example also ran against the installation.
 
 ### Native tree-pair benchmark
 
-The optional [benchmark report](https://github.com/leomrtns/curupixa/blob/main/benchmarks/tree-pairs-2026-12-21/REPORT.md) records five Release repetitions for 50/500-tip construction, traversal, 1,000 controlled SPR moves, RF, approximate dSPR and two-pass reconciliation, plus a matched LTO control and separate allocator/gprof runs. All 292 paired RF values and all 292 paired reconciliation minima agree. Completed dSPR inputs retain their individual score differences; 500-tip independent curupixa comparisons exceeding the 20-second process budget are recorded as censored, with no invented distance. Initial unoptimised development pilots are excluded. No production library implementation was changed by this experiment.
+The [benchmark report](https://github.com/leomrtns/curupixa/blob/main/benchmarks/tree-pairs-2026-12-21/REPORT.md) compares Curupixá with biomcmc-lib on trees of 50 and 500 tips. Five Release repetitions measured construction, traversal, 1,000 controlled subtree prune and regraft (SPR) moves, Robinson–Foulds (RF) distance, approximate SPR distance (dSPR) and two-pass reconciliation. Separate runs measured the effect of link-time optimisation, counted allocations and collected `gprof` profiles. The comparison excluded preliminary runs without optimisation.
+
+The two libraries agreed on all 292 RF values and all 292 reconciliation minima. The report lists dSPR differences for each completed pair. For some independently generated 500-tip pairs, Curupixá exceeded the 20-second process limit. The corresponding records give a lower bound on the elapsed time and leave the distance unknown. The experiment left the library code unchanged.
 
 ## Documentation consolidation and measured optimisation
 
 Commit `ccce5f2` consolidated the scientific notes into four guides and removed generated copies of headers, module-map annotations and mandatory graph checks. The [dependency diagram](README.md#dependencies) shows public includes. The [developer guide](developer.md) explains how to generate the complete graph.
 
-All 59 suites passed in shared/static and ASan/UBSan builds for the retained dSPR batching, patristic matrix merging and no-storage LCA shortcut. The installed 90 headers passed 186 C17/C++17 checks. Differential checks preserved scores/pruning traces on 900 tree pairs and 4,800 packed comparisons. Raw timing, allocation and ablation records are saved with the [benchmark](https://github.com/leomrtns/curupixa/blob/main/benchmarks/tree-pairs-2026-12-21/REPORT.md#retained-optimisation-trials). The height-bounded LCA loop was rejected; independent 500-tip dSPR remains censored by the measurement budget.
+The [optimisation trials](https://github.com/leomrtns/curupixa/blob/main/benchmarks/tree-pairs-2026-12-21/REPORT.md#retained-optimisation-trials) compared three changes with revision `ede4b67` on the same inputs. All 59 suites passed with static, shared and ASan/UBSan builds. The 90 installed headers passed 186 C17 and C++17 checks.
+
+- In the approximate SPR distance calculation, each step merges two tips that share a parent in both trees, a pair known as a common cherry. Waiting until a sequence of these merges is complete reduces the number of times the remaining splits must be restricted and sorted.
+- During construction of a patristic distance matrix, merging lists of descendant tips at their common ancestor allows each pairwise distance to be computed once.
+- A query for the lowest common ancestor of two identical nodes can immediately return that node. A query involving the storage root can immediately return the root. Both shortcuts use the existing index.
+
+The comparisons preserved scores and pruning records on 900 tree pairs and 4,800 comparisons of packed splits. The benchmark files record timings, allocations and the effect of each change. Limiting the ancestor search by tree depth gave inconsistent speed improvements and was discarded. The time limit still prevented measurement of dSPR on independent 500-tip trees.
 
 ## Documentation and API review for 0.4.0
 
-The component guides were compared with the non-generated scientific guides in revision `ede4b67`. DOI references, displayed mathematical definitions and method/provenance descriptions were checked; changed paragraphs were reviewed for superseded API details, moved explanations and actual omissions. The review restored the root-polytomy resolution-count explanation, expanded collection/rooting contracts, corrected the NNI guide against its actual dispatch, and added concrete API entry points for utility headers that previously had only generic prose. Original source/permission references remain itemised in `references.md`; benchmark artifacts retain their measured revisions and names.
+Reviewers compared the component guides with the scientific material in revision `ede4b67`. They checked the references, mathematical definitions, descriptions of methods and records of source code origins. For each apparent omission they checked whether the information had moved, the API had changed or the explanation needed restoring.
+
+The review restored the count of binary resolutions at a multifurcating root and clarified the assumptions about roots and collections. It also corrected the description of nearest-neighbour interchange and added names of public functions to the utility guides. The [references](references.md) identify original sources and permissions. Benchmark files retain the revisions and function names that were measured.
 
 ### Archived build verification text
 
 The source-release check used an isolated source snapshot under `build/`.
 
-Autoconf 2.71, Automake 1.16.5, Libtool 2.4.7 and liblzma 5.4.5 were installed for this run. Bootstrapping, out-of-source configuration, compilation, tests, installation and `make distcheck` all succeeded with gzip, bzip2 and XZ enabled. The resulting source-release tarball also configured, compiled and passed all 19 suites through CMake with XZ enabled, checking that the archive includes the CMake templates, private headers and new character-analysis sources. CMake all-codec Release and strict AddressSanitizer/UndefinedBehaviourSanitizer builds passed the regression suites.
+Autoconf 2.71, Automake 1.16.5, Libtool 2.4.7 and liblzma 5.4.5 were installed for this run. Bootstrapping, out-of-source configuration, compilation, tests, installation and `make distcheck` all succeeded with gzip, bzip2 and XZ enabled. The resulting source-release tarball also configured, compiled and passed all 19 suites through CMake with XZ enabled, checking that the archive includes the CMake templates, private headers and new character-analysis sources. CMake all-codec Release and strict AddressSanitizer/UndefinedBehaviorSanitizer builds passed the regression suites.
 
 Codec tests cover round trips, concatenated members, empty streams, mixed line/block reads, truncation, trailing garbage and payload corruption. Independent read/write interoperability checks with Python's gzip, bz2 and lzma interfaces passed for a 1,000,003-byte input. See the [validation report](#local-validation) for the full implementation test matrix and remaining platform limits.
 
@@ -293,7 +325,7 @@ Codec tests cover round trips, concatenated members, empty streams, mixed line/b
 
 ### Variants removed pending permission
 
-The following implementations have been removed because their original permission could not be established from the cited publications. No third-party GPL derivation was established for these snippets; absence of an explicit grant was sufficient to exclude them from the permissive release.
+The project removed these variants because the cited publications did not establish permission to redistribute the implementations. The audit found no evidence of a GPL derivation for these snippets.
 
 | Variant | Algorithmic structure and original description |
 | --- | --- |
@@ -326,4 +358,4 @@ counter_generator(state, increment, permitted_mixer):
 
 ### Removed interfaces and identifiers
 
-Removed integer functions are `crpx_hashint_rrmixer64`, `crpx_hashint_nasam64`, `crpx_hashint_moremur64` and `crpx_hashint_entropy`. Removed generator functions are `crpx_rng_rrmixer_seed64` and `crpx_rng_moremur_seed64`. Context generator IDs 2 (Moremur) and 13 (RRMixer) now return `CRPX_ERROR_INVALID_ARGUMENT`; previously retired ID 19 remains invalid. No replacement algorithm silently takes their names or IDs. Existing clients using these functions must select an explicitly named retained alternative and rebuild.
+Removed integer functions are `crpx_hashint_rrmixer64`, `crpx_hashint_nasam64`, `crpx_hashint_moremur64` and `crpx_hashint_entropy`. Removed generator functions are `crpx_rng_rrmixer_seed64` and `crpx_rng_moremur_seed64`. Context generator IDs 2 (Moremur) and 13 (RRMixer) now return `CRPX_ERROR_INVALID_ARGUMENT`. Previously retired ID 19 remains invalid. Each retired identifier remains reserved. Existing clients using these functions must select an explicitly named retained alternative and rebuild.

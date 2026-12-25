@@ -2,20 +2,22 @@
 
 [Core](core.md) · Include [`<curupixa/core.h>`](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/core.h) and link `curupixa::core`. [execution.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/execution.h) declares the shared scheduling interface.
 
-Use a scalar call for one comparison. For independent repetitions, pass the entire group to one batch. A serial batch can already save time by preparing a common reference once. Set `threads` in `crpx_execution_options` to the maximum number of threads available to this call, including the caller. `NULL`, zero and one all select serial execution.
+A batch groups independent calls to the same calculation, such as comparing one reference tree with many other trees. Use a single call for one comparison. A serial batch can already save time by preparing a common reference once. Set `threads` in `crpx_execution_options` to the maximum number of threads available to this call, including the caller. Pass `NULL` for the options or set `threads` to zero or one for serial execution.
 
 ## Available batches
 
 | Repeated calculation | Entry points and component guide | Reusable input or storage |
 | --- | --- | --- |
-| k-means++ starts | [`crpx_kmeans_run_batch()`](graphs.md#centroids-and-exemplars) | One feature matrix |
+| Repeated initialisations of k-means++ | [`crpx_kmeans_run_batch()`](graphs.md#centroids-and-exemplars) | One feature matrix |
 | Determinantal sampling | [`crpx_kdpp_sample_batch()`](diversity.md#determinants-and-sampling) | One fitted model |
-| IUPAC DNA comparisons | [`crpx_dna_compare_batch()`](sequences.md#iupac-comparison-and-translation) | One reference row |
-| Tree distances | [`crpx_tree_comparison_distance_batch()` and `crpx_tree_spr_distance_batch()`](distances.md#one-reference-and-many-trees) | Prepared comparisons or one dSPR workspace per worker |
+| DNA comparisons with ambiguity codes | [`crpx_dna_compare_batch()`](sequences.md#iupac-comparison-and-translation) | One reference row |
+| Tree distances | [`crpx_tree_comparison_distance_batch()` and `crpx_tree_spr_distance_batch()`](distances.md#one-reference-and-many-trees) | Prepared comparisons or one workspace per worker for subtree prune and regraft distances |
 | Discrete characters | [`crpx_character_analysis_likelihood_batch()` and `crpx_character_analysis_parsimony_batch()`](characters.md#one-analysis-workspace-per-worker) | Shared observations and one analysis workspace per worker |
-| DL and ILS | [`crpx_dli_reconcile_batch()`](reconciliation.md#several-gene-families) | One prepared species tree and one workspace per worker |
+| Duplication, loss and incomplete lineage sorting | [`crpx_dli_reconcile_batch()`](reconciliation.md#several-gene-families) | One prepared species tree and one workspace per worker |
 
-For other independent calculations, `crpx_batch_run()` calls a C function once for each input index. All calls finish before it returns. Read only immutable shared data, write separate output elements and keep the arrays alive until return. For a callback that needs mutable scratch, prepare `crpx_batch_workers(count, &options)` separate slots and index them by `worker`. This is an upper bound, so you can reserve once for the largest batch and reuse the slots. The legacy `CRPX_THREAD_NUM` macro can be zero for every worker when the client was compiled without OpenMP. Use the callback’s `worker` argument for scratch and `item` for results.
+For other calculations, pass your own C function to `crpx_batch_run()`. It runs once for each input index. Keep shared inputs unchanged and write to separate output elements. Keep the arrays alive until the batch returns, when all calls have finished.
+
+If the function needs temporary storage, allocate `crpx_batch_workers(count, &options)` separate workspaces and select one by the `worker` argument. This is an upper bound, so you can reserve once for the largest batch and reuse the slots. The legacy `CRPX_THREAD_NUM` macro can be zero for every worker when the client was compiled without OpenMP. Use `worker` for workspaces and `item` for results.
 
 ## Example with reproducible resampling
 
@@ -70,14 +72,14 @@ Save as `resample.c`. For a [local installation](build-systems.md) run `cc -std=
 
 ## Errors and diagnostics
 
-An empty batch succeeds. A failure during setup leaves the output arrays untouched. Once dispatch starts, every item runs and the batch returns the error of the lowest failing input index. Supply an optional `crpx_status statuses[count]` to identify individual failures. Initialise it to an error value before the call if you intend to use successful outputs after a failure. For example, a k-means caller can initialise the result pointers to `NULL` and release every returned partition.
+An empty batch succeeds. A failure during setup leaves the output arrays untouched. Once execution starts, every item runs. If several fail, the batch returns the error of the one with the lowest input index. Supply an optional `crpx_status statuses[count]` to identify individual failures. Initialise it to an error value before the call if you intend to use successful outputs after a failure. For example, a k-means caller can initialise the result pointers to `NULL` and release every returned partition.
 
-Each item starts with fresh thread-local error state. The caller's handlers receive the first failure and at most one task diagnostic after completion. The diagnostic has the highest severity, with ties resolved by input index and then emission order. The batch reports up to 255 message bytes at the batch call site. A warning about an unavailable backend is separate. Any handler binding a callback obtains is valid only during that call. Return errors normally from callbacks, including C++ or foreign-language adapters.
+Each item starts with fresh thread-local error state. The caller's handlers receive the first failure and at most one task diagnostic after completion. The diagnostic has the highest severity, with ties resolved by input index and then emission order. The batch reports up to 255 message bytes at the batch call site. A warning about an unavailable backend is separate. Handlers obtained within a callback remain valid only during that call. Return a status to signal failure. Catch exceptions inside C++ or other language adapters before returning to C.
 
 ## Thread budgets
 
 Enable [OpenMP at build time](build-systems.md#optional-parallel-execution). `crpx_openmp_enabled()` reports availability. A serial build accepts an explicit parallel request, warns through the diagnostic handler and runs serially. The OpenMP runtime may reuse threads between calls. Budget for one parallel region per eligible batch and keep the expensive, reusable workspaces in the caller.
 
-`block_size` controls the number of consecutive items per dispatch. Zero selects the method default. A team requires two full blocks, and each additional full block allows another worker up to the budget. A final short block still runs. Short rows or small families benefit from grouping. Use smaller blocks for highly variable costs. The [performance appendix](performance.md) gives the defaults and measured crossovers.
+A block is a group of consecutive items assigned to one worker. Set `block_size` to the number of items per block. Zero selects the default for the method, which is one item for `crpx_batch_run()`. Parallel execution requires at least two complete blocks. Each additional complete block allows another worker up to the thread limit. Workers also process the final partial block. Short rows or small families benefit from grouping. Use smaller blocks for highly variable costs. The [performance appendix](performance.md) gives the defaults and measured crossovers.
 
-A nested batch runs on its calling thread. The same rule applies inside an active parallel region of the same OpenMP runtime. With another thread pool, Python executor or several MPI ranks per node, divide the available cores in the application. Set `threads = 1` where the host already parallelises the work. [Codec threads](files.md#codec-workers-and-memory) have a separate budget per file. Keep MPI calls in the host application and give each rank a disjoint range of global job IDs. For k-means++ and determinantal sampling pass the first global ID of each range with a common seed. See [random streams](probability.md) for the sequence and reproducibility limits.
+A nested batch runs on its calling thread. The same rule applies inside an active parallel region of the same OpenMP runtime. With another thread pool, Python executor or several Message Passing Interface (MPI) processes per node, divide the available cores in the application. Set `threads = 1` where the host already parallelises the work. [Codec threads](files.md#codec-workers-and-memory) have a separate budget per file. Keep MPI calls in the host application and give each rank a disjoint range of global job IDs. For k-means++ and determinantal sampling pass the first global ID of each range with a common seed. See [random streams](probability.md) for the sequence and reproducibility limits.

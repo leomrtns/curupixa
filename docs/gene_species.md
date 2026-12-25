@@ -2,14 +2,14 @@
 
 [Capability map](README.md) · Include [`<curupixa/gene_species.h>`](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/gene_species.h) and link `curupixa::gene_species`.
 
-Each gene tip identifies one copy. Several copies can map to the same species. Prepare the species tree once and give each worker a workspace. The [complete example](https://github.com/leomrtns/curupixa/blob/main/examples/gene_species_distances.c) maps names, computes dSPR and searches gene roots.
+A gene family can contain several copies of a gene in one species and none in another. Start by mapping each gene tip to the species it came from. Then compare the trees directly or count evolutionary events that explain their differences. The [complete example](https://github.com/leomrtns/curupixa/blob/main/examples/gene_species_distances.c) maps names, estimates the subtree prune and regraft distance and searches for a gene root.
 
 | Topic | Methods |
 | --- | --- |
-| [Gene duplication, loss and ILS](reconciliation.md) | Map copies, prepare a species tree, score a fixed gene root or search all edges and extract mappings |
-| [Distances and paralog quartets](paralogs.md) | Map both sides of gene splits to species and score candidates with missing taxa, aggregate family distances, compare mapped copies by RF, dSPR, assignment, path, branch and cophenetic scores, count tanglegram crossings and count quartet agreement across species |
+| [Gene duplication, loss and ILS](reconciliation.md) | Count duplications, losses and extra lineages associated with incomplete lineage sorting (ILS). Score a fixed gene root or search all edges and extract mappings. |
+| [Distances and paralog quartets](paralogs.md) | Compare gene copies or project gene splits onto species, account for missing taxa, combine distances across families, count tanglegram crossings and score agreement on sets of four species. |
 
-For transfers, use the [DTL evaluator](dtl.md) in general phylogenetics. It uses the same tip map and minimises an explicit sum of event costs.
+To include horizontal gene transfer, use [duplication, transfer and loss (DTL) reconciliation](dtl.md) in general phylogenetics. It uses the same tip map and minimises an explicit sum of event costs.
 
 See the [migration guide](developer.md#guenomu-and-genefam-dist-algorithms) for the corresponding guenomu and genefam-dist routines.
 

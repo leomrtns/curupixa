@@ -2,7 +2,7 @@
 
 [Core](core.md) · Include `<curupixa/core.h>` and link `curupixa::core`.
 
-Use row-major costs to pair objects, a graph for explicit edges or a distance generator for pairwise queries. A prepared distance generator can serve several clustering methods.
+Choose the input that represents your observations. For example, use coordinates to fit [k-means](#centroids-and-exemplars) or pairwise distances to choose [representative observations](#k-medoids). If you already know which pairs are connected, store those edges in a [graph](#shortest-paths-and-spanning-forests). To pair two distinct sets of objects, supply an [assignment cost](#assignment) for each possible match.
 
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
@@ -19,11 +19,13 @@ Use row-major costs to pair objects, a graph for explicit edges or a distance ge
 
 ## Distance callbacks
 
+A distance generator computes distances between numbered samples as you request them. A single pair can have several distances, called components, for example the travel time and the length of a route. Use `crpx_distance_generator_get()` to request one component by its zero-based index. The [k-medoids example](#k-medoids) shows how to supply the calculation.
+
 `crpx_distance_generator_new()` takes sample and component counts, a callback, its data pointer and a cache flag. The callback receives indices `first < second` and fills all components with finite values. A diagonal query gives zero. Negative values are permitted by the generator, though individual clustering methods may require non-negative distances.
 
-A cached generator uses a quadratic pointer index and allocates each pair's vector at first use. Uncached queries reuse one vector. Use `crpx_distance_generator_get_all()` for a complete vector and `crpx_distance_generator_reset()` when the underlying data change. Keep the data alive until all uses finish and release the generator with `crpx_distance_generator_free()`.
+With `cache=true` the generator reserves one pointer per unordered pair and allocates the corresponding vector on the first query. This index alone takes quadratic space. Uncached queries reuse one vector. Use `crpx_distance_generator_get_all()` for a complete vector and `crpx_distance_generator_reset()` when the underlying data change. Keep the data alive until all uses finish and release the generator with `crpx_distance_generator_free()`.
 
-A generator serialises its callbacks, cache access, resets and callback changes. A callback that tries to acquire the same generator again on its thread, even through a chain of other callbacks, receives `CRPX_ERROR_INVALID_ARGUMENT`. When using several generators, acquire them in a consistent order across threads and return normally from each callback. Waiting for another thread that needs the current generator can deadlock. The generator reports its own failure after releasing the lock.
+A lock serialises callbacks, cache access, resets and callback changes on each generator. A callback that tries to acquire the same generator again on its thread, even through a chain of other callbacks, receives `CRPX_ERROR_INVALID_ARGUMENT`. When using several generators, acquire them in a consistent order across threads and return normally from each callback. Waiting for another thread that needs the current generator can deadlock. The generator reports its own failure after releasing the lock.
 
 Give each calculation its own workspace and iterators. Concurrent readers may share graphs and completed results. Independent generators can run concurrently if their callback data allow it. Constructors set output pointers to `NULL` on failure. Release each result with its matching destructor.
 
@@ -43,7 +45,7 @@ crpx_status retain_order (size_t indices[8], size_t *length)
 }
 ```
 
-Supply three separate arrays of $n$ entries for indices and scratch. The search keeps the smallest possible final value for each attainable length. Binary search finds the longest prefix a new item can extend. A predecessor index recovers one witness. For intervals, compare the new lower bound with preceding upper bounds and retain the smaller ending position for each length. The exact calculation takes $O(n\log n)$ time and $O(n)$ caller-owned storage. Reversed intervals return `CRPX_ERROR_INVALID_ARGUMENT`.
+For $n$ observations supply three separate arrays of $n$ entries, one for output indices and two for temporary storage. The search keeps the smallest possible final value for each attainable length. Binary search finds the longest prefix a new item can extend. Following the stored predecessor indices recovers one longest subsequence. For intervals, compare the new lower bound with preceding upper bounds and retain the smaller ending position for each length. The exact calculation takes $O(n\log n)$ time and $O(n)$ caller-owned storage. Reversed intervals return `CRPX_ERROR_INVALID_ARGUMENT`.
 
 - Fredman (1975), *On computing the length of longest increasing subsequences*, describes the algorithmic basis of the increasing subsequence search. Curupixá extends the same rule to ordered intervals for [linked tips](tanglegrams.md#which-tips-to-remove).
 
@@ -62,26 +64,30 @@ crpx_status match_rows (size_t assignment[2], double *total)
 }
 ```
 
-For repeated calculations, create a `crpx_assignment_workspace` with the largest required dimensions, then call `crpx_assignment_jv_with_workspace`. Each call resets the matching and potentials, so it can accept unrelated matrices and smaller dimensions without reallocating. Invalid input or an unrepresentable total leaves the supplied outputs unchanged.
+For repeated calculations allocate a `crpx_assignment_workspace` with `crpx_assignment_workspace_new()` for the largest required dimensions. Call `crpx_assignment_jv_with_workspace()` for each matrix. Each call resets the matching and the row and column adjustments used to compare costs. You can reuse the storage for unrelated matrices of equal or smaller size. Release it with `crpx_assignment_workspace_free()`. Invalid input or an unrepresentable total leaves the supplied outputs unchanged.
 
 The implementation adapts PM Larsen's BSD-licensed SciPy `rectangular_lsap.cpp`, commit `2dd345a7824adb2af902d939a7ba9385c4de4351`, to C17 and reusable storage. It follows [Crouse (2016)](https://doi.org/10.1109/TAES.2016.140952). The retained notice is `LICENSES/Assignment-SciPy-BSD-3-Clause.txt`.
 
 ## Shortest paths and spanning forests
 
-Construct a graph with `crpx_graph_new` from edges whose endpoints are integer IDs. The constructor copies the edges into compressed adjacency arrays. Directed and undirected graphs, parallel edges, loops and zero weights are accepted. Weights are finite; Dijkstra additionally requires non-negative values.
+Use shortest paths to find the cheapest route to each destination from a source. Use a minimum spanning tree (MST) to connect all the vertices of an undirected graph at the smallest total cost. These objectives may favour different edges.
 
-Dijkstra minimises the distance from one source to every reachable vertex. `distances` and `predecessors` are supplied by your program; unreachable distances are `INFINITY`, and missing predecessors are `SIZE_MAX`. A predecessor chain gives the path. The source has no predecessor. Negative weights return an error, including in disconnected components.
+Construct a graph with `crpx_graph_new()` from edges whose endpoints are integer IDs starting at zero. The constructor copies the edges into arrays listing the neighbours of each vertex. You can supply directed or undirected edges, repeated edges between a pair, loops and zero weights. All weights must be finite. Release the graph with `crpx_graph_free()`.
 
-Prim and Kruskal minimise the total edge weight of an undirected spanning forest. Negative weights are valid here. A connected graph produces a tree; a disconnected graph produces one tree per component. The returned `crpx_spanning_forest` exposes its edges, component count and total weight. Heap-based Prim takes $O((V+E)\log V)$ time; Kruskal sorts edges in $O(E\log E)$ time.
+Call `crpx_dijkstra()` with the source ID and arrays `distances` and `predecessors` of length $V$ for $V$ vertices. Unreachable distances are `INFINITY`. The source and unreachable vertices have predecessor `SIZE_MAX`. Follow predecessors backwards from a destination to recover a path. Negative weights anywhere in the graph give an error. For $E$ edges, the search takes $O((V+E)\log V)$ time and $O(V)$ temporary space.
 
-`crpx_prim_dense` accepts a symmetric pair-weight callback, without constructing graph adjacency or a distance matrix. It takes $O(V^2)$ time and $O(V)$ extra memory. Return `INFINITY` for an absent edge; finite negative weights are accepted. This interface also builds HDBSCAN's mutual-reachability MST. If your distances are expensive, retain them in the existing distance generator or compute/cache suitable graph edges upstream.
+For a disconnected graph the minimum spanning forest contains one minimum spanning tree per connected component. Both `crpx_prim()` and `crpx_kruskal()` allow negative weights. The returned `crpx_spanning_forest` contains its edges, component count and total weight. Release it with `crpx_spanning_forest_free()`. Prim’s algorithm uses a priority queue and takes $O((V+E)\log V)$ time. Kruskal’s algorithm sorts the edges in $O(E\log E)$ time.
+
+Use `crpx_prim_dense()` for a symmetric weight function that computes pair weights on demand. It takes $O(V^2)$ queries and $O(V)$ extra memory. Return `INFINITY` for an absent edge. Finite negative weights are accepted. [HDBSCAN*](#hdbscan) uses this interface to build a minimum spanning tree with weights that reflect local density. For expensive distances, consider [caching pairs](#distance-callbacks).
 
 - [Dijkstra (1959)](https://doi.org/10.1007/BF01386390). Single-source shortest paths.
 - [Prim (1957)](https://doi.org/10.1002/j.1538-7305.1957.tb01515.x) and [Kruskal (1956)](https://doi.org/10.1090/S0002-9939-1956-0078686-7). Minimum spanning trees.
 
 ## Binary merges and linkage
 
-Build a `crpx_distance_matrix_t` with `crpx_distance_matrix_new()`. Supply each unordered pair once with `crpx_distance_matrix_set()`. The matrix holds $n(n-1)/2$ doubles. Every pair must have a finite non-negative value for `crpx_dendrogram_new()`. The diagonal is zero.
+A dendrogram records how clusters join, starting with individual observations. Each merge joins two clusters. The linkage rule specifies how to measure the distance from the new cluster to the remaining ones.
+
+Build a `crpx_distance_matrix_t` with `crpx_distance_matrix_new()`. Supply each unordered pair once with `crpx_distance_matrix_set()`. For $n$ observations the packed matrix stores only one triangle, using $n(n-1)/2$ doubles. Every pair must have a finite non-negative value for `crpx_dendrogram_new()`. The diagonal is zero.
 
 ```c
 #include <curupixa/core.h>
@@ -105,19 +111,21 @@ crpx_status cluster_three (crpx_dendrogram **out)
 
 In the example, row 0 joins observations 0 and 1 under node 3 at height 1. The average distance from that pair to observation 2 is $(6+4)/2=5$. Row 1 joins node 3 and observation 2 at height 2.5. The two lengths are 1.5 for node 3 and 2.5 for observation 2.
 
+For clusters $A$ and $B$ of sizes $n_A$ and $n_B$, denote the current distances to $C$ by $d_{AC}$ and $d_{BC}$. Average linkage is the unweighted pair group method with arithmetic mean (UPGMA).
+
 | `crpx_dendrogram_method()` | Distance from the merged cluster $A\cup B$ to $C$ |
 | --- | --- |
 | `CRPX_LINKAGE_SINGLE` | Minimum of the two previous distances |
 | `CRPX_LINKAGE_COMPLETE` | Maximum of the two previous distances |
 | `CRPX_LINKAGE_AVERAGE` (UPGMA) | $(n_A d_{AC}+n_B d_{BC})/(n_A+n_B)$, weighting each observation equally |
 
-The nearest-neighbour chain joins reciprocal neighbours, preferring the preceding cluster on ties. Each merge has height half the linkage dissimilarity. Independent subtrees can finish in any height order. For a cut at dissimilarity $t$, process all merges of height at most $t/2$. All three rules take $O(n^2)$ time and scratch space. The retained merge table takes $O(n)$ space.
+To find a pair to merge, follow the nearest neighbour of each successive cluster until two clusters are each other’s nearest neighbours. On ties prefer the preceding cluster in this chain. Each merge has height half the linkage dissimilarity. Independent subtrees can finish in any height order. For a cut at dissimilarity $t$, process all merges of height at most $t/2$. All three rules take $O(n^2)$ time and scratch space. The retained merge table takes $O(n)$ space.
 
 ### Additional linkage rules
 
-Pass CRPX_LINKAGE_WPGMA to give both merged clusters equal weight in the update. Ward, centroid and median require ordinary Euclidean distances. For distances $x,y$ to a remaining cluster of size $c$, merge distance $z$ and merging sizes $a,b$, Ward updates to $\sqrt{((a+c)x^2+(b+c)y^2-cz^2)/(a+b+c)}$. Ward and WPGMA also use the quadratic chain algorithm.
+Pass `CRPX_LINKAGE_WPGMA` for the weighted pair group method with arithmetic mean (WPGMA). This gives both merged clusters equal weight even when their sizes differ. Ward, centroid and median require ordinary Euclidean distances. For distances $x,y$ to a remaining cluster of size $c$, merge distance $z$ and merging sizes $a,b$, Ward updates to $\sqrt{((a+c)x^2+(b+c)y^2-cz^2)/(a+b+c)}$. Ward and WPGMA also use the quadratic chain algorithm.
 
-Centroid and median update to $\sqrt{p x^2+(1-p)y^2-p(1-p)z^2}$ with $p=a/(a+b)$ or $p=1/2$ respectively. Their heights can decrease. The global minimum search costs $O(n^3)$ time and $O(n^2)$ space. Signed limbs preserve inversions, so cutting by height alone can give an inconsistent partition.
+Centroid and median update to $\sqrt{p x^2+(1-p)y^2-p(1-p)z^2}$ with $p=a/(a+b)$ or $p=1/2$ respectively. Their heights can decrease. The global minimum search costs $O(n^3)$ time and $O(n^2)$ space. When a parent lies below a child, the corresponding branch length is negative (a height inversion). Curupixá retains these signs. Cutting by height alone can then give an inconsistent partition.
 
 - [Müllner (2013)](https://doi.org/10.18637/jss.v053.i009) compares these linkage rules and describes when reciprocal-neighbour merging applies.
 
@@ -145,9 +153,9 @@ Dense Prim uses $O(n^2)$ queries and $O(n)$ scratch space. Conversion takes $O(n
 
 ### Neighbour joining
 
-`CRPX_JOIN_NJ` and `CRPX_JOIN_BIONJ` store unrooted distances in the same rows. With $r$ active clusters and row sums $s_i$, minimise $(r-2)d_{ij}-s_i-s_j$. The limb to $i$ has length $(d_{ij}+(s_i-s_j)/(r-2))/2$ and the other limb receives the remainder. NJ averages the two limb-adjusted distances to each remaining cluster. BioNJ uses their estimated variances to choose a weight. Both take $O(n^3)$ time and $O(n^2)$ storage.
+Use `CRPX_JOIN_NJ` for neighbour joining (NJ) or `CRPX_JOIN_BIONJ` for BioNJ to estimate an unrooted tree from distances. The merge rows store branch lengths. There is no common height for the tips. With $r>2$ active clusters and row sums $s_i$, minimise $(r-2)d_{ij}-s_i-s_j$. The limb to $i$ has length $(d_{ij}+(s_i-s_j)/(r-2))/2$ and the other limb receives the remainder. NJ averages the two limb-adjusted distances to each remaining cluster. BioNJ uses their estimated variances to choose a weight. Both take $O(n^3)$ time and $O(n^2)$ storage.
 
-The final join bisects an edge for storage. Leave `preserve_negative` true to retain estimated limbs. With false, a negative limb becomes zero and the other receives the non-negative part of the pair distance. Subsequent reductions still use the original estimates. To attach labels and retain the correct rootedness use [conversion to a phylogenetic tree](distances.md#distance-based-construction).
+When two clusters remain, bisect their connecting edge for storage. Set `preserve_negative` to `true` to retain estimated limbs. With `false`, a negative limb becomes zero and the other receives the non-negative part of the pair distance. Subsequent reductions still use the original estimates. To attach labels and retain the correct rootedness use [conversion to a phylogenetic tree](distances.md#distance-based-construction).
 
 - [Murtagh (1983)](https://doi.org/10.1093/comjnl/26.4.354). Hierarchical clustering algorithms and nearest-neighbour chains.
 - [Gower and Ross (1969)](https://doi.org/10.2307/2346439). Equivalence of minimum spanning trees and single linkage.
@@ -156,29 +164,70 @@ The final join bisects an edge for storage. Leave `preserve_negative` true to re
 
 ## OPTICS
 
+OPTICS (Ordering Points To Identify the Clustering Structure) orders observations so that you can examine dense groups at several distance thresholds. Set a maximum search radius `epsilon` and choose `min_points` between 1 and the number of observations. An observation is a core point when its neighbourhood within the radius contains at least that many observations, including itself.
+
+The core distance is the smallest radius reaching that count. From a core point $i$, the reachability distance to a neighbour $j$ is the larger of the core distance at $i$ and the distance between $i$ and $j$. OPTICS visits a point with the smallest reachability distance from previously visited core points, starting a new search when there are no reachable neighbours.
+
 `crpx_optics_run()` scans a distance generator and maintains a heap of reachability values. The scan makes $O(n^2)$ distance queries and uses $O(n)$ scratch space. Heap updates add $O(M\log n)$ work for $M$ neighbourhood links.
 
-`crpx_optics_run_neighbours` accepts a radius-query callback instead. Supply all other samples within the inclusive radius, once each, as sample IDs and distances. The query point itself is implicit and counts towards `min_points`. This permits a downstream k-d tree, metric index or precomputed neighbourhood graph to avoid the full scan. The callback need not sort its output. Equal reachability values use sample ID, so callback output order does not change the ordering. Both entry points return the same result type and use the same DBSCAN extraction function.
+To use a spatial index, call `crpx_optics_run_neighbours()` with a function that lists nearby observations. Supply all other samples within the inclusive radius, once each, as sample IDs and distances. The query point itself is implicit and counts towards `min_points`. This permits a downstream k-d tree, metric index or precomputed neighbourhood graph to avoid the full scan. The callback need not sort its output. Equal reachability values use sample ID, so callback output order does not change the ordering. Borrow the sequence of original IDs with `crpx_optics_order()`. Use those IDs to index the core and reachability distances. An undefined distance is `INFINITY`.
 
-During DBSCAN extraction, a border point can join a cluster even if it precedes its first adjacent core point in the ordering. Radius-query failures propagate to the caller. [Ankerst et al. (1999)](https://doi.org/10.1145/304182.304187) describe the OPTICS ordering.
+For density-based spatial clustering of applications with noise (DBSCAN), call `crpx_optics_extract_clusters()` at any radius up to the search radius. Clusters connect neighbouring core points and include adjacent border points. A border point can join even when it occurs before its first adjacent core point in the ordering. The output labels follow the original sample order, beginning at zero with `SIZE_MAX` for noise. Release the ordering with `crpx_optics_free()`. Radius-query failures propagate to the caller. [Ankerst et al. (1999)](https://doi.org/10.1145/304182.304187) describe the OPTICS ordering.
 
 ## HDBSCAN*
 
-`crpx_hdbscan_run` takes the density parameter `min_points`, a minimum cluster size, the selection method and `allow_single_cluster`. As in OPTICS, `min_points` includes the query itself. Core distance is the corresponding neighbour distance. Mutual reachability between two samples is the maximum of their ordinary distance and both core distances. The implementation obtains a minimum spanning tree (MST) of those weights using `crpx_prim_dense`, then constructs and condenses its hierarchy. Generic distance input needs $O(n^2)$ queries and $O(n)$ extra memory; optional distance-generator caching has a separate quadratic storage cost.
+Use hierarchical density-based clustering (HDBSCAN*) to extract groups that persist over a range of neighbourhood radii. Call `crpx_hdbscan_run()` with a distance generator and component, `min_points` for the density calculation, a minimum cluster size between 2 and $n$, a selection method and `allow_single_cluster`.
 
-`crpx_hdbscan_from_mst` accepts a connected mutual-reachability MST computed elsewhere. This permits external nearest-neighbour indexes or a previously stored MST to be reused. The function checks the tree's structure and weights; the supplied MST and core-distance convention must describe the intended calculation. An ordinary distance MST generally gives a different hierarchy.
+For each sample, rank all observations by distance, counting the sample itself at rank 1. The core distance is the distance at rank `min_points`. The mutual reachability distance between two samples is the maximum of their ordinary distance and both core distances. Curupixá obtains a minimum spanning tree (MST) of those weights using `crpx_prim_dense()`. As the distance threshold decreases, removing heavier edges divides the tree into smaller components. The condensed hierarchy records clusters meeting the minimum size and the points that leave them. This takes $O(n^2)$ distance queries and $O(n)$ extra memory. Optional distance caching adds quadratic storage.
 
-Excess-of-mass selection (`CRPX_HDBSCAN_EOM`) chooses non-overlapping clusters that maximise their summed stability. Leaf selection (`CRPX_HDBSCAN_LEAF`) chooses non-root leaves of the condensed hierarchy. EOM can select the root only when `allow_single_cluster` is true; then points that left before its last density level remain noise. Labels index the returned `selected_clusters` and `stabilities` arrays. Noise is `SIZE_MAX` with membership zero. Membership strength is survival density relative to the selected cluster's maximum density, capped at one. Interpret this value as relative persistence within the cluster.
+`crpx_hdbscan_from_mst()` accepts a connected mutual-reachability MST computed elsewhere. You can reuse a stored MST or build one using an external nearest-neighbour index. The function checks the tree's structure and weights. The supplied MST and core-distance convention must describe the intended calculation. An MST of the original distances generally gives a different hierarchy.
 
-Condensed edges identify parent cluster, child cluster or point, child size and density $\lambda=1/d$. Point IDs use `0..n-1`; cluster IDs start at `n`. Zero distances can produce infinite densities and stabilities. Membership strengths remain finite, including for identical observations. Internal density arithmetic uses `long double`; returned density/stability doubles may overflow to infinity when the corresponding mathematical value exceeds their range.
+At a positive distance threshold $d$, define density as $\lambda=1/d$. The stability of a cluster sums, over its members, the increase in density from the cluster’s formation until each member leaves. Excess-of-mass selection (`CRPX_HDBSCAN_EOM`) chooses non-overlapping clusters that maximise their summed stability. Leaf selection (`CRPX_HDBSCAN_LEAF`) chooses non-root leaves of the condensed hierarchy. EOM can select the root only when `allow_single_cluster` is true. In that case points that left before its last density level remain noise. Labels index the returned `selected_clusters` and `stabilities` arrays. Noise is `SIZE_MAX` with membership zero. Membership strength is survival density relative to the selected cluster's maximum density, capped at one. Interpret this value as relative persistence within the cluster.
 
-All equal-weight edges are processed as one split before the minimum-size rule is applied. A point leaving at that split belongs to the parent history. This avoids zero-lifetime clusters and makes results independent of edge ordering at ties. Implementations that process tied merges one at a time can return different boundary labels or membership normalisations, even on otherwise continuous data because mutual-reachability weights repeat core distances. For the hierarchy and stability definitions see [Campello et al. (2015)](https://doi.org/10.1145/2733381).
+Each edge of the condensed hierarchy records the parent cluster, child cluster or point, child size and density. Point IDs run from zero to $n-1$. Cluster IDs start at $n$. Release the result with `crpx_hdbscan_free()`. Zero distances can produce infinite densities and stabilities. Membership strengths remain finite, including for identical observations. Internal density arithmetic uses `long double`. The returned densities and stabilities may overflow to infinity when the corresponding mathematical value exceeds their range.
+
+All equal-weight edges are processed as one split before the minimum-size rule is applied. A point leaving at that split contributes to the parent cluster’s stability. This avoids zero-lifetime clusters and makes results independent of edge ordering at ties. Implementations that process tied merges one at a time can return different boundary labels or membership normalisations, even on otherwise continuous data because mutual-reachability weights repeat core distances. For the hierarchy and stability definitions see [Campello et al. (2015)](https://doi.org/10.1145/2733381).
 
 ## K-medoids
 
-`crpx_kmedoids_run` accepts a distance generator, $k$, optional initial medoid sample IDs and a maximum number of accepted swaps. With no initial IDs it uses deterministic PAM BUILD. Each cluster representative is an observed sample, and the objective is the sum of distances to the nearest representative. The result exposes medoids, labels, distances, objective cost, swap count and convergence flag. Representatives label themselves, including when observations coincide.
+A medoid is a representative chosen from the observations. Partitioning Around Medoids (PAM) seeks $k$ representatives that minimise the sum of distances from each observation to its nearest representative. Supply `crpx_kmedoids_run()` with a distance generator, component index, $k$, optional initial medoid IDs and a limit on accepted swaps. For `NULL` starting IDs the deterministic BUILD procedure adds the candidate giving the greatest reduction in total distance at each step.
 
-FastPAM1 evaluates a candidate against every possible removal using shared sums and each point's nearest two distances. Each swap search takes $O(n^2+nk)$ work and $O(n+k)$ scratch memory; deterministic BUILD takes $O(kn^2)$ work. Accepted swaps decrease the objective. Changes below a scale-dependent bound for summation round-off are ignored. A result with `converged=false` is usable, but the supplied swap limit was reached before a local optimum was established. A limit of zero evaluates the initial medoids. For multiple starts, repeat the call with different initial IDs.
+```c
+#include <curupixa/core.h>
+#include <math.h>
+#include <stdio.h>
+
+static crpx_status separation (void *data, size_t i, size_t j, double *out, size_t count)
+{
+  const double *x = data;
+  (void)count;  /* The generator below requests one component per pair. */
+  out[0] = fabs (x[i] - x[j]);
+  return CRPX_OK;
+}
+
+int main (void)
+{
+  double x[] = {0, 1, 2, 10, 11, 12};
+  crpx_distance_generator_t pairs = NULL;
+  crpx_kmedoids *fit = NULL;
+  /* Six observations. Recompute these inexpensive distances as needed. */
+  crpx_status s = crpx_distance_generator_new (6, 1, separation, x, false, &pairs);
+  if (!s) s = crpx_kmedoids_run (pairs, 0, 2, NULL, 20, &fit);
+  if (!s) {
+    /* The representatives are at 1 and 11, with total distance 4. */
+    for (size_t i = 0; i < fit->clusters; ++i)
+      printf ("Representative %.0f\n", x[fit->medoids[i]]);
+    printf ("Total distance %.0f\n", fit->cost);
+  }
+  crpx_kmedoids_free (fit);
+  crpx_distance_generator_free (pairs);
+  return s != CRPX_OK;
+}
+```
+
+For observation `i`, `fit->labels[i]` indexes the medoid array, so `fit->medoids[fit->labels[i]]` is the original row ID of its representative. Each medoid represents itself even if observations coincide. The result also contains the individual distances, total cost, number of accepted swaps and convergence flag.
+
+For each proposed new medoid, FastPAM1 compares the cost of replacing each existing medoid. It reuses sums and each point’s distances to its two nearest medoids. Each swap search takes $O(n^2+nk)$ work and $O(n+k)$ scratch memory. Deterministic BUILD takes $O(kn^2)$ work. Accepted swaps decrease the objective. Changes below a scale-dependent bound for summation round-off are ignored. A result with `converged=false` is usable, but the supplied swap limit was reached before a local optimum was established. A limit of zero evaluates the initial medoids. For multiple starts, repeat the call with different initial IDs.
 
 [Schubert and Rousseeuw (2021)](https://doi.org/10.1016/j.is.2021.101804) derive the FastPAM1 swap equations.
 
@@ -186,13 +235,13 @@ FastPAM1 evaluates a candidate against every possible removal using shared sums 
 
 The C tests compare rectangular assignment with exhaustive enumeration and the retained Hungarian solver, Dijkstra with Floyd–Warshall on directed and undirected random graphs, and FastPAM1 with brute-force PAM swap searches. They also exercise negative MST weights, zero edges, disconnected graphs, callback failures, duplicate observations, indexed/full-scan OPTICS equivalence and a 10,000-point hierarchy without recursion.
 
-Pass the path to the shared Core library to `tests/check_graph_clustering_reference.py`. It needs NumPy, SciPy and scikit-learn in its Python environment. It checks 500 assignments against SciPy and 480 HDBSCAN configurations against a separate calculation that repeatedly cuts a SciPy MST and finds connected components. In the recorded run all 480 agreed with the simultaneous-cut calculation; 401 also agreed exactly with scikit-learn's labels and membership strengths. Differences occurred at tied splits. All tested configurations without tied core-distance merges agreed, including both selection methods. The reference packages used were SciPy 1.18.1 and scikit-learn 1.9.1.
+Pass the path to the shared Core library to `tests/check_graph_clustering_reference.py`. It needs NumPy, SciPy and scikit-learn in its Python environment. It checks 500 assignments against SciPy and 480 HDBSCAN configurations against a separate calculation that repeatedly cuts a SciPy MST and finds connected components. In the recorded run all 480 agreed with the simultaneous-cut calculation. Of these, 401 also agreed exactly with scikit-learn's labels and membership strengths. Differences occurred at tied splits. All tested configurations without tied core-distance merges agreed, including both selection methods. The reference packages used were SciPy 1.18.1 and scikit-learn 1.9.1.
 
-Local release-build timings, after warm-up, put 256-by-256 integer-cost assignments at about 4.5–4.6 ms for the retained Hungarian solver and 2.7 ms for JV with a retained workspace. On 2,500 evenly spaced one-dimensional points, radius two and `min_points=3`, the previous uncached OPTICS implementation took about 172–179 ms and the revised full scan 88–91 ms. A direct indexed radius callback took about 0.14–0.29 ms. These timings describe those inputs and this machine; index construction and other distance functions can change the comparison.
+Local release-build timings, after warm-up, put 256-by-256 integer-cost assignments at about 4.5–4.6 ms for the retained Hungarian solver and 2.7 ms for Jonker–Volgenant with a retained workspace. On 2,500 evenly spaced one-dimensional points, radius two and `min_points=3`, the previous uncached OPTICS implementation took about 172–179 ms and the revised full scan 88–91 ms. A direct indexed radius callback took about 0.14–0.29 ms. These timings apply to the tested inputs and hardware. Index construction and other distance functions can change the comparison.
 
 ## Nearest neighbours and landmarks
 
-A bounded heap keeps the best $k$ numeric scores and IDs. A comparator can change their priority. `crpx_queue_push()` replaces the worst retained item only when the new item improves the set. Read the current size with `crpx_queue_size()` and the worst item with `crpx_queue_peek()`. Pop removes that item. Both operations return NOT_FOUND for an empty queue. Call `crpx_queue_clear()` between queries and free the queue after the last scan. Scanning $n$ references costs at most $O(n\log(k+1))$ heap work and $O(k)$ storage plus distance evaluations.
+Use `crpx_queue_new()` to create a priority queue of capacity $k$ that retains the best $k$ scores and IDs. The default order favours smaller distances, breaking ties by smaller ID. A comparator can change their priority. `crpx_queue_push()` replaces the worst retained item only when the new item improves the set. Read the current size with `crpx_queue_size()` and the worst item with `crpx_queue_peek()`. `crpx_queue_pop()` removes that item. Both peek and pop return `CRPX_ERROR_NOT_FOUND` for an empty queue. Call `crpx_queue_clear()` between queries and free the queue after the last scan. Scanning $n$ references costs at most $O(n\log(k+1))$ heap work and $O(k)$ storage plus distance evaluations.
 
 ```c
 #include <curupixa/core.h>
@@ -211,17 +260,17 @@ crpx_status nearest (crpx_bounded_distance distance, void *data, size_t n, crpx_
 }
 ```
 
-Scan successive blocks into the same default queue. A callback may truncate only when the distance strictly exceeds its bound. Equal scores favour smaller IDs. For every hit within an inclusive radius, pass a NULL queue and a visitor. On callback failure earlier updates remain visible.
+For one query, call `crpx_neighbours_scan()` on successive blocks of reference rows using the same default queue. A callback may truncate only when the distance strictly exceeds its bound. Equal scores favour smaller IDs. For every hit within an inclusive radius, pass a `NULL` queue and a callback to receive each match. On callback failure earlier updates remain visible.
 
-`crpx_landmark_row()` computes $m$ exact distances to arbitrary reference IDs in caller order. Generate one row at a time or fill an $n$ by $m$ feature matrix. Euclidean separation between rows is a surrogate. For metrics the largest absolute coordinate difference lower-bounds the original distance by the triangle inequality. Approximate dSPR requires separate justification.
+A landmark is a fixed reference observation. Represent a new observation by its distances to the same landmarks in the same order as all other rows. `crpx_landmark_row()` computes $m$ exact distances to arbitrary reference IDs in caller order. Generate one row at a time or fill an $n$ by $m$ feature matrix. The Euclidean distance between two such rows approximates the separation between the original observations and may have a different scale. For metrics the largest absolute coordinate difference lower-bounds the original distance by the triangle inequality. Check this assumption before using an approximate subtree prune and regraft distance (dSPR).
 
-`crpx_landmarks_select()` draws distinct internal IDs using a worker's RNG. Uniform, farthest-first and squared-distance sampling need $O(n)$ scratch and at most $O(nm)$ work. The latter two update nearest distances incrementally. For a fixed starting point, a curve of covering radii or a budget for outliers, see [Choosing subsets](diversity.md#distances).
+`crpx_landmarks_select()` selects distinct observations from the dataset using a worker’s random stream. Uniform, farthest-first and squared-distance sampling need $O(n)$ scratch and at most $O(nm)$ work. The latter two update nearest distances incrementally. For a fixed starting point, a curve of covering radii or a budget for outliers, see [Choosing subsets](diversity.md#distances).
 
 - [Gonzalez (1985)](https://doi.org/10.1016/0304-3975(85)90224-5) describes farthest-first traversal for metric clustering.
 
 ## Centroids and exemplars
 
-Use k-means for finite row-major Euclidean coordinates. Pass explicit seed row IDs or NULL for k-means++ sampling proportional to squared nearest-centre distance. Each Lloyd iteration assigns points to nearest centres and replaces each centre by its cluster mean. Tied assignments retain their label. Empty groups take the largest residual from a group with several points. The cost is the sum of squared residuals. The result is a local solution. Check `converged` before interpreting an iteration-limited partition. With $n$ rows, $k$ groups and $d$ coordinates the cost per iteration is $O(nkd)$ with $O(n+kd)$ working space.
+Use `crpx_kmeans_run()` to partition coordinate rows around group means (centroids). Store finite Euclidean coordinates row by row. Supply distinct starting row IDs or pass `NULL` with an initialised random stream for k-means++. With this option the first centre is drawn uniformly and each subsequent centre is drawn in proportion to squared distance from the nearest existing centre. Each Lloyd iteration assigns points to nearest centres and replaces each centre by its cluster mean. Tied assignments retain their label. Empty groups take the largest residual from a group with several points. The cost is the sum of squared residuals. The result is a local solution. Check `converged` before interpreting an iteration-limited partition. With $n$ rows, $k$ groups and $d$ coordinates the cost per iteration is $O(nkd)$ with $O(n+kd)$ working space.
 
 ```c
 #include <curupixa/core.h>
@@ -236,15 +285,15 @@ crpx_status split_rows (const double *x, size_t n, size_t d, crpx_partition **gr
 }
 ```
 
-Each bisection fits two centres in a temporary row block. Reject a proposed split if either child is too small or the reduction in squared error is below the threshold. The size threshold triggers an attempt, so terminal groups can exceed it. For $k$ output groups and at most $I$ iterations per split, worst-case work is $O(kn d I)$ and storage $O(nd)$. Use the returned labels for further independent analyses. All three methods return owned partitions with zero-based labels indexing centre rows or exemplar IDs. Release them with `crpx_partition_free()`.
+For bisecting k-means, `crpx_kmeans_bisect()` repeatedly splits the largest eligible group. Each bisection fits two centres in a temporary row block. Reject a proposed split if either child is too small or the reduction in squared error is below the threshold. The size threshold triggers an attempt, so terminal groups can exceed it. For $k$ output groups and at most $I$ iterations per split, worst-case work is $O(kn d I)$ and storage $O(nd)$. Use the returned labels for further independent analyses. Ordinary and bisecting k-means and affinity propagation return owned partitions with zero-based labels indexing centre rows or exemplar IDs. Release them with `crpx_partition_free()`.
 
 Use `crpx_kmeans_run_batch()` for independent k-means++ starts on the same rows. Supply a seed, first stream ID, number of starts and an array of that many `crpx_partition *` pointers initialised to `NULL`. Start $i$ uses stream `first_id + i` regardless of [thread budget](parallelism.md). Compare `cost` among successful starts and free each returned partition with `crpx_partition_free()`, including successful outputs from a partially failed batch. Keeping every partition stores one label per row and start.
 
 ### Affinity propagation
 
-Call `crpx_affinity_propagation()` with a packed matrix, one finite preference per observation, NULL neighbourhood arrays for dense search, damping (e.g. 0.6), a required run of stable exemplar sets and an iteration limit. Similarities are negative distances with preferences on the diagonal. Larger preferences generally favour more exemplars. Each responsibility subtracts the largest competing similarity plus availability. Availability sums positive incoming responsibilities excluding the recipient, includes the candidate's self-responsibility for other recipients and caps off-diagonal values at zero. Damping retains the specified fraction of the old message. A positive diagonal sum selects an exemplar. Each exemplar represents itself, remaining rows choose their nearest permitted exemplar. Cost sums assigned distances.
+Affinity propagation finds representative observations (exemplars) by exchanging numerical messages between candidates. Call `crpx_affinity_propagation()` with a packed distance matrix, one finite preference per observation, `NULL` neighbourhood arrays for dense search, damping (e.g. 0.6), a required run of stable exemplar sets and an iteration limit. Similarities are negative distances with preferences on the diagonal. Larger preferences generally favour more exemplars. A responsibility measures how strongly a row favours a candidate. Compute it by subtracting the largest competing sum of similarity and availability from that candidate’s similarity. Availability sums positive incoming responsibilities excluding the recipient, includes the candidate's self-responsibility for other recipients and caps off-diagonal values at zero. Damping retains the specified fraction of the old message. Select a candidate when its diagonal responsibility plus its diagonal availability is positive. Each exemplar represents itself. Remaining rows take their nearest permitted exemplar. Cost sums assigned distances.
 
-For restricted search provide row offsets and sorted candidate IDs, including each row itself. The restriction can change the solution. Two row maxima and column sums reduce each iteration to $O(E)$ work for $E$ allowed entries. Messages occupy $16E$ bytes with eight-byte doubles, plus linear scratch and the caller's packed matrix. If no exemplars cover the data the call returns CONVERGENCE. Stable exemplars do not certify global optimality.
+For restricted search provide row offsets and sorted distinct candidate IDs, including each row itself and at least one other candidate. The restriction can change the solution. Two row maxima and column sums reduce each iteration to $O(E)$ work for $E$ allowed entries. Messages occupy $16E$ bytes with eight-byte doubles, plus linear scratch and the caller's packed matrix. If no exemplars cover the data the call returns `CRPX_ERROR_CONVERGENCE`. Stable exemplars do not certify global optimality.
 
 - [Lloyd (1982)](https://doi.org/10.1109/TIT.1982.1056489) describes nearest-centre iteration.
 - [Arthur and Vassilvitskii (2007)](https://theory.stanford.edu/~sergei/papers/kMeansPP-soda.pdf) describe squared-distance seeding.
@@ -252,19 +301,19 @@ For restricted search provide row offsets and sorted candidate IDs, including ea
 
 ## Incomplete distances
 
-`crpx_distance_matrix_complete(source, method, rounds, &copy, &remaining)` returns an owned matrix. Each synchronous round uses observations and earlier rounds to fill NaN pairs. Measured distances stay fixed. Stop on completion, lack of progress or the requested round limit. Inspect remaining before reconstruction. Free the copy with `crpx_distance_matrix_free()`.
+If only some pairs have measured distances, use `crpx_distance_matrix_complete(source, method, rounds, &copy, &remaining)` to estimate missing values in an independent matrix. Each synchronous round uses observations and earlier rounds to fill NaN pairs. Measured distances stay fixed. Stop on completion, lack of progress or the requested round limit. Check `remaining`, the number of pairs still missing, before reconstruction. Free the copy with `crpx_distance_matrix_free()`.
 
-For missing $d_{ij}$ choose the smallest candidate over distinct witnesses with all required values present.
+For a missing distance $d_{ij}$, consider other observations $k$ or distinct pairs $k,l$ with all required distances available. Take the smallest non-negative candidate in the chosen row of the table.
 
 | Rule | Candidate | Worst-case time per round |
 | --- | --- | --- |
-| CRPX_COMPLETE_ULTRAMETRIC | $\max(d_{ik},d_{jk})$ | $O(n^3)$ |
-| CRPX_COMPLETE_PATH | $d_{ik}+d_{jk}$ | $O(n^3)$ |
-| CRPX_COMPLETE_FOUR_POINT | $\max(d_{ik}+d_{jl},d_{il}+d_{jk})-d_{kl}$ | $O(n^4)$ |
+| `CRPX_COMPLETE_ULTRAMETRIC` | $\max(d_{ik},d_{jk})$ | $O(n^3)$ |
+| `CRPX_COMPLETE_PATH` | $d_{ik}+d_{jk}$ | $O(n^3)$ |
+| `CRPX_COMPLETE_FOUR_POINT` | $\max(d_{ik}+d_{jl},d_{il}+d_{jk})-d_{kl}$ | $O(n^4)$ |
 
 For approximately additive distances, start with four-point completion. In the [20-tip additive benchmark](tree-algorithms.md#distance-kernel-experiments), holding out one pair at a time gave mean absolute errors of 0.021 for four-point, 2.684 for path and 4.011 for ultrametric completion. Four-point took about four to five times as long on this example. These results cover one additive matrix and one missing pair per trial.
 
-Each rule uses quadratic storage. The first adapts the [biomcmc-lib](https://github.com/leomrtns/biomcmc-lib/blob/master/lib/distance_matrix.c) ultrametric witness. Unsupported pairs remain missing. The path sum bounds a metric distance from above. For additive distances the two largest quartet sums coincide, so a quartet gives an upper bound and a resolving witness with unequal cross sums gives equality. Negative candidates are skipped. Noise and repeated imputation can bias estimates. Compare held-out errors before selecting a rule. A known topology permits [least squares on observed entries](rooting.md#incomplete-pair-observations).
+Each rule uses quadratic storage. The first adapts the [biomcmc-lib](https://github.com/leomrtns/biomcmc-lib/blob/master/lib/distance_matrix.c) ultrametric rule. Unsupported pairs remain missing. The path sum bounds a metric distance from above. For additive distances the two largest quartet sums coincide, so a quartet gives an upper bound and a pair $k,l$ with unequal cross sums gives equality. Negative candidates are skipped. Noise and repeated imputation can bias estimates. Compare held-out errors before selecting a rule. A known topology permits [least squares on observed entries](rooting.md#incomplete-pair-observations).
 
 - Buneman (1971), *The recovery of trees from measures of dissimilarity*, describes tree metrics and the four-point condition.
 - [Criscuolo and Gascuel (2008)](https://doi.org/10.1186/1471-2105-9-166) describe NJ-like reconstruction directly from incomplete distances, an alternative to completion.

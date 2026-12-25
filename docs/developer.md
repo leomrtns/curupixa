@@ -2,41 +2,51 @@
 
 [Capability map](README.md) · [Build and install](build-systems.md) · [Memory](#headers-and-memory-footprint) · [Python](#calling-curupixa-from-python-and-other-languages) · [Migration](#public-api-naming-and-migration) · [Roadmap](#development-roadmap)
 
+When upgrading a client, start with the [version changes](#public-api-naming-and-migration). When porting from biomcmc-lib, use the [header inventory](#header-coverage) to find the equivalent operations. The appendices explain design decisions for readers extending the library.
+
 The [repository instructions](https://github.com/leomrtns/curupixa/blob/main/AGENTS.md) describe maintenance conventions. To inspect every source and header dependency, run `python3 tools/dependency_graph.py` in a checkout and open `build/dependencies.svg`. The [component diagram](README.md#dependencies) shows the public entry points.
 
 ## Technical appendices
 
 - [Subset selection methods](selection-methods.md) derives the objectives and exchange updates, explains the assumptions behind sampling and compares search costs.
-- [Tree algorithms and performance](tree-algorithms.md) traces storage, rooting, distance, reconciliation and taxon selection decisions to their algorithms and measurements.
+- [Tree algorithms and performance](tree-algorithms.md) covers storage, rooting, likelihood integration, topology proposals, tree distances, reconciliation and taxon selection. It includes derivations and comparisons with earlier implementations.
 - [Parallelism and vectorisation](performance.md) compares serial calls, reusable batches, worker budgets and compiler optimisations, with timings and allocation counts.
 
 ## Library organisation
 
-Curupixá builds a portable [general-purpose library](core.md#building-core), a runtime library and three domain libraries. Each source module belongs to one target. The CMake target `curupixa::curupixa` and pkg-config package `curupixa` select all enabled components.
+Curupixá groups its C functions into five libraries. Each source file belongs to one build target. Choose the library that provides the functions you call, or select all enabled components with the CMake target `curupixa::curupixa` or pkg-config package `curupixa`.
 
 | Component | CMake target | Library | Scope |
 | --- | --- | --- | --- |
-| Portable foundation | `curupixa::core` | `libcurupixa_core` | Numerics, statistics, random streams, hashing, containers, files, distances, assignment, graphs, clustering and subset selection. |
-| Context runtime | `curupixa::runtime` | `libcurupixa_runtime` | Context logging, terminal formatting, allocation, context generators, index iterators, entropy and timers. |
-| General phylogenetics | `curupixa::phylogenetics` | `libcurupixa_phylogenetics` | Trees, sequence data, likelihood, PCM, ASR, parsimony and shared comparison/reconciliation kernels. |
-| Gene/species methods | `curupixa::gene_species` | `libcurupixa_gene_species` | Explicit copy-to-species correspondence, LCA reconciliation and paralogy-aware comparison interfaces. |
-| Inference | `curupixa::inference` | `libcurupixa_inference` | Conditional-clade probability models, sampling, probability evaluation and caller-directed optimisation. |
+| Core | `curupixa::core` | `libcurupixa_core` | Numerics, statistics, random streams, hashing, containers, files, distances, assignment, graphs, clustering and subset selection. |
+| Runtime | `curupixa::runtime` | `libcurupixa_runtime` | Logging, terminal formatting, allocation, random generators with shared settings, index iterators, entropy and timers. |
+| General phylogenetics | `curupixa::phylogenetics` | `libcurupixa_phylogenetics` | Trees, sequence data, likelihood, comparative methods, ancestral reconstruction, parsimony, tree distances and reconciliation with transfer. |
+| Gene/species methods | `curupixa::gene_species` | `libcurupixa_gene_species` | Mapping gene copies to species, reconciliation using lowest common ancestors and comparison of trees containing paralogs. |
+| Inference | `curupixa::inference` | `libcurupixa_inference` | Sampling and scoring trees, searching topologies, specifying priors and evaluating molecular clocks. |
 
-Inference links Gene and species trees, which links General phylogenetics. General phylogenetics links Core and Runtime. Runtime also links Core. The [header diagram](README.md#dependencies) shows the corresponding includes under `include/curupixa`. In a full build `curupixa.h` includes `inference.h` and reaches all five components.
+Inference depends on Gene and species trees, which in turn depends on General phylogenetics. General phylogenetics links to Core and Runtime. Runtime also links to Core. The [header diagram](README.md#dependencies) shows the corresponding includes under `include/curupixa`. In a full build `curupixa.h` includes `inference.h` and reaches all five components.
 
 ### Trees and biological interpretation
 
-A tree records connectivity, optional names and optional lengths. Gene copies are ordinary distinct tips, so likelihood, parsimony, ancestral-state reconstruction and phylogenetic comparative methods can be applied to gene trees directly. An analysis requiring species membership receives that correspondence separately. No function attempts to infer whether a tree represents paralogs by inspecting its labels.
+A tree records connectivity, optional names and optional lengths. Treat gene copies as distinct tips for likelihood, parsimony, ancestral reconstruction or comparative analyses. Supply a correspondence between copies and species when the calculation needs species membership. You can construct it from [whole labels or delimited fields](reconciliation.md#explicit-taxon-mapping).
 
-The storage root provides an orientation for traversal. Unrooted RF, split comparisons and quartet comparisons ignore that orientation. Rooted reconciliation and rooted conditional clade models use the supplied root. For unrooted trees the [conditional clade model](tree-distributions.md#conditional-clade-probabilities) orients every tree at the same reference tip. [Tanglegrams](tanglegrams.md) retain rooted subtree blocks and allow circular orders with a movable cut on unrooted sides. General tree storage accepts multifurcations, unary vertices and absent lengths; each algorithm documents the narrower conditions required by its mathematics. DTL and CCD1 require binary inputs after orientation. Likelihood requires branch parameters, whereas the topology comparisons ignore lengths.
+Every tree has a storage root to give traversals a starting point. The logical rootedness flag determines whether that position also represents a biological ancestor. Unrooted Robinson–Foulds (RF) distances, split comparisons and quartet comparisons ignore storage orientation. Rooted reconciliation and rooted conditional clade models use the supplied root.
+
+For unrooted trees the [conditional clade model](tree-distributions.md#conditional-clade-probabilities) uses a temporary root on the terminal edge of the same reference tip in each tree. In a [tanglegram](tanglegrams.md), the leaves of a rooted subtree stay consecutive. On an unrooted side you can choose where to start reading a circular tip order.
+
+Tree storage accepts multifurcations, nodes with a single child and missing lengths. Check the method's requirements before preparing data. For example, duplication, transfer and loss (DTL) reconciliation and the conditional clade distribution called CCD1 require binary branching after orientation. RF uses topology alone. A [likelihood calculation](characters.md#branch-length-grids-and-independent-gamma-lengths) can read lengths from the tree, take external parameters or average over a common distribution of lengths.
 
 ### Shared distances without duplicate implementations
 
-`splitset_distances.c` and `spr_distance.c` belong to general phylogenetics. `gene_species_distances.c` prepares comparable splitsets and calls those implementations. `crpx_gene_species_splitsets()` creates one pair of owned splitsets with a common gene-copy bit order. Repeated species leaf IDs expand a species into its gene copies; absent species add no bits. Callers can retain the splitsets and use `crpx_splitset_compare()` or `crpx_splitset_spr_distance()` repeatedly without remapping the original trees. Rebuild the affected splitset after topology or correspondence changes.
+To compare a gene tree with its species tree, give each gene copy one bit position. `crpx_gene_species_splitsets()` returns one owned collection of bipartitions per tree, with bits in order of increasing gene tip ID. If several tips map to one species, its position in a species split expands to all the corresponding gene copies. Species with no sampled copy contribute no bits.
+
+Keep both collections for repeated calls to `crpx_splitset_compare()` or `crpx_splitset_spr_distance()`. Rebuild the affected collection after changing a topology or mapping. In the source, `gene_species_distances.c` prepares these inputs and calls the general comparison functions in `splitset_distances.c` and `spr_distance.c`. The latter estimates the number of subtree prune and regraft (SPR) moves.
 
 These distances assume a specified correspondence. Finding the correspondence that minimises RF or quartet distance for repeated labels requires a separate optimisation. [Paralogy-aware quartets](paralogs.md#paralogy-aware-quartet-objective) use equivalence classes defined by duplication and speciation tags.
 
 ### Existing functions by component
+
+Use this table to locate related declarations when extending the library. The [capability map](README.md#capability-map) links to examples for each component.
 
 | Functions or headers | Component | Shared dependencies |
 | --- | --- | --- |
@@ -45,57 +55,64 @@ These distances assume a specified correspondence. Finding the correspondence th
 | `distance_matrix.h`, `assignment.h`, `graph.h`, `dendrogram.h` | Core | Packed distances, explicit costs and numbered observations. |
 | [`diversity.h`](diversity.md), `neighbours.h` | Core | Distance callbacks, bit sets, similarity matrices, feature rows, positive semidefinite kernels and worker-owned random streams. |
 | `global/global_variable.h`, `index_arrangement.h`, `quasi_random.h` | Runtime | Logging, generators and iterators with a context. |
-| `tree.h`, `ancestry_index.h`, `topology_randomise.h`, `newick_space.h` | General phylogenetics | Status codes; topology workspaces and numerical primitives where needed. |
-| `topology_distance.h`, `splitset_distances.h`, `spr_distance.h`, `quartet_distance.h`, `triplet_distance.h`, `tree_comparison.h`, `tanglegram.h`, `taxon_scores.h` | General phylogenetics | Tree connectivity, split/bit operations, assignment or ancestry primitives. |
+| `tree.h`, `ancestry_index.h`, `topology_randomise.h`, `newick_space.h` | General phylogenetics | Status codes, tree traversals and temporary arrays. |
+| `topology_distance.h`, `splitset_distances.h`, `spr_distance.h`, `quartet_distance.h`, `triplet_distance.h`, `tree_comparison.h`, `tanglegram.h`, `taxon_scores.h` | General phylogenetics | Tree links, operations on sets of tips, assignment and ancestor queries. |
 | `alignment.h`, `character_data.h`, `length_grid.h`, `substitution_model.h`, `sequence_models.h`, `site_models.h`, `likelihood.h`, `character_analysis.h` | General phylogenetics | Data storage, mappings from observations to tips and caller-owned numerical workspaces. |
-| `continuous_traits.h`, `reconstruction.h`, `parsimony.h` | General phylogenetics | Trees and the existing trait or discrete-state calculations. |
-| `gaussian.h` (core), `phylogenetic_regression.h`, `trait_association.h` (phylogenetics) | Core or general phylogenetics as indicated | Covariance factors and Gaussian messages; tree preparation is separate from regression. |
-| `sampling.h`, `stochastic_mapping.h` | General phylogenetics | Explicit random callbacks, tree builders and existing substitution generators. |
-| `clock.h`, `particle_weights.h` | General phylogenetics | Tree/date conversion, existing random callbacks and allocation-free numerical weights. |
-| `molecular_clock.h` | Inference | Tree traversals and the existing lognormal probability functions; no particle population. |
+| `continuous_traits.h`, `reconstruction.h`, `parsimony.h` | General phylogenetics | Tree traversals and observations indexed by tip. |
+| `gaussian.h` (core), `phylogenetic_regression.h`, `trait_association.h` (phylogenetics) | Core or general phylogenetics as indicated | Covariance factors, Gaussian conditional distributions and a separate tree preparation step. |
+| `sampling.h`, `stochastic_mapping.h` | General phylogenetics | Random draws supplied by the application, tree construction and substitution models. |
+| `clock.h`, `particle_weights.h` | General phylogenetics | Node ages, branch rates and particle weights stored in caller-supplied arrays. |
+| `molecular_clock.h` | Inference | Tree traversals and lognormal densities for branch rates. |
 | `tree_prior.h` | Inference | General tree constructors, draws and comparison indices. |
-| `dtl.h` | General phylogenetics | Explicit correspondence and prepared host-tree states; no inference dependency. |
-| `reconciliation.h` | Gene/species methods | Trees and ancestry indices from general phylogenetics. |
-| `taxon_map.h`, `gene_species_distances.h`, `paralog_quartets.h` | Gene/species methods | Exact label matching or explicit maps; shared split and dSPR functions. |
-| `tree_distribution.h`, `tree_search.h`, `inference.h` | Inference | General trees, caller-owned state and the lower-level reconciliation kernel. |
+| `dtl.h` | General phylogenetics | A map from gene copies to species and precomputed species relationships. |
+| `reconciliation.h` | `reconciliation.h`, `ancestry_index.h` | Supply a tip map for binary LCA reconciliation. For one rooted tree, obtain detailed counts. For repeated comparisons, prepare the species tree once, score a fixed gene root or try every edge, and request all scores or selected mappings as needed. An existing ancestry index can be shared. |
+| `taxon_map.h`, `species_projection.h`, `gene_species_distances.h`, `paralog_quartets.h` | Gene/species methods | Exact label matching, user-supplied maps, species bipartitions and approximate SPR distance (dSPR). |
+| `tree_distribution.h`, `tree_search.h`, `inference.h` | Inference | Tree summaries, caller-supplied scoring functions and reconciliation with transfer. |
 
-The [comparative methods guide](traits.md) describes the shared scoring and reconstruction primitives, regression and association. The [sampling guide](priors.md#tree-priors) describes prior conditioning and the lower-level constructors. The [comparison and inference guide](paralogs.md#paralogy-aware-quartet-objective) describes the new function contracts and explicitly records the reference implementations and remaining algorithms. For numerical minimisation use `minimiser_simplex.h` in Core. Species-tree search is a higher-level client of an explicit objective.
+For examples, see [regression and association](traits.md), [drawing trees under a prior](priors.md#tree-priors) and [comparing quartets with paralogs](paralogs.md#paralogy-aware-quartet-objective). To optimise numerical parameters use `minimiser_simplex.h` in Core. An application searching species trees can provide its own scoring function to the [topology search](tree-search.md).
 
 ### Repeated evaluations and ownership
 
-Prepare immutable data separately from mutable worker storage. Different workers may share a prepared ancestry index, quartet index or conditional-clade model; they need independent mutable workspaces. Use [batches](parallelism.md) for an explicit thread budget per call or run scalar operations in an application pool. [Codec workers](files.md#codec-workers-and-memory) have separate per-stream limits.
+Prepare common inputs once. Workers may share read-only trees, immutable character data, substitution models, ancestry and quartet indices, conditional clade models and prepared likelihood bindings. Give each job its own workspace, random stream, output arrays and mutable results. Use [batch calls](parallelism.md) to limit the number of workers per call or run individual operations in an application thread pool. [File compression](files.md#codec-workers-and-memory) has a separate limit per stream.
 
-Concurrent jobs can also share immutable character data, substitution models, read-only trees and prepared likelihood bindings. Each job needs its own numerical workspaces, random streams, output arrays and mutable result objects. Retaining a character-data reference is atomic; retaining a live reference does not allow mutation or destruction of an object another worker still uses. Tree edits, workspace reuse and release of the last ownership reference must wait for the affected jobs to finish.
+Wait for all affected jobs to finish before editing the tree, reusing their workspaces or releasing the last reference to their input. The library updates character-data reference counts atomically. Those counts protect the lifetime of the data while each worker holds a reference.
 
-Runtime contexts serialise their random-generator state and logger with separate locks. Retain a context before passing it to another thread, and use `crpx_logger_get_error()` and `crpx_logger_clear_error()` rather than reading or writing its public `error` field concurrently. Direct access to mutable context fields requires exclusive ownership. Independent streams give reproducible per-job draws regardless of scheduling; a shared context's draw order depends on scheduling.
+A Runtime context has separate locks for its generator and logger. Retain a reference before passing the context to another thread. Use `crpx_logger_get_error()` and `crpx_logger_clear_error()` when sharing it. Direct access to mutable fields such as `error` requires exclusive ownership. To reproduce a job's draws across different schedules, assign it a private stream. With a shared context the order of draws depends on scheduling.
 
-Error handlers and the last reported status belong to the calling thread. Each application worker installs its own `crpx_status_set_handler()` binding and restores the previous binding before its callback data expires. A shared logging context may be used by those handlers through `crpx_logger_status_callback`; each worker must keep a live context reference. Callbacks run synchronously and may call library functions: recursive diagnostic delivery is suppressed, preserving the original reported error. Callback implementations must synchronise any shared application state they modify.
+Error handlers and the last reported error belong to the calling thread. Install `crpx_status_set_handler()` in each application worker and restore its previous handler before releasing the callback data. For logging through `crpx_logger_status_callback`, keep one live context reference per worker. The callback runs before the reporting call returns. It can call library functions on independent objects. Curupixá suppresses recursive delivery to preserve the original error. Protect shared application data that the callback modifies.
 
-The [concurrency regression](https://github.com/leomrtns/curupixa/blob/main/tests/test_concurrency.c) compares serial and parallel likelihood evaluations including incremental sessions sharing a gamma table, sampled branch histories and determinantal draws from shared preparations. It also checks simultaneous batches with distinct calling-thread handlers, thread-local diagnostics, shared context lifetimes, generator replacement during draws, cached distance callbacks and cyclic callback rejection. Stochastic mapping uses the library's local-sign log-gamma implementation to avoid writes to libc's process-global `signgam`. Configure the process locale before starting workers. Concurrent changes with `setlocale()` can interfere with standard C character classification and formatted I/O.
+The [concurrency tests](https://github.com/leomrtns/curupixa/blob/main/tests/test_concurrency.c) compare serial and parallel calculations on shared inputs. They cover incremental likelihoods with a gamma table, sampled histories of character changes and subset sampling with a determinantal point process. Other cases check thread-local errors in simultaneous batches, shared context lifetimes, generator replacement during draws, caching distances and rejecting cycles in callbacks.
 
-`crpx_dli_reconcile()` is the prepared DL/ILS entry point. It returns independent optimum records and uses logical rootedness to select a supplied root or all edges. `crpx_dli_reconcile_all_roots()` uses the same recurrence and additionally retains every candidate in a borrowed `crpx_dli_root_scores` view; `best` contains the independent optima. `crpx_dli_get_root_mapping()` extracts any selected candidate's mapping. Structural validation allocates temporary arrays even when the workspace has spare capacity. The detailed fixed-root interface is retained for its lower-memory and per-node/full-species-lineage contracts.
+Stochastic mapping computes the sign of the gamma function locally to avoid changing the C library's process-wide `signgam`. Set the process locale before starting workers. Concurrent calls to `setlocale()` can affect character classification and formatted input or output.
 
-The prepared likelihood interface retains tip mapping and traversal while recomputing downward partials on each evaluation. Optional incremental sessions in `likelihood_session.h` retain partials and support trial commit/rejection with `tree_edit.h`; see [repeated analyses](moves.md#optional-state-for-repeated-phylogenetic-analyses). Tree-search callbacks must refresh any topology-dependent snapshots when a trial changes the topology.
+For repeated [gene reconciliation](reconciliation.md), use `crpx_dli_reconcile()`. It minimises three counts separately, one each for duplications, losses and extra lineages associated with incomplete lineage sorting (ILS). It uses the given gene root on rooted trees and tries each edge on unrooted trees. To inspect every candidate, call `crpx_dli_reconcile_all_roots()` and read the borrowed `crpx_dli_root_scores` before reusing the workspace. The `best` field contains the separate optima. Use `crpx_dli_get_root_mapping()` for one candidate.
+
+Structural validation can allocate temporary arrays even with a prepared workspace. For a single fixed root, `crpx_dli_reconcile_detailed()` uses less memory and reports duplication and loss counts at each gene node and lineage counts on species edges.
+
+A prepared likelihood binding saves the tip correspondence and traversal order. Each call recomputes the conditional probabilities below each node. To retain these partial likelihoods across edits use a [likelihood session](moves.md#accepted-and-trial-likelihoods) from `likelihood_session.h` with an edit from `tree_edit.h`. In a tree-search callback, refresh any stored results that depend on the trial topology.
 
 ### Building components
 
 ```sh
 cmake -S . -B build/shared -DBUILD_SHARED_LIBS=ON -DCMAKE_BUILD_TYPE=Release
 cmake --build build/shared --parallel
-ctest --test-dir build/shared --output-on-failure
+(cd build/shared && ctest --output-on-failure)
 ```
-For general phylogenetics alone, add `-DCURUPIXA_BUILD_GENE_SPECIES=OFF -DCURUPIXA_BUILD_INFERENCE=OFF`. Inference requires gene/species methods in this initial build hierarchy. CMake propagates link dependencies automatically:
+
+For General phylogenetics and its prerequisites, add `-DCURUPIXA_BUILD_GENE_SPECIES=OFF -DCURUPIXA_BUILD_INFERENCE=OFF`. Inference requires Gene and species trees. After [installation](build-systems.md#install-with-cmake), link an existing application target with the following lines.
+
 ```cmake
 find_package(curupixa CONFIG REQUIRED)
 target_link_libraries(my_program PRIVATE curupixa::phylogenetics)
 ```
+
 Use `curupixa::gene_species`, `curupixa::inference` or `curupixa::curupixa` when those interfaces are needed. The pkg-config packages are `curupixa-core`, `curupixa-runtime`, `curupixa-phylogenetics`, `curupixa-gene-species`, `curupixa-inference` and the umbrella `curupixa`. Replace the former `-lcurupixa` with the flags from pkg-config or list component libraries in dependency order.
 
 Use `curupixa::core` for [graphs, assignment and clustering](graphs.md). The [phylogenetic constructors](distances.md#distance-based-construction) turn Core merge rows into labelled trees. The [sequence-hashing guide](sequences.md#rolling-sequence-hashes) covers the additional split-rotation iterator and its shared integer mixer.
 
 ## Headers and memory footprint
 
-Including a header declares functions. The executable’s references and linker options determine which shared libraries the loader maps. File-backed code pages can be shared across processes. Account separately for the arrays allocated by each worker, especially [dense branch-length fits](rooting.md#fitting-a-fixed-topology). [Single linkage from an MST](graphs.md#single-linkage-from-a-minimum-spanning-tree) can use linear working storage with a distance callback.
+Including a header declares functions. The executable’s references and linker options determine which shared libraries the loader maps. File-backed code pages can be shared across processes. Account separately for the arrays allocated by each worker, especially [dense branch-length fits](rooting.md#fitting-a-fixed-topology). [Single linkage from a minimum spanning tree](graphs.md#single-linkage-from-a-minimum-spanning-tree) can use linear working storage with a distance callback.
 
 In the 0.5.0 Linux x86-64 Release build (GCC 14.2, default options), the shared objects occupied approximately 237 KiB for Core, 54 KiB for Runtime, 438 KiB for general phylogenetics, 49 KiB for gene and species trees and 66 KiB for inference. Together they occupied 845 KiB on disk, compared with 842 KiB in the 0.4.0 build. The main difference is which functions a client can use with Core alone.
 
@@ -107,35 +124,35 @@ Analysis objects own their buffers. For example, a traversal workspace allocates
 
 Each public header includes the declarations it needs. Include guards permit repeated inclusion, and the dependency graph is acyclic.
 
-For example, `reconciliation.h` includes `ancestry_index.h`, which includes `tree.h`, which includes standard types and `status.h`. `spr_distance.h` includes `splitset_distances.h`, which includes `tree.h` and `bipartition.h`. None of these paths imports likelihood, SVD, file compression or the global runtime. `context_types.h` provides the context forward declaration for RNG/hash declarations. Raw RNG, hash-generator and bit-operation headers now use only their required standard headers; their source files include implementation dependencies explicitly.
+For example, `reconciliation.h` includes `ancestry_index.h`, which includes `tree.h`. The latter supplies the tree types and includes `status.h`. Similarly, `spr_distance.h` includes `splitset_distances.h`, which includes `tree.h` and `bipartition.h`. These paths keep likelihood, matrix decomposition, compression and Runtime dependencies separate. `global/context_types.h` declares the context type for hashing and random number interfaces. Implementation files include the additional headers they need.
 
-The installed headers include a generated configuration header. The optional check below compiles each header alone and included twice under C17 and C++17 with strict warnings. It also checks forward, reverse and seeded shuffled orders, missing includes and cycles.
+A full installation includes a generated configuration header. After [installing under `build/install`](build-systems.md#install-with-cmake), run the optional check below to compile each header alone and included twice under C17 and C++17 with strict warnings. It also checks forward, reverse and seeded shuffled orders, missing includes and cycles.
 
 ```sh
-python3 tests/check_headers.py build/package-prefix/include/curupixa
+python3 tests/check_headers.py build/install/include/curupixa
 ```
 
 Python is needed for this check. CMake can configure, build and run the C regression suite directly.
 
 ### Static and shared linking
 
-The default static archive contains one object member per source module. The linker selects members needed to resolve the application's symbols. A tree-only program does not link likelihood, reconciliation, SPR, SVD or GFF3 objects merely because it includes the umbrella. Selection has **source-module granularity**: requesting one function may bring other functions from that same object. This is the normal [GNU linker archive behaviour](https://www.sourceware.org/binutils/docs/ld/Options.html).
+A static archive contains one object file per source file. The linker selects the objects that define the functions the application uses. For example, including `curupixa.h` in a program that only reads trees leaves unrelated likelihood and regression objects out of the executable. Calling one function can bring in other functions from the same source file. See [GNU linker archive selection](https://www.sourceware.org/binutils/docs/ld/Options.html).
 
-The earlier shared build placed the available code and data in one shared object. Linux maps the file into virtual memory; resident memory depends on which pages have been accessed. File size, mapped virtual size, resident size and private dirty pages measure different things. Dependencies such as libm and optionally enabled compression libraries have their own mappings. Curupixa has no library-load constructor that creates trees, random contexts or analysis workspaces. The dynamic loader still uses memory for mappings, relocations and its own bookkeeping.
+On Linux, the loader maps a shared object into virtual memory. The resident set consists of pages currently in physical memory. Private dirty pages have been modified by the process. Disk size, virtual size and resident size therefore answer different questions. The loader uses space for mappings, relocations and bookkeeping. The maths and optional compression libraries have their own mappings. Your program allocates trees, random contexts and workspaces when it constructs them.
 
-Static builds already avoid unused algorithm modules. A downstream toolchain can additionally enable function/data sections and linker garbage collection when reducing within-module code matters. Such flags are platform-specific and remain under downstream control. The five targets let a client choose its highest required component.
+To remove unused functions within a selected object, check whether your compiler supports a separate section per function or variable and whether the linker can discard unused sections.
 
 ### Trait-API update measurement
 
-The branchtraits-driven additions retain the 12-byte node layout and add one 64-bit topology generation per tree. The default Release shared library now measures 381,760 bytes on disk (about 373 KiB), mapping 336 KiB virtual, 120 KiB resident and 8 KiB private dirty immediately after loading in the measured process. These figures exclude optional codec libraries and other process dependencies.
+An earlier build with the branchtraits additions retained the 12-byte node layout and added a 64-bit revision counter per tree. In that build the single Release shared library measured 381,760 bytes on disk (about 373 KiB), mapping 336 KiB virtual, 120 KiB resident and 8 KiB private dirty immediately after loading in the measured process. These figures exclude optional codec libraries and other process dependencies.
 
-Tree-only static clients have identical text/data/bss figures of 22,572/712/8 bytes whether they include `tree.h` or the umbrella. Their executable files differ by eight bytes of file metadata (35,320/35,328 bytes). Neither includes likelihood, ASR, Brownian, PIC or reconciliation symbols. New tree primitives increase the linked tree object, while the optional analysis modules remain absent. The earlier measurements below record the pre-trait-API baseline.
+Two static clients used only tree functions. One included `tree.h` and the other included `curupixa.h`. Both had 22,572 bytes of text, 712 bytes of initialised data and 8 bytes of zero-initialised data. The files differed by eight bytes of metadata (35,320 and 35,328 bytes). The linker omitted the unused likelihood, ancestral reconstruction, Brownian motion, independent contrast and reconciliation functions in both cases. The tree code itself grew relative to the earlier build below.
 
-The allocation-instrumented 100-rate test records zero allocation/mapping/validation calls with an already warmed prepared binding. The ordinary repeated one-off interface records 1,000/100/100 respectively under the tested static build. These count library call sites rather than arbitrary loader/libm internals, and measure setup work rather than guaranteeing a machine-independent timing speedup. The prepared path pays its snapshot/preparation cost once; one-off callers do not allocate a snapshot.
+In a test of 100 rates, reusing a prepared binding after initial setup required zero further allocations, tip mappings or validations. Calling the ordinary interface 100 times required 1,000 allocations, 100 mappings and 100 validations. The counters measured calls within the static library. They exclude the initial cost of preparing a binding and work inside the loader and maths library.
 
 ### Measured earlier footprint
 
-On Linux x86-64, GCC 13.3.0, Release `-O3 -DNDEBUG`, default hardware options and optional codecs disabled, on 7 November 2026:
+Before the addition of trait analysis, the measurements on 7 November 2026 used Linux x86-64, GCC 13.3.0, Release `-O3 -DNDEBUG`, default hardware options and uncompressed files only.
 
 | Measurement | Value |
 | --- | --- |
@@ -143,29 +160,31 @@ On Linux x86-64, GCC 13.3.0, Release `-O3 -DNDEBUG`, default hardware options an
 | `.text` section | 199,921 bytes |
 | Read-only `.rodata` | 17,360 bytes |
 | `.data` / `.bss` | 8 / 8 bytes, excluding relocation/dynamic-loader sections |
-| Library mappings immediately after `ctypes.CDLL(..., RTLD_NOW)` | 308 KiB virtual; 120 KiB resident; 8 KiB private dirty |
-| Static tree-constructor/destructor client, individual header | 30,752-byte executable; text/data/bss 17,540/704/8 bytes |
-| Same static client, umbrella header | Identical executable size and text/data/bss; unused algorithm symbols absent |
+| Library mappings immediately after `ctypes.CDLL(..., RTLD_NOW)` | 308 KiB virtual, 120 KiB resident and 8 KiB private dirty |
+| Static tree-constructor/destructor client, individual header | 30,752-byte executable with 17,540 bytes of code, 704 bytes of initialised data and 8 bytes of zero-initialised data |
+| Same static client, umbrella header | Identical executable and section sizes. The linker omitted unused algorithms. |
 
 The figures from `size -A` and `/proc/self/smaps` cover the shared object before construction of any analysis objects. They exclude Python, libm and loader bookkeeping. Compiler settings, instrumentation, optional dependencies, loader policy and page use affect the measured sizes.
 
 ### Where working memory grows
 
-| Object or calculation | Storage driver |
-| --- | --- |
-| Tree connectivity | 12 bytes per allocated node on the tested ABI; optional labels and lengths have separate allocations. |
-| Tree traversal/sister/depth/update workspace | Only arrays requested by flags; capacity reused until freed. |
-| Ancestry snapshot | $O(S\log S)$ indices, immutable and shareable across gene-family workers. |
-| All-root DLI reconciliation | Prepared species arrays plus $O(G)$ worker capacity, retained for reuse. The optional complete candidate vector is borrowed from that workspace; no per-call owned result is allocated. |
-| Split extraction | $O(V\lceil T/64\rceil)$ descendant bitsets. |
-| RF-only split comparison | Hash matching of split words, without the assignment matrix. |
-| Assignment / greedy dSPR | Quadratic scalar cost matrix; dSPR additionally retains linear lists of split bitsets. No all-pairs disagreement bitsets. |
-| Likelihood and parsimony | Character data, model and per-worker partial buffers; see [character analysis](characters.md#likelihood-and-parsimony) for streaming and stored-partial options. |
-| Dendrogram | $n-1$ merge records. Direct linkage and NJ use quadratic scratch space. Dense Prim followed by single linkage uses linear scratch space. |
-| OLS and NNLS branch lengths | One packed input matrix and two dense arrays of $T(T-1)E/2$ doubles per fit for $E$ distinct splits. |
-| Dense SVD, packed distances, NJ/BioNJ and collections | Explicit dense/packed matrices or owned trees, constructed only on request. |
+For the estimates below, $S$ and $G$ count species and gene tree nodes respectively, $V$ counts tree nodes, $T$ counts tips and $n$ counts observations. A packed distance matrix stores each unordered pair once.
 
-For MPI, each rank owns ordinary local objects. Within a process, workers can share immutable data/models/ancestry snapshots, and use separate mutable workspaces. Reused capacities stay allocated intentionally; `crpx_spr_workspace_clear()` releases its large buffers, and destructors release all object-owned arrays. Storage-size getters include retained capacity while excluding allocator overhead. Callers control how many simultaneous analyses exist.
+| Object or calculation | Memory required |
+| --- | --- |
+| Tree connectivity | 12 bytes per allocated node on the tested platform. Optional labels and lengths have separate allocations. |
+| Tree traversal/sister/depth/update workspace | Choose the traversal, sibling, depth and update arrays with flags. The workspace retains capacity between calls. |
+| Ancestry snapshot | $O(S\log S)$ indices, immutable and shareable across gene-family workers. |
+| Gene duplication, loss and extra lineages (DLI) over all roots | Shared species preparation plus $O(S+G)$ per worker for species counts and depths, gene topology and directional summaries. Requesting all candidate scores adds $O(G)$ records. |
+| Split extraction | $O(V\lceil T/64\rceil)$ descendant bitsets. |
+| RF-only split comparison | `crpx_splitset_compare()` scans two sorted lists of splits together without allocating temporary storage. |
+| Assignment / greedy dSPR | For $m$ splits in the larger set, the assignment costs occupy $O(m^2)$ space. The greedy dSPR calculation also stores each split as a bit set and computes differences as needed. |
+| Likelihood and parsimony | Character data, substitution model or change costs and temporary arrays per worker. See [character analysis](characters.md#likelihood-and-parsimony) for the cost of retaining partial likelihoods. |
+| Dendrogram | $n-1$ merge records. Direct linkage and neighbour joining (NJ) use quadratic scratch space. Dense Prim followed by single linkage uses linear scratch space. |
+| OLS and NNLS branch lengths | One packed distance matrix plus two dense arrays of $T(T-1)E/2$ doubles each for $E$ distinct splits and complete distances. Both ordinary and non-negative least squares (OLS and NNLS) can omit rows for missing pairs. |
+| Dense SVD, packed distances, NJ/BioNJ and collections | Singular value decomposition (SVD) uses a dense matrix. NJ and BioNJ use a packed distance matrix and temporary storage. Tree collections retain the stored trees. |
+
+With the Message Passing Interface (MPI), each process owns local objects. Workers within the process can share immutable data, models and ancestry indices. Multiply workspace size by the number of simultaneous calculations to estimate the extra memory. Storage queries include retained capacity and exclude allocator overhead. `crpx_spr_workspace_clear()` releases large buffers between uses. Free each object with its destructor when finished.
 
 ## Calling Curupixa from Python and other languages
 
@@ -178,23 +197,48 @@ cmake -S . -B build/shared -DBUILD_SHARED_LIBS=ON -DCMAKE_BUILD_TYPE=Release
 cmake --build build/shared --parallel
 python3 examples/python_api.py build/shared
 ```
-The [ctypes example](https://github.com/leomrtns/curupixa/blob/main/examples/python_api.py) loads Core and all three domain libraries, constructs trees, maps two gene copies to one species and evaluates a conditional-clade tree probability. It declares every function signature before calling C. On Linux the files are named `libcurupixa_core.so`, `libcurupixa_phylogenetics.so`, `libcurupixa_gene_species.so` and `libcurupixa_inference.so`; macOS shared-library names end in `.dylib`. The build records the libraries' dependencies so that the upper libraries can find the lower ones. For installed packages, the system loader must also be able to find their installation directory.
+
+The [complete Python example](https://github.com/leomrtns/curupixa/blob/main/examples/python_api.py) loads Core and the three phylogenetic libraries. It constructs trees, maps two gene copies to one species and evaluates the probability of a tree under a conditional clade model. On Linux the files are `libcurupixa_core.so`, `libcurupixa_phylogenetics.so`, `libcurupixa_gene_species.so` and `libcurupixa_inference.so`. For context-based calls, load `libcurupixa_runtime.so` explicitly. A linker can omit that dependency when the other libraries use no Runtime symbols. On macOS the file names end in `.dylib`. For an installed package, make sure the loader can find the installation directory.
 
 ### Declare types and check errors
 
-With `ctypes`, use `c_void_p` for a pointer to an opaque object, `c_size_t` for `size_t`, and `c_uint32` for a node ID. A pointer returned through an output argument needs `byref()`. Set `argtypes` and `restype` before calling a function; Python's default integer return type cannot safely represent a pointer.
+Declare `argtypes` and `restype` before calling C. The default integer result in `ctypes` can truncate a pointer. Use `c_void_p` for a pointer to an opaque object, `c_size_t` for `size_t` and `c_uint32` for a node ID. Pass the address of an output pointer with `byref()`.
 
-Most calculation functions return `CRPX_OK` (zero) on success. Otherwise, `crpx_status_string()` gives an error description that your wrapper can turn into an exception. Some numerical results can legitimately be negative infinity, for example the log probability of an unsupported tree in the conditional-clade model. Follow the individual function's documented contract rather than interpreting every non-finite value as a failed call.
+This Linux example reads three tips from Newick and prints `3`. Run it from the root of the checkout after building the shared libraries above.
+
+```python
+import ctypes as c
+
+lib = c.CDLL("build/shared/libcurupixa_phylogenetics.so")
+lib.crpx_tree_from_newick.argtypes = [c.c_char_p, c.POINTER(c.c_void_p), c.POINTER(c.c_size_t)]
+lib.crpx_tree_from_newick.restype = c.c_int
+lib.crpx_tree_leaf_count.argtypes = [c.c_void_p]
+lib.crpx_tree_leaf_count.restype = c.c_size_t
+lib.crpx_tree_free.argtypes = [c.c_void_p]
+lib.crpx_tree_free.restype = None
+
+tree = c.c_void_p()
+# The second argument receives the allocated tree. The byte offset is optional.
+status = lib.crpx_tree_from_newick(b"((A,B),C);", c.byref(tree), None)
+if status:
+    raise ValueError(f"Newick reader returned status {status}")
+try:
+    print(lib.crpx_tree_leaf_count(tree))
+finally:
+    lib.crpx_tree_free(tree)  # Release the tree even if processing fails.
+```
+
+For functions returning `crpx_status`, `CRPX_OK` (zero) means success. On failure use `crpx_status_string()` from Core to obtain a description for the exception. Interpret numerical results according to their own contracts. For example, the log probability of a tree with an unsupported clade division can legitimately be minus infinity.
 
 ### Release memory and retain inputs
 
-An object created by `crpx_tree_new()` or `crpx_tree_from_newick()` must eventually be released with `crpx_tree_free()`. Use the corresponding destructor for each other object type. Do not release Curupixa memory through Python's allocator. Put destruction in `finally`, or write a wrapper class with an explicit `close()` method and context-manager support.
+Match each allocation to the corresponding C destructor. For example, both `crpx_tree_new()` and `crpx_tree_from_newick()` give you a tree to release with `crpx_tree_free()`. For longer analyses, a wrapper class with an explicit `close()` method and context-manager support can take care of this step.
 
 Some accessors return a view of arrays that belong to a workspace. Copy these arrays into Python if they must survive another evaluation or destruction of that workspace. Keep Python arrays and callbacks alive for as long as C may use them. In particular, a tree sampler's callback must remain alive throughout the sampling call. The individual headers state whether an input is copied or retained.
 
 ### Repeat calculations and use threads
 
-A workspace is an object storing temporary arrays for a calculation. Create it once, reuse it for successive evaluations and destroy it when finished. Prepared indices can similarly avoid repeating tree setup. These are separate from the input tree, so constructing a tree alone does not allocate reconciliation or likelihood arrays.
+A workspace is an object storing temporary arrays for a calculation. Create it once, reuse it for successive evaluations and destroy it when finished. Prepared indices can similarly avoid repeating tree setup. Reconciliation and likelihood arrays are allocated separately when requested.
 
 Use a different mutable workspace for each simultaneous calculation. Share a read-only model or index only where its interface allows this. Python's `ctypes.CDLL` calls can release the interpreter lock, so the Python interpreter does not protect a shared C workspace from concurrent access. Pass serial options to batches in a Python worker pool. For a single call from Python, a typed C batch can use several workers internally and deliver its status on the calling thread.
 
@@ -206,97 +250,101 @@ The [comparative methods](traits.md) and [tree sampling](priors.md#tree-priors) 
 
 ### Object and error conventions
 
-Analysis objects use constructors returning `crpx_status`; their outputs become `NULL` on failure. Small results expose their fields directly, while larger prepared objects have dedicated interfaces. Each object owns its allocations. New code avoids implicit reference counts and process-global errors. Callers can inspect `crpx_status_string()` and choose whether to retry, propagate, log or stop. Pure numerical distribution functions return `NAN` for invalid parameters; IEEE infinity remains a valid mathematical endpoint.
+Most constructors return `crpx_status` and write a pointer through an output argument. Check the status before using that pointer. Small result structures expose fields directly. Use accessors for opaque objects and the documented destructor for owned results. Call `crpx_status_string()` to obtain an error description. Pure numerical distribution functions can return `NAN` for invalid parameters. Infinity can be a valid endpoint.
 
-Read-only objects can be shared where the corresponding header permits it. Tree/alignment/hash mutations require exclusive access. Analysis workspaces and random streams belong to one worker at a time. The lazy distance generator serialises cache changes and callback execution explicitly; separate generators permit independent concurrent callbacks.
+Share read-only objects where the header permits it. Give each worker exclusive access to objects it changes, including trees, alignments, hash tables, workspaces and streams. A distance generator serialises cache updates and callback execution. Use separate generators to run independent callbacks concurrently.
 
 ### Header coverage
 
-| biomcmc-lib header | Curupixa interface | Implemented capability and remaining difference |
-| --- | --- | --- |
-| `alignment.h` | `alignment.h` | Owned FASTA/basic NEXUS alignments; names, patterns, site mappings, DNA ambiguity, tip vectors and p/JC69/K2P distances. The accepted NEXUS subset is documented in the header; format-specific legacy helpers do not have aliases. |
-| `argtable3.h` | — | Link the third-party command-line parser separately. |
-| `bipartition.h` | `bipartition.h` | Checked dynamic bitsets, logical operations, complements, cardinalities, containment, split equivalence/compatibility and canonicalisation. Ownership is independent; padding bits stay zero. |
-| `char_vector.h` | `char_vector.h`, `alignment.h`, `file_compression.h` | Owned strings, resize/set/append/select/sort/deduplicate/find. Sequence parsing and file operations belong to separate objects. Fixed-size storage and borrowed writable/refcounted legacy representations are replaced. |
-| `clustering_goptics.h` | `clustering_goptics.h` | OPTICS ordering, core/reachability/predecessor arrays and DBSCAN extraction. Uses O(n) working arrays and O(n²) distance queries, rather than an explicit neighbourhood graph. |
-| `constant_random_lists.h` | `global/internal_random_constants.h`, private probability constants | Required numerical/hash constants remain internal. Mutable constant-table globals are not a new public API. |
-| `distance_generator.h` | `distance_generator.h` | Multi-component symmetric callbacks, optional lazy caching, reset and callback replacement. Each query selects its component explicitly. Failed callbacks do not populate the cache. |
-| `distance_matrix.h` | `distance_matrix.h` | Packed symmetric distances and independent species summaries containing means, minima and counts. Overloaded lower/upper triangles become explicit accessors. |
-| `empirical_frequency.h` | `empirical_frequency.h` | Typed integer/double index rankings, weighted integer histograms, merging, modes and ranges. Frequencies use checked `uint64_t`; values use `int64_t`. |
-| `file_compression.h` | `file_compression.h` | Opaque raw/gzip/bzip2/XZ/Zstandard streams, magic detection, writes and dynamic lines. Optional compression backends remain separate build choices. No shell decompression or process termination. |
-| `fortune_cookies.h` | — | Random prose/printing helpers remain outside the phylogenetic API migration. |
-| `genetree.h` | `tree.h`, `reconciliation.h`, `spr_distance.h`, `taxon_map.h` | Compose independently owned trees, fixed/all-root reconciliations and mapped RF/hdist/dSPR. Exact whole-name or delimited-field mapping replaces substring guessing. Per-objective root minima can identify different edges. |
-| `gff3_format.h` | `gff3_format.h` | Owned GFF3 features, attributes, sequence regions, embedded FASTA and accessors. Coordinates use checked zero-based half-open intervals. See the header for semantic-validation limits. |
-| `hashfunctions.h` | `global/hash_functions.h`, `global/hash_functions_generators.h` | Curupixa's existing explicitly seeded hashing family remains available. Byte reads avoid unaligned typed dereferences. Algorithm variants and names differ from biomcmc; hash values are not a cross-library persistence format. |
-| `hashtable.h` | `hashtable.h` | Owned byte/string-key maps with deterministic explicit seeds and `uint64_t` values. General byte keys replace specialised legacy string/bipartition wrappers. |
-| `hll.h` | `hll.h` | Owned HyperLogLog sketches, insertion, estimate, reset and compatible merges. Inputs must use a consistent hash/seed policy. |
-| `kmerhash.h` | `kmerhash.h` | Explicit canonical DNA k-mer iteration for k=1..32, with positions, forward/reverse encodings and seeded hashes. Legacy multi-hash parameter structs and heuristic comparison helpers are not implemented. |
-| `likelihood.h` | `likelihood.h`, `substitution_model.h`, `character_analysis.h`, `site_models.h` | Fixed and discretised lengths, independent gamma, exponential and discrete integration, arbitrary generators through 512 states, branch models, site mixtures and ascertainment. The [character guide](characters.md) describes the analytic models, pruning, derivatives and partials. |
-| `lowlevel.h` | `global/lowlevel.h`, `lowlevel_algorithms.h`, `status.h` | Recoverable allocation/logging/context handling, checked rectangular minimum-cost assignment, edit distance and string helpers, plus the object status API. Logging configuration is separate from object result status. |
-| `newick_space.h` | `newick_space.h`, `tree.h` | Owned weighted tree collections, multi-Newick append, file read/write, cloning and rooted/unrooted topological compaction. Streaming Newick and common NEXUS TREES/TRANSLATE/TREE/UTREE input are supported, including nested comments and quoted labels. |
-| `nexus_common.h` | `nexus_common.h`, `alignment.h`, `tree.h` | Nested comment/quote handling, the documented alignment NEXUS subset and iterative Newick parsing. Unrelated low-level parser entry points are consolidated. |
-| `parsimony.h` | `parsimony.h`, `character_analysis.h` | Checked equal-cost Sankoff over 64-bit masks, plus a common arbitrary-state data interface and general directed cost matrices. Hard polytomies and ambiguity are supported; proposal caches remain separate. |
-| `phylogeny.h` | `character_data.h`, `substitution_model.h`, `likelihood.h` | Immutable character data/models and reusable worker-owned numerical buffers replace monolithic phylogeny state. No cyclic proposal ownership is retained; each evaluation rebuilds edge kernels and partials. |
-| `prob_distribution.h` | `prob_distribution.h` | Normal/lognormal/gamma/Poisson/truncated exponential density, CDF and quantiles; gamma categories; explicit-stream sampling; Walker alias sampling; stable log-space operations. Includes fixes described below. |
-| `prob_distribution_aux.h` | Private functions inside `prob_distribution.c` | The replacement numerical kernels and coefficient tables are private; [current provenance](probability.md#probability-kernels-and-provenance) records their sources. Their former low-level declarations are not installed as public entry points. |
-| `quickselect_quantile.h` | `quickselect_quantile.h` | In-place order statistics and input-preserving scalar/vector quantiles. Bounds/NaNs are checked. The documented legacy `floor(n*p)` order-statistic convention is retained, without interpolation. |
-| `random_number.h` | `global/random_number.h` | Synchronised context draws plus reproducible caller-owned `(seed,stream_id)` streams. Stream assignment is explicit for MPI ranks and arbitrary threading systems. |
-| `random_number_gen.h` | `global/random_number_generators.h` | Existing curupixa generator family with object-carried state. Algorithm names/state layouts differ; sequences are not promised to match biomcmc. |
-| `read_newick_trees.h` | `tree.h`, `newick_space.h` | Iterative Newick parsing/writing with node IDs, polytomies, comments and quoted labels. No conversion through pointer-heavy intermediate node structs. |
-| `reconciliation.h` | `reconciliation.h` | Explicit-map, fixed-root binary LCA reconciliation with duplication/loss/extra-lineage results. The same header now provides prepared fixed/all-root DL/ILS, complete root vectors and optional mappings. `ancestry_index.h` provides generic immutable LCA snapshots. |
-| `rolling_hash.h` | `rolling_hash.h` | Object-owned rolling hash state for arbitrary bytes. Explicit windows/seeds replace legacy implicit state and DNA-specific conventions. |
-| `splitset_distances.h` | `splitset_distances.h`, `lowlevel_algorithms.h` | Independent splitsets, exact RF and minimum-assignment h-distance with gene-copy-expanded species leaf mapping. Unmatched splits receive a positive smaller-side cost. `spr_distance.h` adds the historical greedy dSPR and zero-dummy hdist convention; exact SPR remains a gap. |
-| `suffix_tree.h` | `suffix_tree.h` | Owned suffix-array/LCP index with byte-oriented search, including embedded zeros. It replaces the suffix-tree node representation; construction/query complexity differs. |
-| `svd.h` | `svd.h` | Owned contiguous dense matrices and validated CSC matrices; conversion/transpose/matvec; thin/truncated SVD and reconstruction. The local scaled Jacobi backend materialises sparse input. Sparse LAS2, SVDLIBC file formats and BLAS/printing helpers are not preserved. |
-| `topology_common.h` | `tree.h`, `topology_distance.h` | Stable IDs, compact connectivity, labels/lengths, clone/validation, traversals, ancestry/LCA, reroot and optional analysis workspaces. Monolithic exposed node fields have explicit accessors. |
-| `topology_distance.h` | `topology_distance.h` | Ancestry/LCA, patristic queries/matrix and exact rooted/unrooted RF with unique shared leaf labels. `tree_comparison.h` provides prepared path differences and `tree_lengths.h` provides normalisation and fixed-topology least squares. Descendant-leaf vectors and general negative-length correction lack direct successors. |
-| `topology_randomise.h` | `topology_randomise.h`, `tree.h` | Explicit-random-source binary construction and NNI/SPR operations, with stated proposal distributions and branch-length policy. Unrooted topology proposals use directed edges. Legacy weighted, short and subtree-restricted SPR laws and quasi-random construction lack direct successors. |
-| `topology_space.h` | `newick_space.h` partially | Integer-weighted collections, RF compaction, NEXUS translations, burn-in/thinning selection, merge and frequencies exist. Consensus/support and credible sets are provided by `tree_summary.h` and `tree_representatives.h`; analyses accept optional real weighting factors. Collection multiplicities remain integers. |
-| `upgma.h` | `upgma.h` | UPGMA, single linkage, neighbour joining and BioNJ, preserving read-only input and reporting failure. Negative NJ limbs have an explicit caller-selected policy. |
+The first column names the old header. The second gives the headers to include today, or a dash for an external or omitted facility. Where the interface changed, the last column explains how to adapt the data or calls. See [tree distances](distances.md) for Robinson–Foulds (RF) distance, split matching cost (h-distance) and the approximate number of subtree prune and regraft moves (dSPR). For gene trees, [reconciliation](reconciliation.md) counts duplications, losses and extra lineages under a lowest common ancestor (LCA) mapping.
 
-`biomcmc.h` becomes `curupixa.h`; `_header.h` is a source-file template. Neither contains independent object functionality. For MAST and KAST use [tree_representatives.h](summaries.md#mast-and-kast).
+| biomcmc-lib header | Current header | How to adapt the calculation |
+| --- | --- | --- |
+| `alignment.h` | `alignment.h` | Read FASTA and the documented NEXUS subset. Access names, patterns, site mappings, DNA ambiguity and tip observations. Compute the proportion of differences and Jukes–Cantor or Kimura two-parameter distances. Replace format-specific legacy calls with the documented readers. |
+| `argtable3.h` | — | Link the third-party command-line parser separately. |
+| `bipartition.h` | `bipartition.h` | Each bit set owns its storage. Resize it, combine it with another set, take complements, count members or test containment. For splits, compare either orientation, check compatibility or store a canonical side. Padding bits stay zero. |
+| `char_vector.h` | `char_vector.h`, `alignment.h`, `file_compression.h` | Resize, set, append, select, sort, deduplicate and find strings. The vector copies the strings. Replace borrowed writable buffers and reference counting with owned vectors. Use separate interfaces for sequence parsing and file access. |
+| `clustering_goptics.h` | `clustering_goptics.h` | Use [OPTICS](graphs.md#optics) to order observations by density and extract DBSCAN clusters. The core distances, reachability distances and predecessors use $O(n)$ space for $n$ points. A full scan takes $O(n^2)$ distance queries. |
+| `constant_random_lists.h` | — | Use the public random generators and hash functions. The tables in `src/global/internal_random_constants.h` and the probability coefficients are private. |
+| `distance_generator.h` | `distance_generator.h` | Supply a callback for one or more symmetric distances per pair. Choose the component to read on each query. Optional caching stores successful calculations. Reset the cache when the data change or replace the callback. |
+| `distance_matrix.h` | `distance_matrix.h` | Store each distance once in a packed symmetric matrix. Keep species means, minima and counts in separate fields in place of reusing the upper and lower triangles. |
+| `empirical_frequency.h` | `empirical_frequency.h` | Rank integer or floating-point observations by index. Build and merge weighted histograms of `int64_t` values and query modes and ranges. The `uint64_t` frequency counts have overflow checks. |
+| `file_compression.h` | `file_compression.h` | Use the same stream API for raw, gzip, bzip2, XZ and Zstandard files. It detects compression from the file signature, reads lines of variable length and reports errors to the caller. Enable each codec separately at build time. |
+| `fortune_cookies.h` | — | Provide random quotations and printing in the application. |
+| `genetree.h` | `tree.h`, `taxon_map.h`, `gene_species_distances.h`, `reconciliation.h`, `spr_distance.h` | Keep gene and species trees as separate objects. Map exact names or delimited fields to species and calculate RF, h-distance or dSPR on that map. Reconcile at a given root or search all edges. The best edge can differ between objectives. |
+| `gff3_format.h` | `gff3_format.h` | Owned GFF3 features, attributes, sequence regions, embedded FASTA and accessors. Coordinates use checked zero-based half-open intervals. See the header for semantic-validation limits. |
+| `hashfunctions.h` | `global/hash_functions.h`, `global/hash_functions_generators.h` | Choose the algorithm and seed explicitly. Byte keys can start at any address. Variants and names differ from biomcmc-lib, so regenerate stored hashes when migrating. |
+| `hashtable.h` | `hashtable.h` | Store byte strings as owned keys with a given seed and `uint64_t` values. Use the byte interface for encoded bipartitions. |
+| `hll.h` | `hll.h` | Add keys to a HyperLogLog sketch, estimate the distinct count or reset the sketch. Merge sketches with matching precision, hash and seed. |
+| `kmerhash.h` | `kmerhash.h` | Iterate over canonical DNA words of 1 to 32 bases. Read positions, both strand encodings and seeded hashes. The legacy parameter structures for multiple hashes and heuristic comparisons have no direct replacements. |
+| `likelihood.h` | `likelihood.h`, `substitution_model.h`, `character_analysis.h`, `site_models.h` | Fixed and discretised lengths, independent gamma, exponential and discrete integration, arbitrary generators through 512 states, branch models, site mixtures and ascertainment. The [character guide](characters.md) describes the analytic models, pruning, derivatives and partials. |
+| `lowlevel.h` | `global/lowlevel.h`, `status.h`, `lowlevel_algorithms.h`, `assignment.h` | Configure logging and allocation separately from status reporting. Use the numerical routines for rectangular minimum-cost assignment, edit distances and string comparisons. |
+| `newick_space.h` | `newick_space.h`, `tree.h` | Read, write, clone and append weighted collections. Merge repeated topologies under the chosen rootedness. Stream Newick or read NEXUS `TREES` blocks with `TRANSLATE`, `TREE` and `UTREE`, including nested comments and quoted labels. |
+| `nexus_common.h` | `nexus_common.h`, `alignment.h`, `tree.h` | Use the common comment and quotation rules with [NEXUS alignments](sequences.md#alignments) and iterative Newick parsing. |
+| `parsimony.h` | `parsimony.h`, `character_analysis.h` | For equal change costs, encode allowed states as 64-bit masks. The general character interface supports larger alphabets and directed cost matrices. Both support unresolved nodes and ambiguity. |
+| `phylogeny.h` | `character_data.h`, `substitution_model.h`, `likelihood.h` | Share immutable character data and models. Each worker supplies reusable numerical buffers. Ordinary evaluations recompute partial likelihoods. Use `likelihood_session.h` for incremental trials. |
+| `prob_distribution.h` | `prob_distribution.h` | Evaluate densities, cumulative distribution functions (CDFs) and quantiles for normal, lognormal, gamma, Poisson and truncated exponential distributions. Use gamma categories, random streams, Walker alias sampling and stable calculations on the log scale. |
+| `prob_distribution_aux.h` | `prob_distribution.h` | Use the public distribution functions. The replacements in `prob_distribution.c`, `probability_special_internal.c` and `probability_coefficients_internal.h` include private helpers and coefficient tables. See [source provenance](probability.md#probability-kernels-and-provenance). |
+| `quickselect_quantile.h` | `quickselect_quantile.h` | Select one observation in place or request quantiles without changing the input. The checked rank is `floor(n*p)` capped at `n-1`. NaN observations give an error. |
+| `random_number.h` | `global/random_number.h`, `random_stream.h` | Use synchronised context draws or create a reproducible stream per job with a seed and stream ID. Assign stream IDs explicitly across MPI processes and threads. |
+| `random_number_gen.h` | `global/random_number_generators.h` | Supply state words of the documented size for each [generator](generators.md#generators-and-hashes). Algorithm names, state layouts and sequences can differ from biomcmc-lib. |
+| `read_newick_trees.h` | `tree.h`, `newick_space.h` | Read and write Newick directly using node IDs. The parser supports polytomies, comments and quoted labels. |
+| `reconciliation.h` | `reconciliation.h` | Explicit-map, fixed-root binary LCA reconciliation with duplication/loss/extra-lineage results. The same header now provides prepared fixed/all-root DL/ILS, complete root vectors and optional mappings. `ancestry_index.h` provides generic immutable LCA snapshots. |
+| `rolling_hash.h` | `rolling_hash.h` | Choose a window length and seed. Each iterator maintains its own state for arbitrary bytes. For DNA see [sequence hashing](sequences.md#rolling-sequence-hashes). |
+| `splitset_distances.h` | `splitset_distances.h`, `lowlevel_algorithms.h`, `gene_species_distances.h`, `spr_distance.h` | Prepare the two sets of splits in the same taxon order. For paralogs, expand each species to its gene copies. Calculate RF exactly or minimise the cost of matching splits. Each unmatched split costs its smaller side’s size. The greedy dSPR heuristic uses the historical zero penalty for unmatched splits in `hdist`. It estimates the number of moves. |
+| `suffix_tree.h` | `suffix_tree.h` | Search a suffix array with a table of longest common prefixes. The indexed bytes may include zeros. Reassess [build and query costs](files.md#substring-and-edit-distance) when porting code that uses suffix-tree nodes. |
+| `svd.h` | `svd.h` | Convert dense and compressed sparse column matrices and multiply them by vectors. Transpose matrices, compute a thin or truncated singular value decomposition (SVD) and reconstruct matrices. The scaled Jacobi method first converts sparse input to dense storage. Sparse LAS2, SVDLIBC file formats, BLAS helpers and printing have no direct equivalents. |
+| `topology_common.h` | `tree.h`, `topology_distance.h` | Use node IDs and accessors to read connections, labels and lengths. Clone, validate, traverse, query ancestors or reroot a tree using separate workspaces as needed. |
+| `topology_distance.h` | `topology_distance.h`, `tree_comparison.h`, `tree_lengths.h` | Query ancestors or the sum of lengths along a path. Compute a matrix of all such distances, or exact rooted or unrooted RF on matching unique labels. Prepare path differences, normalise lengths or fit them to a fixed topology. Descendant-leaf vectors and general correction of negative lengths have no direct equivalents. |
+| `topology_randomise.h` | `topology_randomise.h`, `tree.h` | Supply a generator for binary trees, nearest-neighbour interchange (NNI) and subtree prune and regraft (SPR). For unrooted proposals use a reference tip to identify edges. Check [which moves accept lengths](moves.md#changing-an-existing-topology). Legacy weighted, short and subtree-restricted SPR laws and quasi-random construction lack direct successors. |
+| `topology_space.h` | `newick_space.h`, `tree_summary.h`, `tree_representatives.h` | Read NEXUS translations, discard initial samples, keep every $n$th sample, merge repeated topologies and obtain frequencies. Multiplicities are integers. For consensus, support and credible sets, you can supply additional real weights. |
+| `upgma.h` | `upgma.h` | Build a tree by [average linkage (UPGMA), single linkage, neighbour joining or BioNJ](graphs.md#binary-merges-and-linkage). Input distances remain unchanged. Select a policy for negative limb lengths in neighbour joining. |
+
+Use `curupixa.h` in place of `biomcmc.h`. The legacy `_header.h` served as a source template. For maximum agreement subtrees and the tips common to every optimum, use [tree_representatives.h](summaries.md#mast-and-kast).
 
 ### Intentional API and behaviour changes
 
-- Trees use `uint32_t` node IDs and three 32-bit connectivity indices per node (parent/first-child/next-sibling). Optional labels, branch lengths, traversal/depth/sister/update arrays have separate allocations. Tree mutations increment a revision; callers refresh each analysis workspace before using its derived arrays.
-- New constructors return status plus an output pointer. New objects have explicit `free()` functions. They do not increment the context's reference counter. Borrowed views remain read-only and their lifetime is documented per header.
-- Statistical rankings break ties by original index. Histogram mode ties select the smallest value, whereas biomcmc's decreasing sort favoured the larger value. Histograms report arithmetic overflow and accept an empty sample; querying its mode returns `NOT_FOUND`.
-- OPTICS counts the query point in `min_points`, includes neighbours at exactly epsilon and supports `min_points=1`. Core/reachability arrays are indexed by original sample, while `order` maps ordering position to sample. Undefined distances remain `INFINITY`; noise/predecessor absence use `SIZE_MAX`.
-- Distance components are explicit query arguments. Invalid component IDs return an error instead of wrapping with modulo. Distance callbacks return a status; incomplete/non-finite results are rejected and never cached.
-- Poisson CDF log output now computes the log of the upper gamma tail. Legacy code subtracted a log probability from one. Poisson quantile search uses ordinary CDF values consistently and has a bounded representable mean (`lambda <= 2^52`). Extreme log tails such as `P(X=0 | lambda=1000)` remain representable as `-1000`.
-- NaN argument checks use `isnan()`. The legacy `x == NaN` comparisons never detected NaNs. Standard C17 `log1p()`, `expm1()` and `tgamma()` replace redundant implementations; the log-gamma implementation avoids shared `signgam` state.
-- Gamma and Poisson samplers carry no writable static caches. The gamma sampler uses local Marsaglia–Tsang proposals. Explicit streams reproduce their own sequence; they do not promise biomcmc sequences or mathematically disjoint substreams.
-- General split assignment pads unequal split counts with the smaller-side bit count, giving unmatched splits a positive penalty. The separate `spr_distance.h` interface retains the legacy zero dummy penalty inside its heuristic and labels that convention explicitly. It corrects the skipped single-pair assignment; estimates can differ under equal-cost ties. See [cladistic distances](paralogs.md#mapped-tree-distances).
-- The dense SVD backend reports `CONVERGENCE` when the sweep budget is exhausted, and `OVERFLOW` for unrepresentable singular values. It uses local workspaces and sorted thin factors. Its O(rows*columns) materialisation makes it a different scalability choice from legacy sparse LAS2.
-- Compression availability is checked before creating output. Unsupported codecs return `UNSUPPORTED`; raw I/O remains available without optional dependencies.
+- A node ID is a `uint32_t`. Three indices per node record its parent, first child and next sibling. Labels, lengths, traversal order, depths, sibling links and update flags use separate optional arrays. Edits increment the tree revision. Refresh analysis workspaces before using derived arrays.
+- Check constructor status before using an output pointer. Free owned objects with their matching destructors. Check the header for how long each borrowed view remains valid.
+- Statistical rankings break ties by original index. Histogram mode ties select the smallest value. In biomcmc-lib, decreasing order favoured the larger value. Histogram operations report arithmetic overflow and accept an empty sample. Its mode query returns `CRPX_ERROR_NOT_FOUND`.
+- In [OPTICS](graphs.md#optics), `min_points` counts the query point itself and can be as small as one. Points exactly at the search radius are neighbours. Index the core and reachability distances by original sample ID. The array `order` gives the sample ID at each position. Undefined distances have value `INFINITY`. The value `SIZE_MAX` denotes noise in cluster labels or an absent predecessor in the predecessor array.
+- Choose the distance component on each query. Invalid indices now return an error. Earlier code reduced them modulo the component count. Each callback must return a status and fill every component. Incomplete or non-finite values give an error and leave the cache unchanged.
+- The Poisson CDF equals the upper tail of a gamma distribution. For log output, Curupixá calculates this tail on the log scale. Earlier code subtracted a log probability from one. For example, if $X$ has Poisson mean 1,000, $\log P(X=0)=-1000$ even though the probability underflows. For Poisson quantiles `crpx_qpois()` converts a supplied probability to its logarithm if needed, then compares log probabilities throughout the search. The permitted mean is at most $2^{52}$.
+- Test for NaN with `isnan()`. The legacy comparison `x == NaN` always returned false. Standard C17 `log1p()`, `expm1()` and `tgamma()` replace earlier implementations. The log-gamma calculation keeps the sign locally to avoid changing the shared `signgam` variable.
+- Gamma and Poisson samplers keep state locally. The gamma sampler uses Marsaglia–Tsang proposals. A seed and stream ID reproduce draws for a fixed generator and call sequence. Different IDs alone do not guarantee disjoint intervals. Use [jumps](generators.md#random-streams) to allocate separate blocks of one sequence.
+- General split assignment charges each unmatched split the number of tips on its smaller side. The `spr_distance.h` heuristic retains the legacy zero penalty in its matching step. It now solves the assignment even when only a single pair remains. Equal-cost choices can affect the estimate. See [comparisons with gene copies](paralogs.md#mapped-tree-distances).
+- Dense SVD returns `CRPX_ERROR_CONVERGENCE` if it reaches the sweep limit and `CRPX_ERROR_OVERFLOW` for unrepresentable singular values. It returns sorted thin factors and uses local workspaces. Budget space for every row and column of a dense matrix, even when porting a sparse LAS2 analysis.
+- Unsupported codecs return `CRPX_ERROR_UNSUPPORTED` before file creation. Raw input and output work without optional libraries.
 
 ### Likelihood implementation
 
-The [common character-analysis guide](characters.md#likelihood-and-parsimony) describes fixed-edge and sitewise exponential likelihoods and matching parsimony calls. The [reference audit](characters.md#likelihood-reference-audit) distinguishes the implemented per-site prior from an alignment-wide shared-edge marginal. The [likelihood design](characters.md#likelihood-design) documents complexity and the specialised analytic and general four-state kernels.
+Start with [fixed lengths, sitewise exponential lengths and parsimony](characters.md#likelihood-and-parsimony). The [reference comparison](characters.md#likelihood-reference-audit) explains why a repeated alignment column gives different likelihoods under independent and shared edge lengths. See [independent gamma lengths and grids](characters.md#branch-length-grids-and-independent-gamma-lengths) for alternatives, and [likelihood design](characters.md#likelihood-design) for costs and four-state calculations.
 
 ### Guenomu and genefam-dist algorithms
 
-See the [dSPR and hdist conventions](distances.md#greedy-dspr-and-hdist-conventions), [mapped distances](paralogs.md#mapped-tree-distances) and [reconciliation recurrence](reconciliation.md#recurrence-and-lineage-identity). The prepared evaluator uses Euler-tour range minima by default. Callers with a binary-lifting ancestry index can reuse it. Supply the loss scope and read the root of each optimum separately. The [footprint guide](#headers-and-memory-footprint) describes header dependencies and loading.
+See the [dSPR and hdist conventions](distances.md#greedy-dspr-and-hdist-conventions), [mapped distances](paralogs.md#mapped-tree-distances) and [reconciliation recurrence](reconciliation.md#recurrence-and-lineage-identity). The prepared evaluator finds each lowest common ancestor from the minimum depth between visits to two nodes during a traversal (Euler tour). Callers can reuse an existing ancestry index that stores ancestors at distances of one, two, four and successive powers of two edges (binary lifting). Supply the loss scope and read the root of each optimum separately. The [footprint guide](#headers-and-memory-footprint) describes header dependencies and loading.
 
 For guenomu branch integration, site patterns and phylogeny buffers, see [character models and likelihoods](characters.md#likelihood-and-parsimony) and the [reference likelihood audit](characters.md#likelihood-reference-audit). For tree collections and indexed deduplication see [trees](trees.md). Use [general phylogenetics](summaries.md) for consensus, support and credible sets and [inference](tree-distributions.md) for fitted distributions.
 
-For an MCMC implementation, use the [proposal probabilities](moves.md#proposal-representations-and-exact-reverse-accounting) to calculate the Hastings ratio. Keep the control parser, posterior hierarchy, chain state and checkpoints in the application.
+For Markov chain Monte Carlo (MCMC), use the [proposal probabilities](moves.md#proposing-a-tree-topology) to calculate the Hastings ratio for a random move. Keep configuration parsing, model structure, chain state and checkpoints in the application.
 
 ### Trait-analysis additions
 
-See [trees](trees.md) for stable IDs, construction and validation, [discrete characters](characters.md) for prepared likelihoods and [reconstruction](traits.md) for marginal ASR and Sankoff assignments. `continuous_traits.h` adds linear-memory PIC and Brownian ML, with ancestral marginals allocated only on request. These additions leave the score-only interfaces and compact node layout intact.
+Use [trees](trees.md) for identifiers, construction and validation. The [discrete character guide](characters.md) covers repeated likelihood calculations. See [ancestral reconstruction](traits.md) for marginal probabilities and Sankoff assignments. `continuous_traits.h` provides phylogenetically independent contrasts and maximum likelihood under Brownian motion. Both use linear memory in the number of nodes for one trait. Request ancestral distributions only when needed.
 
 ## Public API naming and migration
+
+Use the notes for each release newer than the version you are upgrading from. Check both the function signatures used in source code and the application binary interface (ABI) used by existing executables. An ABI change can require rebuilding a client even when its source compiles unchanged.
 
 ### Parallel execution and random streams
 
 The [batch APIs](parallelism.md) add optional entry points. Existing scalar calls and public object layouts remain compatible. For a static OpenMP build, downstream programs need the [OpenMP runtime link](build-systems.md#optional-parallel-execution). The serial build keeps the same link requirements. File workers require explicit [stream options](files.md#codec-workers-and-memory).
 
-Initialise every random stream before use. The four-word xoshiro256++ sequence is unchanged for seeded streams. Restoring an all-zero stream now produces an argument error on use. The [SplitMix normal and gamma routines](probability.md#random-streams-and-reproducibility) fix the order of successive uniforms. Floating-point output can change on builds that previously chose the opposite order.
+Initialise every random stream before use. Adding jump and buffer operations preserved the four-word xoshiro256++ layout and the sequence produced by a given seed and stream ID. Restoring an all-zero stream now produces an argument error on use. The [SplitMix normal and gamma routines](probability.md#random-streams-and-reproducibility) fix the order of successive uniforms. Floating-point output can change on builds that previously chose the opposite order.
 
 ### Tanglegram search update
 
-The tanglegram constructors and result layout remain available. `crpx_tanglegram_optimise()` and AUTO now use alternating local search. For the former search pass `CRPX_TANGLEGRAM_CERTIFY` to `crpx_tanglegram_search()`. A zero budget permits exhaustive search only in that mode. Use `crpx_tanglegram_score()` for the supplied order. Logically unrooted inputs now permit circular leaf orders. A positive budget counts the initial order, whole passes and search bounds. Recheck limits designed for individual swaps. Tied solutions and heuristic scores can change. See [search modes](tanglegrams.md#optimising-the-orders) and [measurements](tanglegrams.md#benchmark).
+The tanglegram constructors and result layout remain available. `crpx_tanglegram_optimise()` and `CRPX_TANGLEGRAM_AUTO` now use alternating local search. To request the earlier search, pass `CRPX_TANGLEGRAM_CERTIFY` to `crpx_tanglegram_search()`. A zero budget permits exhaustive search only in that mode. Use `crpx_tanglegram_score()` for the supplied order. Logically unrooted inputs now permit circular leaf orders. A positive budget counts the initial order, whole passes and search bounds. Recheck limits designed for individual swaps. Tied solutions and heuristic scores can change. See [search modes](tanglegrams.md#optimising-the-orders) and [measurements](tanglegrams.md#benchmark).
 
 ### Moving to 0.6.0
 
@@ -307,16 +355,16 @@ Rebuild clients using General phylogenetics, Gene and species trees or Inference
 | `crpx_species_split_project()`, `crpx_species_splits_project()` | [`crpx_species_edge_projection()` and `crpx_species_splitset_projection()`](paralogs.md#species-splits). Drop the shared-species policy. Use `crpx_species_projection`, its shared `present` mask and each row’s `side`. Free with `crpx_species_projection_free()`. |
 | `amalgamation.h`, `treespace_sampling.h` | Include [`tree_distribution.h`](tree-distributions.md) or `inference.h`. One `crpx_tree_summary` owns the observations, marginal weights and binary divisions. Free with `crpx_tree_summary_free()`. |
 | `crpx_treespace_distribution_new()` | `crpx_tree_summary_new()` for linear factors or `crpx_tree_summary_new_from_log_factors()` for logs. Query `crpx_tree_summary_entries()`, `crpx_tree_summary_is_rooted()` and `crpx_tree_summary_has_ccp()`. |
-| `crpx_amalgamation_new()`, `crpx_amalgamation_new_weighted()` | `crpx_tree_summary_new_from_mapped_trees()` takes multiplicities and weights in adjacent arguments. Set at least one to NULL. It accepts unrooted and unresolved trees. Check `crpx_tree_summary_has_ccp()` before using CCP. |
+| `crpx_amalgamation_new()`, `crpx_amalgamation_new_weighted()` | `crpx_tree_summary_new_from_mapped_trees()` takes multiplicities and weights in adjacent arguments. Supply at most one non-null array for these two arguments. It accepts unrooted and unresolved trees. Check `crpx_tree_summary_has_ccp()` before using conditional clade probabilities (CCP). |
 | `crpx_amalgamation_clade_*`, `crpx_amalgamation_split*` | `crpx_tree_summary_component()` and `crpx_tree_summary_division()`. Use `crpx_tree_summary_component_count()`, `crpx_tree_summary_taxa()`, `crpx_tree_summary_sample_count()` and `crpx_tree_summary_total_weight()` for totals. |
 | `crpx_treespace_distribution_*` sampling and evaluation | `crpx_tree_distribution_sample()`, `crpx_tree_distribution_log_probability()` and `crpx_tree_distribution_entry_probability()`. Use `CRPX_TREE_SAMPLE_*`, `crpx_tree_sample_mode` and `crpx_tree_sampling_options_init()`. |
 | `crpx_amalgamation_sample()`, `crpx_amalgamation_log_probability()` | Use `CRPX_TREE_SAMPLE_CCP` for draws. For repeated mapped scoring use `crpx_tree_ccp_log_probability_oriented()` with `crpx_tree_ccp_workspace_*`. Generated combinations follow the same factorisation. The order of random draws can change. |
 | `CRPX_SUMMARY_MAJORITY` | Choose `CRPX_SUMMARY_EXTENDED` explicitly. Enum value zero is invalid. To reproduce a majority-only tree from complete observations, assemble the features with support strictly above 0.5. |
-| `crpx_representative_options` | Zero-initialise all fields, then set [`medoid_distance`](summaries.md#medoids-and-distance-choice). Select `CRPX_MEDOID_RF` to retain RF without a warning. |
+| `crpx_representative_options` | Zero-initialise all fields, then set [`medoid_distance`](summaries.md#medoids-and-distance-choice). Select `CRPX_MEDOID_RF` for an explicit Robinson–Foulds distance. |
 | `masses[i]`, `covered_mass` | Use `scores[i]` for the [method-specific count or frequency](summaries.md#sets-of-trees) and `coverage` for the combined relative frequency. MAPminer has overlapping groups and sets coverage to NaN. |
 | `leading_mass`, `retained_mass` in summary diagnostics | `leading_frequency`, `coverage`. The credible-set threshold is cumulative coverage. The MAPminer threshold applies to one topology. |
 
-The additional [linkages](graphs.md#additional-linkage-rules) and [Zstandard format](files.md#compressed-streams) extend public enums. Update exhaustive switches when recompiling. Clean end of input from `crpx_file_getline()` still returns NOT_FOUND and now leaves the thread's last error and callback untouched. Check read status directly.
+The additional [linkages](graphs.md#additional-linkage-rules) and [Zstandard format](files.md#compressed-streams) extend public enums. Update exhaustive switches when recompiling. At the end of a complete stream, `crpx_file_getline()` still returns `CRPX_ERROR_NOT_FOUND` and now leaves the thread's last error and callback untouched. Check read status directly.
 
 ### Moving to 0.5.0
 
@@ -331,50 +379,50 @@ Rebuild downstream binaries against a single installation. Existing calls throug
 | Context-based permutations and randomised points | `curupixa::runtime` with `index_arrangement.h` or `quasi_random.h` |
 | Sequence parsers, biological hashes, tree construction and branch-length fitting | `curupixa::phylogenetics` |
 
-Core retains ABI 0 and adds entry points. Runtime and general phylogenetics move exported functions to other libraries. Their shared-library ABI and the two dependent libraries advance together to 2 so an installation can keep the previous set alongside them.
+Core retains ABI 0 and adds entry points. Some functions moved to Core from Runtime and General phylogenetics. The other four libraries advanced together to ABI 2 so that both versions could remain installed.
 
 ### Moving to 0.4.0
 
-Version 0.4.0 makes the prepared reconciliation interfaces the primary APIs. Runtime, phylogenetics, gene/species and inference shared-library ABI versions advance to 1; core retains ABI 0. Recompile downstream consumers and update removed names/signatures below. CMake package-version compatibility follows the minor release while the project is below 1.0. The tree structs' opacity, rootedness flags and CMake target names are unchanged.
+Version 0.4.0 introduced the prepared reconciliation APIs. The shared libraries for Runtime, General phylogenetics, Gene and species trees, and Inference moved to ABI 1. Core retained ABI 0. Recompile downstream programs after updating the calls listed below. For versions before 1.0, CMake package compatibility requires the same minor version. Trees remain opaque and the rootedness flags and CMake target names are unchanged.
 
 | Operation | Naming rule and current examples |
 | --- | --- |
-| Create/destroy | Matching `*_new()` / `*_free()`; `*_clear()` releases reusable workspace capacity. Source conversions can name their input, such as `*_new_from_index()` or `tree_from_newick()`. |
-| Evaluate/score | Compute a value for the supplied tree/model parameters: likelihood evaluation or parsimony scoring. Model-defined latent-state optimisation can be part of that score; these calls do not search alternative input topologies. |
-| Search/optimise | State what changes: NNI topology search or tanglegram child-order optimisation. Budgets, local/global guarantees and tie rules are explicit. |
-| Reconcile | `crpx_dli_reconcile()` and `crpx_dtl_reconcile()` produce scenario/count results. The gene's logical flag selects fixed-root or root search; both use the same policy. The explicit DLI `*_all_roots()` operation deliberately overrides that choice with a warning. |
-| Retrieve mappings | `crpx_dli_get_mapping()` / `crpx_dtl_get_mapping()` copy the selected scenario into caller storage. Detailed-result noun accessors return borrowed arrays; their ownership differs explicitly. |
-| Partition/probability | `crpx_dtl_log_partition()` evaluates a fixed rooted gene; it never selects a new root. `crpx_dtl_minimum_cost_history_log_probability()` names exactly which history probability it reports. |
+| Create/destroy | Match `*_new()` with `*_free()`. Use `*_clear()` to release workspace buffers for later reallocation. Some constructors specify the source, as in `*_new_from_index()` and `crpx_tree_from_newick()`. |
+| Evaluate/score | Evaluate the supplied tree and model parameters. For instance, a parsimony score minimises over ancestral assignments on that fixed topology. |
+| Search/optimise | Identify what varies, for example topology in a nearest-neighbour interchange (NNI) search or child order in a tanglegram. Check the stopping rule, optimality guarantee and treatment of ties. |
+| Reconcile | `crpx_dli_reconcile()` and `crpx_dtl_reconcile()` use the supplied root for a rooted gene tree and search all edges for an unrooted gene tree. `crpx_dli_reconcile_all_roots()` searches every edge even on rooted input and warns when overriding a supplied root. |
+| Retrieve mappings | `crpx_dli_get_mapping()` and `crpx_dtl_get_mapping()` copy the chosen mapping into caller storage. Pointers returned by the `crpx_dli_details_*` accessors belong to the detailed result. |
+| Partition/probability | Given a fixed gene root, `crpx_dtl_log_partition()` sums the weights of the allowed histories and returns the logarithm of the sum. `crpx_dtl_minimum_cost_history_log_probability()` returns the log probability of one minimum-cost history. |
 
 The table maps the former entry points to their replacements. Historical benchmark sources retain the names used at the measured revisions.
 
 | Removed/renamed interface | Replacement / caller change |
 | --- | --- |
-| `crpx_global_init()` / `crpx_global_finalise()` | `crpx_global_new()` / `crpx_global_free()`; these allocate a context and release an ownership reference. In-place initialisers elsewhere retain `*_init()`. |
-| `crpx_dli_evaluate()` | `crpx_dli_reconcile()`, same arguments/result contract. |
+| `crpx_global_init()` / `crpx_global_finalise()` | Allocate a context with `crpx_global_new()` and release one reference with `crpx_global_free()`. Initialisers that fill existing storage retain `*_init()`. |
+| `crpx_dli_evaluate()` | `crpx_dli_reconcile()` takes the same arguments and returns the same fields. |
 | `crpx_dli_mapping()` | `crpx_dli_get_mapping()`. |
-| `crpx_reconcile_lca()` and `crpx_reconciliation_*` | `crpx_dli_reconcile_detailed()` and `crpx_dli_details_*`; result type `crpx_dli_details`. Retained for detailed arrays and lower one-off memory. |
-| `reconciliation_roots.h` | Include `reconciliation.h` or the gene/species umbrella. The separate slower all-root implementation is removed. |
-| `crpx_reconcile_all_roots()` / `crpx_reconcile_all_roots_into()` | `crpx_dli_reconcile_all_roots()`; prepare `crpx_dli_species` and `crpx_dli_workspace` once. The result is borrowed; never free it. |
-| A caller-owned ancestry index passed to all-root reconciliation | Create a DLI preparation with `crpx_dli_species_new_from_index()` if sharing that index is useful; the index must outlive the preparation. Otherwise use `crpx_dli_species_new()` for an independent RMQ snapshot. |
+| `crpx_reconcile_lca()` and `crpx_reconciliation_*` | Call `crpx_dli_reconcile_detailed()` for node-level results and lower memory use on one calculation. Inspect the returned `crpx_dli_details` with `crpx_dli_details_*`. |
+| `reconciliation_roots.h` | Include `reconciliation.h` or `gene_species.h`. The prepared API now handles the search over gene roots. |
+| `crpx_reconcile_all_roots()` / `crpx_reconcile_all_roots_into()` | Prepare `crpx_dli_species` and `crpx_dli_workspace` once. Call `crpx_dli_reconcile_all_roots()` to borrow the result from the workspace. |
+| A caller-owned ancestry index passed to all-root reconciliation | `crpx_dli_species_new_from_index()` borrows an index for the lifetime of the species preparation. Use `crpx_dli_species_new()` for an independent table of minimum depths. |
 | `crpx_reconciliation_workspace_*` | `crpx_dli_workspace_*`. |
-| `crpx_root_reconciliation_score` / `crpx_root_reconciliations` | `crpx_dli_root_score` / `crpx_dli_root_scores`; use `view->scores`, `view->count`, `view->best`. Candidate roots are identified by endpoints; do not rely on old row indices. |
-| `crpx_root_reconciliations_scores/minima/free()` | Read the borrowed view; optimum records are in `best`. Copy records if they must outlive the next call. There is no owned-result free operation for this view. Singleton endpoint convention is now `(tip,NONE)`. |
+| `crpx_root_reconciliation_score` / `crpx_root_reconciliations` | Use `crpx_dli_root_score` and `crpx_dli_root_scores`. Read `view->scores`, `view->count` and `view->best`. Identify a root by edge endpoints, since row indices can change. |
+| `crpx_root_reconciliations_scores/minima/free()` | Read the optima in `best`. Copy any records needed after the next call. The workspace owns the original arrays. For a singleton, the endpoints are the tip ID and `CRPX_NODE_NONE`. |
 | `crpx_reconciliation_root_mapping()` | `crpx_dli_get_root_mapping()` with the selected edge endpoints. |
 | `CRPX_RECONCILE_*` / `crpx_reconciliation_scope` | `CRPX_DLI_*` / `crpx_dli_loss_scope`. |
 | `crpx_dtl_optimise()` / `crpx_dtl_optimum` | `crpx_dtl_reconcile()` / `crpx_dtl_result`. |
-| `crpx_dtl_optimiser_*` | `crpx_dtl_workspace_*`; one workspace also supports the separate log-partition call. |
-| `crpx_dtl_evaluate(...MINIMUM_COST...)` | `crpx_dtl_reconcile()`; obtain cost and event counts from its result. The redundant slower minimum-cost recurrence has been deleted. |
-| `crpx_dtl_evaluate(...LOG_PARTITION...)` | `crpx_dtl_log_partition()` without a mode argument. The finite-history sum capability remains. |
+| `crpx_dtl_optimiser_*` | Use `crpx_dtl_workspace_*`. The same workspace supports both minimisation and summation over histories. |
+| `crpx_dtl_evaluate(...MINIMUM_COST...)` | Read the cost and event counts from the result of `crpx_dtl_reconcile()`. This replaces the earlier minimum-cost recurrence. |
+| `crpx_dtl_evaluate(...LOG_PARTITION...)` | Call `crpx_dtl_log_partition()` without a mode argument for the same sum over histories. |
 | `crpx_dtl_traceback()` / `crpx_dtl_optimum_mapping()` | `crpx_dtl_get_mapping(workspace, mapping, capacity, counts_or_NULL)`. |
 | `crpx_dtl_optimum_mapping_size()` | `crpx_dtl_mapping_size()`. |
-| `crpx_dtl_minimum_log_probability()` | `crpx_dtl_minimum_cost_history_log_probability()`; same fixed-root conditional-history calculation. |
-| `crpx_random_normal_fast()` | `crpx_random_normal_polar32()`; same 32-bit-coordinate polar law and random-word consumption, with an explicit precision name. The default `crpx_random_normal()` retains 53-bit uniform coordinates. |
-| `crpx_index_permutation_swap_no_checks()` | `crpx_index_permutation_swap_unchecked()`; caller still validates bounds first. |
-| `crpx_quasi_random_*_checked()` and void wrappers | One status-returning operation family, with context logging retained. |
-| `crpx_quasi_random_reset*()` | `crpx_quasi_random_randomise()` explicitly draws new slopes and resets the point/iteration; it is not a deterministic rewind. |
-| `crpx_quasi_random_next_korobov*()` | `crpx_quasi_random_next_additive()`; the implementation draws independent slopes, not structured Korobov generator powers. |
-| `crpx_quasi_random_next_halton*()` / `*_halton_original*()` | `crpx_quasi_random_next_reverse_halton()` / `crpx_quasi_random_next_halton_reversed_coordinates()` distinguish digit and coordinate reversal; sample laws are unchanged. Exposed `ko` field is now `slopes`. |
+| `crpx_dtl_minimum_log_probability()` | Use `crpx_dtl_minimum_cost_history_log_probability()` with the same fixed gene root. |
+| `crpx_random_normal_fast()` | `crpx_random_normal_polar32()` uses the same polar calculation with 32-bit coordinates and consumes the same number of random words. The default `crpx_random_normal()` retains 53-bit coordinates. |
+| `crpx_index_permutation_swap_no_checks()` | Validate both indices before calling `crpx_index_permutation_swap_unchecked()`. |
+| `crpx_quasi_random_*_checked()` and void wrappers | Use the corresponding `crpx_quasi_random_*` operation. Check the returned status. The context logger still records errors. |
+| `crpx_quasi_random_reset*()` | `crpx_quasi_random_randomise()` draws new slopes and resets the current point and iteration. To revisit a deterministic point use `crpx_quasi_sequence_seek()` with the Core sequence type. |
+| `crpx_quasi_random_next_korobov*()` | `crpx_quasi_random_next_additive()` advances each coordinate by an independently chosen slope. The earlier Korobov name implied slopes given by powers of one generator. |
+| `crpx_quasi_random_next_halton*()` / `*_halton_original*()` | Use `crpx_quasi_random_next_reverse_halton()` for reversed digits and `crpx_quasi_random_next_halton_reversed_coordinates()` for reversed coordinates. The sequences are unchanged. The `ko` field is now `slopes`. |
 | `new_crpx_quasi_random()` / `del_crpx_quasi_random()` | `crpx_quasi_random_new()` / `crpx_quasi_random_free()`. |
 | `del_crpx_index_permutation()` / `del_crpx_index_combination()` | `crpx_index_permutation_free()` / `crpx_index_combination_free()`. |
 
@@ -382,13 +430,21 @@ To obtain just the independent minima, call `crpx_dli_reconcile()`. If you need 
 
 ## Development roadmap
 
-Compare [Core subset selection](diversity.md) and [landmarks](graphs.md#nearest-neighbours-and-landmarks) with external references in genefam-dist, length-stratified anchors in Cumaru and tree-specific phylogenetic diversity. Assess multiple starts and projection choices on Itauba data. Evaluate canopy clustering, Kohonen maps and landmark multidimensional scaling for large tree samples. Measure representation error against full distances. Test whether subsampling preserves rare modes and the rankings of representative trees.
+These are questions for future work. The linked guides describe the functions available today.
+
+### Subset selection, distances and sequences
+
+Compare [Core subset selection](diversity.md) and [landmarks](graphs.md#nearest-neighbours-and-landmarks) with three ways of choosing representatives. In genefam-dist, the reference points can come from outside the sample. Cumaru selects reference sequences from length classes. On a phylogenetic tree, diversity can be measured by the total length of the subtree joining selected tips.
+
+Assess multiple starting sets and choices of projection on Itauba data. Evaluate canopy clustering, Kohonen maps and landmark multidimensional scaling for large samples of trees. Compare the estimated distances with the full matrix. Test whether subsampling preserves rare groups of trees and the rankings of representatives.
 
 Investigate whether the contribution of each reference tip to unrooted cophenetic distances can inform rogue taxon rankings or diversity selection.
 
-Compare direct NJ*/BioNJ* reconstruction of incomplete matrices with masked-pair imputation and observed-pair least squares. Test noisy, non-additive distances and clade-specific patterns of gene absence. Evaluate OLS minimum-evolution rearrangements and balanced SPR beyond the current NNI search. Species-tree search over projected splits and ASTRAL-Pro quartet classes remains separate from scoring.
+Compare `NJ*` and `BioNJ*`, which reconstruct trees directly from incomplete distance matrices, with first estimating the missing pairs. For a known topology, compare this approach with fitting branch lengths by least squares using only observed pairs. Test noisy, non-additive distances and families missing an entire clade.
 
-Investigate SetSketch alongside HyperLogLog and bottom-k for joint cardinality and similarity. Review homopolymer-specific operations with Tatajuba and keep sequence alignment in the client applications.
+For species trees, investigate a search over the bipartitions supported by gene families. Curupixá already scores [quartets with paralogs](paralogs.md#paralogy-aware-quartet-objective) using the ASTRAL-Pro criterion. Test the search independently of that scoring function.
+
+Compare SetSketch, HyperLogLog and samples of the smallest $k$ hashes for estimating both the number of distinct observations and the similarity of two sets. Review how Tatajuba represents runs of identical bases. Keep sequence alignment in the application.
 
 ### Context and reporting
 
@@ -398,34 +454,54 @@ Consider a tree description function for bindings that need a common report of r
 
 ### Outstanding algorithms and scale limits
 
-For likelihood, assess shared-edge integration across sites, branch derivatives for mixture models and a possible [libPLL backend](https://github.com/xflouris/libpll-2). Consider multivariate diffusion with incomplete observations and additional documented Sobol dimensions.
+Compare the [current two-stage draw](tree-algorithms.md#four-ways-to-propose-the-same-tree) for nearest-neighbour interchange (NNI) with drawing an internal edge uniformly and then choosing one of its two alternatives uniformly. Specify how branch lengths change under each move.
 
-Compare optional approximations for closely related samples with the full likelihood, especially when repeated changes affect ancestral states. MAPLE (De Maio et al., 2023, *Maximum-likelihood pandemic-scale phylogenetics*) exploits sparse differences from a reference. Benchmark accuracy as divergence increases before exposing any automatic choice. For indels, compare linked gap blocks with the [Poisson indel process](sequences.md#poisson-indel-process) and assess sequence-length-dependent insertion models such as TKF91. Keep alignment search in the client.
+Test whether using the edit record to locate affected ancestors can shorten the scan before a likelihood trial. In multiple-try Metropolis, several proposals compete for acceptance. Compare replaying recorded moves with retaining intermediate trees and their partial likelihoods.
 
-Compare [distance and agreement rankings](taxon-scores.md) and [tanglegram rankings](tanglegrams.md#ranking-a-tree-sample) with changes in consensus information after pruning. Assess sensitivity to tied orders, reference choice and missing species. Investigate joint objectives for diversity and stability across several trees, and faster classification of ties at fixed subset size.
+For likelihood calculations, investigate how to integrate over lengths shared across sites, compute branch derivatives under mixture models and use [libPLL](https://github.com/xflouris/libpll-2) as an optional numerical library. Extend multivariate diffusion to incomplete observations. Investigate direction numbers for more dimensions in the Sobol sequence.
 
-Length-weighted counterparts of topology distances and DL/ILS/DTL reconciliation need explicit objectives and units before implementation. Do not infer an event cost from a branch length automatically. Existing weighted split/branch-score comparisons remain available. Compare tree-specific OLS algorithms against the [dense OLS and NNLS fits](rooting.md#fitting-a-fixed-topology) and investigate minimum-evolution topology search with OLS or BME scoring; consider Desper and Gascuel (2002), *Fast and accurate phylogeny reconstruction algorithms based on the minimum-evolution principle*, Journal of Computational Biology 9:687–705. Cluster-conditional fitting can already compose an assigned medoid's members into a weighted tree space; no fitting occurs during RF scoring or PAM optimisation.
+Compare approximations for closely related samples with the full likelihood, especially when repeated changes affect ancestral states. MAPLE (De Maio et al., 2023, *Maximum-likelihood pandemic-scale phylogenetics*) exploits sparse differences from a reference. Measure accuracy as divergence increases before automating the choice of method.
+
+For insertions and deletions, compare treating a block of gaps as one observation with the [Poisson indel process](sequences.md#poisson-indel-process). Evaluate models in which the insertion rate depends on the current sequence length, such as TKF91. Keep alignment search in the application.
+
+Compare [distance and agreement rankings](taxon-scores.md) and [tanglegram rankings](tanglegrams.md#ranking-a-tree-sample) with changes in consensus information after pruning. Assess sensitivity to tied orders, reference choice and missing species. Investigate how to preserve both diversity and stability across several trees, and how to classify ties more quickly when the number of selected tips is fixed.
+
+Define the units and objective for each proposed distance that uses branch lengths. For reconciliation, investigate how lengths could affect the costs of duplication, loss, extra lineages or transfer. The existing weighted split comparisons and branch scores have explicit length conventions.
+
+Compare specialised branch-length fitting algorithms against the [dense ordinary and non-negative least-squares fits](rooting.md#fitting-a-fixed-topology) (OLS and NNLS). In a cluster of trees, one can already use the weighted members to estimate branch lengths on the observed medoid. This step is separate from scoring Robinson–Foulds distances or choosing medoids by Partitioning Around Medoids (PAM).
+
+For minimum evolution, compare topology searches using OLS and balanced minimum evolution (BME). Extend the present [BME search by nearest-neighbour interchange](distances.md#balanced-minimum-evolution) to subtree prune and regraft moves. Desper and Gascuel (2002), *Fast and accurate phylogeny reconstruction algorithms based on the minimum-evolution principle*, Journal of Computational Biology 9, 687–705, describe efficient minimum-evolution searches.
 
 Develop supertree methods for combining multiple tree spaces with different taxon sets. Current [tree summaries](summaries.md) use one common taxon set.
 
-Binary MAST/KAST now use validated polynomial pair dynamic programmes, with full enumeration retained for small inputs. Extend the polynomial implementation to multifurcating bounded-degree trees, which currently use a bounded exponential fallback. Preserve exactness and work-budget reporting. MAPminer now has a reproducible multistart exchange fallback for large layers; stronger searches and improved bounds could reduce missed pruning optima without claiming exhaustive recovery.
+Extend the polynomial algorithms for pairs of binary trees to multifurcations of bounded degree. The [agreement subtree calculations](summaries.md#mast-and-kast) find maximum agreement subtrees (MAST) and the tips common to all optima (KAST). The current implementation can also enumerate small inputs and uses a bounded exponential search for multifurcations. Preserve exactness and report when the work limit stops a calculation.
 
-The quartet estimator now performs NNI reconstruction beyond observed candidates. Broader search, stronger bounds or a certified exact solver remain possible additions. Weighted medoids retain quadratic pairwise distances; scalable alternatives should preserve observation weights and tie rules.
+For MAPminer, investigate stronger searches and tighter bounds at each fixed number of removed tips. When there are too many subsets to enumerate, the present heuristic tries exchanges from several reproducible starting sets. A better search could recover optima missed by those runs.
 
-Pendant-anchor compactness is degenerate: each common reference tip gives a bijection between unrooted splits and oriented clades. A different objective or an explicitly defined family of internal-root placements is needed for a more informative treespace rooting criterion. A computational criterion alone does not establish a biological root.
+The quartet estimator already searches beyond observed topologies by NNI. Compare broader searches, tighter bounds and an exact solver with a certificate of optimality. For weighted medoids, investigate how to reduce quadratic storage for pair distances while preserving observation weights and tie rules.
 
-Consider sparse HyperLogLog and bias correction, spaced seeds, exact k-mer encodings above 32 bases, suffix-tree node queries, indexed GFF3 overlaps, ontology and Parent checks, Target/Gap alignment semantics and explicit equality constraints for zero-duration trait branches.
+When every tree is oriented from the same reference tip, each distinct unrooted split gives one distinct clade. Repeating this count with another common reference tip gives the same total. Investigate roots on internal edges or a criterion that distinguishes tips. Assess the biological evidence for a root separately.
+
+Investigate sparse storage and bias correction for HyperLogLog. For sequence indexing, evaluate spaced seeds, exact encoding of DNA words longer than 32 bases and queries on individual suffix-tree nodes.
+
+For GFF3, consider indexing overlapping intervals, checking ontology terms and `Parent` relationships and interpreting alignment information in `Target` and `Gap`. For trait models, investigate explicit equality constraints on states joined by branches of zero duration.
 
 ### Probability and interpretation limits
 
-Compare [CCD1 and greedy split sampling](tree-distributions.md) with CCD0, sister-conditioned CCD2 and maximum-entropy fits for feasible marginal frequencies. For partial species splits, study how to generate complete candidates and how missingness affects support denominators. Compare the unrooted shared-path distance with existing path and quartet distances on repeated tree samples.
+Compare [conditional clade distributions and greedy split sampling](tree-distributions.md). The implemented CCD1 conditions a division on its parent clade. Investigate CCD0, which uses marginal clade frequencies, CCD2, which also conditions on the sister clade, and maximum-entropy distributions consistent with a feasible set of marginal frequencies.
 
-Compatible-split and quartet-guided generative modes are stochastic greedy constructions with no exact topology-density evaluator. Do not use an undocumented construction-order probability as a Metropolis–Hastings proposal density. Root-marginalised distributions, branch-length uncertainty/node-age summaries and explicit adaptive-MCMC policies require separate mathematical definitions and validation. Conditional mean edge weights and fixed-topology OLS are now optional APIs in tree_lengths.h; they do not define a generative length distribution.
+For partial species splits, study how to generate complete candidates and how missing observations affect support denominators. Compare the unrooted shared-path distance with path and quartet distances on repeated samples of trees.
 
-Empirical topology entropy, effective topology counts and credible-set sizes describe diversity. They do not estimate temporal MCMC effective sample size or universally determine whether one, several or many trees suffice for a downstream calculation. Benchmark scale limits and keep those distinctions visible as the diagnostic API expands.
+In split and quartet sampling, several orders of adding compatible splits can lead to the same tree. A Metropolis–Hastings update based on the topology would need the combined probability. Investigate whether this can be computed efficiently for these two greedy sampling procedures.
+
+Develop methods to average over root placements, summarise uncertainty in branch lengths or node ages and adapt proposals during Markov chain Monte Carlo (MCMC). The conditional mean lengths and fixed-topology OLS fits in `tree_lengths.h` give point estimates. Sampling lengths would require a separate probability distribution.
+
+Empirical topology entropy, effective topology counts and credible-set sizes describe diversity. Estimating the effective sample size of an MCMC chain also requires its temporal dependence. Assess which diagnostics help choose between one representative tree, several trees or repeated sampling for a given downstream calculation. Measure how the cost grows with sample size.
 
 ### Performance experiments
 
-The [tree appendix](tree-algorithms.md) records the traversal, distance, reconciliation and selection results. Profile independent 500-tip dSPR pairs separately from nearby pairs and measure recurring costs for split storage, taxon correspondence and assignment. Test reusable patristic scratch and fixed taxon orders. For traversal, compare a temporary validated binary view and inlining against the archived link-time optimisation build. For MCMC, measure repeated traversals of one tree, rollback and likelihood updates across independent corpora. Record hardware counters alongside elapsed time.
+The [tree appendix](tree-algorithms.md) records measurements of traversal, tree distances, reconciliation and taxon selection. Profile approximate subtree prune and regraft distance (dSPR) on independently generated 500-tip trees separately from pairs differing by few moves. Measure repeated allocation and computation for splits, taxon correspondence and assignment.
 
-Investigate reuse of gene-family preparations across proposals and the cost of adding other DTL origin conventions, hidden duplications and transfer-loss chains. Investigate dSPR discrepancies separately from matching RF and reconciliation scores.
+Test reusable buffers and fixed taxon orders for patristic distances. For traversal, compare a temporary view of a validated binary tree and inlined calls with the archived build using link-time optimisation. For MCMC, measure repeated traversals of one tree, rollback and likelihood updates on several independent datasets. Record hardware counters alongside elapsed time.
+
+Test whether gene-family preparations can be reused across proposals. Estimate the cost of extending duplication, transfer and loss reconciliation to other starting lineages, hidden duplications and chains of transfers and losses. Investigate differences between dSPR estimates separately from agreement on Robinson–Foulds distances and reconciliation counts.

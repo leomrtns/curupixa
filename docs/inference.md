@@ -2,10 +2,10 @@
 
 [Capability map](README.md) · Include [`<curupixa/inference.h>`](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/inference.h) and link `curupixa::inference`.
 
-Use a tree prior to generate trees from model parameters or fit a distribution to a tree sample. For a point estimate see [consensus and representative trees](summaries.md).
+Use a prior to draw trees under assumptions about branching or a fitted distribution to draw trees from earlier observations. For a single representative tree see [consensus and representative trees](summaries.md).
 
 | Topic | Methods |
 | --- | --- |
-| [Tree distributions and sampling](tree-distributions.md) | Draw observed trees, recombine conditional divisions or sample compatible bipartitions. Score topologies and recover the most probable CCD1 tree. |
-| [Tree search and proposal acceptance](tree-search.md) | Optimise by NNI, calculate Metropolis acceptance and score DTL histories |
-| [Tree priors, dates and molecular clocks](priors.md) | Sample branching times and rates, condition on a root split, convert times to substitution lengths and resample particles |
+| [Tree distributions and sampling](tree-distributions.md) | Draw an observed tree, combine observed subtree divisions or select compatible splits. Score topologies and find the most probable tree under a conditional clade distribution. |
+| [Tree search and proposal acceptance](tree-search.md) | Improve a tree by swapping neighbouring subtrees, decide whether to accept a proposed change in a Markov chain or calculate the conditional probability of a reconciliation history. |
+| [Tree priors, dates and molecular clocks](priors.md) | Sample branching times and rates, condition on a root split, convert times to substitution lengths and resample weighted candidate states. |

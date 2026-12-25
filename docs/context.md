@@ -2,6 +2,8 @@
 
 [Runtime](runtime.md) · Include `<curupixa/global/global_variable.h>` and link `curupixa::runtime`.
 
+Create one context for each group of calculations that should share a logger, timer or random number generator. For example, you can send error messages from several worker threads to the same file. To handle errors in functions that take no context, use the [status interface](#recoverable-errors-and-logging).
+
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
 | [Context lifetime](#the-context) | [global/global_variable.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/global/global_variable.h), [global/context_types.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/global/context_types.h) | `crpx_global_new()`, `crpx_global_retain()`, `crpx_global_free()` |
@@ -9,13 +11,13 @@
 
 ## The context
 
-`crpx_global_t` is a pointer to a reference-counted object. `crpx_global_new(seed, level)` sets up a generator, its mutable state, elapsed-time tracking and logger destinations. Use a nonzero seed for reproducibility. Zero requests operating-system entropy. A null level selects errors. `global/context_types.h` supplies just the forward declaration for code passing a handle.
+`crpx_global_t` points to an object that counts how many owners still use it. `crpx_global_new(seed, level)` sets up a generator, its mutable state, elapsed-time tracking and logger destinations. Use a nonzero seed for reproducibility. Zero requests operating-system entropy. Pass `NULL` for the level to log errors only. `global/context_types.h` supplies just the forward declaration for code passing a handle.
 
-Record the original seed, generator choice and library version in the application. The state advances as draws are taken. An explicit stream passed to another calculation follows its own seed. A context affects calls that receive the handle, and messages routed through a handler bound to it.
+Record the original seed, generator choice and library version before making any draws. The context holds the current state, which changes with each draw. A [Core stream](probability.md#random-streams-and-reproducibility) stores its state separately and can be seeded independently.
 
-Context construction returns `NULL` on failure. Retain a live reference with `crpx_global_retain()` before handing it to a worker. A saturated reference count gives `NULL` and reports `CRPX_ERROR_OVERFLOW`. Each owner calls `crpx_global_free()` once per acquired reference. The final release closes the log file and frees the generator. Direct reads and writes of mutable fields require exclusive access.
+Context construction returns `NULL` on failure. Retain a live reference with `crpx_global_retain()` before handing it to a worker. If the reference count reaches its limit, a further retain returns `NULL` and reports `CRPX_ERROR_OVERFLOW`. Each owner calls `crpx_global_free()` once per acquired reference. The final release closes the log file and frees the generator. Direct reads and writes of mutable fields require exclusive access.
 
-Each context serialises individual random draws and generator replacement with one lock, and log records and destination changes with another. Workers can draw concurrently with logging. A sequence of draws can interleave with another worker's calls. Use a [separate stream](generators.md) for each reproducible task. Independent contexts writing to the same destination may interleave their messages.
+One lock protects each draw and any replacement of the generator. A separate lock protects log records and changes to their destination. Workers can draw concurrently with logging. A sequence of draws can interleave with another worker's calls. Use a [separate stream](generators.md) for each reproducible task. Independent contexts writing to the same destination may interleave their messages.
 
 Rebuild applications compiled against the experimental context layout and record the library version with the seed. Corrections to seeding changed the sequences produced by earlier versions.
 
@@ -23,15 +25,15 @@ The context allocation helpers `crpx_malloc`, `crpx_calloc`, `crpx_realloc`, `cr
 
 ### Recoverable errors and logging
 
-Check the returned `crpx_status` before using calculation outputs. Scalar compatibility APIs keep their documented sentinels (`NULL`, `NAN`, or false). Predicate results, iterator exhaustion, absent optional values, and ordinary distribution support boundaries are not failures. Raw state-transform primitives retain their documented valid-buffer preconditions.
+Check the returned `crpx_status` before using results. Some older functions signal failure with a special return value such as `NULL`, `NAN` or false. A false result can also be normal, for example when testing a condition or reaching the end of an iteration. The same applies to absent optional values and probabilities at the boundaries of a distribution. For low-level operations on generator state, provide valid buffers of the sizes specified in the headers.
 
-Failures in status-returning APIs and numerical or legacy error paths pass through `CRPX_REPORT_STATUS`. The macro records a thread-local diagnostic and invokes any installed callback with the status, source file, line and function. Use `crpx_status_report_completion()` to report the final status of a higher-level operation, including success. A successful completion preserves the previous thread-local error. Without a callback, reporting is quiet and needs only the portable core.
+When an operation calls `CRPX_REPORT_STATUS` on failure, Curupixá records the error on the calling thread and invokes its installed callback, if any. The callback receives the status, source file, line and function. Use `crpx_status_report_completion()` to report the final status of an operation, including success. Success preserves any previous error on this thread. Core alone supports this reporting and prints nothing by default.
 
 Use `crpx_logger_set_level()` to change the console threshold. To add messages from your application call `crpx_logger_info(context, "Read %zu trees", count)`, `crpx_logger_warning()` or `crpx_logger_error()`. These macros pass the source location to `crpx_logger_message()`.
 
-For application-managed threads, bind both handlers in each worker to send status reports and explanatory messages to one logger. For [Curupixá batches](parallelism.md#errors-and-diagnostics) register the handlers on the thread calling the batch. The logger filters records by severity. WARNING and INFO preserve the last failure status.
+For threads your application creates, install a status handler and a message handler in each worker to send status reports and explanatory messages to one logger. For [Curupixá batches](parallelism.md#errors-and-diagnostics) register the handlers on the thread calling the batch. The logger filters records by severity. WARNING and INFO preserve the last failure status.
 
-The example uses `curupixa::phylogenetics` to read an unannotated Newick tree. At the INFO threshold the logger records a warning that the reader used the rooted default.
+The example links `curupixa::phylogenetics` to read an unannotated Newick tree. At the INFO threshold the logger records a warning that the reader used the rooted default.
 
 ```c
 #include <curupixa/phylogenetics.h>
@@ -56,14 +58,14 @@ crpx_status read_with_logging (void)
 }
 ```
 
-Each application thread installs its own handlers. New threads start with empty bindings. A handler borrows its user data. In a thread pool restore both bindings before releasing a context or returning the worker to the pool. This prevents a later job from using an expired context.
+New threads start without handlers. Keep the user data alive for as long as the handlers can run. In a thread pool restore both previous handlers before releasing a context or returning the worker to the pool. This prevents a later job from using an expired context.
 
 A callback runs synchronously on the reporting thread and may call library routines on independent objects. It must return normally, preserve objects involved in the interrupted calculation and synchronise access to any shared state it updates. Reporting preserves `errno` and suppresses recursive diagnostics so they cannot replace the original failure. Keep these routines out of asynchronous signal handlers.
 
-Propagation may produce several diagnostics for one failed operation. Algorithms may also report failed internal attempts that they subsequently recover from. Use the returned status as the authoritative outcome. For a legacy sentinel call, `crpx_status_clear_error()` followed by `crpx_status_last_error()` distinguishes a reported failure on the current thread; success does not clear earlier failures.
+A failed operation can produce several diagnostics as the error propagates. Algorithms may also recover from failed attempts. Use the returned status for the outcome. To check an older function that uses a special error value, call `crpx_status_clear_error()` immediately before the operation, then read `crpx_status_last_error()` afterwards.
 
-This diagnostic state is separate from the logger's context-wide sticky flag. Use `crpx_logger_get_error()` / `crpx_logger_clear_error()` to access that flag safely while workers share a context. ERROR and FATAL record it even when output is filtered, and FATAL never terminates the host application.
+The logger also records whether any thread sharing this context has logged an error. Read this flag with `crpx_logger_get_error()` and reset it with `crpx_logger_clear_error()`. Both calls are safe while workers share the context. ERROR and FATAL set the flag even when the severity filter suppresses output. FATAL leaves the application running.
 
-The runtime status adapter uses INFO for success, WARNING for iteration limits or objective increases, and ERROR for other failures. Its severity thresholds apply to these records in the same way as direct logger calls.
+`crpx_logger_status_callback()` logs INFO for success, WARNING for iteration limits or objective increases, and ERROR for other failures. Its severity thresholds apply to these records in the same way as direct logger calls.
 
-`crpx_logger_set_file_checked()` reports an I/O error and keeps the old destination if opening the replacement fails. The void setter wraps the checked function. Checked timers and zero-seed requests report I/O failures when the clock or operating-system entropy source is unavailable. Context and allocation helpers can log directly, so binding the same logger to a status callback may produce a second message.
+`crpx_logger_set_file_checked()` reports an I/O error and keeps the old destination if opening the replacement fails. Use this checked form when you need to detect failure, as `crpx_logger_set_file()` discards the returned status. Checked timers and zero-seed requests report I/O failures when the clock or operating-system entropy source is unavailable. Context and allocation helpers can log directly, so binding the same logger to a status callback may produce a second message.
