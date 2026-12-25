@@ -16,6 +16,8 @@
 struct crpx_likelihood_workspace {
   double *partials, *scales, *pattern_logs, *scratch, *projected, *log_pi;
   crpx_log_kernel *kernels;
+  double *matrices;
+  size_t matrix_capacity;
   size_t kernel_capacity, pi_capacity;
   size_t partial_capacity, scale_capacity, pattern_capacity, state_capacity;
   size_t nodes, patterns, states;
@@ -44,6 +46,7 @@ crpx_likelihood_workspace_clear (crpx_likelihood_workspace *w)
   free (w->projected);
   free (w->log_pi);
   free (w->kernels);
+  free (w->matrices);
   memset (w, 0, sizeof (*w));
 }
 void
@@ -56,7 +59,7 @@ crpx_likelihood_workspace_storage_size (const crpx_likelihood_workspace *w)
 {
   return w ? sizeof (*w) +
                  (w->partial_capacity + w->scale_capacity + w->pattern_capacity + 2 * w->state_capacity +
-                  w->pi_capacity) *
+                  w->pi_capacity + w->matrix_capacity) *
                      sizeof (double) +
                  w->kernel_capacity * sizeof (crpx_log_kernel)
            : 0;
@@ -125,6 +128,10 @@ typedef struct {
   size_t nodes, states, block;
   const double *log_pi;
   bool trial, joint;
+  const crpx_branch_models *models;
+  double tolerance;
+  double *log_error;
+  double log_maximum;
 } likelihood_access;
 
 static unsigned int
@@ -145,6 +152,32 @@ partial_scale (const likelihood_access *a, crpx_node_id node)
   return a->bank[partial_slot (a, node)]->scales + a->block * a->nodes + node;
 }
 
+/* Propagate an absolute error bound in the original scale of each subtree.
+   A stochastic transition contracts the maximum norm. Dropping its tail adds
+   at most tail times the largest retained child partial. For a product A*B
+   the error is bounded by err(A)*(max(B)+err(B)) + max(A)*err(B). */
+static crpx_status
+project_truncated (likelihood_access *a, crpx_node_id node, crpx_node_id child, const crpx_substitution_model *model,
+                   double time, double *projected)
+{
+  const double *input = partial_values (a, child);
+  for (size_t j = 0; j < a->states; ++j) projected[j] = exp (input[j]);
+  double tail;
+  crpx_status status =
+      crpx_ctmc_apply_truncated (model->process, time, false, projected, a->tolerance, projected, &tail);
+  if (status) return status;
+  double maximum = -INFINITY;
+  for (size_t j = 0; j < a->states; ++j) {
+    projected[j] = log (projected[j]);
+    if (projected[j] > maximum) maximum = projected[j];
+  }
+  double scale = *partial_scale (a, child);
+  double error = crpx_private_likelihood_log_add (a->log_error[child], scale + log (tail));
+  double high = crpx_private_likelihood_log_add (scale + maximum, error);
+  a->log_error[node] = crpx_private_likelihood_log_add (a->log_error[node] + high, *partial_scale (a, node) + error);
+  return CRPX_OK;
+}
+
 /* Felsenstein contraction, identical for full and dirty-node pruning. Log scales travel with each node's selected buffer, including
    impossible subtrees. */
 static crpx_status
@@ -155,6 +188,7 @@ prune_node (const crpx_tree *tree, const crpx_character_data *data, const crpx_s
   double *projected = a->bank[0]->projected;
   crpx_node_id child = crpx_tree_first_child (tree, node);
   *scale = 0;
+  if (a->tolerance) a->log_error[node] = -INFINITY;
   if (child == CRPX_NODE_NONE) {
     size_t taxa = crpx_character_data_taxa (data);
     const double *input = crpx_character_data_pattern_data (data) + (pattern * taxa + tip_index[node]) * a->states;
@@ -165,19 +199,31 @@ prune_node (const crpx_tree *tree, const crpx_character_data *data, const crpx_s
     }
     for (size_t state = 0; state < a->states; state++) v[state] -= maximum;
     *scale = maximum;
+    if (a->tolerance) a->log_maximum += maximum;
     return CRPX_OK;
   }
   for (size_t state = 0; state < a->states; state++) v[state] = 0;
   for (; child != CRPX_NODE_NONE; child = crpx_tree_next_sibling (tree, child)) {
     const crpx_log_kernel *kernel = a->bank[partial_slot (a, child)]->kernels + child;
-    if (a->joint) crpx_private_likelihood_project_max (model, kernel, partial_values (a, child), projected);
-    else crpx_private_likelihood_project (model, kernel, partial_values (a, child), a->log_pi, projected);
+    const crpx_substitution_model *edge = a->models ? crpx_branch_model_at (a->models, child) : model;
+    if (a->joint) crpx_private_likelihood_project_max (edge, kernel, partial_values (a, child), projected);
+    else if (a->tolerance) {
+      crpx_status status = project_truncated (a, node, child, edge, kernel->time, projected);
+      if (status) return status;
+    } else {
+      crpx_status status = crpx_private_likelihood_project (edge, kernel, partial_values (a, child),
+                                                            edge == model ? a->log_pi : NULL, projected);
+      if (status) return status;
+    }
     double maximum = -INFINITY;
     for (size_t state = 0; state < a->states; state++) {
       v[state] += projected[state];
       if (v[state] > maximum) maximum = v[state];
     }
-    if (maximum == -INFINITY) { *scale = 0; continue; }
+    if (maximum == -INFINITY) {
+      *scale = a->tolerance ? -INFINITY : 0;
+      continue;
+    }
     *scale += *partial_scale (a, child) + maximum;
     if (!isfinite (*scale)) return CRPX_ERROR_OVERFLOW;
     for (size_t state = 0; state < a->states; state++) v[state] -= maximum;
@@ -221,11 +267,56 @@ check_root_interpretation (const crpx_tree *tree, const crpx_substitution_model 
   return CRPX_OK;
 }
 
+/* A reversible process can vary by branch on an unrooted tree only when every edge
+   preserves the same marginal law. A degree-two storage root splits a single edge. */
 static crpx_status
-evaluate_core (const crpx_tree *tree, const crpx_character_data *data, const crpx_substitution_model *m,
+check_models (const crpx_tree *tree, const crpx_branch_models *models, bool collapse)
+{
+  if (!models->by_node) return models->count ? CRPX_ERROR_INVALID_ARGUMENT : CRPX_OK;
+  if (models->count != crpx_tree_node_count (tree)) return CRPX_ERROR_INVALID_ARGUMENT;
+  const crpx_substitution_model *base = models->baseline;
+  crpx_node_id root = crpx_tree_root (tree);
+  for (size_t i = 0; i < models->count; ++i)
+    if (i != root) {
+      const crpx_substitution_model *m = crpx_branch_model_at (models, i);
+      if (m == base) continue;
+      if (m->states != base->states) return CRPX_ERROR_INVALID_ARGUMENT;
+      if (!crpx_tree_is_rooted (tree)) {
+        if (!crpx_substitution_model_is_reversible (m)) return CRPX_ERROR_UNSUPPORTED;
+        for (size_t j = 0; j < m->states; ++j)
+          if (fabs (m->pi[j] - base->pi[j]) > 64 * DBL_EPSILON * fmax (m->pi[j], base->pi[j]))
+            return CRPX_ERROR_UNSUPPORTED;
+      }
+    }
+  if (collapse || !crpx_tree_is_rooted (tree)) {
+    crpx_node_id a = crpx_tree_first_child (tree, root);
+    crpx_node_id b = a == CRPX_NODE_NONE ? CRPX_NODE_NONE : crpx_tree_next_sibling (tree, a);
+    if (b != CRPX_NODE_NONE && crpx_tree_next_sibling (tree, b) == CRPX_NODE_NONE &&
+        crpx_branch_model_at (models, a) != crpx_branch_model_at (models, b))
+      return CRPX_ERROR_UNSUPPORTED;
+  }
+  return CRPX_OK;
+}
+
+/* Repeated dense products amortise a transition matrix. Short feature matrices
+   and large sparse alphabets usually benefit from matrix-vector actions. */
+static bool
+cache_matrix (const crpx_substitution_model *m, size_t patterns, crpx_branch_mode mode, bool traceback)
+{
+  if (!m->process) return false;
+  if (traceback) return true;
+  if (mode == CRPX_BRANCH_FIXED_LOG) return false;
+  if (crpx_ctmc_nonzeros (m->process) <= 2 * (m->states - 1)) return false;
+  return (mode == CRPX_BRANCH_SITEWISE_EXPONENTIAL && patterns > 1) || patterns > m->states;
+}
+
+static crpx_status
+evaluate_core (const crpx_tree *tree, const crpx_character_data *data, const crpx_branch_models *models,
                const crpx_likelihood_options *options, crpx_likelihood_workspace *w, double *result,
-               const crpx_likelihood_binding *binding, bool joint)
-{ /* Reuse numerical arrays while pruning each pattern; prepared bindings skip tip remapping and traversal setup. */
+               const crpx_likelihood_binding *binding, bool joint, double tolerance, double *upper)
+{
+  /* Prepared bindings skip tip remapping and traversal setup. */
+  const crpx_substitution_model *m = models ? models->baseline : NULL;
   if (w) w->valid = false;
   if (!tree || !data || !m || !w || !result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_likelihood_options defaults;
@@ -236,9 +327,17 @@ evaluate_core (const crpx_tree *tree, const crpx_character_data *data, const crp
   size_t nodes = crpx_tree_node_count (tree), patterns = crpx_character_data_patterns (data);
   size_t states = m->states, taxa = crpx_character_data_taxa (data);
   if (!nodes || crpx_character_data_states (data) != states ||
-      (o->branch_mode != CRPX_BRANCH_FIXED && o->branch_mode != CRPX_BRANCH_SITEWISE_EXPONENTIAL) ||
+      (o->branch_mode != CRPX_BRANCH_FIXED && o->branch_mode != CRPX_BRANCH_FIXED_LOG &&
+       o->branch_mode != CRPX_BRANCH_SITEWISE_EXPONENTIAL) ||
       (o->edge_values ? o->edge_count != nodes : o->edge_count != 0))
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  crpx_status validation = check_models (tree, models, o->collapse_binary_root);
+  if (validation) {
+    if (validation == CRPX_ERROR_UNSUPPORTED)
+      crpx_diagnostic_message (CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__,
+                               "Edge processes conflict with unrooted or collapsed-root interpretation");
+    return CRPX_REPORT_STATUS (validation);
+  }
   size_t blocks = o->retain_partials ? patterns : (patterns ? 1 : 0);
   if (nodes > SIZE_MAX / sizeof (crpx_log_kernel) || nodes > SIZE_MAX / sizeof (size_t) ||
       taxa > SIZE_MAX / sizeof (crpx_node_id) || states > SIZE_MAX / nodes ||
@@ -279,6 +378,26 @@ evaluate_core (const crpx_tree *tree, const crpx_character_data *data, const crp
       goto done;
     }
   }
+  size_t cached = 0;
+  if (models->by_node) {
+    for (size_t node = 0; node < nodes; ++node)
+      if (node != root) cached += cache_matrix (crpx_branch_model_at (models, node), patterns, o->branch_mode, joint);
+  } else if (!tolerance && cache_matrix (m, patterns, o->branch_mode, joint)) cached = nodes - 1;
+  if (cached) {
+    if (cached > SIZE_MAX / states / states) {
+      status = CRPX_ERROR_OVERFLOW;
+      goto done;
+    }
+    status = reserve (&w->matrices, &w->matrix_capacity, cached * states * states);
+    if (status) goto done;
+  }
+  /* Truncated pruning never materialises a matrix. Reuse that capacity for
+     one error bound per node, independent of pattern count. */
+  if (tolerance) {
+    status = reserve (&w->matrices, &w->matrix_capacity, nodes);
+    if (status) goto done;
+  }
+  double *next_matrix = w->matrices;
   for (size_t node = 0; node < nodes; ++node) if (node != root) {
     double value;
     if (node == first) value = o->root_edge_value;
@@ -290,13 +409,14 @@ evaluate_core (const crpx_tree *tree, const crpx_character_data *data, const crp
       if (status != CRPX_OK) goto done;
     }
     if (!isfinite (value) || value < 0) { status = CRPX_ERROR_INVALID_ARGUMENT; goto done; }
-    crpx_private_likelihood_prepare_kernel (m, value, o->branch_mode, kernels + node);
-    if (m->hky || m->rates)
-      for (size_t entry = 0; entry < 16; ++entry)
-        if (isnan (kernels[node].matrix[entry]) || kernels[node].matrix[entry] == INFINITY) {
-          status = CRPX_ERROR_OVERFLOW;
-          goto done;
-        }
+    const crpx_substitution_model *edge = crpx_branch_model_at (models, node);
+    double *matrix = NULL;
+    if (cached && cache_matrix (edge, patterns, o->branch_mode, joint)) {
+      matrix = next_matrix;
+      next_matrix += states * states;
+    }
+    status = crpx_private_likelihood_prepare_kernel (edge, value, o->branch_mode, kernels + node, matrix);
+    if (status) goto done;
   }
   status = reserve (&w->partials, &w->partial_capacity, blocks * nodes * states);
   if (status == CRPX_OK) status = reserve (&w->scales, &w->scale_capacity, blocks * nodes);
@@ -318,9 +438,17 @@ evaluate_core (const crpx_tree *tree, const crpx_character_data *data, const crp
   if (status != CRPX_OK) goto done;
   const size_t *weights = crpx_character_data_pattern_weights (data);
   const crpx_node_id *order = crpx_tree_workspace_postorder (traversal);
-  likelihood_access access = {{w, NULL}, NULL, NULL, nodes, states, 0, log_pi, false, joint};
-  long double total = 0;
+  likelihood_access access = {.bank = {w, NULL},
+                              .nodes = nodes,
+                              .states = states,
+                              .log_pi = log_pi,
+                              .joint = joint,
+                              .models = models->by_node ? models : NULL,
+                              .tolerance = tolerance,
+                              .log_error = tolerance ? w->matrices : NULL};
+  long double total = 0, bound = 0;
   for (size_t p = 0; p < patterns; ++p) {
+    access.log_maximum = 0;
     access.block = o->retain_partials ? p : 0;
     for (size_t k = 0; k < nodes; ++k) {
       status = prune_node (tree, data, m, tip_index, p, &access, order[k]);
@@ -328,7 +456,14 @@ evaluate_core (const crpx_tree *tree, const crpx_character_data *data, const crp
     }
     double log_probability = pattern_score (&access, root);
     w->pattern_logs[p] = log_probability;
-    if (weights[p]) total += (long double)weights[p] * log_probability;
+    if (weights[p]) {
+      total += (long double)weights[p] * log_probability;
+      if (tolerance) {
+        double high = crpx_private_likelihood_log_add (log_probability, access.log_error[root]);
+        high = fmax (log_probability, fmin (high, access.log_maximum));
+        bound += (long double)weights[p] * high;
+      }
+    }
   }
   if (isnan (total) || total > DBL_MAX || (isfinite (total) && total < -DBL_MAX)) {
     status = CRPX_ERROR_OVERFLOW;
@@ -340,6 +475,7 @@ evaluate_core (const crpx_tree *tree, const crpx_character_data *data, const crp
   w->retained = o->retain_partials;
   w->valid = true;
   *result = (double)total;
+  if (upper) *upper = (double)bound;
 done:
   if (!binding) { free (tips); free (tip_index); crpx_tree_workspace_free (traversal); }
   return CRPX_REPORT_STATUS (status);
@@ -348,8 +484,15 @@ crpx_status
 crpx_likelihood_evaluate (const crpx_tree *tree, const crpx_character_data *data, const crpx_substitution_model *model,
                           const crpx_likelihood_options *options, crpx_likelihood_workspace *workspace, double *score)
 {
-  return CRPX_REPORT_STATUS (evaluate_core (tree, data, model, options, workspace, score, NULL, false));
+  crpx_branch_models models = {model, NULL, 0};
+  return crpx_likelihood_evaluate_branches (tree, data, &models, options, workspace, score);
 }
+
+crpx_status
+crpx_likelihood_evaluate_branches (const crpx_tree *tree, const crpx_character_data *data,
+                                   const crpx_branch_models *models, const crpx_likelihood_options *options,
+                                   crpx_likelihood_workspace *workspace, double *score)
+{ return evaluate_core (tree, data, models, options, workspace, score, NULL, false, 0, NULL); }
 crpx_status
 crpx_likelihood_evaluate_prepared (const crpx_likelihood_binding *binding, const crpx_substitution_model *model,
                                    const crpx_likelihood_options *options, crpx_likelihood_workspace *workspace,
@@ -359,9 +502,27 @@ crpx_likelihood_evaluate_prepared (const crpx_likelihood_binding *binding, const
     if (workspace) workspace->valid = false;
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   }
-  return CRPX_REPORT_STATUS (
-      evaluate_core (binding->tree, binding->data, model, options, workspace, score, binding, false));
+  crpx_branch_models models = {model, NULL, 0};
+  return evaluate_core (binding->tree, binding->data, &models, options, workspace, score, binding, false, 0, NULL);
 }
+crpx_status
+crpx_likelihood_evaluate_truncated (const crpx_likelihood_binding *binding, const crpx_substitution_model *model,
+                                    const crpx_likelihood_options *options, double tolerance,
+                                    crpx_likelihood_workspace *w, crpx_log_likelihood_interval *interval)
+{
+  if (w) w->valid = false;
+  if (!binding || !model || !interval || !w || !(tolerance >= DBL_EPSILON && tolerance < 1))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!model->process || (options && options->branch_mode != CRPX_BRANCH_FIXED))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
+  crpx_branch_models models = {model, NULL, 0};
+  crpx_log_likelihood_interval result;
+  crpx_status s = evaluate_core (binding->tree, binding->data, &models, options, w, &result.lower, binding, false,
+                                 tolerance, &result.upper);
+  if (!s) *interval = result;
+  return s;
+}
+
 const double *
 crpx_likelihood_workspace_pattern_log_likelihoods (const crpx_likelihood_workspace *w, size_t *count)
 {
@@ -402,11 +563,9 @@ crpx_private_likelihood_kernels (const crpx_likelihood_workspace *workspace)
 
 crpx_status
 crpx_private_likelihood_evaluate_joint (const crpx_tree *tree, const crpx_character_data *data,
-                                        const crpx_substitution_model *model, const crpx_likelihood_options *options,
-                                        crpx_likelihood_workspace *workspace, double *score)
-{
-  return CRPX_REPORT_STATUS (evaluate_core (tree, data, model, options, workspace, score, NULL, true));
-}
+                                        const crpx_branch_models *models, const crpx_likelihood_options *options,
+                                        crpx_likelihood_workspace *workspace, bool sample, double *score)
+{ return evaluate_core (tree, data, models, options, workspace, score, NULL, !sample, 0, NULL); }
 
 /* Optional sessions keep numerical state separate from the canonical tree. Felsenstein's node contraction depends only on child partials,
    incoming child kernels and observations. Changed local dependencies therefore invalidate their upward closure; all other accepted
@@ -426,7 +585,7 @@ struct crpx_likelihood_session {
   size_t nodes, states, recomputed;
   uint64_t accepted_revision, trial_revision;
   bool incremental, accepted, pending, trial_valid;
-  bool accepted_hky, accepted_rates, trial_hky, trial_rates;
+  bool accepted_hky, accepted_rates, trial_hky, trial_rates, accepted_process, trial_process;
 };
 
 void
@@ -566,6 +725,16 @@ promote_session (crpx_likelihood_session *s)
     capacity = s->bank[0]->pattern_capacity;
     s->bank[0]->pattern_capacity = s->bank[1]->pattern_capacity;
     s->bank[1]->pattern_capacity = capacity;
+    /* Explicit generators use one snapshot per bank, independent of the number of edges. */
+    if (s->trial_process) {
+      values = s->bank[0]->matrices;
+      s->bank[0]->matrices = s->bank[1]->matrices;
+      s->bank[1]->matrices = values;
+      capacity = s->bank[0]->matrix_capacity;
+      s->bank[0]->matrix_capacity = s->bank[1]->matrix_capacity;
+      s->bank[1]->matrix_capacity = capacity;
+    }
+    s->accepted_process = s->trial_process;
     s->accepted_hky = s->trial_hky;
     s->accepted_rates = s->trial_rates;
   }
@@ -657,11 +826,20 @@ prepare_session_kernels (crpx_likelihood_session *s, const crpx_substitution_mod
   for (size_t state = 0; state < s->states; state++) s->bank[1]->log_pi[state] = log (model->pi[state]);
   bool global = !s->accepted || s->accepted_hky != model->hky || s->accepted_rates != (model->rates != NULL) ||
                 memcmp (s->bank[0]->log_pi, s->bank[1]->log_pi, s->states * sizeof (double));
+  global |= s->accepted_process != (model->process != NULL);
+  if (model->process) {
+    size_t count = s->states * s->states;
+    crpx_status status = reserve (&s->bank[1]->matrices, &s->bank[1]->matrix_capacity, count);
+    if (status) return status;
+    memcpy (s->bank[1]->matrices, crpx_ctmc_generator (model->process), count * sizeof (double));
+    if (!global && memcmp (s->bank[0]->matrices, s->bank[1]->matrices, count * sizeof (double))) global = true;
+  }
   memset (s->dirty, 0, s->nodes);
   for (size_t node = 0; node < s->nodes; node++) {
     crpx_node_id child = crpx_tree_first_child (s->tree, (crpx_node_id)node);
     if ((child == CRPX_NODE_NONE) != (s->tip_index[node] != SIZE_MAX)) return CRPX_ERROR_INVALID_ARGUMENT;
-    crpx_log_kernel kernel = {0};
+    crpx_log_kernel kernel;
+    memset (&kernel, 0, sizeof kernel);
     if (node != root) {
       double value;
       if (node == first) value = o->root_edge_value;
@@ -673,15 +851,13 @@ prepare_session_kernels (crpx_likelihood_session *s, const crpx_substitution_mod
         if (status != CRPX_OK) return status;
       }
       if (!isfinite (value) || value < 0) return CRPX_ERROR_INVALID_ARGUMENT;
-      crpx_private_likelihood_prepare_kernel (model, value, o->branch_mode, &kernel);
-      if (model->hky || model->rates)
-        for (size_t entry = 0; entry < 16; entry++)
-          if (isnan (kernel.matrix[entry]) || kernel.matrix[entry] == INFINITY) return CRPX_ERROR_OVERFLOW;
+      crpx_status status = crpx_private_likelihood_prepare_kernel (model, value, o->branch_mode, &kernel, NULL);
+      if (status) return status;
     }
     unsigned int slot = s->selected[node];
     bool changed = global || memcmp (s->bank[slot]->kernels + node, &kernel, sizeof kernel) ||
                    s->first[node] != child || s->next[node] != crpx_tree_next_sibling (s->tree, (crpx_node_id)node);
-    s->bank[1 - slot]->kernels[node] = kernel;
+    memcpy (s->bank[1 - slot]->kernels + node, &kernel, sizeof kernel);
     if (changed) s->dirty[node] = 1;
     /* A changed sibling link invalidates its parent's child-product as well. */
     if (s->accepted && s->next[node] != crpx_tree_next_sibling (s->tree, (crpx_node_id)node)) {
@@ -714,7 +890,8 @@ crpx_likelihood_session_evaluate (crpx_likelihood_session *s, const crpx_substit
     const crpx_likelihood_options *o = options ? options : &defaults;
     size_t patterns = crpx_character_data_patterns (s->data);
     if (crpx_tree_node_count (s->tree) != s->nodes || model->states != s->states ||
-        (o->branch_mode != CRPX_BRANCH_FIXED && o->branch_mode != CRPX_BRANCH_SITEWISE_EXPONENTIAL) ||
+        (o->branch_mode != CRPX_BRANCH_FIXED && o->branch_mode != CRPX_BRANCH_FIXED_LOG &&
+         o->branch_mode != CRPX_BRANCH_SITEWISE_EXPONENTIAL) ||
         (o->edge_values ? o->edge_count != s->nodes : o->edge_count != 0))
       return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
     status = crpx_tree_workspace_refresh (s->traversal, s->tree);
@@ -722,8 +899,13 @@ crpx_likelihood_session_evaluate (crpx_likelihood_session *s, const crpx_substit
     if (status == CRPX_OK) status = reserve_session_bank (s->bank[1], s->nodes, patterns, s->states);
     if (status == CRPX_OK) status = prepare_session_kernels (s, model, o);
     if (status == CRPX_OK) {
-      likelihood_access access = {{s->bank[0], s->bank[1]}, s->selected, s->dirty, s->nodes, s->states, 0,
-                                  s->bank[1]->log_pi,       true,        false};
+      likelihood_access access = {.bank = {s->bank[0], s->bank[1]},
+                                  .selected = s->selected,
+                                  .dirty = s->dirty,
+                                  .nodes = s->nodes,
+                                  .states = s->states,
+                                  .log_pi = s->bank[1]->log_pi,
+                                  .trial = true};
       const crpx_node_id *order = crpx_tree_workspace_postorder (s->traversal);
       const size_t *weights = crpx_character_data_pattern_weights (s->data);
       crpx_node_id root = crpx_tree_root (s->tree);
@@ -745,6 +927,7 @@ crpx_likelihood_session_evaluate (crpx_likelihood_session *s, const crpx_substit
         value = (double)total;
         s->recomputed = 0;
         for (size_t node = 0; node < s->nodes; node++) s->recomputed += s->dirty[node] != 0;
+        s->trial_process = model->process != NULL;
         s->trial_hky = model->hky;
         s->trial_rates = model->rates != NULL;
       }

@@ -5,6 +5,7 @@
 #include "likelihood_kernel_internal.h"
 #include <math.h>
 #include <string.h>
+
 double
 crpx_private_likelihood_log_add (double a, double b)
 {
@@ -13,12 +14,34 @@ crpx_private_likelihood_log_add (double a, double b)
   if (a < b) { double swap = a; a = b; b = swap; }
   return a + log1p (exp (b - a));
 }
-void
+crpx_status
 crpx_private_likelihood_prepare_kernel (const crpx_substitution_model *m, double t, crpx_branch_mode mode,
-                                        crpx_log_kernel *k)
+                                        crpx_log_kernel *k, double *dense)
 {
   /* Canonical unused fields permit content-based, lifetime-safe session comparisons. */
   memset (k, 0, sizeof *k);
+  if (m->process) {
+    k->time = t;
+    k->mode = mode;
+    k->dense = dense;
+    if (!dense) return CRPX_OK;
+    if (mode == CRPX_BRANCH_FIXED_LOG) {
+      /* Max-product traceback needs individual entries even for rare transitions. */
+      double row[CRPX_CTMC_MAX_STATES];
+      for (size_t i = 0; i < m->states; ++i) {
+        for (size_t j = 0; j < m->states; ++j) row[j] = i == j ? 0 : -INFINITY;
+        crpx_status status = crpx_ctmc_apply_log (m->process, t, true, row, dense + i * m->states);
+        if (status) return status;
+      }
+      return CRPX_OK;
+    }
+    size_t count = m->states * m->states;
+    crpx_status status = crpx_ctmc_transition (m->process, t, mode == CRPX_BRANCH_SITEWISE_EXPONENTIAL, dense, count);
+    if (status) return status;
+    for (size_t i = 0; i < count; ++i) dense[i] = log (dense[i]);
+    return CRPX_OK;
+  }
+  if (mode == CRPX_BRANCH_FIXED_LOG) mode = CRPX_BRANCH_FIXED;
   if (m->rates) crpx_private_rates_log_matrix (m, t, mode, k->matrix);
   else if (m->hky) crpx_private_hky_log_matrix (m, t, mode, k->matrix);
   else if (!t || !m->base_decay) {
@@ -36,11 +59,77 @@ crpx_private_likelihood_prepare_kernel (const crpx_substitution_model *m, double
       k->loss = x ? log (-expm1 (-x)) : logx;
     }
   }
+  if (m->hky || m->rates)
+    for (size_t i = 0; i < 16; ++i)
+      if (isnan (k->matrix[i]) || k->matrix[i] == INFINITY) return CRPX_ERROR_OVERFLOW;
+  return CRPX_OK;
 }
-void
+
+/* Factor out a common log scale before applying a sparse generator. An extreme
+   dynamic range needs log sums instead, so tiny but informative inputs survive. */
+static crpx_status
+project_process (const crpx_substitution_model *m, const crpx_log_kernel *k, bool transpose, const double *input,
+                 double *out)
+{
+  size_t n = m->states;
+  const double *matrix = k->dense;
+  if (!matrix) {
+    if (k->mode == CRPX_BRANCH_FIXED_LOG) return crpx_ctmc_apply_log (m->process, k->time, transpose, input, out);
+    double largest = -INFINITY, smallest = INFINITY;
+    for (size_t i = 0; i < n; ++i)
+      if (input[i] != -INFINITY) {
+        if (input[i] > largest) largest = input[i];
+        if (input[i] < smallest) smallest = input[i];
+      }
+    if (largest == -INFINITY || !k->time) {
+      memcpy (out, input, n * sizeof *out);
+      return CRPX_OK;
+    }
+    if (largest - smallest < 600) {
+      for (size_t i = 0; i < n; ++i) out[i] = exp (input[i] - largest);
+      crpx_status s =
+          crpx_ctmc_apply (m->process, k->time, k->mode == CRPX_BRANCH_SITEWISE_EXPONENTIAL, transpose, out, out);
+      if (s) return s;
+      for (size_t i = 0; i < n; ++i) out[i] = log (out[i]) + largest;
+      return CRPX_OK;
+    }
+    /* Split a long log range into bands. Linearity lets us combine their
+       contributions without materialising a potentially very large matrix. */
+    double band[CRPX_CTMC_MAX_STATES], upper = INFINITY;
+    for (size_t i = 0; i < n; ++i) out[i] = -INFINITY;
+    while (isfinite (largest)) {
+      double next = -INFINITY;
+      for (size_t i = 0; i < n; ++i) {
+        band[i] = 0;
+        if (input[i] >= upper) continue;
+        if (input[i] - largest >= -400) band[i] = exp (input[i] - largest);
+        else next = fmax (next, input[i]);
+      }
+      crpx_status s =
+          crpx_ctmc_apply (m->process, k->time, k->mode == CRPX_BRANCH_SITEWISE_EXPONENTIAL, transpose, band, band);
+      if (s) return s;
+      for (size_t i = 0; i < n; ++i)
+        if (band[i] > 0) out[i] = crpx_private_likelihood_log_add (out[i], largest + log (band[i]));
+      upper = nextafter (next, INFINITY);
+      largest = next;
+    }
+    return CRPX_OK;
+  }
+  for (size_t i = 0; i < n; ++i) {
+    double v = -INFINITY;
+    for (size_t j = 0; j < n; ++j)
+      if (input[j] != -INFINITY)
+        v = crpx_private_likelihood_log_add (v, input[j] + matrix[transpose ? j * n + i : i * n + j]);
+    out[i] = v;
+  }
+  return CRPX_OK;
+}
+
+crpx_status
 crpx_private_likelihood_project (const crpx_substitution_model *m, const crpx_log_kernel *k, const double *child,
                                  const double *log_pi, double *out)
 {
+  if (m->process) return project_process (m, k, false, child, out);
   if (m->hky || m->rates) {
     for (size_t i = 0; i < 4; ++i) {
       double value = -INFINITY;
@@ -49,26 +138,30 @@ crpx_private_likelihood_project (const crpx_substitution_model *m, const crpx_lo
     }
   } else {
     double value = -INFINITY;
-    for (size_t j = 0; j < m->states; ++j) value = crpx_private_likelihood_log_add (value, log_pi[j] + child[j]);
+    for (size_t j = 0; j < m->states; ++j)
+      value = crpx_private_likelihood_log_add (value, (log_pi ? log_pi[j] : log (m->pi[j])) + child[j]);
     for (size_t i = 0; i < m->states; ++i)
       out[i] = crpx_private_likelihood_log_add (k->loss + value, k->factor + child[i]);
   }
+  return CRPX_OK;
 }
-void
+crpx_status
 crpx_private_likelihood_project_transpose (const crpx_substitution_model *m, const crpx_log_kernel *k,
                                            const double *parent, const double *log_pi, double *scratch, double *out)
 {
+  if (m->process) return project_process (m, k, true, parent, out);
   if (m->rates) {
     for (size_t child = 0; child < 4; child++) {
       out[child] = -INFINITY;
       for (size_t state = 0; state < 4; state++)
         out[child] = crpx_private_likelihood_log_add (out[child], parent[state] + k->matrix[state * 4 + child]);
     }
-    return;
+    return CRPX_OK;
   }
-  for (size_t i = 0; i < m->states; ++i) scratch[i] = parent[i] - log_pi[i];
+  for (size_t i = 0; i < m->states; ++i) scratch[i] = parent[i] - (log_pi ? log_pi[i] : log (m->pi[i]));
   crpx_private_likelihood_project (m, k, scratch, log_pi, out);
-  for (size_t i = 0; i < m->states; ++i) out[i] += log_pi[i];
+  for (size_t i = 0; i < m->states; ++i) out[i] += log_pi ? log_pi[i] : log (m->pi[i]);
+  return CRPX_OK;
 }
 
 /* One transition entry shared by joint reconstruction and conditional sampling. */
@@ -76,6 +169,7 @@ double
 crpx_private_likelihood_log_transition (const crpx_substitution_model *model, const crpx_log_kernel *kernel,
                                         size_t parent, size_t child)
 {
+  if (model->process) return kernel->dense[parent * model->states + child];
   if (model->hky || model->rates) return kernel->matrix[parent * 4 + child];
   double value = kernel->loss + log (model->pi[child]);
   return parent == child ? crpx_private_likelihood_log_add (value, kernel->factor) : value;
@@ -84,11 +178,12 @@ void
 crpx_private_likelihood_project_max (const crpx_substitution_model *model, const crpx_log_kernel *kernel,
                                      const double *child, double *out)
 { /* F81's rank-one off-diagonal part needs only the best two weighted states. */
-  if (model->hky || model->rates) {
-    for (size_t parent = 0; parent < 4; parent++) {
+  if (model->hky || model->rates || model->process) {
+    const double *matrix = model->process ? kernel->dense : kernel->matrix;
+    for (size_t parent = 0; parent < model->states; parent++) {
       out[parent] = -INFINITY;
-      for (size_t state = 0; state < 4; state++) {
-        double value = kernel->matrix[parent * 4 + state] + child[state];
+      for (size_t state = 0; state < model->states; state++) {
+        double value = matrix[parent * model->states + state] + child[state];
         if (value > out[parent]) out[parent] = value;
       }
     }

@@ -7,7 +7,9 @@
 #ifndef CURUPIXA_CONTINUOUS_TRAITS_H
 #define CURUPIXA_CONTINUOUS_TRAITS_H
 #include "tree.h"
-/* These root-mean/PIC interfaces require crpx_tree_is_rooted(tree). Unrooted trees return UNSUPPORTED; choose and report a biological rooting before fitting. Stationary root-independent OU covariance is available through phylogenetic_regression.h. */
+#include "gaussian.h"
+/* Unrooted trees return UNSUPPORTED. Choose and report a biological rooting before fitting.
+   For stationary root-independent OU covariance see phylogenetic_regression.h. */
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -17,33 +19,55 @@ typedef struct crpx_pic_result crpx_pic_result;
 typedef struct {
   bool reconstruct;
 } crpx_brownian_options;
-/* Default fits the root mean and diffusion variance without allocating ancestral arrays or performing the outside- subtree pass.
-   Reconstruction is opt-in. */
+/* The default estimates the root mean and diffusion variance. Set reconstruct=true
+   to request a second pass for marginal ancestral means and variances. */
 void crpx_brownian_options_init (crpx_brownian_options *options);
-/* Explicit tip_nodes[i] -> values[i] mapping. Every tree leaf must occur exactly once; names and internal labels are irrelevant.
-   Missing/nonfinite observations are rejected. Both routines require >=2 tips and complete finite positive non-root edge lengths; the root
-   stem is ignored. Inputs are only borrowed for the duration of the call. Results own their arrays, use original node IDs, and remain valid
-   after destroying the tree. No tree is changed or cached. Construction failures set *out=NULL; independent calls are reentrant. Both
-   algorithms use O(nodes) time and memory, with no dense tip covariance. */
+
+/*! Map tip_nodes[i] to the finite observation values[i]. Each leaf must occur exactly once.
+   This scalar fit and crpx_pic_calculate() require at least two leaves and finite positive
+   non-root lengths. The root stem is ignored. Both use O(nodes) time and space, borrow
+   read-only inputs and set *out=NULL on failure. Each result owns its arrays indexed by
+   original node ID or contrast order and survives tree destruction.
+
+   Fit the root mean freely and estimate sigma2 as the residual quadratic form divided
+   by tip count. Constant data give a boundary estimate and return INVALID_ARGUMENT.
+   The score is the natural log density of observed tips at the fitted parameters.
+   Reconstruction integrates the root state under a flat prior, conditioning on the tree
+   and fitted sigma2. Unary nodes and polytomies are supported. Diffusion has units of
+   trait^2 per unit branch length and marginal variances have units of trait^2. */
 crpx_status crpx_brownian_fit (const crpx_tree *tree, const crpx_node_id *tip_nodes, const double *values, size_t count,
                                const crpx_brownian_options *options, crpx_brownian_result **out);
-/* Brownian ML: root mean fitted freely, sigma2 = residual quadratic form / tips. Constant data have a boundary estimate and return
-   INVALID_ARGUMENT. Optional ancestral marginals use a flat prior on the root state and plug-in sigma2: the root state is integrated rather
-   than fixed at root_mean. Diffusion rate and tree uncertainty are excluded. Polytomies and unary nodes are supported. sigma2 has trait^2 /
-   branch-length units; variances have trait^2 units. The likelihood is the Gaussian density of observed tips at fitted parameters. */
 void crpx_brownian_result_free (crpx_brownian_result *result);
 size_t crpx_brownian_result_nodes (const crpx_brownian_result *result);
 size_t crpx_brownian_result_tips (const crpx_brownian_result *result);
 double crpx_brownian_result_root_mean (const crpx_brownian_result *result);
 double crpx_brownian_result_sigma2 (const crpx_brownian_result *result);
 double crpx_brownian_result_log_likelihood (const crpx_brownian_result *result);
-/* Borrowed arrays indexed by node ID, valid until result_free; absent in score- only mode (NULL and count=0). NULL scalar results return
+/* Borrowed arrays indexed by node ID, valid until result_free; absent in score-only mode (NULL and count=0). NULL scalar results return
    NAN. */
 const double *crpx_brownian_result_means (const crpx_brownian_result *result, size_t *count);
 const double *crpx_brownian_result_variances (const crpx_brownian_result *result, size_t *count);
 
-/* Standardised phylogenetically independent contrasts on a strictly binary rooted tree. Contrast sign follows first- child minus
-   second-child order. Contrasts use trait / sqrt(branch-length) units. Returned variance is the pre- standardisation evolutionary variance
+/*! Joint Brownian log likelihood for d=diffusion->size continuous traits. Supply the
+   factor from crpx_covariance_new() for a positive-definite diffusion covariance per
+   unit branch length. Complete, finite values[count*d] are row-major in tip_nodes order.
+   As for crpx_brownian_fit(), every leaf occurs once, the tree must be logically rooted
+   with >=2 tips and all non-root lengths positive and finite. Unary nodes and polytomies
+   are valid. A finite fixed_root[d] conditions the score and node marginals on that
+   state. NULL profiles the root for scoring and integrates it under a flat prior for ASR.
+   log_likelihood is required. Optional means[nodes*d] use row-major node ID order.
+   Optional variance_factors[nodes] multiply the original diffusion covariance to give
+   each node's marginal covariance. Inputs are borrowed, outputs caller-owned and
+   disjoint. Errors leave outputs unchanged. INVALID_ARGUMENT covers incomplete
+   observations, UNSUPPORTED unrooted trees, NOT_FOUND absent lengths, OVERFLOW
+   unrepresentable arithmetic and ALLOCATION failed scratch allocation.
+   O(nodes*d + count*d^2) work and O(nodes*d) scratch after covariance preparation. */
+crpx_status crpx_brownian_multivariate (const crpx_tree *tree, const crpx_node_id *tip_nodes, const double *values,
+                                        size_t count, const crpx_covariance *diffusion, const double *fixed_root,
+                                        double *log_likelihood, double *means, double *variance_factors);
+
+/* Standardised phylogenetically independent contrasts on a strictly binary rooted tree. Contrast sign follows first-child minus
+   second-child order. Contrasts use trait / sqrt(branch-length) units. Returned variance is the pre-standardisation evolutionary variance
    (adjusted branch-length units). A nonbinary tree returns UNSUPPORTED; constant observations are permitted. */
 crpx_status crpx_pic_calculate (const crpx_tree *tree, const crpx_node_id *tip_nodes, const double *values,
                                 size_t count, crpx_pic_result **out);

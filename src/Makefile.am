@@ -18,7 +18,7 @@ phylogenetics_headers = $(top_srcdir)/include/curupixa/rooting.h $(top_srcdir)/i
   $(top_srcdir)/include/curupixa/newick_space.h $(top_srcdir)/include/curupixa/splitset_distances.h \
   $(top_srcdir)/include/curupixa/spr_distance.h $(top_srcdir)/include/curupixa/ancestry_index.h \
   $(top_srcdir)/include/curupixa/character_data.h $(top_srcdir)/include/curupixa/character_analysis.h \
-  $(top_srcdir)/include/curupixa/substitution_model.h $(top_srcdir)/include/curupixa/likelihood.h \
+  $(top_srcdir)/include/curupixa/substitution_model.h $(top_srcdir)/include/curupixa/sequence_models.h $(top_srcdir)/include/curupixa/site_models.h $(top_srcdir)/include/curupixa/likelihood.h \
   $(top_srcdir)/include/curupixa/continuous_traits.h $(top_srcdir)/include/curupixa/reconstruction.h \
   $(top_srcdir)/include/curupixa/quartet_distance.h $(top_srcdir)/include/curupixa/tanglegram.h \
   $(top_srcdir)/include/curupixa/dtl.h $(top_srcdir)/include/curupixa/phylogenetics.h \
@@ -29,7 +29,7 @@ phylogenetics_headers = $(top_srcdir)/include/curupixa/rooting.h $(top_srcdir)/i
   $(top_srcdir)/include/curupixa/tip_correspondence.h
 phylogenetics_sources = rooting.c tree.c sequence_io.c dna.c minimum_evolution.c kmerhash.c sequence_hash.c \
   topology_distance.c topology_randomise.c alignment.c nexus_common.c gff3_format.c parsimony.c upgma.c newick_space.c \
-  splitset_distances.c spr_distance.c ancestry_index.c character_data.c character_analysis.c substitution_model.c \
+  splitset_distances.c spr_distance.c ancestry_index.c character_data.c character_analysis.c substitution_model.c sequence_models.c indel_process.c site_models.c \
   likelihood.c likelihood_kernel_internal.c continuous_traits.c reconstruction.c quartet_distance.c tanglegram.c tanglegram_rogues.c dtl.c \
   clock.c particle_weights.c sampling.c tree_comparison.c triplet_distance.c phylogenetic_regression.c \
   trait_association.c stochastic_mapping.c tip_correspondence.c
@@ -46,7 +46,7 @@ noinst_HEADERS = execution_internal.h dna_internal.h priority_queue_internal.h u
 
 otherincludedir = $(includedir)/curupixa
 otherinclude_HEADERS = $(top_srcdir)/include/curupixa/bipartition.h \
-  $(top_srcdir)/include/curupixa/core.h $(top_srcdir)/include/curupixa/status.h $(top_srcdir)/include/curupixa/execution.h \
+  $(top_srcdir)/include/curupixa/core.h $(top_srcdir)/include/curupixa/status.h $(top_srcdir)/include/curupixa/execution.h $(top_srcdir)/include/curupixa/ctmc.h \
   $(top_srcdir)/include/curupixa/numerics.h $(top_srcdir)/include/curupixa/random_stream.h \
   $(top_srcdir)/include/curupixa/svd.h $(top_srcdir)/include/curupixa/gaussian.h \
   $(top_srcdir)/include/curupixa/prob_distribution.h $(top_srcdir)/include/curupixa/empirical_statistics.h \
@@ -67,7 +67,7 @@ otherinclude_HEADERS += $(phylogenetics_headers)
 endif
 
 lib_LTLIBRARIES = libcurupixa_core.la
-libcurupixa_core_la_SOURCES = bipartition.c status.c execution.c numerics_qr.c numerics_svd.c random_stream.c svd.c prob_distribution.c \
+libcurupixa_core_la_SOURCES = bipartition.c status.c execution.c ctmc.c numerics_qr.c numerics_svd.c random_stream.c svd.c prob_distribution.c \
   probability_sampling.c probability_extra.c probability_special_internal.c gaussian.c empirical_statistics.c \
   char_vector.c hashtable.c hll.c rolling_hash.c suffix_tree.c lowlevel_algorithms.c file_compression.c \
   quickselect_quantile.c empirical_frequency.c minimiser_simplex.c quasi_sequence.c distance_matrix.c \

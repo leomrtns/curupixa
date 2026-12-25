@@ -26,6 +26,7 @@
     - Data and models
       - [Sequences, annotations and files](sequences.md)
       - [Discrete character models](characters.md)
+        - [Site mixtures and ascertainment](site-models.md)
       - [Ancestral states and comparative methods](traits.md)
       - [Duplication, transfer and loss](dtl.md)
   - [Gene and species trees](gene_species.md)

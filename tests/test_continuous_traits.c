@@ -69,6 +69,80 @@ depth (const crpx_tree *tree, crpx_node_id node)
   }
   return result;
 }
+/* Diagonal diffusion equals two independent fits. With complete observations
+   correlated diffusion changes the joint density, but preserves the fitted
+   root and all means. Also check the fixed-root case by conditioning the
+   full covariance matrix of every observed trait directly. */
+static void
+multivariate_case (const crpx_tree *tree, const crpx_node_id *nodes, const double *values, size_t tips,
+                   const crpx_brownian_result *first)
+{
+  size_t n = crpx_tree_node_count (tree);
+  assert (n <= 32 && 2 * tips <= 32);
+  double other[32], rows[64], means[64], factors[32], score;
+  for (size_t i = 0; i < tips; ++i) {
+    rows[2 * i] = values[i];
+    rows[2 * i + 1] = other[i] = (double)(i % 3) + 2.5;
+  }
+  crpx_brownian_options options = {.reconstruct = true};
+  crpx_brownian_result *second = NULL;
+  OK (crpx_brownian_fit (tree, nodes, other, tips, &options, &second));
+  double sigma[] = {crpx_brownian_result_sigma2 (first), 0, 0, crpx_brownian_result_sigma2 (second)};
+  crpx_covariance *factor = NULL;
+  OK (crpx_covariance_new (sigma, 2, &factor));
+  OK (crpx_brownian_multivariate (tree, nodes, rows, tips, factor, NULL, &score, means, factors));
+  close_value (score, crpx_brownian_result_log_likelihood (first) + crpx_brownian_result_log_likelihood (second));
+  crpx_covariance_free (factor);
+  const double *m1 = crpx_brownian_result_means (first, NULL), *m2 = crpx_brownian_result_means (second, NULL);
+  const double *v1 = crpx_brownian_result_variances (first, NULL), *v2 = crpx_brownian_result_variances (second, NULL);
+  for (size_t i = 0; i < n; ++i) {
+    close_value (means[2 * i], m1[i]);
+    close_value (means[2 * i + 1], m2[i]);
+    close_value (factors[i] * sigma[0], v1[i]);
+    close_value (factors[i] * sigma[3], v2[i]);
+  }
+  sigma[1] = sigma[2] = -0.6 * sqrt (sigma[0] * sigma[3]);
+  OK (crpx_covariance_new (sigma, 2, &factor));
+  double profiled, fixed[] = {1.5, -2};
+  OK (crpx_brownian_multivariate (tree, nodes, rows, tips, factor, NULL, &profiled, NULL, NULL));
+  size_t p = 2 * tips;
+  long double covariance[1024], inv[1024], logdet;
+  for (size_t i = 0; i < p; ++i)
+    for (size_t j = 0; j < p; ++j)
+      covariance[i * p + j] = depth (tree, common (tree, nodes[i / 2], nodes[j / 2])) * sigma[2 * (i % 2) + j % 2];
+  inverse (covariance, p, inv, &logdet);
+  for (size_t mode = 0; mode < 2; ++mode) {
+    const double fitted[] = {crpx_brownian_result_root_mean (first), crpx_brownian_result_root_mean (second)};
+    const double *root = mode ? fixed : fitted;
+    OK (crpx_brownian_multivariate (tree, nodes, rows, tips, factor, mode ? fixed : NULL, &score, means, factors));
+    long double sse = 0;
+    for (size_t i = 0; i < p; ++i)
+      for (size_t j = 0; j < p; ++j) sse += (rows[i] - root[i % 2]) * inv[i * p + j] * (rows[j] - root[j % 2]);
+    close_value (score, -0.5L * (sse + logdet + p * logl (2 * acosl (-1.0L))));
+    for (crpx_node_id i = 0; i < n; ++i) {
+      if (!mode) {
+        close_value (profiled, score);
+        close_value (means[2 * i], m1[i]);
+        close_value (means[2 * i + 1], m2[i]);
+        continue;
+      }
+      for (size_t trait = 0; trait < 2; ++trait) {
+        long double cross[32], mean = root[trait], var = sigma[3 * trait] * depth (tree, i);
+        for (size_t j = 0; j < p; ++j)
+          cross[j] = depth (tree, common (tree, i, nodes[j / 2])) * sigma[2 * trait + j % 2];
+        for (size_t j = 0; j < p; ++j)
+          for (size_t k = 0; k < p; ++k) {
+            mean += cross[j] * inv[j * p + k] * (rows[k] - root[k % 2]);
+            var -= cross[j] * inv[j * p + k] * cross[k];
+          }
+        close_value (means[2 * i + trait], mean);
+        close_value (factors[i] * sigma[3 * trait], var);
+      }
+    }
+  }
+  crpx_covariance_free (factor);
+  crpx_brownian_result_free (second);
+}
 static void
 dense_case (const char *newick)
 {
@@ -145,6 +219,7 @@ dense_case (const char *newick)
       close_value (variance[node], inv[a * internal + a] * sigma2);
     }
   }
+  multivariate_case (tree, nodes, values, tips, full);
   uint64_t revision = crpx_tree_revision (tree);
   crpx_pic_result *pic = NULL;
   crpx_status status = crpx_pic_calculate (tree, nodes, values, tips, &pic);
@@ -189,10 +264,33 @@ test_pic_and_failures (void)
   OK (crpx_pic_calculate (tree, nodes, values, 3, &pic));
   for (size_t i = 0; i < crpx_pic_result_count (pic); ++i) assert (crpx_pic_result_contrasts (pic)[i] == 0);
   crpx_pic_result_free (pic);
+  /* A supplied diffusion gives constant features a finite density. */
+  const double sigma[] = {1, 0.5, 0.5, 2};
+  double rows[] = {4, 4, 4, 4, 4, 4}, score, saved;
+  crpx_covariance *factor;
+  OK (crpx_covariance_new (sigma, 2, &factor));
+  OK (crpx_brownian_multivariate (tree, nodes, rows, 3, factor, NULL, &score, NULL, NULL));
+  saved = score;
+  assert (isfinite (saved));
+  rows[5] = NAN;
+  assert (crpx_brownian_multivariate (tree, nodes, rows, 3, factor, NULL, &score, NULL, NULL) ==
+          CRPX_ERROR_INVALID_ARGUMENT);
+  rows[5] = 2;
+  assert (crpx_brownian_multivariate (tree, duplicate, rows, 3, factor, NULL, &score, NULL, NULL) ==
+          CRPX_ERROR_INVALID_ARGUMENT);
+  OK (crpx_tree_set_rooted (tree, false));
+  assert (crpx_brownian_multivariate (tree, nodes, rows, 3, factor, NULL, &score, NULL, NULL) ==
+          CRPX_ERROR_UNSUPPORTED);
+  OK (crpx_tree_set_rooted (tree, true));
   OK (crpx_tree_set_branch_length (tree, nodes[0], 0));
+  assert (crpx_brownian_multivariate (tree, nodes, rows, 3, factor, NULL, &score, NULL, NULL) ==
+          CRPX_ERROR_INVALID_ARGUMENT);
   assert (crpx_pic_calculate (tree, nodes, values, 3, &pic) == CRPX_ERROR_INVALID_ARGUMENT && !pic);
   OK (crpx_tree_clear_branch_length (tree, nodes[0]));
   assert (crpx_pic_calculate (tree, nodes, values, 3, &pic) == CRPX_ERROR_NOT_FOUND && !pic);
+  assert (crpx_brownian_multivariate (tree, nodes, rows, 3, factor, NULL, &score, NULL, NULL) == CRPX_ERROR_NOT_FOUND);
+  assert (score == saved);
+  crpx_covariance_free (factor);
   crpx_tree_free (tree);
 }
 int

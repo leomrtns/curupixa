@@ -6,7 +6,7 @@
 #define CURUPIXA_RECONSTRUCTION_H
 #include "likelihood.h"
 #include "sampling.h"
-/* Marginal node-state reconstruction supports logically unrooted trees under the likelihood pulley conditions. Joint ancestral states require an explicitly rooted tree. Unrooted custom parsimony costs must be a symmetric metric; directed or non-metric costs require logical rootedness. */
+/* Marginal node-state reconstruction supports logically unrooted trees under the likelihood pulley conditions. Joint maxima require a rooted tree. Conditional sampling follows marginal rooting rules. Unrooted custom parsimony costs must be a symmetric metric; directed or non-metric costs require logical rootedness. */
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -27,11 +27,18 @@ void crpx_reconstruction_workspace_free (crpx_reconstruction_workspace *workspac
    identical weighted log likelihood. An impossible pattern has no conditional distribution and returns INVALID_ARGUMENT, even if its weight
    is zero. Polytomies are supported. These are marginal probabilities, not a joint MAP assignment or samples. Poisson/F81 passes cost
    O(patterns*nodes*states), HKY has four states. Full output and retained downward partials cost O(patterns*nodes*states); additional
-   worker scratch costs O(nodes*states). Constructors set *out=NULL on failure; earlier owned results remain valid through later calls. */
+   worker scratch costs O(nodes*states). Explicit generators may cache states^2 transitions per edge. Constructors set *out=NULL on failure; earlier owned results remain valid through later calls. */
 crpx_status crpx_likelihood_reconstruct (const crpx_tree *tree, const crpx_character_data *data,
                                          const crpx_substitution_model *model, const crpx_likelihood_options *options,
                                          crpx_reconstruction_workspace *workspace,
                                          crpx_likelihood_reconstruction **out);
+/* As above with one optional model per incoming edge. See crpx_likelihood_evaluate_branches(). */
+crpx_status crpx_likelihood_reconstruct_branches (const crpx_tree *tree, const crpx_character_data *data,
+                                                  const crpx_branch_models *models,
+                                                  const crpx_likelihood_options *options,
+                                                  crpx_reconstruction_workspace *workspace,
+                                                  crpx_likelihood_reconstruction **out);
+
 void crpx_likelihood_reconstruction_free (crpx_likelihood_reconstruction *result);
 size_t crpx_likelihood_reconstruction_nodes (const crpx_likelihood_reconstruction *result);
 size_t crpx_likelihood_reconstruction_patterns (const crpx_likelihood_reconstruction *result);
@@ -41,6 +48,32 @@ double crpx_likelihood_reconstruction_score (const crpx_likelihood_reconstructio
    site_patterns(). */
 const double *crpx_likelihood_reconstruction_probabilities (const crpx_likelihood_reconstruction *result,
                                                             crpx_node_id node, size_t pattern);
+/* Retain both sides of each edge for repeated single-branch length changes. The snapshot
+   copies weights and messages and borrows the immutable models until freed. It needs no
+   tree, data, model array or workspace after construction. Only fixed lengths without root
+   collapse are supported. Every pattern must have positive likelihood at preparation.
+   O(nodes * patterns * states) storage, two tree passes, safe for concurrent reads. */
+typedef struct crpx_likelihood_directions crpx_likelihood_directions;
+typedef struct {
+  double log_likelihood, first_derivative, second_derivative;
+} crpx_branch_score;
+crpx_status crpx_likelihood_directions_new (const crpx_tree *tree, const crpx_character_data *data,
+                                            const crpx_branch_models *models, const crpx_likelihood_options *options,
+                                            crpx_reconstruction_workspace *workspace, crpx_likelihood_directions **out);
+void crpx_likelihood_directions_free (crpx_likelihood_directions *directions);
+/* Borrow normalised nonnegative vectors until free. Each contains one entry per state.
+   exp(log_scale) * parent_side^T P(t) child_side is the unweighted pattern likelihood.
+   The parent side includes the root law. A child ID identifies its incoming edge. */
+crpx_status crpx_likelihood_directions_vectors (const crpx_likelihood_directions *directions, crpx_node_id child,
+                                                size_t pattern, const double **parent_side, const double **child_side,
+                                                double *log_scale);
+/* Weighted log likelihood and its first two derivatives with respect to this edge's
+   length >= 0, keeping all other lengths at preparation values. One transition and
+   two generator products per pattern. An impossible observation or underflow of the
+   scaled likelihood returns NUMERIC. On error the output remains unchanged. */
+crpx_status crpx_likelihood_evaluate_branch_length (const crpx_likelihood_directions *directions, crpx_node_id child,
+                                                    double length, crpx_branch_score *out);
+
 /* Hard-polytomy Sankoff reconstruction, with one coherent optimal assignment (smallest state on exact local ties) and
    all globally admissible node states. UNORDERED is unit change cost, ORDERED is |parent_state-child_state|; both run
    in O(patterns*nodes*states). CUSTOM accepts states^2 finite nonnegative row-major directed costs, zero diagonal, and
@@ -75,11 +108,21 @@ typedef struct {
 /* sample=false returns a joint maximum-probability assignment using max-product pruning. sample=true draws a coherent assignment
    conditional on all observations. Unlike independent draws from marginal ASR, parent-child dependence is retained. uniform/state are used
    only for sampling; options and workspace follow marginal ASR. Outputs own their arrays; assignment[pattern*nodes+node]. No branch
-   histories are sampled here. Pattern logs include tip observation weights and root prior. */
+   histories are sampled here. Pattern logs include tip observation weights and root prior.
+   Max-product with explicit generators caches states^2 transitions per edge. Conditional sampling
+   can compute one row per parent for matrix-free kernels. */
 crpx_status crpx_likelihood_joint_states (const crpx_tree *tree, const crpx_character_data *data,
                                           const crpx_substitution_model *model, const crpx_likelihood_options *options,
                                           bool sample, crpx_uniform_function uniform, void *state,
                                           crpx_reconstruction_workspace *workspace, crpx_joint_reconstruction **out);
+/* Joint traceback under the same branch assignments as marginal reconstruction. */
+crpx_status crpx_likelihood_joint_states_branches (const crpx_tree *tree, const crpx_character_data *data,
+                                                   const crpx_branch_models *models,
+                                                   const crpx_likelihood_options *options, bool sample,
+                                                   crpx_uniform_function uniform, void *state,
+                                                   crpx_reconstruction_workspace *workspace,
+                                                   crpx_joint_reconstruction **out);
+
 void crpx_joint_reconstruction_free (crpx_joint_reconstruction *result);
 #ifdef __cplusplus
 }

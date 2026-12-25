@@ -35,6 +35,12 @@ crpx_status crpx_character_data_from_tip_likelihoods (const char *const *names, 
                                                       bool compact, crpx_character_data **out);
 crpx_status crpx_character_data_from_alignment_dna (const crpx_alignment *alignment, bool compact,
                                                     crpx_character_data **out);
+/* Copy each visible observation vector once per hidden class, preserving the original
+   site-to-pattern map and weights. Joint state = class * visible_states + visible_state.
+   Result owns its storage. Time and space scale as patterns * taxa * joint states. */
+crpx_status crpx_character_data_expand_hidden (const crpx_character_data *visible, size_t classes,
+                                               crpx_character_data **out);
+
 void crpx_character_data_free (crpx_character_data *data);
 /* Optional shared ownership of this immutable object. Each successful retain requires one free; the caller already owns a live reference
    when retaining. Prepared likelihood bindings use this to avoid copying observations. */

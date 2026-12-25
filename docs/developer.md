@@ -40,14 +40,14 @@ These distances assume a specified correspondence. Finding the correspondence th
 
 | Functions or headers | Component | Shared dependencies |
 | --- | --- | --- |
-| `numerics.h`, `quasi_sequence.h`, `random_stream.h` | Core | Dense numerical methods and caller-owned streams. |
+| `numerics.h`, `ctmc.h`, `quasi_sequence.h`, `random_stream.h` | Core | Dense numerical methods, finite Markov chains and caller-owned streams. |
 | `hashtable.h`, `global/hash_functions_generators.h`, `file_compression.h` | Core | Byte keys, integer mixers and streams with optional codecs. |
 | `distance_matrix.h`, `assignment.h`, `graph.h`, `dendrogram.h` | Core | Packed distances, explicit costs and numbered observations. |
 | [`diversity.h`](diversity.md), `neighbours.h` | Core | Distance callbacks, bit sets, similarity matrices, feature rows, positive semidefinite kernels and worker-owned random streams. |
 | `global/global_variable.h`, `index_arrangement.h`, `quasi_random.h` | Runtime | Logging, generators and iterators with a context. |
 | `tree.h`, `ancestry_index.h`, `topology_randomise.h`, `newick_space.h` | General phylogenetics | Status codes; topology workspaces and numerical primitives where needed. |
 | `topology_distance.h`, `splitset_distances.h`, `spr_distance.h`, `quartet_distance.h`, `triplet_distance.h`, `tree_comparison.h`, `tanglegram.h`, `taxon_scores.h` | General phylogenetics | Tree connectivity, split/bit operations, assignment or ancestry primitives. |
-| `alignment.h`, `character_data.h`, `substitution_model.h`, `likelihood.h`, `character_analysis.h` | General phylogenetics | Data storage, mappings from observations to tips and caller-owned numerical workspaces. |
+| `alignment.h`, `character_data.h`, `substitution_model.h`, `sequence_models.h`, `site_models.h`, `likelihood.h`, `character_analysis.h` | General phylogenetics | Data storage, mappings from observations to tips and caller-owned numerical workspaces. |
 | `continuous_traits.h`, `reconstruction.h`, `parsimony.h` | General phylogenetics | Trees and the existing trait or discrete-state calculations. |
 | `gaussian.h` (core), `phylogenetic_regression.h`, `trait_association.h` (phylogenetics) | Core or general phylogenetics as indicated | Covariance factors and Gaussian messages; tree preparation is separate from regression. |
 | `sampling.h`, `stochastic_mapping.h` | General phylogenetics | Explicit random callbacks, tree builders and existing substitution generators. |
@@ -231,7 +231,7 @@ Read-only objects can be shared where the corresponding header permits it. Tree/
 | `hashtable.h` | `hashtable.h` | Owned byte/string-key maps with deterministic explicit seeds and `uint64_t` values. General byte keys replace specialised legacy string/bipartition wrappers. |
 | `hll.h` | `hll.h` | Owned HyperLogLog sketches, insertion, estimate, reset and compatible merges. Inputs must use a consistent hash/seed policy. |
 | `kmerhash.h` | `kmerhash.h` | Explicit canonical DNA k-mer iteration for k=1..32, with positions, forward/reverse encodings and seeded hashes. Legacy multi-hash parameter structs and heuristic comparison helpers are not implemented. |
-| `likelihood.h` | `likelihood.h`, `substitution_model.h`, `character_analysis.h` | Fixed distinct edge lengths and reference-style sitewise exponential integration; Poisson/F81 arbitrary states, HKY and GTR DNA models, paired binary traits and supplied four-state generators; log-space pruning, pattern scores and downward partials. Full shared-edge alignment integration, site-rate mixtures and optional libPLL remain separate extensions. |
+| `likelihood.h` | `likelihood.h`, `substitution_model.h`, `character_analysis.h`, `site_models.h` | Fixed edge lengths, sitewise exponential integration, arbitrary generators through 512 states, branch models, site mixtures and ascertainment. The [character guide](characters.md) describes the analytic models, pruning, derivatives and partials. |
 | `lowlevel.h` | `global/lowlevel.h`, `lowlevel_algorithms.h`, `status.h` | Recoverable allocation/logging/context handling, checked rectangular minimum-cost assignment, edit distance and string helpers, plus the object status API. Logging configuration is separate from object result status. |
 | `newick_space.h` | `newick_space.h`, `tree.h` | Owned weighted tree collections, multi-Newick append, file read/write, cloning and rooted/unrooted topological compaction. Streaming Newick and common NEXUS TREES/TRANSLATE/TREE/UTREE input are supported, including nested comments and quoted labels. |
 | `nexus_common.h` | `nexus_common.h`, `alignment.h`, `tree.h` | Nested comment/quote handling, the documented alignment NEXUS subset and iterative Newick parsing. Unrelated low-level parser entry points are consolidated. |
@@ -398,7 +398,9 @@ Consider a tree description function for bindings that need a common report of r
 
 ### Outstanding algorithms and scale limits
 
-For likelihood, assess site-rate mixtures, derivatives, shared-edge integration across sites and a possible [libPLL backend](https://github.com/xflouris/libpll-2) against the current analytic and four-state paths. Other candidates include multivariate trait diffusion and additional documented Sobol dimensions.
+For likelihood, assess shared-edge integration across sites, branch derivatives for mixture models and a possible [libPLL backend](https://github.com/xflouris/libpll-2). Consider multivariate diffusion with incomplete observations and additional documented Sobol dimensions.
+
+Compare optional approximations for closely related samples with the full likelihood, especially when repeated changes affect ancestral states. MAPLE (De Maio et al., 2023, *Maximum-likelihood pandemic-scale phylogenetics*) exploits sparse differences from a reference. Benchmark accuracy as divergence increases before exposing any automatic choice. For indels, compare linked gap blocks with the [Poisson indel process](sequences.md#poisson-indel-process) and assess sequence-length-dependent insertion models such as TKF91. Keep alignment search in the client.
 
 Compare [distance and agreement rankings](taxon-scores.md) and [tanglegram rankings](tanglegrams.md#ranking-a-tree-sample) with changes in consensus information after pruning. Assess sensitivity to tied orders, reference choice and missing species. Investigate joint objectives for diversity and stability across several trees, and faster classification of ties at fixed subset size.
 

@@ -34,6 +34,8 @@
 #include "character_data.h"
 #include "substitution_model.h"
 #include "likelihood.h"
+#include "site_models.h"
+#include "sequence_models.h"
 #include "likelihood_session.h"
 #include "continuous_traits.h"
 #include "reconstruction.h"

@@ -274,3 +274,41 @@ crpx_character_data_map_tips (const crpx_character_data *data, const crpx_tree *
   free (mapping);
   return CRPX_REPORT_STATUS (status);
 }
+
+crpx_status
+crpx_character_data_expand_hidden (const crpx_character_data *visible, size_t classes, crpx_character_data **out)
+{
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  *out = NULL;
+  if (!visible || !classes) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  size_t taxa = visible->taxa, k = visible->states, p = visible->patterns;
+  if (classes > SIZE_MAX / k / taxa / sizeof (double) || (p && classes > SIZE_MAX / k / taxa / p / sizeof (double)))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  /* Build just the name index, then expand distinct patterns once each. */
+  const char **names = malloc (taxa * sizeof (*names));
+  if (!names) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+  for (size_t i = 0; i < taxa; ++i) names[i] = crpx_character_data_name (visible, i);
+  crpx_character_data *d;
+  crpx_status status = create_data (names, taxa, 0, k * classes, NULL, NULL, false, INPUT_VALUES, &d);
+  free (names);
+  if (status) return status;
+  if (p) {
+    d->values = malloc (p * taxa * classes * k * sizeof (double));
+    d->weights = malloc (p * sizeof (size_t));
+    d->site_patterns = malloc (visible->sites * sizeof (size_t));
+    if (!d->values || !d->weights || !d->site_patterns) {
+      crpx_character_data_free (d);
+      return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+    }
+    for (size_t row = 0; row < p * taxa; ++row)
+      for (size_t c = 0; c < classes; ++c)
+        memcpy (d->values + (row * classes + c) * k, visible->values + row * k, k * sizeof (double));
+    memcpy (d->weights, visible->weights, p * sizeof (size_t));
+    memcpy (d->site_patterns, visible->site_patterns, visible->sites * sizeof (size_t));
+  }
+  d->patterns = p;
+  d->sites = visible->sites;
+  d->total_weight = visible->total_weight;
+  *out = d;
+  return CRPX_OK;
+}

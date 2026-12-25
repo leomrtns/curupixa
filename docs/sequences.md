@@ -10,6 +10,7 @@ Read an alignment for site patterns and distances, an annotation for genomic int
 | [Compare and translate IUPAC DNA](#iupac-comparison-and-translation) | [dna.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/dna.h) | `crpx_dna_compare()`, `crpx_dna_translate()` |
 | [Read FASTA and NEXUS](#alignments) | [alignment.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/alignment.h), [nexus_common.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/nexus_common.h) | `crpx_alignment_read()`, `crpx_alignment_from_text()` |
 | [Calculate DNA distances](#alignments) | [alignment.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/alignment.h) | `crpx_alignment_pairwise_distance()`, `crpx_alignment_distance_matrix()` |
+| [Proteins, codons and gaps](#sequence-models) · [Poisson indels](#poisson-indel-process) | [sequence_models.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/sequence_models.h) | `crpx_substitution_model_protein()`, `crpx_substitution_model_gy94()`, `crpx_alignment_gap_blocks()`, `crpx_poisson_indel_evaluate()` |
 | [Read GFF3 or compressed streams](#gff3-annotations-and-compressed-input) | [gff3_format.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/gff3_format.h), [file_compression.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/file_compression.h) | `crpx_gff3_read()`, `crpx_gff3_query()`, `crpx_file_open()` |
 | [Count k-mers and hash windows](#rolling-sequence-hashes) | [kmerhash.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/kmerhash.h), [rolling_hash.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/rolling_hash.h), [sequence_hash.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/sequence_hash.h) | `crpx_kmer_iterator_new()`, `crpx_rolling_hash_new()`, `crpx_sequence_hash_new()` |
 
@@ -71,6 +72,177 @@ int main(void)
 `crpx_nexus_strip_comments()` removes nested comments from text and preserves newlines, quoted labels and doubled apostrophes. It returns an owned string or a parse offset for unmatched brackets or quotes. Tree readers interpret rooting annotations before discarding comments.
 
 The example retains `first` with `[0,2)`, corresponding to NEXUS's inclusive one-based sites 1–2. Coordinates index original sites even when equal columns share a compact pattern. Names and intervals last until the alignment is freed. Capture preserves sequence data, pattern ordering and DNA ambiguity masks. [NEXUS, Maddison, Swofford and Maddison (1997)](https://doi.org/10.1093/sysbio/46.4.590)
+
+## Sequence models
+
+[sequence_models.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/sequence_models.h) converts equal-length rows into discrete characters for [likelihood and parsimony](characters.md) or [ancestral reconstruction](traits.md). Choose how to interpret one column or group of columns.
+
+| Observation | Constructor | Interpretation |
+| --- | --- | --- |
+| [Amino acid](#protein-matrices) | `crpx_character_data_from_alignment_protein()` | One of 20 residues, with ambiguity |
+| [Codon](#codon-model) | `crpx_character_data_from_alignment_codons()` | One of 61 sense codons per aligned triplet |
+| [Gap or region](#gap-observations) | `crpx_character_data_from_alignment_dna_gap()` or `crpx_character_data_from_gap_blocks()` | A fifth DNA state or a discrete observation per interval |
+| [Insertion and deletion](#poisson-indel-process) | `crpx_poisson_indel_evaluate()` | Probability of the observed alignment, including its length |
+
+For a custom alphabet, use `crpx_character_data_from_alignment_symbols(alignment, states, masks, compact, &data)` with 1–64 states. Index `uint64_t masks[256]` by the uppercase bytes stored in the alignment. Bit $i$ permits state $i$. For example, `masks['R'] = 5` permits states 0 and 2. A zero entry gives `CRPX_ERROR_PARSE` for that symbol and an invalid bit gives `CRPX_ERROR_OUT_OF_RANGE`.
+
+The constructors copy the observations. With `compact=true` identical observations across taxa share a pattern, with one count per original site. For $n$ taxa and $L$ characters, forming masks takes $O(nL)$ time and space. Expanding them into $K$ observation weights per tip and site takes $O(nLK)$ expected time, including optional hashing. Retain the data for repeated evaluations, then call `crpx_character_data_free()`. Free each model with `crpx_substitution_model_free()`. Constructor failures set the output pointer to `NULL`.
+
+### Protein matrices
+
+`crpx_substitution_model_protein(matrix, frequencies, &model)` uses the published stationary frequencies when `frequencies` is `NULL`. To change composition, supply 20 positive weights in `CRPX_PROTEIN_ALPHABET` order, `ARNDCQEGHILKMFPSTWYV`. The same order identifies reconstructed states. B permits D or N, Z permits E or Q, J permits I or L, and X, `?` and `-` permit any residue. Other symbols, including a stop, give `CRPX_ERROR_PARSE`.
+
+The model uses symmetric exchangeabilities $r_{ij}$ with off-diagonal rates $Q_{ij}=c\,r_{ij}\pi_j$. The normalisation $-\sum_i\pi_i Q_{ii}=1$ puts lengths in expected substitutions per residue. For fixed lengths, reversible substitution models support rooted and unrooted trees, including multifurcations. This example obtains the probability of alanine at a specified internal node on a rooted tree.
+
+```c
+#include <curupixa/phylogenetics.h>
+
+crpx_status alanine_probability (double *probability)
+{
+  crpx_tree *tree = NULL;
+  crpx_alignment *a = NULL;
+  crpx_character_data *data = NULL;
+  crpx_substitution_model *model = NULL;
+  crpx_reconstruction_workspace *w = NULL;
+  crpx_likelihood_reconstruction *r = NULL;
+  crpx_status s = crpx_tree_from_newick ("[&R] (A:0.25,B:0.45);", &tree, NULL);
+  if (!s) s = crpx_alignment_from_text (">A\nA\n>B\nR\n", true, &a);
+  if (!s) s = crpx_character_data_from_alignment_protein (a, true, &data);
+  if (!s) s = crpx_substitution_model_protein (CRPX_PROTEIN_LG, NULL, &model);
+  if (!s) s = crpx_reconstruction_workspace_new (&w);
+  if (!s) s = crpx_likelihood_reconstruct (tree, data, model, NULL, w, &r);
+  if (!s) {
+    /* Site zero has one posterior probability per amino acid. Copy A before freeing r. */
+    const double *p = crpx_likelihood_reconstruction_probabilities (r, crpx_tree_root (tree), 0);
+    *probability = p[0];
+  }
+  crpx_likelihood_reconstruction_free (r);
+  crpx_reconstruction_workspace_free (w);
+  crpx_substitution_model_free (model);
+  crpx_character_data_free (data);
+  crpx_alignment_free (a);
+  crpx_tree_free (tree);
+  return s;
+}
+```
+
+| `crpx_protein_matrix` | Estimates and source |
+| --- | --- |
+| `CRPX_PROTEIN_LG` | [Le and Gascuel (2008)](https://doi.org/10.1093/molbev/msn067), general protein families |
+| `CRPX_PROTEIN_WAG` | [Whelan and Goldman (2001)](https://doi.org/10.1093/oxfordjournals.molbev.a003851), multiple protein families |
+| `CRPX_PROTEIN_JTT` | [Jones, Taylor and Thornton (1992)](https://doi.org/10.1093/bioinformatics/8.3.275), accepted point mutations |
+| `CRPX_PROTEIN_DAYHOFF` | Dayhoff, Schwartz and Orcutt (1978), *A model of evolutionary change in proteins*, accepted point mutations |
+| `CRPX_PROTEIN_VT` | Müller and Vingron (2000), *Modeling amino acid replacement*, variable time between protein pairs |
+| `CRPX_PROTEIN_MTREV24` | Adachi and Hasegawa (1996), *Model of amino acid substitution in proteins encoded by mitochondrial DNA*, vertebrate mitochondria |
+| `CRPX_PROTEIN_Q_PFAM`, `CRPX_PROTEIN_Q_PFAM_GB`, `CRPX_PROTEIN_Q_LG` | [Minh et al. (2021)](https://doi.org/10.1093/molbev/msab035), QMaker estimates for general protein datasets |
+| `CRPX_PROTEIN_Q_BIRD`, `CRPX_PROTEIN_Q_INSECT`, `CRPX_PROTEIN_Q_MAMMAL`, `CRPX_PROTEIN_Q_PLANT`, `CRPX_PROTEIN_Q_YEAST` | Minh et al. (2021), QMaker estimates for individual taxonomic groups |
+
+For reproducibility, the numerical estimates use the precision of the [IQ-TREE reference tables](https://github.com/iqtree/iqtree2/blob/a00094e03d1ae984e1497e16738f91514df8c366/model/modelprotein.cpp). For each pair $i<j$ the lower triangle entry at $j(j-1)/2+i$ becomes the upper triangle entry $(i,j)$ in row order. Each table contains 190 exchangeabilities and 20 frequencies. A separate check of the six earlier matrices against [Pyvolve](https://github.com/sjspielman/pyvolve/blob/6145db82049941d559c9d7ba9756525fa6419ea1/src/empirical_matrices.py) after reordering residues and matching the overall WAG scale found absolute differences below $3\times10^{-13}$ for exchangeabilities and $10^{-8}$ for frequencies.
+
+### Codon model
+
+`crpx_character_data_from_alignment_codons()` reads complete triplets from the first column. `crpx_codon_state(i)` returns a borrowed triplet for $i=0,\ldots,60$ in TCAG order under the standard code, skipping TAA, TAG and TGA. Other indices return `NULL`. U denotes T. Each IUPAC ambiguity or `?` expands to compatible sense codons. For example, TGN permits TGT, TGC and TGG. A whole `---` is unknown. A partial gap or triplet permitting only stops gives `CRPX_ERROR_PARSE`. A row length indivisible by three gives `CRPX_ERROR_INVALID_ARGUMENT`.
+
+For `crpx_substitution_model_gy94(kappa, omega, frequencies, &model)` provide positive transition multiplier $\kappa$, non-negative nonsynonymous multiplier $\omega$, and 61 positive codon weights or `NULL` for equal frequencies. Among the 526 directed single-nucleotide changes, the rate is proportional to the target codon frequency multiplied by $\kappa$ for a transition and by $\omega$ for an amino acid change. Both factors can apply. Other instantaneous changes have rate zero. The mean rate is one change per codon. This [Goldman and Yang (1994)](https://doi.org/10.1093/oxfordjournals.molbev.a040153) variant uses a common nonsynonymous multiplier across amino acid pairs. At $\omega=0$, amino acid classes become disconnected. Protein and codon models each require $O(K^2)$ construction time and space.
+
+```c
+#include <curupixa/phylogenetics.h>
+
+crpx_status codon_rates (double *ratio)
+{
+  /* TTT -> TTC is a synonymous transition. TTT -> TTA changes the amino acid. */
+  crpx_substitution_model *m = NULL;
+  double q[61 * 61];
+  crpx_status s = crpx_substitution_model_gy94 (3, 0.25, NULL, &m);
+  if (!s) s = crpx_substitution_model_generator (m, q, 61 * 61);
+  if (!s) *ratio = q[1] / q[2];  /* Equal codon frequencies give 3 / 0.25 = 12. */
+  crpx_substitution_model_free (m);
+  return s;
+}
+```
+
+### Gap observations
+
+For the usual four-state DNA analysis `crpx_character_data_from_alignment_dna()` treats gaps as unknown. To let the model score transitions to and from a gap, use `crpx_character_data_from_alignment_dna_gap()` and a five-state model such as `crpx_substitution_model_poisson(5, &model)`. The states are A, C, G, T and `-`. N and X require a base. A question mark also allows absence. Independent columns can give a long deletion disproportionate influence when a single event accounts for several consecutive gaps.
+
+To treat a region as one observation, supply ordered disjoint `crpx_gap_block` intervals or find them with `crpx_alignment_gap_blocks()`. A block is a maximal stretch in which each column contains a gap in at least `min_taxa` rows. The rows may vary across the block. Boundaries use zero-based original columns, including `start` and excluding `end`. Pass `NULL, 0` to measure the required capacity. A short buffer receives the first intervals, the full count and `CRPX_ERROR_OUT_OF_RANGE`. Detection takes $O(nL)$ time and constant extra space for $n$ rows of length $L$.
+
+`crpx_character_data_from_gap_blocks()` returns one character per block. Select `CRPX_GAP_PRESENT` for any gap (0 or 1), `CRPX_GAP_COLUMNS` for the number of gap columns or `CRPX_GAP_RUNS` for the number of separate stretches of gaps in each row. Terminal gaps count, interval boundaries split runs and a `?` anywhere inside makes the observation unknown. Supply at least two states, with a state count greater than the largest observation. Counts outside the supplied range give `CRPX_ERROR_OUT_OF_RANGE`.
+
+```c
+#include <curupixa/phylogenetics.h>
+
+crpx_status gap_runs (crpx_character_data **out)
+{
+  const char *names[] = {"A", "B"};
+  const char *rows[] = {"--A-T?--", "-C--T--C"};
+  crpx_alignment *a = NULL;
+  crpx_gap_block blocks[2];
+  size_t count;
+  *out = NULL;
+  crpx_status s = crpx_alignment_new (names, rows, 2, false, &a);
+  /* At least one gap per column gives [0,4) and [5,8). */
+  if (!s) s = crpx_alignment_gap_blocks (a, 1, blocks, 2, &count);
+  if (!s) s = crpx_character_data_from_gap_blocks (a, blocks, count, CRPX_GAP_RUNS, 3, true, out);
+  crpx_alignment_free (a);
+  /* The caller owns two characters. Counts by row are (2, ?) and (2, 1). */
+  return s;
+}
+```
+
+These counts describe the observed alignment. Inferring deletion direction or event counts requires additional assumptions. [Simmons and Ochoterena (2000)](https://doi.org/10.1093/sysbio/49.2.369) discuss how gap boundaries affect the interpretation of indels as characters. Selecting intervals from the observed gaps enriches the sample for indels. For a likelihood of prespecified regions, supply those regions directly. Combining gap counts with a fifth state for the same columns can count the same evidence twice.
+
+### Poisson indel process
+
+`crpx_poisson_indel_evaluate()` scores a fixed alignment under the [Poisson indel process of Bouchard-Côté and Jordan (2013)](https://doi.org/10.1073/pnas.1220450110). It integrates over origins and deletions of individual characters. Insertions have a constant rate $\lambda$ per lineage. Each present character disappears at rate $\mu$. Both rates must be positive and finite in the time units of the substitution generator. The mean sequence length at stationarity is $\lambda/\mu$. The [TKF91 process](https://doi.org/10.1007/BF02193625) instead makes the total insertion rate depend on sequence length. Both describe single-character events. For linked gap stretches see [gap observations](#gap-observations).
+
+Use a stationary reversible model on $K$ present states with $K+1$ observation states, reserving the last for absence. In the final column below, unknown observations permit both presence and absence.
+
+| Observations | Substitution model | Known presence, unknown identity | Absence | Unknown |
+| --- | --- | --- | --- | --- |
+| `crpx_character_data_from_alignment_dna_gap()` | 4 bases | N or X | `-` | `?` |
+| `crpx_character_data_from_alignment_protein_gap()` | 20 residues | X | `-` | `?` |
+| `crpx_character_data_from_alignment_codons_gap()` | 61 sense codons | NNN | `---` | `???` |
+
+The codon adapter models the loss or insertion of a whole codon. It rejects partial gaps, and a single question mark within a known codon allows any base at that position. With arbitrary alphabets use `crpx_character_data_from_alignment_symbols()` or [tip likelihoods](characters.md#constructing-data). Every positive-weight column needs at least one tip that rules out absence. This excludes entirely gapped columns and columns containing only gaps and question marks. Enter multiplicities as counts of original columns. A zero weight skips a pattern.
+
+```c
+#include <curupixa/phylogenetics.h>
+
+crpx_status alignment_score (crpx_poisson_indel_result *result)
+{
+  crpx_alignment *a = NULL;
+  crpx_character_data *data = NULL;
+  crpx_substitution_model *model = NULL;
+  crpx_tree *tree = NULL;
+  crpx_poisson_indel_workspace *w = NULL;
+  crpx_status s = crpx_alignment_from_text (">A\nAA-AA\n>B\nCCG-?\n", true, &a);
+  if (!s) s = crpx_character_data_from_alignment_dna_gap (a, true, &data);
+  if (!s) s = crpx_substitution_model_poisson (4, &model);
+  if (!s) s = crpx_tree_from_newick ("[&U] (A:0.25,B:0.45);", &tree, NULL);
+  if (!s) s = crpx_poisson_indel_workspace_new (&w);
+  /* Use one workspace per worker. Vary the rates or tree on subsequent calls. */
+  if (!s) s = crpx_poisson_indel_evaluate (tree, data, model, 3, 2, w, result);
+  crpx_poisson_indel_workspace_free (w);
+  crpx_tree_free (tree);
+  crpx_substitution_model_free (model);
+  crpx_character_data_free (data);
+  crpx_alignment_free (a);
+  return s;
+}
+```
+
+`expected_columns` gives the mean number of visible columns. For the two tips above it is $(3/2)(2-e^{-2(0.25+0.45)})\approx2.6301$. `log_likelihood` is the natural logarithm of the probability of the ordered alignment, including its length. With general tip likelihoods the score incorporates their supplied scale. Impossible patterns give `-INFINITY` on success. Failures leave the result unchanged. Each edge requires a finite non-negative length. The calculation accepts multifurcations. Stationarity and reversibility allow evaluation on either rooted or unrooted trees with the same edge lengths, ignoring a root stem. Other models give `CRPX_ERROR_UNSUPPORTED`.
+
+For an edge of length $t_v$ ending at node $v$, let $s_v=e^{-\mu t_v}$. The expected number of insertions along that edge surviving to $v$ is $a_v=(\lambda/\mu)(1-s_v)$. At the root use $a_r=\lambda/\mu$. Conditional on a character being present at $v$, its probability of reaching at least one tip is $u_v=1-\prod_c(1-s_c u_c)$ over the children $c$, with $u_v=1$ at tips. Thus the expected number of visible columns is $M=\sum_v a_v u_v$.
+
+For each pattern $p$, calculate a partial likelihood $F_v(i)$ conditional on state $i$ being present at node $v$. Write $G_c$ for the product of tip absence weights below child $c$. Each child contributes $s_c\sum_j P_{ij}(t_c)F_c(j)+(1-s_c)G_c$, allowing either survival and substitution or deletion. Multiply these contributions at each internal node. At tips use the observed state weights. For an origin at $v$, all tips outside its subtree must allow absence. Let $H_v$ be the product of those outside absence weights. Summing over possible origins gives the column intensity $I_p=\sum_v a_v H_v\sum_i \pi_i F_v(i)$. With $L$ observed columns and pattern counts $w_p$, the score is
+
+$$
+\log \mathcal L=-M-\log(L!)+\sum_p w_p\log I_p.
+$$
+
+The implementation uses log space and counts compulsory presences to exclude impossible origins. Pruning visits each node once per distinct pattern and makes one substitution projection per edge. The second pass sums origins. For $V$ nodes, scratch occupies $O(VK)$ plus the substitution kernel's own storage. Tests check the two-tip formula, ambiguous tip weights and zero-length edges. For two symbols and three tips, the probabilities of all 26 visible single-column alignments sum to $M e^{-M}$. Moving the root from the trifurcation onto an edge preserves each probability.
 
 ## GFF3 annotations and compressed input
 
@@ -167,7 +339,7 @@ crpx_status count_bases (crpx_file *input, size_t *total)
 
 ## IUPAC comparison and translation
 
-Likelihood and parsimony expand IUPAC sets using `crpx_dna_state_mask()`. N, X, ? and gaps allow all four bases there. Conventional p, JC69 and K2P distances delete ambiguous pairs. Exact k-mer and DNA rolling windows restart after ambiguity. The general polynomial byte hash and split-rotation sequence hash use different recurrences from the historical biomcmc-lib salted rotation. Rebuild stored hashes when changing algorithms.
+Four-state DNA likelihood and parsimony expand IUPAC sets using `crpx_dna_state_mask()`. N, X, ? and gaps allow all four bases there. For explicit absence use [gap observations](#gap-observations). Conventional p, JC69 and K2P distances delete ambiguous pairs. Exact k-mer and DNA rolling windows restart after ambiguity. The general polynomial byte hash and split-rotation sequence hash use different recurrences from the historical biomcmc-lib salted rotation. Rebuild stored hashes when changing algorithms.
 
 `crpx_dna_compare()` counts mismatches and comparable sites in linear time. EXACT compares masks, COMPATIBLE tests disjointness, DELETE_AMBIGUOUS omits multi-base symbols and FRACTIONAL adds $1-|A\cap B|/(|A||B|)$ per site. Thus R against A contributes 1, 0, no observation or 0.5 respectively. Gaps can form a fifth state. A question mark always skips the pair. A score exceeding the bound is partial. For packed unambiguous words use `crpx_dna_packed_distance()` to count differing two-bit pairs in a machine word.
 

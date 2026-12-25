@@ -7,6 +7,7 @@
 | [Least squares and SVD](#linear-algebra) | [numerics.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/numerics.h) | `crpx_lstsq()`, `crpx_svd_array()` |
 | [Non-negative least squares](#non-negative-least-squares) | [numerics.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/numerics.h) | `crpx_nnls()` |
 | [Dense and sparse matrices](#linear-algebra) | [svd.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/svd.h) | `crpx_matrix_from_array()`, `crpx_sparse_matrix_new()`, `crpx_svd_decompose()` |
+| [Finite Markov chains](#finite-markov-chains) | [ctmc.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/ctmc.h) | `crpx_ctmc_new()`, `crpx_ctmc_apply()`, `crpx_ctmc_transition()` |
 | [Gaussian regression and prediction](#covariance-and-regression) | [gaussian.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/gaussian.h) | `crpx_covariance_new()`, `crpx_gaussian_regression()`, `crpx_gaussian_predict()` |
 | [Tails and effect shrinkage](#empirical-statistics) | [empirical_statistics.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/empirical_statistics.h) | `crpx_pareto_tail_fit()`, `crpx_normal_shrinkage()` |
 
@@ -57,6 +58,58 @@ Both solvers first reduce the design by column-pivoted Householder QR. A feasibl
 QR takes $O(mn^2)$ time and $O(mn)$ scratch space. Each active-set update takes $O(n^2)$ time. After $3n^2$ restricted solves without convergence the function returns `CRPX_ERROR_CONVERGENCE`. `CRPX_ERROR_RANK` indicates a numerically dependent design. See [numerics.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/numerics.h) for the numerical tolerances.
 
 - [Lawson and Hanson (1995), *Solving Least Squares Problems*](https://doi.org/10.1137/1.9781611971217), Chapter 23. Active sets and orthogonal transformations for NNLS.
+
+## Finite Markov chains
+
+Use `crpx_ctmc_new()` to prepare a continuous-time Markov chain on $K$ states ($1\le K\le512$). Supply a finite, row-major generator $Q$. Each off-diagonal entry $q_{ij}\ge0$ gives the transition rate from state $i$ to state $j$ per unit time. The diagonal equals the negative sum of outgoing rates. The constructor accepts rounding residuals up to $10^{-12}$ times the row's absolute sum and recomputes the diagonal. Absorbing states, irreversible transitions and disconnected classes are allowed.
+
+```c
+#include <curupixa/core.h>
+
+crpx_status probability_in_state_one (double time, double answer[2])
+{
+  const double q[] = {-2, 2,  1, -1};
+  const double indicator[] = {0, 1};
+  crpx_ctmc *chain = NULL;
+  crpx_status status = crpx_ctmc_new (2, q, &chain);
+  /* At fixed time t, answer[i] is Pr(X(t) = 1 | X(0) = i). */
+  if (status == CRPX_OK)
+    status = crpx_ctmc_apply (chain, time, false, false, indicator, answer);
+  crpx_ctmc_free (chain);
+  return status;
+}
+```
+
+For fixed duration $t$, `crpx_ctmc_apply()` evaluates $P x$ with $P=\exp(tQ)$. Set `transpose=true` for $P^\top x$, for example to advance a column of initial state probabilities. Set `exponential=true` to average transitions over an exponential duration with mean $t$, giving $P=(I-tQ)^{-1}$. Both require finite $t\ge0$ and give the identity at zero. Use `crpx_ctmc_generator_apply()` for $Qx$, including $Q(Px)$ for the fixed-time derivative. These products accept finite signed vectors and permit in-place operation. Use `crpx_ctmc_transition()` for the complete row-major $P$ when many inputs share the same duration.
+
+Preparation copies $Q$ in $O(K^2)$ time and space. Share the result across readers and call `crpx_ctmc_free()` after the last use. `crpx_ctmc_generator()` borrows the retained matrix. `crpx_ctmc_states()` and `crpx_ctmc_nonzeros()` return $K$ and the count $E$ of positive off-diagonal rates. Invalid rates return `CRPX_ERROR_INVALID_ARGUMENT`, excessive dimensions `CRPX_ERROR_OUT_OF_RANGE` and overflow of time times the largest exit rate `CRPX_ERROR_OVERFLOW`. Use results only on success.
+
+### Computation and approximation
+
+Uniformisation writes the fixed-time transition as a weighted sum of powers of $B=I+Q/\nu$, where $\nu=\max_i(-q_{ii})$. The weights are Poisson probabilities with mean $\mu=t\nu$. A zero generator gives the identity. Each vector term takes $O(K+E)$ work and $O(K)$ scratch, using compressed columns for sparse chains. The ordinary product splits long durations into intervals with $\mu\le64$. It tests convergence entry by entry to preserve small probabilities along paths that require many transitions. Very small products can still underflow. For $\mu>2048$ it builds the full matrix. Matrix evaluation scales the mean down to at most one, sums the series and squares back to the requested duration. Each squaring costs $O(K^3)$ and uses $O(K^2)$ scratch.
+
+When very small probabilities matter, `crpx_ctmc_apply_log()` evaluates $\log(Px)$ directly from natural logarithms of nonnegative components of $x$. Pass `-INFINITY` for exact zeros. For a one-way unit-rate chain starting at zero with more than 180 available jumps, the log probability of state 180 at time one is $-1-\log(180!)$. Its exponential underflows in double precision. The log product recovers the finite value in either direction. This fallback accepts fixed durations with $\mu\le2048$, uses $O(K)$ scratch and evaluates at most $K+256$ terms per interval of mean at most 64.
+
+The log product accumulates terms with log-sum-exp. Once every reachable state has appeared, a bound on the Poisson tail controls the error relative to the smallest positive output. A second bound handles exceptionally rare paths. Erasing cycles in a walk of $k$ jumps leaves a simple path of length $l\le K-1$. Its jumps occupy at most $\binom{k}{l}$ possible sets of positions. Each intervening return probability is at most one. Including the Poisson weights, the total contribution relative to that simple path is at most $\mu^{k-l}/(k-l)!$. For the first omitted term $j\ge K$, summing over all simple paths bounds the relative remainder by $\sum_{h\ge j-K+1}\mu^h/h!$. Either bound below machine epsilon suffices in exact arithmetic. Floating-point errors accumulate separately.
+
+For an explicit speed–accuracy trade-off at $\mu\le64$, `crpx_ctmc_apply_truncated()` takes a tolerance from `DBL_EPSILON` inclusive to one exclusive. If the first omitted weight is $w_j$ and $j+1>\mu$, the omitted weight is at most $w_j/(1-\mu/(j+1))$ by the decreasing Poisson ratios. The returned bound times $\|x\|_\infty$ bounds the absolute truncation error in infinity norm. Use the one-norm for both quantities with transposed products. These bounds exclude floating-point rounding. Truncation may give zero for possible events, which can invalidate a log likelihood.
+
+For exponential durations a tridiagonal generator permits linear-time elimination for each vector product. General chains with $K\ge32$ and $\mu\le1$ use geometric weights $\mu^j/(1+\mu)^{j+1}$ in the same vector recurrence. Other cases form the dense inverse by elimination in $O(K^3)$ time. Computing pivots from the remaining rates and row sums avoids subtraction of nearly equal diagonal updates.
+
+### Timing and references
+
+The [benchmark](https://github.com/leomrtns/curupixa/blob/main/benchmarks/ctmc.c) compares complete matrices and single products at $t=0.5$ for 20, 61, 128 and 512 states. At 512 states, moving only to adjacent states at rate 0.5 each, a positive vector took 41 µs at fixed time and 12 µs for exponential durations. A fixed-time indicator vector took 269 µs because distant states require more terms. At tolerance $10^{-6}$ the latter took 13 µs with maximum absolute error $1.7\times10^{-8}$. For a dense chain with off-diagonal rates $1/511$, the positive fixed-time product took 1.13 ms. The log product took 7.43 ms for the adjacent-state indicator and 79.2 ms for the dense positive vector. These calls used no heap allocations after preparation.
+
+[Saved measurements](https://github.com/leomrtns/curupixa/blob/main/benchmarks/ctmc.tsv) give per-call CPU times across five blocks on one AMD EPYC 9V74 core, allocation requests and total requested bytes on warm-up. The log products were timed in a second run on the same machine. Errors compare matrix row sums with one and vector outputs with explicit matrix products. For the log product this comparison exponentiates the result. The [unit tests](https://github.com/leomrtns/curupixa/blob/main/tests/test_ctmc.c) also compare log probabilities directly with Poisson values below the floating-point range. Preparation checks successful construction. Reproduce from the repository root with GCC 14.2 and GNU ld on Linux, choosing an available CPU.
+
+```sh
+gcc -O3 -std=c17 -Iinclude -Iinclude/curupixa benchmarks/ctmc.c src/ctmc.c src/status.c \
+  -lm -Wl,--wrap=malloc,--wrap=calloc -o /tmp/chains
+taskset -c 0 /tmp/chains
+```
+
+- Jensen (1953), *Markoff chains as an aid in the study of Markoff processes*, Skandinavisk Aktuarietidskrift 36, 87–91. Uniformisation of a continuous-time chain.
+- Norris (1997), *Markov Chains*, Cambridge University Press. Continuous-time transition semigroups and exponential holding times.
 
 ## Covariance and regression
 

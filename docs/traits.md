@@ -9,7 +9,7 @@ For ancestral state reconstruction (ASR) start with discrete states or a Brownia
 | [Marginal probabilities](#discrete-ancestral-reconstruction) | [reconstruction.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/reconstruction.h) | `crpx_likelihood_reconstruct()` |
 | [Joint states and histories](#discrete-ancestral-states-and-histories) | [reconstruction.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/reconstruction.h), [stochastic_mapping.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/stochastic_mapping.h) | `crpx_likelihood_joint_states()`, `crpx_substitution_bridge_sample()` |
 | [Optimal parsimony states](#parsimony-reconstruction) | [reconstruction.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/reconstruction.h) | `crpx_parsimony_reconstruct()` |
-| [Brownian fit and PIC](#continuous-traits) | [continuous_traits.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/continuous_traits.h) | `crpx_brownian_fit()`, `crpx_pic_calculate()` |
+| [Brownian fit and PIC](#continuous-traits) | [continuous_traits.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/continuous_traits.h) | `crpx_brownian_fit()`, [`crpx_brownian_multivariate()`](#correlated-continuous-traits), `crpx_pic_calculate()` |
 | [PGLS, OU and prediction](#continuous-traits-and-regression) | [phylogenetic_regression.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/phylogenetic_regression.h), [gaussian.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/gaussian.h) | `crpx_phylogenetic_covariance()`, `crpx_gaussian_regression()` |
 | [Binary association](#bacterial-trait-association) | [trait_association.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/trait_association.h) | `crpx_trait_contrasting_pairs()`, `crpx_trait_d_statistic()` |
 
@@ -53,13 +53,13 @@ The [character-analysis guide](characters.md#likelihood-and-parsimony) describes
 
 `crpx_likelihood_reconstruct()` returns $P(X_v=s\mid\text{all tip observations})$ for every node, state and pattern. It combines downward subtree likelihoods with an upward message containing the root prior and observations outside that subtree. Downward partials alone provide a different conditional quantity at non-root nodes. The supplied root distribution, finite-state model, ambiguity weights, fixed versus sitewise-exponential edges and artificial binary-root collapse have exactly the same interpretation as `crpx_likelihood_evaluate()`. Root stems remain excluded. The function ignores the retention flag because reconstruction requires downward partials.
 
-Poisson, F81 and HKY use detailed balance in the upward pass. Work per node and pattern is linear in the number of states for Poisson and F81. HKY uses a four-state analytic log kernel. For a general four-state generator the upward pass applies the transpose of the transition matrix directly.
+Poisson, F81 and HKY use detailed balance in the upward pass. Work per node and pattern is linear in the number of states for Poisson and F81. HKY uses a four-state analytic log kernel. For an arbitrary generator the upward pass applies the transposed transition. Use `crpx_likelihood_reconstruct_branches()` to specify [different processes on different branches](characters.md#branch-models-and-derivatives). For features evolving at different rates, [site mixtures](site-models.md) average node probabilities over the categories conditional on the observations.
 
-Messages remain in log space, and sibling exclusion counts impossible contributions explicitly rather than subtracting negative infinity. Zero-length edges, unary nodes and arbitrary polytomies are supported. An impossible pattern has no conditional distribution, so reconstruction returns `INVALID_ARGUMENT`, including for a zero-weight pattern. Scoring alone continues to allow impossible data with log likelihood `-INFINITY`.
+The sibling calculation counts impossible contributions explicitly to avoid subtracting negative infinity. For very rare transitions, see [log-domain pruning](characters.md#state-count-and-cost). Zero-length edges, unary nodes and arbitrary polytomies are supported. An impossible pattern has no conditional distribution, so reconstruction returns `INVALID_ARGUMENT`, including for a zero-weight pattern. Scoring alone continues to allow impossible data with log likelihood `-INFINITY`.
 
 The most probable state at each node can yield a jointly suboptimal assignment. For a coherent joint assignment, conditional ancestral draws and branch histories, see [the additional reconstruction interfaces](#discrete-ancestral-states-and-histories).
 
-The result score equals the likelihood scorer's weighted log likelihood. Pattern weights affect that score; they do not change a pattern's conditional node probabilities. Full output and retained likelihood partials require $O(PVK)$ memory, with $O(VK)$ extra worker scratch for $P$ patterns, $V$ nodes and $K$ states. Poisson/F81 passes use $O(PVK)$ time; no dense arbitrary-state transition matrices are allocated. A single-state model and alphabets above 64 states are supported.
+The result score equals the likelihood scorer's weighted log likelihood. Pattern weights affect that score; they do not change a pattern's conditional node probabilities. Full output and retained likelihood partials require $O(PVK)$ memory, with $O(VK)$ extra worker scratch for $P$ patterns, $V$ nodes and $K$ states. Poisson/F81 passes use $O(PVK)$ time. General generators may also use a [transition cache](characters.md#state-count-and-cost). A single-state model and alphabets above 64 states are supported.
 
 ### Parsimony reconstruction
 
@@ -84,7 +84,7 @@ The reconstruction tests enumerate complete state assignments on tiny trees inde
 
 ### Discrete ancestral states and histories
 
-Supply a logically rooted tree for joint reconstruction. `crpx_joint_reconstruction_free()` releases the assignments. For conditional histories create a `crpx_mapping_workspace` with `crpx_mapping_workspace_new()`, release each output with `crpx_branch_history_free()` and release worker storage with `crpx_mapping_workspace_free()`.
+Joint maxima require a logically rooted tree. Conditional draws follow the [marginal rooting rules](characters.md#likelihood-and-reconstruction). Use `crpx_likelihood_joint_states_branches()` to override individual edge models in either calculation. `crpx_joint_reconstruction_free()` releases the assignments. For conditional histories create a `crpx_mapping_workspace` with `crpx_mapping_workspace_new()`, release each output with `crpx_branch_history_free()` and release worker storage with `crpx_mapping_workspace_free()`.
 
 `crpx_likelihood_joint_states()` returns one state per node and pattern. Set `sample=false` for a joint maximum-probability assignment, or `true` for a conditional draw given the observations. A sampled assignment uses the same observation weights and root distribution as the likelihood. Pattern weights describe repeated observations of that pattern; the result contains one assignment per distinct pattern, so call again for independent histories of repeated sites.
 
@@ -96,15 +96,15 @@ The bridge calculation requires a fixed length. If the likelihood integrated out
 
 Likelihood marginal reconstruction in `reconstruction.h` uses the evaluator in `likelihood.h`, including its prepared transition kernels and downward partials. Joint maximum-probability reconstruction uses the same traversal with maximisation in place of summation. Conditional ancestral sampling uses the summed partials and samples states from the root towards the tips. It therefore returns one coherent assignment; independently sampling each marginal would give a different distribution.
 
-Parsimony scoring in `character_analysis.h`, reconstruction in `reconstruction.h` and the integer scoring interface in `parsimony.h` share the private state-cost transformations in `parsimony_internal.h`. Unit costs and ordered costs have linear state transforms; custom costs retain the quadratic transform. The integer interface preserves its exact integer arithmetic. Brownian fitting and binary-trait dispersion share the Gaussian message calculation in `gaussian_internal.h`.
+Parsimony scoring in `character_analysis.h`, reconstruction in `reconstruction.h` and the integer scoring interface in `parsimony.h` share the private state-cost transformations in `parsimony_internal.h`. Unit costs and ordered costs have linear state transforms; custom costs retain the quadratic transform. The integer interface preserves its exact integer arithmetic. Independent contrasts and binary-trait dispersion share the Gaussian message calculation in `gaussian_internal.h`.
 
 ## Continuous traits
 
-`continuous_traits.h` implements Gaussian pruning and independent contrasts from branchtraits. Both take linear time and space in the number of nodes. The result owns its arrays, so the input tree may be freed after the call.
+`continuous_traits.h` extends Gaussian pruning and independent contrasts from branchtraits. For one trait use `crpx_brownian_fit()` to estimate the diffusion rate. For a supplied diffusion covariance use [`crpx_brownian_multivariate()`](#correlated-continuous-traits). At fixed trait count both take linear time and space in the number of nodes. All outputs survive destruction of the tree.
 
 ### Explicit observations and edge requirements
 
-Supply one finite observation for every tip of a logically rooted tree. Pair each `tip_nodes[i]` with `values[i]`. IDs must identify distinct leaves. Duplicate labels are permitted. Every non-root edge must have a finite, strictly positive length because the recursions divide by evolutionary variances. The root stem is ignored.
+Supply one complete, finite observation for every tip of a logically rooted tree with at least two leaves. Pair each `tip_nodes[i]` with `values[i]` for a single trait, or row `i` for several traits. IDs must identify distinct leaves. Duplicate labels are permitted. Every non-root edge must have a finite, strictly positive length because the recursions divide by evolutionary variances. The root stem is ignored.
 
 ```c
 #include <curupixa/phylogenetics.h>
@@ -114,7 +114,7 @@ crpx_status ancestral_means (const crpx_tree *tree, const crpx_node_id *tips,
 {
   crpx_brownian_options options;
   crpx_brownian_options_init (&options);
-  /* Order values by tips. Request the outside pass to recover internal states. */
+  /* Order values by tips. Request the preorder pass to recover internal states. */
   options.reconstruct = true;
   return crpx_brownian_fit (tree, tips, values, n, &options, out);
 }
@@ -128,7 +128,36 @@ Read the node-indexed means with `crpx_brownian_result_means(result, &count)` an
 
 Read the fitted parameters with `crpx_brownian_result_root_mean()` and `crpx_brownian_result_sigma2()`. `crpx_brownian_result_log_likelihood()` gives the maximised log likelihood. The default fit performs a single pass. In this mode ancestral array queries return `NULL` and count zero.
 
-Set `crpx_brownian_options.reconstruct=true` to obtain node marginals conditional on all tip observations. The calculation integrates the root state under a flat prior and conditions on the fitted diffusion variance and supplied tree. The marginal variances have trait-squared units. Tip means equal the observations and tip variances are zero. Gaussian prefix and suffix products exclude each child's contribution in constant work per edge, avoiding subtraction of almost equal precisions. The method handles polytomies and unary vertices.
+Set `crpx_brownian_options.reconstruct=true` to obtain node marginals conditional on all tip observations. The calculation integrates the root state under a flat prior and conditions on the fitted diffusion variance and supplied tree. The marginal variances have trait-squared units. Tip means equal the observations and tip variances are zero. The [conditional Gaussian calculation](#correlated-continuous-traits) handles polytomies and unary vertices.
+
+### Correlated continuous traits
+
+Use `crpx_brownian_multivariate()` to score a supplied, positive-definite diffusion covariance $\Sigma$ for $d$ continuous traits. Along an edge of length $t$ the increment has mean zero and covariance $t\Sigma$. Distinct edges have independent increments. Include the overall diffusion scale in $\Sigma$. Constant columns are valid. Every tip needs all $d$ measurements, treated as exact.
+
+```c
+#include <curupixa/phylogenetics.h>
+
+crpx_status two_traits (const crpx_tree *tree, const crpx_node_id *tips, size_t n,
+                        const double *rows, double *score, double *means, double *factors)
+{
+  /* Each row in tips order holds two observations. Prepare their covariance per unit length. */
+  const double sigma[] = {1, 0.5,  0.5, 2};
+  crpx_covariance *diffusion = NULL;
+  crpx_status status = crpx_covariance_new (sigma, 2, &diffusion);
+  if (status == CRPX_OK)
+    status = crpx_brownian_multivariate (tree, tips, rows, n, diffusion, NULL,
+                                         score, means, factors);
+  /* At node v the second trait has mean means[2*v+1] and variance 2*factors[v]. */
+  crpx_covariance_free (diffusion);
+  return status;
+}
+```
+
+The required score is the natural log density of the observations. Supply `fixed_root[d]` to condition on a known root state. With `NULL` the score uses the maximum-likelihood root, while reconstruction integrates over the root under a flat prior. The caller supplies separate buffers for `means[nodes*d]` and `factors[nodes]`, each optional. For node $i$ the marginal covariance is `factors[i]` times the original $\Sigma$. Passing `NULL` for both omits reconstruction. An unrooted tree returns `CRPX_ERROR_UNSUPPORTED`, missing lengths `CRPX_ERROR_NOT_FOUND` and invalid observations `CRPX_ERROR_INVALID_ARGUMENT`. Errors leave outputs unchanged.
+
+In postorder each subtree contributes a mean vector and covariance $v\Sigma$. Crossing an edge adds its length to $v$. Combining messages with means $x,y$ and factors $a,b$ gives a contrast with covariance $(a+b)\Sigma$, a new mean $(bx+ay)/(a+b)$ and factor $ab/(a+b)$. The score sums the Gaussian log densities of those contrasts and the final root residual. In preorder, given parent state $p$, the child with subtree mean $m$ and factor $v$ across length $t$ has conditional mean $(tm+vp)/(t+v)$ and covariance $tv\Sigma/(t+v)$. Averaging over the parent marginal adds $(v/(t+v))^2$ times its covariance. This uses one visit per edge in each direction, including at polytomies.
+
+Prepare the Cholesky factor once in $O(d^3)$ time with [Core's covariance API](numerics.md#covariance-and-regression). Share it read-only across fits. For $n$ tips and $V$ nodes each evaluation uses $O(Vd+nd^2)$ work and $O(Vd)$ scratch. Only the contrasts and any fixed-root residual need triangular solves. Complete observations and a common diffusion matrix make all reconstructed means independent of correlations in $\Sigma$. Correlations affect the likelihood and the covariance of each reconstructed state.
 
 ### Independent contrasts
 
@@ -138,7 +167,7 @@ Use `crpx_pic_result_count()` as the length of the parallel arrays returned by `
 
 ### Validation
 
-Tests independently construct the dense Brownian tip covariance on small trees to verify ML means, rates and likelihoods. A separate conditional Gaussian precision matrix verifies every ancestral mean and variance. Binary examples also compare the sum of squared contrasts with the independent covariance-based residual sum of squares. Tests cover unary vertices, polytomies, unequal tip depths, negative root stems, exact contrast examples, score-only allocation policy, invalid mappings, missing data, zero/missing lengths and result ownership after tree destruction.
+Tests independently construct the dense Brownian tip covariance on small trees to verify ML means, rates and likelihoods. A separate conditional Gaussian precision matrix verifies every ancestral mean and variance. For two traits, a diagonal diffusion reproduces the sum of scalar likelihoods. With correlated traits the tests check the joint likelihood and fixed-root marginals against direct conditioning of the dense covariance matrix. Binary examples also compare the sum of squared contrasts with the independent covariance-based residual sum of squares. Tests cover unary vertices, polytomies, unequal tip depths, negative root stems, exact contrast examples, score-only allocation policy, invalid mappings, missing data, zero/missing lengths and result ownership after tree destruction.
 
 ### Continuous traits and regression
 
@@ -168,5 +197,7 @@ For the two association scores, pairing uses undirected paths while dispersion a
 ### References
 
 - [Felsenstein (1985)](https://doi.org/10.1086/284325). Independent contrasts.
+- [Clavel, Escarguel and Merceron (2015)](https://doi.org/10.1111/2041-210X.12420). Multivariate models of continuous trait evolution.
+- Freckleton (2012), *Methods in Ecology and Evolution* 3, 940–947. Efficient Gaussian likelihood calculations for comparative analyses.
 - Hansen and Martins (1996), *Evolution* 50, 1404–1417. Stationary Ornstein–Uhlenbeck covariance.
 - [Comparative methods bibliography](references.md#comparative-methods-and-sampling-additions). Binary traits, mixed models and conditioned histories.

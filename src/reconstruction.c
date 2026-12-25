@@ -22,6 +22,14 @@ struct crpx_likelihood_reconstruction {
   size_t nodes, patterns, states;
   double score, *probabilities;
 };
+struct crpx_likelihood_directions {
+  size_t nodes, patterns, states;
+  crpx_node_id root;
+  const crpx_substitution_model **models;
+  size_t *weights;
+  double *parent, *child, *scale;
+};
+
 struct crpx_parsimony_reconstruction {
   size_t nodes, patterns, states;
   double score, *pattern_scores;
@@ -80,13 +88,14 @@ prepare (const crpx_tree *tree, const crpx_character_data *data, crpx_reconstruc
   if (status == CRPX_OK) status = crpx_tree_workspace_refresh (w->traversal, tree);
   return CRPX_REPORT_STATUS (status);
 }
-static void
+static double
 normalise (double *v, size_t k)
 {
   double maximum = -INFINITY;
   for (size_t s = 0; s < k; ++s) if (v[s] > maximum) maximum = v[s];
   if (isfinite (maximum))
     for (size_t s = 0; s < k; ++s) v[s] -= maximum;
+  return maximum;
 }
 static double
 log_sum (const double *v, size_t k)
@@ -127,13 +136,37 @@ crpx_likelihood_reconstruction_probabilities (const crpx_likelihood_reconstructi
   return r && node < r->nodes && pattern < r->patterns ? r->probabilities + (pattern * r->nodes + node) * r->states
                                                        : NULL;
 }
-crpx_status
-crpx_likelihood_reconstruct (const crpx_tree *tree, const crpx_character_data *data, const crpx_substitution_model *m,
-                             const crpx_likelihood_options *options, crpx_reconstruction_workspace *w,
-                             crpx_likelihood_reconstruction **out)
+static crpx_status
+prepare_directions (crpx_likelihood_directions *d, const crpx_tree *tree, const crpx_character_data *data,
+                    const crpx_branch_models *models, size_t n, size_t p, size_t k)
 {
-  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  *out = NULL;
+  d->root = crpx_tree_root (tree);
+  d->nodes = n;
+  d->patterns = p;
+  d->states = k;
+  if (n > SIZE_MAX / sizeof (*d->models) || p > SIZE_MAX / sizeof (*d->weights)) return CRPX_ERROR_OVERFLOW;
+  d->models = malloc (n * sizeof (*d->models));
+  if (!d->models) return CRPX_ERROR_ALLOCATION;
+  for (size_t i = 0; i < n; ++i) d->models[i] = i == d->root ? NULL : crpx_branch_model_at (models, i);
+  if (!p) return CRPX_OK;
+  /* The caller has checked the full product before allocating partials. */
+  d->weights = malloc (p * sizeof (*d->weights));
+  d->parent = malloc (p * n * k * sizeof (double));
+  d->child = malloc (p * n * k * sizeof (double));
+  d->scale = malloc (p * n * sizeof (double));
+  if (!d->weights || !d->parent || !d->child || !d->scale) return CRPX_ERROR_ALLOCATION;
+  memcpy (d->weights, crpx_character_data_pattern_weights (data), p * sizeof (*d->weights));
+  return CRPX_OK;
+}
+
+static crpx_status
+reconstruct (const crpx_tree *tree, const crpx_character_data *data, const crpx_branch_models *models,
+             const crpx_likelihood_options *options, crpx_reconstruction_workspace *w,
+             crpx_likelihood_reconstruction **out, double *component_logs, crpx_likelihood_directions *d)
+{
+  const crpx_substitution_model *m = models ? models->baseline : NULL;
+  if (!out && !d) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (out) *out = NULL;
   if (!tree || !data || !m || !w) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   size_t n = crpx_tree_node_count (tree), k = crpx_substitution_model_states (m),
          p = crpx_character_data_patterns (data);
@@ -150,16 +183,27 @@ crpx_likelihood_reconstruct (const crpx_tree *tree, const crpx_character_data *d
   if (options) o = *options;
   o.retain_partials = true;
   double score;
-  status = crpx_likelihood_evaluate (tree, data, m, &o, w->likelihood, &score);
+  status = crpx_likelihood_evaluate_branches (tree, data, models, &o, w->likelihood, &score);
   if (status != CRPX_OK) goto done;
-  r = calloc (1, sizeof (*r));
-  if (!r) { status = CRPX_ERROR_ALLOCATION; goto done; }
-  r->nodes = n;
-  r->states = k;
-  r->patterns = p;
-  r->score = score;
-  r->probabilities = p ? malloc (p * n * k * sizeof (double)) : NULL;
-  if (p && !r->probabilities) { status = CRPX_ERROR_ALLOCATION; goto done; }
+  if (d) {
+    status = prepare_directions (d, tree, data, models, n, p, k);
+    if (status) goto done;
+  } else {
+    r = calloc (1, sizeof (*r));
+    if (!r) {
+      status = CRPX_ERROR_ALLOCATION;
+      goto done;
+    }
+    r->nodes = n;
+    r->states = k;
+    r->patterns = p;
+    r->score = score;
+    r->probabilities = p ? malloc (p * n * k * sizeof (double)) : NULL;
+    if (p && !r->probabilities) {
+      status = CRPX_ERROR_ALLOCATION;
+      goto done;
+    }
+  }
   double *down = w->buffers, *up = down + n * k, *message = up + n * k, *scratch = message + n * k;
   double *total = scratch + k, *exclude = total + k, *temp = exclude + k, *log_pi = temp + k;
   const double *pi = crpx_substitution_model_frequencies (m);
@@ -169,6 +213,15 @@ crpx_likelihood_reconstruct (const crpx_tree *tree, const crpx_character_data *d
   const crpx_node_id *pre = crpx_tree_workspace_preorder (w->traversal);
   const double *pattern_logs = crpx_likelihood_workspace_pattern_log_likelihoods (w->likelihood, NULL);
   for (size_t pattern = 0; pattern < p; ++pattern) {
+    /* A mixture can assign zero posterior weight to an impossible component. */
+    if (component_logs) {
+      component_logs[pattern] = pattern_logs[pattern];
+      if (pattern_logs[pattern] == -INFINITY) {
+        memset (r->probabilities + pattern * n * k, 0, n * k * sizeof (double));
+        continue;
+      }
+    }
+
     if (!isfinite (pattern_logs[pattern])) { status = CRPX_ERROR_INVALID_ARGUMENT; goto done; }
     for (size_t node = 0; node < n; ++node) {
       const double *partial;
@@ -177,8 +230,12 @@ crpx_likelihood_reconstruct (const crpx_tree *tree, const crpx_character_data *d
       if (status != CRPX_OK) goto done;
       memcpy (down + node * k, partial, k * sizeof (double));
       if (node != root) {
-        crpx_private_likelihood_project (m, kernels + node, partial, log_pi, message + node * k);
-        normalise (message + node * k, k);
+        const crpx_substitution_model *edge = crpx_branch_model_at (models, node);
+        status = crpx_private_likelihood_project (edge, kernels + node, partial, edge == m ? log_pi : NULL,
+                                                  message + node * k);
+        if (status != CRPX_OK) goto done;
+        double maximum = normalise (message + node * k, k);
+        if (d) d->scale[node * p + pattern] = maximum;
       }
     }
     memcpy (up + (size_t)root * k, log_pi, k * sizeof (double));
@@ -199,9 +256,30 @@ crpx_likelihood_reconstruct (const crpx_tree *tree, const crpx_character_data *d
           size_t zeros = w->zeros[s] - (own == -INFINITY);
           exclude[s] = zeros ? -INFINITY : up[(size_t)node * k + s] + total[s] - (isfinite (own) ? own : 0);
         }
-        crpx_private_likelihood_project_transpose (m, kernels + child, exclude, log_pi, temp, up + (size_t)child * k);
+        if (d) {
+          size_t index = (size_t)child * p + pattern;
+          double *left = d->parent + index * k, *right = d->child + index * k;
+          /* The down pass normalises each partial separately. Recover the constant
+             for this cut from the full likelihood at its original branch length. */
+          normalise (exclude, k);
+          for (size_t s = 0; s < k; ++s) {
+            left[s] = exp (exclude[s]);
+            right[s] = exp (down[(size_t)child * k + s]);
+            scratch[s] = exclude[s] + message[(size_t)child * k + s];
+          }
+          d->scale[index] = pattern_logs[pattern] - (d->scale[index] + log_sum (scratch, k));
+          if (!isfinite (d->scale[index])) {
+            status = CRPX_ERROR_NUMERIC;
+            goto done;
+          }
+        }
+        const crpx_substitution_model *edge = crpx_branch_model_at (models, child);
+        status = crpx_private_likelihood_project_transpose (edge, kernels + child, exclude, edge == m ? log_pi : NULL,
+                                                            temp, up + (size_t)child * k);
+        if (status != CRPX_OK) goto done;
         normalise (up + (size_t)child * k, k);
       }
+      if (d) continue;
       for (size_t s = 0; s < k; ++s) scratch[s] = down[(size_t)node * k + s] + up[(size_t)node * k + s];
       double norm = log_sum (scratch, k);
       if (!isfinite (norm)) { status = CRPX_ERROR_INVALID_ARGUMENT; goto done; }
@@ -209,13 +287,35 @@ crpx_likelihood_reconstruct (const crpx_tree *tree, const crpx_character_data *d
       for (size_t s = 0; s < k; ++s) prob[s] = exp (scratch[s] - norm);
     }
   }
-  *out = r;
+  if (out) *out = r;
   r = NULL;
 done:
   crpx_likelihood_reconstruction_free (r);
   crpx_tree_workspace_reset (w->traversal);
   return CRPX_REPORT_STATUS (status);
 }
+crpx_status
+crpx_likelihood_reconstruct_branches (const crpx_tree *tree, const crpx_character_data *data,
+                                      const crpx_branch_models *models, const crpx_likelihood_options *options,
+                                      crpx_reconstruction_workspace *w, crpx_likelihood_reconstruction **out)
+{ return reconstruct (tree, data, models, options, w, out, NULL, NULL); }
+
+crpx_status
+crpx_private_reconstruct_component (const crpx_tree *tree, const crpx_character_data *data,
+                                    const crpx_substitution_model *model, const crpx_likelihood_options *options,
+                                    crpx_reconstruction_workspace *w, crpx_likelihood_reconstruction **out,
+                                    double *component_logs)
+{
+  const crpx_branch_models models = {model, NULL, 0};
+  return reconstruct (tree, data, &models, options, w, out, component_logs, NULL);
+}
+
+crpx_status
+crpx_likelihood_reconstruct (const crpx_tree *tree, const crpx_character_data *data,
+                             const crpx_substitution_model *model, const crpx_likelihood_options *options,
+                             crpx_reconstruction_workspace *w, crpx_likelihood_reconstruction **out)
+{ return crpx_private_reconstruct_component (tree, data, model, options, w, out, NULL); }
+
 void
 crpx_parsimony_reconstruction_free (crpx_parsimony_reconstruction *r)
 {
@@ -389,13 +489,14 @@ crpx_joint_reconstruction_free (crpx_joint_reconstruction *result)
   if (result) { free (result->assignment); free (result->pattern_log_joint); free (result); }
 }
 crpx_status
-crpx_likelihood_joint_states (const crpx_tree *tree, const crpx_character_data *data,
-                              const crpx_substitution_model *model, const crpx_likelihood_options *options, bool sample,
-                              crpx_uniform_function uniform, void *state, crpx_reconstruction_workspace *workspace,
-                              crpx_joint_reconstruction **out)
+crpx_likelihood_joint_states_branches (const crpx_tree *tree, const crpx_character_data *data,
+                                       const crpx_branch_models *models, const crpx_likelihood_options *options,
+                                       bool sample, crpx_uniform_function uniform, void *state,
+                                       crpx_reconstruction_workspace *workspace, crpx_joint_reconstruction **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
+  const crpx_substitution_model *model = models ? models->baseline : NULL;
   if (!tree || !data || !model || !workspace || (sample && !uniform))
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   size_t nodes = crpx_tree_node_count (tree), patterns = crpx_character_data_patterns (data);
@@ -412,8 +513,8 @@ crpx_likelihood_joint_states (const crpx_tree *tree, const crpx_character_data *
   if (options) settings = *options;
   settings.retain_partials = true;
   double score;
-  if (sample) status = crpx_likelihood_evaluate (tree, data, model, &settings, workspace->likelihood, &score);
-  else status = crpx_private_likelihood_evaluate_joint (tree, data, model, &settings, workspace->likelihood, &score);
+  status =
+      crpx_private_likelihood_evaluate_joint (tree, data, models, &settings, workspace->likelihood, sample, &score);
   if (status != CRPX_OK) goto done;
   result = calloc (1, sizeof (*result));
   if (!result) { status = CRPX_ERROR_ALLOCATION; goto done; }
@@ -434,13 +535,21 @@ crpx_likelihood_joint_states (const crpx_tree *tree, const crpx_character_data *
       double scale;
       status = crpx_likelihood_workspace_log_partial (workspace->likelihood, node, pattern, &partial, &scale);
       if (status != CRPX_OK) goto done;
-      for (size_t candidate = 0; candidate < states; candidate++)
-        weights[candidate] =
-            partial[candidate] +
-            (parent == CRPX_NODE_NONE
-                 ? log (frequencies[candidate])
-                 : crpx_private_likelihood_log_transition (model, kernels + node,
-                                                           result->assignment[pattern * nodes + parent], candidate));
+      const crpx_substitution_model *edge = parent == CRPX_NODE_NONE ? NULL : crpx_branch_model_at (models, node);
+      size_t parent_state = edge ? result->assignment[pattern * nodes + parent] : 0;
+      double *row = weights + states;
+      if (!edge) {
+        for (size_t j = 0; j < states; ++j) row[j] = log (frequencies[j]);
+      } else if (edge->process && !kernels[node].dense) {
+        /* A conditional draw uses just one row, obtained as P^T times a point mass. */
+        for (size_t j = 0; j < states; ++j) weights[j] = j == parent_state ? 0 : -INFINITY;
+        status = crpx_private_likelihood_project_transpose (edge, kernels + node, weights, NULL, row + states, row);
+        if (status) goto done;
+      } else {
+        for (size_t j = 0; j < states; ++j)
+          row[j] = crpx_private_likelihood_log_transition (edge, kernels + node, parent_state, j);
+      }
+      for (size_t j = 0; j < states; ++j) weights[j] = partial[j] + row[j];
       size_t selected = 0;
       if (sample) status = crpx_sample_log_weights (weights, states, uniform, state, &selected);
       else {
@@ -450,10 +559,7 @@ crpx_likelihood_joint_states (const crpx_tree *tree, const crpx_character_data *
       }
       if (status != CRPX_OK) goto done;
       result->assignment[pattern * nodes + node] = selected;
-      joint += parent == CRPX_NODE_NONE
-                   ? log (frequencies[selected])
-                   : crpx_private_likelihood_log_transition (model, kernels + node,
-                                                             result->assignment[pattern * nodes + parent], selected);
+      joint += row[selected];
       /* Leaf partials retain the observation weights, including soft observations. */
       if (crpx_tree_first_child (tree, node) == CRPX_NODE_NONE) joint += partial[selected] + scale;
     }
@@ -464,5 +570,135 @@ crpx_likelihood_joint_states (const crpx_tree *tree, const crpx_character_data *
 done:
   crpx_joint_reconstruction_free (result);
   crpx_tree_workspace_reset (workspace->traversal);
+  return CRPX_REPORT_STATUS (status);
+}
+
+crpx_status
+crpx_likelihood_joint_states (const crpx_tree *tree, const crpx_character_data *data,
+                              const crpx_substitution_model *model, const crpx_likelihood_options *options, bool sample,
+                              crpx_uniform_function uniform, void *state, crpx_reconstruction_workspace *workspace,
+                              crpx_joint_reconstruction **out)
+{
+  const crpx_branch_models models = {model, NULL, 0};
+  return crpx_likelihood_joint_states_branches (tree, data, &models, options, sample, uniform, state, workspace, out);
+}
+
+void
+crpx_likelihood_directions_free (crpx_likelihood_directions *d)
+{
+  if (!d) return;
+  free (d->models);
+  free (d->parent);
+  free (d->child);
+  free (d->scale);
+  free (d->weights);
+  free (d);
+}
+
+crpx_status
+crpx_likelihood_directions_new (const crpx_tree *tree, const crpx_character_data *data,
+                                const crpx_branch_models *models, const crpx_likelihood_options *options,
+                                crpx_reconstruction_workspace *w, crpx_likelihood_directions **out)
+{
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  *out = NULL;
+  if (options && (options->branch_mode != CRPX_BRANCH_FIXED || options->collapse_binary_root))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
+  crpx_likelihood_directions *d = calloc (1, sizeof (*d));
+  if (!d) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+  crpx_status status = reconstruct (tree, data, models, options, w, NULL, NULL, d);
+  if (status) crpx_likelihood_directions_free (d);
+  else *out = d;
+  return status;
+}
+
+crpx_status
+crpx_likelihood_directions_vectors (const crpx_likelihood_directions *d, crpx_node_id child, size_t pattern,
+                                    const double **parent_side, const double **child_side, double *log_scale)
+{
+  if (!d || !parent_side || !child_side || !log_scale || child >= d->nodes || child == d->root ||
+      pattern >= d->patterns)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  size_t index = (size_t)child * d->patterns + pattern;
+  *parent_side = d->parent + index * d->states;
+  *child_side = d->child + index * d->states;
+  *log_scale = d->scale[index];
+  return CRPX_OK;
+}
+
+/* Apply Q without materialising a square array for sparse or equal-input models. */
+static crpx_status
+generator_product (const crpx_substitution_model *m, const double *input, double *out)
+{
+  if (m->process) return crpx_ctmc_generator_apply (m->process, input, out);
+  size_t k = m->states;
+  if (m->rates || m->hky) {
+    double q[16];
+    crpx_status status = crpx_substitution_model_generator (m, q, 16);
+    if (status) return status;
+    for (size_t i = 0; i < 4; ++i) {
+      long double value = 0;
+      for (size_t j = 0; j < 4; ++j)
+        if (i != j) value += q[4 * i + j] * ((long double)input[j] - input[i]);
+      out[i] = (double)value;
+    }
+  } else {
+    /* Centre at the most probable state before applying a potentially large decay rate. */
+    size_t mode = 0;
+    for (size_t i = 1; i < k; ++i)
+      if (m->pi[i] > m->pi[mode]) mode = i;
+    long double centre = input[mode], mean = 0, total = 0;
+    for (size_t i = 0; i < k; ++i) {
+      mean += m->pi[i] * (input[i] - centre);
+      total += m->pi[i];
+    }
+    for (size_t i = 0; i < k; ++i) out[i] = (double)(m->base_decay * (mean - total * (input[i] - centre)));
+  }
+  return CRPX_OK;
+}
+
+crpx_status
+crpx_likelihood_evaluate_branch_length (const crpx_likelihood_directions *d, crpx_node_id child, double length,
+                                        crpx_branch_score *out)
+{
+  if (!d || !out || child >= d->nodes || child == d->root || !isfinite (length) || length < 0)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  const crpx_substitution_model *m = d->models[child];
+  size_t k = d->states;
+  if (k > SIZE_MAX / 3 / sizeof (double)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  double local[3 * CRPX_CTMC_MAX_STATES];
+  double *v = k <= CRPX_CTMC_MAX_STATES ? local : malloc (3 * k * sizeof (double));
+  if (!v) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+  double *first = v + k, *second = first + k;
+  long double log_likelihood = 0, gradient = 0, curvature = 0;
+  crpx_status status = CRPX_OK;
+  for (size_t p = 0; p < d->patterns; ++p) {
+    if (!d->weights[p]) continue;
+    size_t index = (size_t)child * d->patterns + p;
+    const double *a = d->parent + index * k, *b = d->child + index * k;
+    /* dP/dt = QP. Contract each derivative before differentiating log(z). */
+    status = crpx_substitution_model_apply (m, length, CRPX_BRANCH_FIXED, b, v, k);
+    if (!status) status = generator_product (m, v, first);
+    if (!status) status = generator_product (m, first, second);
+    if (status) break;
+    long double z = 0, dz = 0, ddz = 0;
+    for (size_t i = 0; i < k; ++i) {
+      z += (long double)a[i] * v[i];
+      dz += (long double)a[i] * first[i];
+      ddz += (long double)a[i] * second[i];
+    }
+    if (!(z > 0)) {
+      status = CRPX_ERROR_NUMERIC;
+      break;
+    }
+    long double slope = dz / z;
+    log_likelihood += d->weights[p] * (d->scale[index] + logl (z));
+    gradient += d->weights[p] * slope;
+    curvature += d->weights[p] * (ddz / z - slope * slope);
+  }
+  if (v != local) free (v);
+  if (!status && (!isfinite ((double)log_likelihood) || !isfinite ((double)gradient) || !isfinite ((double)curvature)))
+    status = CRPX_ERROR_NUMERIC;
+  if (!status) *out = (crpx_branch_score){(double)log_likelihood, (double)gradient, (double)curvature};
   return CRPX_REPORT_STATUS (status);
 }

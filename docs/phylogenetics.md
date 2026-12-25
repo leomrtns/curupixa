@@ -25,9 +25,9 @@ Include [`<curupixa/phylogenetics.h>`](https://github.com/leomrtns/curupixa/blob
 
 | Topic | Methods |
 | --- | --- |
-| [Sequences, annotations and files](sequences.md) | Streaming FASTA and FASTQ, NEXUS, GFF3, CDS extraction, translation, IUPAC comparisons, alignment distances, k-mers, rolling hashes and substring queries |
-| [Discrete character models](characters.md) | Data matrices, substitution models, likelihood, site patterns and parsimony |
-| [Ancestral states and comparative methods](traits.md) | ASR, stochastic mapping, Brownian and OU models, PIC, PGLS, logistic mixed models and trait association |
+| [Sequences, annotations and files](sequences.md) | Streaming FASTA and FASTQ, NEXUS, GFF3, CDS extraction, translation, IUPAC comparisons, alignment distances, protein and codon models, gap blocks, the Poisson indel process, k-mers, rolling hashes and substring queries |
+| [Discrete character models](characters.md) | Nominal and ordered traits, copy counts, hidden classes, branch-specific rates, derivatives, site mixtures, ascertainment and parsimony |
+| [Ancestral states and comparative methods](traits.md) | ASR, stochastic mapping, univariate and multivariate Brownian models, OU, PIC, PGLS, logistic mixed models and trait association |
 | [Duplication, transfer and loss](dtl.md) | Costs, mappings, root search and partition function. [DL and ILS](gene_species.md) also use gene-to-species maps. |
 
 For [assignment, spanning trees and clustering](graphs.md), [files](files.md) or [hash tables and statistics](containers.md) use the Core interfaces included by this header.

@@ -8,7 +8,7 @@ Core works with arrays, byte strings and numbered observations. Its routines use
 
 | Topic | Methods |
 | --- | --- |
-| [Numerics and statistics](numerics.md) | OLS, non-negative least squares, SVD, Gaussian regression, tail estimation and empirical Bayes shrinkage |
+| [Numerics and statistics](numerics.md) | Finite Markov chains, OLS, non-negative least squares, SVD, Gaussian regression, tail estimation and empirical Bayes shrinkage |
 | [Probability and random streams](probability.md) | Densities, tail probabilities, quantiles, simulation and reproducible parallel streams |
 | [Hash tables, containers and statistics](containers.md) | Byte hashes, integer mixers, string vectors, bit sets, HyperLogLog, MinHash, Count-Min, frequency tables, ranks, quantiles, minimisation and quasi-random points |
 
