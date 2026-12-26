@@ -2,6 +2,7 @@
   - [Core](core.md)
     - Numerical methods and data structures
       - [Numerics and statistics](numerics.md)
+      - [Outliers and distribution changes](outliers.md)
       - [Probability and random streams](probability.md)
       - [Hash tables, containers and statistics](containers.md)
     - Execution and files
@@ -9,6 +10,7 @@
       - [Files and byte strings](files.md)
     - Graphs and selection
       - [Graphs, assignment and clustering](graphs.md)
+      - [Assessing partitions](partitions.md)
       - [Choosing subsets](diversity.md)
   - [Runtime](runtime.md)
     - [Context and logging](context.md)

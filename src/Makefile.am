@@ -28,7 +28,7 @@ phylogenetics_headers = $(top_srcdir)/include/curupixa/rooting.h $(top_srcdir)/i
   $(top_srcdir)/include/curupixa/trait_association.h $(top_srcdir)/include/curupixa/stochastic_mapping.h \
   $(top_srcdir)/include/curupixa/tip_correspondence.h
 phylogenetics_sources = rooting.c tree.c sequence_io.c dna.c minimum_evolution.c kmerhash.c sequence_hash.c \
-  topology_distance.c topology_randomise.c alignment.c nexus_common.c gff3_format.c parsimony.c upgma.c newick_space.c \
+  topology_distance.c tree_groups.c topology_randomise.c alignment.c nexus_common.c gff3_format.c parsimony.c upgma.c newick_space.c \
   splitset_distances.c spr_distance.c ancestry_index.c character_data.c character_analysis.c substitution_model.c sequence_models.c indel_process.c site_models.c length_grid.c transition_grid.c \
   likelihood.c likelihood_kernel_internal.c continuous_traits.c reconstruction.c quartet_distance.c tanglegram.c tanglegram_rogues.c dtl.c \
   clock.c particle_weights.c sampling.c tree_comparison.c triplet_distance.c phylogenetic_regression.c \
@@ -58,7 +58,7 @@ otherinclude_HEADERS = $(top_srcdir)/include/curupixa/bipartition.h \
   $(top_srcdir)/include/curupixa/quasi_sequence.h $(top_srcdir)/include/curupixa/distance_matrix.h \
   $(top_srcdir)/include/curupixa/distance_generator.h $(top_srcdir)/include/curupixa/assignment.h \
   $(top_srcdir)/include/curupixa/graph.h $(top_srcdir)/include/curupixa/kmedoids.h \
-  $(top_srcdir)/include/curupixa/hdbscan.h $(top_srcdir)/include/curupixa/clustering_goptics.h \
+  $(top_srcdir)/include/curupixa/hdbscan.h $(top_srcdir)/include/curupixa/outliers.h $(top_srcdir)/include/curupixa/clustering_goptics.h \
   $(top_srcdir)/include/curupixa/neighbours.h $(top_srcdir)/include/curupixa/diversity.h $(top_srcdir)/include/curupixa/partition.h $(top_srcdir)/include/curupixa/sketch.h $(top_srcdir)/include/curupixa/dendrogram.h
 hashincludedir = $(includedir)/curupixa/global
 hashinclude_HEADERS = $(top_srcdir)/include/curupixa/global/hash_functions_generators.h
@@ -71,7 +71,8 @@ libcurupixa_core_la_SOURCES = bipartition.c status.c execution.c ctmc.c numerics
   probability_sampling.c probability_extra.c probability_special_internal.c gaussian.c empirical_statistics.c \
   char_vector.c hashtable.c hll.c rolling_hash.c suffix_tree.c lowlevel_algorithms.c file_compression.c \
   quickselect_quantile.c empirical_frequency.c minimiser_simplex.c quasi_sequence.c distance_matrix.c \
-  distance_generator.c assignment.c graph.c kmedoids.c hdbscan.c clustering_goptics.c neighbours.c diversity.c volume.c partition.c sketch.c dendrogram.c global/hash_bytes.c \
+  distance_generator.c assignment.c graph.c kmedoids.c hdbscan.c clustering_goptics.c neighbours.c neighbour_scores.c \
+  partition_scores.c outliers.c isolation.c diversity.c volume.c partition.c sketch.c dendrogram.c global/hash_bytes.c \
   global/hash_metro.c global/hash_functions_generators.c
 libcurupixa_core_la_LDFLAGS = -version-info 0:0:0 @OPENMP_CFLAGS@
 if BUILD_PHYLOGENETICS

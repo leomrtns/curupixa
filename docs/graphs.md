@@ -9,12 +9,13 @@ Choose the input that represents your observations. For example, use coordinates
 | [Complete missing pairs](#incomplete-distances) | [distance_matrix.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/distance_matrix.h) | `crpx_distance_matrix_complete()` |
 | [Centroids and exemplars](#centroids-and-exemplars) | [partition.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/partition.h) | `crpx_kmeans_run()`, `crpx_kmeans_run_batch()`, `crpx_kmeans_bisect()`, `crpx_affinity_propagation()` |
 | [Nearest neighbours and landmarks](#nearest-neighbours-and-landmarks) | [neighbours.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/neighbours.h) | `crpx_queue_new()`, `crpx_neighbours_scan()`, `crpx_landmark_row()` |
+| [Neighbour scores and prediction](#neighbour-scores-and-prediction) | [neighbours.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/neighbours.h) | `crpx_knn_training_rows()`, `crpx_knn_reference_new()`, `crpx_knn_score()`, `crpx_knn_classify()` |
 | [Minimum-cost pairing](#assignment) · [Ordered subsequences](#ordered-subsequences) | [assignment.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/assignment.h), [lowlevel_algorithms.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/lowlevel_algorithms.h) | `crpx_assignment_jv()`, `crpx_assignment_solve()` |
 | [Cached pair queries](#distance-callbacks) | [distance_generator.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/distance_generator.h) | `crpx_distance_generator_new()`, `crpx_distance_generator_get()` |
 | [Paths and spanning forests](#shortest-paths-and-spanning-forests) | [graph.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/graph.h) | `crpx_graph_new()`, `crpx_dijkstra()`, `crpx_prim()`, `crpx_kruskal()` |
 | [Binary merges and linkage](#binary-merges-and-linkage) | [distance_matrix.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/distance_matrix.h), [dendrogram.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/dendrogram.h) | `crpx_dendrogram_new()`, `crpx_dendrogram_merges()`, `crpx_dendrogram_new_from_mst()` |
 | [Density ordering](#optics) | [clustering_goptics.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/clustering_goptics.h) | `crpx_optics_run()`, `crpx_optics_extract_clusters()` |
-| [Density hierarchy](#hdbscan) | [hdbscan.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/hdbscan.h) | `crpx_hdbscan_run()`, `crpx_hdbscan_from_mst()` |
+| [Density hierarchy](#hdbscan) | [hdbscan.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/hdbscan.h) | `crpx_hdbscan_run()`, `crpx_hdbscan_from_mst()`, `crpx_hdbscan_glosh()` |
 | [Partition around medoids](#k-medoids) | [kmedoids.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/kmedoids.h) | `crpx_kmedoids_run()` |
 
 ## Distance callbacks
@@ -186,6 +187,8 @@ At a positive distance threshold $d$, define density as $\lambda=1/d$. The stabi
 
 Each edge of the condensed hierarchy records the parent cluster, child cluster or point, child size and density. Point IDs run from zero to $n-1$. Cluster IDs start at $n$. Release the result with `crpx_hdbscan_free()`. Zero distances can produce infinite densities and stabilities. Membership strengths remain finite, including for identical observations. Internal density arithmetic uses `long double`. The returned densities and stabilities may overflow to infinity when the corresponding mathematical value exceeds their range.
 
+For an outlier score on every point, including noise, pass the completed hierarchy and a caller-owned array of length $n$ to `crpx_hdbscan_glosh(result, scores)`. The Global-Local Outlier Score from Hierarchies (GLOSH) is $1-\lambda_i/\lambda_{\max}$, where $\lambda_i$ is the density at which point $i$ leaves its last cluster. The maximum includes the cluster's descendants. Thus a point leaving at density 1/8 in a subtree reaching density 1 scores 0.875. Equal densities give zero even when both are infinite. The reverse scan through the condensed edges takes linear time and scratch space and gives the same scores for either flat selection method. See also [other outlier scores](outliers.md).
+
 All equal-weight edges are processed as one split before the minimum-size rule is applied. A point leaving at that split contributes to the parent cluster’s stability. This avoids zero-lifetime clusters and makes results independent of edge ordering at ties. Implementations that process tied merges one at a time can return different boundary labels or membership normalisations, even on otherwise continuous data because mutual-reachability weights repeat core distances. For the hierarchy and stability definitions see [Campello et al. (2015)](https://doi.org/10.1145/2733381).
 
 ## K-medoids
@@ -267,6 +270,75 @@ A landmark is a fixed reference observation. Represent a new observation by its 
 `crpx_landmarks_select()` selects distinct observations from the dataset using a worker’s random stream. Uniform, farthest-first and squared-distance sampling need $O(n)$ scratch and at most $O(nm)$ work. The latter two update nearest distances incrementally. For a fixed starting point, a curve of covering radii or a budget for outliers, see [Choosing subsets](diversity.md#distances).
 
 - [Gonzalez (1985)](https://doi.org/10.1016/0304-3975(85)90224-5) describes farthest-first traversal for metric clustering.
+
+## Neighbour scores and prediction
+
+Use the $k$ nearest neighbours of an observation to estimate how isolated it is, predict a class or estimate a quantitative response. A large distance to neighbour $k$ indicates isolation on the scale of the whole dataset. A large local outlier factor (LOF) indicates a sparse neighbourhood relative to neighbouring observations. These measures can disagree when groups have different densities.
+
+### Training observations and new queries
+
+With `crpx_knn_training_rows()`, each reference observation has a row of neighbours. Its own ID is excluded. With `crpx_knn_query_rows()`, each new query is compared with the full, fixed reference set. A query and a reference can share the same numeric ID because their IDs index separate collections. Supply a [bounded distance callback](#nearest-neighbours-and-landmarks) or use `crpx_matrix_distance()` with a packed matrix for training.
+
+```c
+#include <curupixa/core.h>
+#include <math.h>
+
+static crpx_status line_distance (void *data, size_t i, size_t j, double bound, double *d)
+{
+  const double *x = data;
+  (void)bound;  /* Computing the exact distance here costs one subtraction. */
+  *d = fabs (x[i] - x[j]);
+  return CRPX_OK;
+}
+
+crpx_status local_scores (crpx_knn_scores *training, crpx_knn_scores *query)
+{
+  double x[] = {0, 1, 2, 10, 0};  /* The final position is an independent query. */
+  crpx_neighbour rows[4 * 3], held_out[2];
+  crpx_knn_reference *ref = NULL;
+  crpx_status s = crpx_knn_training_rows (4, 3, line_distance, x, rows);
+  /* Borrow the first two neighbours of each row. Reuse the scan later for k=3. */
+  if (!s) s = crpx_knn_reference_new (4, 3, 2, rows, &ref);
+  if (!s) s = crpx_knn_score (ref, rows + 3 * 3, training);  /* Position 10. */
+  if (!s) s = crpx_knn_query_rows (4, 2, 4, 1, line_distance, x, held_out);
+  if (!s) s = crpx_knn_score (ref, held_out, query);  /* Includes the zero distance. */
+  crpx_knn_reference_free (ref);
+  return s;
+}
+```
+
+The training observation at 10 has distances 8 and 9 and LOF about 4.96. The query at 0 has distances 0 and 1 and LOF 0.875. Inserting the query into the training set could change the other observations' scores.
+
+Allocate $nK$ `crpx_neighbour` entries for $n$ training rows of width $K<n$. Each row contains exactly $K$ distinct reference IDs in increasing order of distance and then ID. This fixed count resolves boundary ties differently from including every observation at the boundary. For $m$ new queries, supply $mk$ entries and the first query ID. Scanning costs $O(n\log(K+1))$ work per training row and $O(K)$ scratch, plus the distance evaluations. A failed scan leaves completed rows available.
+
+`crpx_knn_reference_new(n, stride, k, rows, &ref)` also accepts precomputed training rows. It checks the first $k$ entries of each, including valid IDs, order, finite non-negative distances and absence of repeated IDs or self matches. Check the accuracy of any approximate search separately. Building the reverse lists and local scales costs $O(nk)$ time and space. Keep the rows unchanged until `crpx_knn_reference_free()`. When supplying query rows from another search, ensure that each ID occurs at most once. Query scoring checks bounds and order in a single pass. Concurrent readers may share the reference with separate output arrays and thread-safe callback data.
+
+### Local scales and outlier scores
+
+`crpx_knn_score()` reads $k$ distinct neighbours and returns scores in $O(k)$ time. Fields `nearest`, `kth`, `mean`, `median` and `rms` (root mean square) are in distance units. For a row $i$, write $N_i$ for its neighbours, $r_i$ for `kth` and $R_i$ for `rms`. The following ratios use $0/0=1$ for two identical zero scales and positive divided by zero gives infinity. Check for these cases before averaging scores.
+
+| Field | Calculation and interpretation |
+| --- | --- |
+| `lof` | Compute mean reachability distance $a_i=k^{-1}\sum_{j\in N_i}\max(d_{ij},r_j)$. Average $a_i/a_j$ over $j\in N_i$. Values near one indicate similar local densities. |
+| `simplified_lof`, `radius_ratio` | Use the same mean of ratios, replacing $a$ by the mean raw distance or by the radius $r$, respectively. |
+| `plof` | Probabilistic local outlier factor $R_i/\operatorname{mean}_{j\in N_i} R_j - 1$. A positive value means greater spread. |
+| `dimension` | Local intrinsic dimension $(k-1)/\sum_{j\in N_i}\log(r_i/d_{ij})$ under approximately uniform sampling in a small Euclidean neighbourhood. Returns NaN for $k=1$, any zero distance or all distances equal. |
+
+For a bounded local outlier probability (LoOP) score, call `crpx_knn_loop_score(ref, scores.plof, lambda, &value)`. With $\sigma$ the training root mean square of `plof`, the result is $\max(0,\operatorname{erf}(\mathrm{plof}/(\sqrt{2}\lambda\sigma)))$. A common choice is $\lambda=3$. A zero $\sigma$ gives one for positive scores and zero otherwise. Infinite training scores return `CRPX_ERROR_NUMERIC` here. LoOP requires its own assessment of calibration before interpreting values as probabilities.
+
+For additional geometry, `crpx_knn_geometry()` needs a symmetric distance between reference IDs and $k$ doubles of scratch. The local distance-based outlier factor (LDOF) divides mean query distance by the mean distance between pairs of neighbours. It is undefined (NaN) for $k=1$. During the same $O(k^2)$ calculation, grow a minimum spanning tree from the query. The average chaining distance weights successive edge lengths by $k,k-1,\ldots,1$, divided by the sum of those weights. Ties favour earlier row positions. Compute this distance once for every training row. `crpx_knn_cof()` gives the connectivity-based outlier factor (COF) by dividing a row's chaining distance by the mean chaining distance of its neighbours.
+
+### Directed edges and predictions
+
+`crpx_knn_incoming()` gives a borrowed list of IDs that include a training observation among their neighbours. A small count is the criterion for outlier detection using in-degree number (ODIN). `crpx_knn_connectivity()` counts reciprocal links and computes the influenced outlierness (INFLO) score by averaging $r_i/r_j$ over the union of outgoing and incoming neighbours, including each ID once. For in-degree $h$, this costs $O(h+k\log(h+1)+k)$. `crpx_knn_shared()` counts shared outgoing neighbours of two observations and divides this count $c$ by $2k-c$ for Jaccard similarity. Binary searches of reverse lists take $O(k\log(n+1))$ time.
+
+`crpx_knn_classify()` uses one vote per neighbour. Supply a label for each reference and an output count for each class, numbered from zero. Tied winners favour the lowest label. For class proportions $p_c$ among the neighbours, the entropy $-\sum_{p_c>0}p_c\log p_c$ is in nats. For $C$ classes the work is $O(k+C)$. `crpx_knn_regress()` instead averages the neighbours' finite responses in $O(k)$ time. Both functions accept training or new query rows directly.
+
+- [Breunig et al. (2000)](https://doi.org/10.1145/342009.335388) derive LOF. [Schubert et al. (2014)](https://doi.org/10.1007/s10618-012-0300-z) compare local scale definitions.
+- [Kriegel et al. (2009)](https://doi.org/10.1145/1645953.1646195) describe LoOP. Levina and Bickel (2004), *Maximum likelihood estimation of intrinsic dimension*, derive the local dimension estimate.
+- Zhang, Hutter and Jin (2009), *A new local distance-based outlier detection approach for scattered real-world data*, introduce LDOF. Tang et al. (2002), *Enhancing effectiveness of outlier detections for low density patterns*, introduce COF.
+- Hautamäki, Kärkkäinen and Fränti (2004), *Outlier detection using k-nearest neighbour graph*, describe ODIN. Jin et al. (2006), *Ranking outliers using symmetric neighborhood relationship*, describe INFLO.
+- Jarvis and Patrick (1973) describe clustering by shared neighbours. Cover and Hart (1967) analyse nearest-neighbour classification and Stone (1977) studies nonparametric regression.
 
 ## Centroids and exemplars
 

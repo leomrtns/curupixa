@@ -446,6 +446,12 @@ For species trees, investigate a search over the bipartitions supported by gene 
 
 Compare SetSketch, HyperLogLog and samples of the smallest $k$ hashes for estimating both the number of distinct observations and the similarity of two sets. Review how Tatajuba represents runs of identical bases. Keep sequence alignment in the application.
 
+### Outlier scores and cluster assessment
+
+Compare [local scores](graphs.md#neighbour-scores-and-prediction) with robust covariance estimation by minimum covariance determinant, copula tails and isolation trees using random hyperplanes or pivot distances. Evaluate supervised forests and proximity kernels separately. Investigate label propagation, diffusion coordinates and density-based cluster validity (DBCV). For adjusted mutual information, expose the cost of computing the fixed-margin expectation separately from the observed [partition comparison](partitions.md).
+
+Study how sampling relatives affects [conformal calibration](outliers.md#calibrating-a-score) and how selecting long branches by phylogenetic diversity changes the representation of dense groups. Compare diversity shares with deletion effects and rogue taxon ranks.
+
 ### Context and reporting
 
 Consider a read-only description of a run that records the original seed, generator choice and stream identifiers alongside user settings. `crpx_global_t` already stores the active generator state and logger. The original seed and an application's independent stream assignments currently live with the caller. Keep creation optional for numerical and tree operations.

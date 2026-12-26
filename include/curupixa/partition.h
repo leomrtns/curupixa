@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 /*! \file partition.h
-    \brief Partition numeric observations by centroid or dissimilarities by exemplar. */
+    \brief Cluster observations and measure agreement, separation and dispersion. */
 #ifndef CURUPIXA_PARTITION_H
 #define CURUPIXA_PARTITION_H
 #include "execution.h"
@@ -55,6 +55,82 @@ crpx_status crpx_affinity_propagation (const struct crpx_distance_matrix_struct 
 crpx_status crpx_kmeans_run_batch (const double *x, size_t n, size_t dimensions, size_t k, size_t max_iterations,
                                    uint64_t seed, uint64_t first_id, size_t count, crpx_partition **results,
                                    const crpx_execution_options *options, crpx_status *statuses);
+
+/* Compare two complete label vectors on the same n>=2 observations. Every size_t value is a label,
+   including SIZE_MAX. First = prediction, second = reference for directional measures.
+   Each occupied cell gives the original labels and the sizes of the intersection and both groups. */
+typedef struct {
+  size_t first, second, count, first_size, second_size;
+} crpx_partition_cell;
+
+typedef struct {
+  size_t first_clusters, second_clusters, intersections;
+  uint64_t first_pairs, second_pairs, shared_pairs; /* Unordered distinct pairs grouped together. */
+  double rand_index, adjusted_rand, jaccard, dice, fowlkes_mallows;
+  double wallace_first_to_second, wallace_second_to_first;
+  double adjusted_wallace_first_to_second, adjusted_wallace_second_to_first;
+  double bcubed_precision, bcubed_recall, bcubed_f1; /* Mean over observations, then harmonic mean. */
+  double first_entropy, second_entropy, mutual_information, variation_of_information; /* Natural logs. */
+  double homogeneity, completeness, v_measure; /* V = arithmetic-mean normalised mutual information. */
+} crpx_partition_comparison;
+
+/* Supply cells[n] for reusable scratch and the sparse contingency table, or NULL for temporary
+   storage. On success read cells[0..intersections) in lexicographic order. O(n log n) sorting,
+   O(n) space. Pair counts must fit uint64_t. Undefined pair ratios are NaN. Identical partitions
+   give adjusted Rand and V of one even for constant labels. See docs/partitions.md. */
+crpx_status crpx_partition_compare (const size_t *first, const size_t *second, size_t n,
+                                    crpx_partition_comparison *out, crpx_partition_cell *cells);
+
+/* Maximum overlap under one-to-one relabelling. Labels must cover 0..k-1 on each side.
+   Supply mapping[first_k] for the matched second labels, SIZE_MAX for unmatched rows.
+   *matched counts observations in matched cells. O(n + min(k1,k2)^2 max(k1,k2)) time,
+   O(k1*k2) scratch. Tied assignments can have different mappings. */
+crpx_status crpx_partition_match (const size_t *first, size_t first_k, const size_t *second, size_t second_k,
+                                  size_t n, size_t *mapping, size_t *matched);
+
+/* labels is a row-major runs by n array with arbitrary IDs. Return one minus the weighted
+   proportion of runs grouping each pair together. Weights[runs] must be finite, non-negative
+   with a positive finite sum, or NULL for equal weights. O(runs*n^2) time. Release *out with
+   crpx_distance_matrix_free. Errors leave *out NULL. */
+crpx_status crpx_partition_coassociation_distances (const size_t *labels, size_t runs, size_t n,
+                                                    const double *weights, crpx_distance_matrix_t *out);
+
+/* Silhouette widths use (between-within)/max(between,within), zero for a zero denominator.
+   neighbour indexes the closest competing group, with ties resolved by the smallest index. */
+typedef struct {
+  double within, between, width;
+  size_t neighbour;
+} crpx_silhouette;
+
+/* For a complete n by n dissimilarity matrix, labels[n] must cover 0..k-1, 2<=k<=n.
+   items[n] reports mean distance within the group excluding self, lowest mean distance to
+   another group, width and competing group. Singleton within and width are zero.
+   mean is the optional mean width across observations. O(n^2) time, O(k) scratch. */
+crpx_status crpx_partition_silhouette (const struct crpx_distance_matrix_struct *matrix, const size_t *labels,
+                                       size_t k, crpx_silhouette *items, double *mean);
+
+/* Medoids are k distinct sample IDs, 2<=k<=n. Use the two nearest medoid distances, including
+   self. neighbour indexes the medoids array. Only distances to medoids must be finite.
+   Supply items[n] and optionally the mean width. O(n*k) time and constant scratch. */
+crpx_status crpx_medoid_silhouette (const struct crpx_distance_matrix_struct *matrix, const size_t *medoids,
+                                    size_t k, crpx_silhouette *items, double *mean);
+
+/* Minimum separation divided by maximum within-group diameter. Same inputs as the ordinary
+   silhouette. O(n^2) time, O(k) scratch. Zero diameter gives +infinity or NaN for 0/0. */
+crpx_status crpx_partition_dunn (const struct crpx_distance_matrix_struct *matrix, const size_t *labels,
+                                 size_t k, double *index);
+
+typedef struct {
+  double within_ss, between_ss; /* Sums of squared Euclidean distances. */
+  double calinski_harabasz, davies_bouldin;
+} crpx_centroid_scores;
+
+/* x is n by dimensions, row-major, finite. Labels must cover 0..k-1, 2<=k<n.
+   Recompute centroids from x. Davies-Bouldin uses mean Euclidean distance to the centroid.
+   Zero denominators give +infinity or NaN for 0/0. O((n+k^2)*dimensions) time and
+   O(k*dimensions) scratch. All scoring routines borrow inputs. Discard output on error. */
+crpx_status crpx_partition_centroid_scores (const double *x, size_t n, size_t dimensions,
+                                            const size_t *labels, size_t k, crpx_centroid_scores *out);
 
 #ifdef __cplusplus
 }

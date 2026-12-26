@@ -324,3 +324,33 @@ density_compare (const void *first, const void *second)
   if (a->first != b->first) return a->first < b->first ? -1 : 1;
   return (a->second > b->second) - (a->second < b->second);
 }
+
+crpx_status
+crpx_hdbscan_glosh (const crpx_hdbscan *result, double *scores)
+{
+  if (!result || !result->hierarchy || !scores || result->samples < 2)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  size_t n = result->samples;
+  if (n > SIZE_MAX / sizeof (double)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  double *peak = calloc (n, sizeof (*peak));
+  if (!peak) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+  /* Condensation emits parent links before descendants. Reverse traversal
+     propagates the highest density in each subtree to its parent. */
+  for (size_t i = result->edge_count; i > 0; --i) {
+    crpx_hdbscan_edge e = result->hierarchy[i - 1];
+    if (e.parent < n || e.parent - n >= n || (e.child >= n && e.child - n >= n)) {
+      free (peak);
+      return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
+    }
+    double density = e.child < n ? e.lambda : peak[e.child - n];
+    if (density > peak[e.parent - n]) peak[e.parent - n] = density;
+  }
+  for (size_t i = 0; i < result->edge_count; ++i) {
+    crpx_hdbscan_edge e = result->hierarchy[i];
+    if (e.child >= n) continue;
+    double maximum = peak[e.parent - n];
+    scores[e.child] = e.lambda >= maximum ? 0 : 1 - e.lambda / maximum;
+  }
+  free (peak);
+  return CRPX_OK;
+}

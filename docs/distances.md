@@ -7,6 +7,7 @@ For two trees on the same taxa, choose a distance according to what could differ
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
 | [RF](#rf-distance) · [Path lengths](#path-matrices) | [topology_distance.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/topology_distance.h), [distance_matrix.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/distance_matrix.h) | `crpx_tree_rf_distance()`, `crpx_tree_patristic_matrix()` |
+| [Groups of tips and diversity shares](#groups-of-tips-and-diversity-shares) | `topology_distance.h` | `crpx_tree_group_distance_sums()`, `crpx_tree_silhouette()`, `crpx_tree_tip_diversity_shares()` |
 | [Branch scores, path difference and cophenetic distances](#tree-comparisons) · [Many trees](#one-reference-and-many-trees) | [tree_comparison.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_comparison.h), [tip_correspondence.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tip_correspondence.h) | `crpx_tip_correspondence_new()`, `crpx_tree_comparison_new()` |
 | [Split RF and assignment](#choosing-a-distance) | [bipartition.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/bipartition.h), [splitset_distances.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/splitset_distances.h) | `crpx_splitset_from_tree()`, `crpx_splitset_compare()` |
 | [Approximate dSPR](#greedy-dspr-and-hdist-conventions) · [Many trees](#one-reference-and-many-trees) | [spr_distance.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/spr_distance.h) | `crpx_tree_spr_distance()`, `crpx_spr_compare_packed()` |
@@ -60,6 +61,48 @@ crpx_status first_pair (const crpx_tree *tree, double *distance)
 | --- | --- | --- |
 | [distance_matrix.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/distance_matrix.h) | `crpx_distance_matrix_new()`, `crpx_distance_matrix_set()`, `crpx_distance_matrix_get()`, `crpx_species_distances_add_genes()` | Use non-negative distances, a zero diagonal and `NAN` for missing pairs. When pooling by species, keep means, minima and counts separately. Missing pairs are skipped and the complete map is checked before mutation. `SIZE_MAX` excludes a gene. |
 | [tip_correspondence.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tip_correspondence.h) | `crpx_tip_correspondence_new()`, `crpx_tip_correspondence_free()` | Match the same unique tip names in both trees. Missing tips produce an error. Supply explicit maps for gene copies. |
+
+## Groups of tips and diversity shares
+
+To check whether a proposed classification agrees with a tree, give each tip its group label. A positive silhouette width means that the other members of its group are on average closer than the members of any competing group. A negative width identifies a tip closer on average to another group. For example, compare taxonomic classifications with the tree inferred from a marker. A long branch can also contribute substantial phylogenetic diversity. To quantify that contribution, compute each tip’s share of the total length.
+
+Supply the exact tip count $n$ and arrays in increasing tip node ID, as in `crpx_tree_patristic_matrix()`. Supply every group label from zero to $k-1$. The second argument in all three calls selects the distance. Use `true` for measured lengths or `false` for unit edges even if lengths are present. Measured lengths must be complete and non-negative. An absent length gives `CRPX_ERROR_NOT_FOUND`. In unit mode, count each side of a binary storage root on an unrooted tree as half an edge. Both modes preserve unary paths and multifurcations and exclude the stem above the root.
+
+```c
+#include <curupixa/phylogenetics.h>
+
+crpx_status check_groups (double *mean, double shares[4])
+{
+  crpx_tree *tree = NULL;
+  crpx_status s = crpx_tree_from_newick ("[&U]((A:1,B:1):4,C:1,D:1);", &tree, NULL);
+  /* Increasing tip IDs here give A, B, C, D. Group the two pairs. */
+  const size_t labels[] = {0, 0, 1, 1};
+  crpx_silhouette items[4];
+  if (s == CRPX_OK) s = crpx_tree_silhouette (tree, true, labels, 4, 2, items, mean);
+  /* Every tip has within = 2, between = 6 and width = 2/3. */
+  if (s == CRPX_OK) s = crpx_tree_tip_diversity_shares (tree, true, 4, shares);
+  /* Each tip receives 2 of the 8 length units, including a share of the internal edge. */
+  crpx_tree_free (tree);
+  return s;
+}
+```
+
+All arrays belong to the caller. Read results only after success. To use the sums directly, call `crpx_tree_group_distance_sums(tree, true, labels, n, k, sums)` with $1\leq k\leq n$. Entry `sums[i*k+g]` is the sum of distances from tip $i$ to group $g$. Self contributes zero. Divide by the group size for a mean, subtracting one from the denominator for the tip’s own group.
+
+For $2\leq k\leq n$, `crpx_tree_silhouette()` gives the same quantities as the [matrix calculation in Core](partitions.md). Each `crpx_silhouette` contains the within-group mean $a$ (`within`), the smallest competing mean $b$ (`between`), the competing label (`neighbour`, smallest on ties) and `width` $=(b-a)/\max(a,b)$. A singleton has zero within-group mean and width by convention. Two zero means also give zero width. The optional final output is the arithmetic mean of widths across tips.
+
+Both calculations are exact with $O(kV)$ time and $O(V)$ scratch for $V$ nodes. Process one group at a time. An edge of length $l$ separates $m$ members below from $N-m$ members above, where $N$ is the group size. It adds $l(N-m)$ to the sum for each tip below and $lm$ for each tip above. In postorder collect descendant counts and contributions to tips outside each subtree. In reverse order propagate contributions from ancestors and siblings. Adding sibling contributions from both ends of the list avoids subtracting nearly equal totals across long branches. Only the sums API requires an $n$ by $k$ output array.
+
+### Sharing phylogenetic diversity
+
+Phylogenetic diversity (PD) is the length connecting the selected tips, including paths to the root on a logically rooted tree. The Shapley value of a tip is its expected increase in PD when tips enter in uniformly random order. The values sum to the full PD. Use [individual losses](taxon-scores.md#individual-losses) to measure the effect of deleting one tip from the full tree instead.
+
+`crpx_tree_tip_diversity_shares()` computes the expectation exactly in $O(V)$ time and scratch by the same two passes. On a rooted tree, each edge of length $l$ contributes $l/m$ to each of its $m$ descendant tips. Each has probability $1/m$ of arriving first among those descendants. This allocation is called Fair Proportion. On an unrooted tree, an edge contributes when a tip arrives first on its side and at least one tip has already arrived on the other side. For a tip on a side of size $m$, the contribution is $l(1/m-1/n)$. A single tip has zero unrooted PD.
+
+- Rousseeuw (1987), [Silhouettes](https://doi.org/10.1016/0377-0427(87)90125-7), defines the width and its interpretation.
+- [The 70S resolution study](https://doi.org/10.1093/nargab/lqz016) provides a marker comparison. The [analysis notebook](https://github.com/quadram-institute-bioscience/70S-resolution/blob/eea65e285b42f0505a80900c2604e3cb05d135b6/028.monophyly_scores.ipynb) illustrates silhouette measurements with path lengths and edge counts.
+- Haake, Kashiwada and Su (2008), *The Shapley value of phylogenetic trees*, derive the unrooted split formula.
+- Fuchs and Jin (2015), *Equality of Shapley value and fair proportion index in phylogenetic trees*, establish the rooted identity.
 
 ## Tree comparisons
 

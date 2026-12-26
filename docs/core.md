@@ -9,6 +9,7 @@ Use Core for general calculations on arrays, byte strings and numbered observati
 | Topic | Methods |
 | --- | --- |
 | [Numerics and statistics](numerics.md) | Finite Markov chains, ordinary and non-negative least squares, singular value decomposition, Gaussian regression, tail estimation and empirical Bayes shrinkage |
+| [Outliers and distribution changes](outliers.md) | Robust scales, projections, empirical tails, Mahalanobis distance, principal components, density, isolation forests, conformal calibration, energy and kernel distances |
 | [Probability and random streams](probability.md) | Densities, tail probabilities, quantiles, simulation and reproducible parallel streams |
 | [Hash tables, containers and statistics](containers.md) | Byte hashes, integer mixers, string vectors, bit sets, HyperLogLog, MinHash, Count-Min, frequency tables, ranks, quantiles, minimisation and quasi-random points |
 
@@ -23,7 +24,8 @@ Use Core for general calculations on arrays, byte strings and numbered observati
 
 | Topic | Methods |
 | --- | --- |
-| [Graphs, assignment and clustering](graphs.md) | Pairwise distances and completion, bipartite matching, longest increasing subsequences, shortest paths, spanning trees, dendrograms, neighbour joining, nearest neighbours, landmarks, affinity propagation, OPTICS, HDBSCAN*, k-means and k-medoids |
+| [Graphs, assignment and clustering](graphs.md) | Pairwise distances and completion, bipartite matching, longest increasing subsequences, shortest paths, spanning trees, dendrograms, neighbour joining, nearest neighbours, outlier scores, classification, regression, landmarks, affinity propagation, OPTICS, HDBSCAN*, k-means and k-medoids |
+| [Assessing partitions](partitions.md) | Silhouettes, Dunn, centroid scores, label agreement, matching, information measures and repeated partitions |
 | [Choosing subsets](diversity.md) | Selecting observations by distance, coverage, extreme projections, simplex volume or log determinant, and sampling diverse subsets of a fixed size |
 
 Use [status.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/status.h) for [status codes and error handling](README.md#api-conventions). `crpx_status_string()` describes a status and `crpx_status_set_handler()` registers a callback for the calling thread.

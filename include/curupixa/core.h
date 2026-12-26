@@ -15,6 +15,7 @@
 #include "svd.h"
 #include "gaussian.h"
 #include "empirical_statistics.h"
+#include "outliers.h"
 #include "global/hash_functions_generators.h"
 #include "char_vector.h"
 #include "bipartition.h"

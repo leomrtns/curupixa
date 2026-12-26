@@ -41,7 +41,8 @@ set(curupixa_core_sources
   src/empirical_statistics.c src/bipartition.c src/char_vector.c src/hashtable.c src/hll.c src/rolling_hash.c src/suffix_tree.c
   src/lowlevel_algorithms.c src/file_compression.c src/quickselect_quantile.c src/empirical_frequency.c
   src/minimiser_simplex.c src/quasi_sequence.c src/distance_matrix.c src/distance_generator.c src/assignment.c
-  src/graph.c src/kmedoids.c src/hdbscan.c src/clustering_goptics.c src/neighbours.c src/diversity.c src/volume.c src/partition.c src/sketch.c src/dendrogram.c src/global/hash_bytes.c
+  src/graph.c src/kmedoids.c src/hdbscan.c src/clustering_goptics.c src/neighbours.c src/neighbour_scores.c src/partition_scores.c
+  src/isolation.c src/outliers.c src/diversity.c src/volume.c src/partition.c src/sketch.c src/dendrogram.c src/global/hash_bytes.c
   src/global/hash_metro.c src/global/hash_functions_generators.c)
 set(curupixa_runtime_sources
   src/index_arrangement.c src/quasi_random.c
@@ -53,7 +54,7 @@ set(curupixa_phylogenetics_sources
   src/dtl.c src/alignment.c src/nexus_common.c src/gff3_format.c src/parsimony.c src/upgma.c
   src/newick_space.c src/spr_distance.c src/ancestry_index.c src/splitset_distances.c src/character_data.c
   src/character_analysis.c src/substitution_model.c src/sequence_models.c src/indel_process.c src/site_models.c src/length_grid.c src/transition_grid.c src/likelihood.c src/likelihood_kernel_internal.c
-  src/continuous_traits.c src/reconstruction.c src/sequence_io.c src/dna.c src/minimum_evolution.c src/kmerhash.c src/sequence_hash.c src/topology_distance.c
+  src/continuous_traits.c src/reconstruction.c src/sequence_io.c src/dna.c src/minimum_evolution.c src/kmerhash.c src/sequence_hash.c src/topology_distance.c src/tree_groups.c
   src/topology_randomise.c src/clock.c src/particle_weights.c src/tip_correspondence.c src/stochastic_mapping.c
   src/sampling.c src/tree_comparison.c src/triplet_distance.c src/phylogenetic_regression.c src/trait_association.c
   src/tree_lengths.c src/taxon_scores.c src/tree_summary.c src/tree_representatives.c src/treespace_rooting.c)
@@ -71,7 +72,7 @@ set(curupixa_headers
   include/curupixa/lowlevel_algorithms.h include/curupixa/file_compression.h include/curupixa/quickselect_quantile.h
   include/curupixa/empirical_frequency.h include/curupixa/minimiser_simplex.h include/curupixa/quasi_sequence.h
   include/curupixa/distance_matrix.h include/curupixa/distance_generator.h include/curupixa/assignment.h
-  include/curupixa/graph.h include/curupixa/kmedoids.h include/curupixa/hdbscan.h
+  include/curupixa/graph.h include/curupixa/kmedoids.h include/curupixa/hdbscan.h include/curupixa/outliers.h
   include/curupixa/clustering_goptics.h include/curupixa/neighbours.h include/curupixa/diversity.h include/curupixa/partition.h include/curupixa/sketch.h include/curupixa/dendrogram.h)
 if(CURUPIXA_BUILD_PHYLOGENETICS)
   list(APPEND curupixa_headers
@@ -265,7 +266,7 @@ if(CURUPIXA_BUILD_TESTS)
     target_compile_options(test_numerics PRIVATE -UNDEBUG)
   endif()
   add_test(NAME numerics COMMAND test_numerics)
-  foreach(foundation_test ctmc execution svd probability empirical_statistics dendrogram density_clustering diversity suffix_index minimiser compression)
+  foreach(foundation_test ctmc execution svd probability empirical_statistics dendrogram density_clustering neighbour_scores partition_scores outliers diversity suffix_index minimiser compression)
     add_executable(test_foundation_${foundation_test} tests/test_${foundation_test}.c)
     target_link_libraries(test_foundation_${foundation_test} PRIVATE curupixa::core)
     if(MSVC)
@@ -281,7 +282,7 @@ if(CURUPIXA_BUILD_TESTS)
   endif()
   if(CURUPIXA_BUILD_PHYLOGENETICS)
   find_package(Threads REQUIRED)
-  foreach(test_name tree_lengths taxon_scores rooting core tree tree_edit rootedness tree_summary tree_representatives agreement_reference rootedness_phylo summary_review tree_distribution runtime concurrency statistics probability hashing rng_hash graph assignment kmedoids sequence_hash topology topology_proposal alignment
+  foreach(test_name tree_groups tree_lengths taxon_scores rooting core tree tree_edit rootedness tree_summary tree_representatives agreement_reference rootedness_phylo summary_review tree_distribution runtime concurrency statistics probability hashing rng_hash graph assignment kmedoids sequence_hash topology topology_proposal alignment
       gff3 phylogenetics svd clustering algorithms
       character_analysis substitution_model site_models length_grid sequence_models state_models likelihood likelihood_prepared likelihood_session continuous_traits reconstruction tree_extensions tree_allocation
       spr reconciliation quartet tanglegram dtl ccp inference tree_search paralog_quartets comparative tree_priors asr_sampling clocks)

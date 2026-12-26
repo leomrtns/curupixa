@@ -16,7 +16,7 @@ Include [`<curupixa/phylogenetics.h>`](https://github.com/leomrtns/curupixa/blob
 
 | Topic | Methods |
 | --- | --- |
-| [Tree distances and reconstruction](distances.md) | Compare splits by Robinson–Foulds (RF), assignment or branch score. Compare paths, shared ancestry, triplets or quartets. Estimate subtree prune and regraft distance (dSPR). Build trees by single, complete or average linkage (UPGMA), neighbour joining (NJ and BioNJ) or balanced minimum evolution. |
+| [Tree distances and reconstruction](distances.md) | Compare splits by Robinson–Foulds (RF), assignment or branch score. Compare paths, shared ancestry, triplets or quartets. Calculate tip silhouettes and diversity shares. Estimate subtree prune and regraft distance (dSPR). Build trees by single, complete or average linkage (UPGMA), neighbour joining (NJ and BioNJ) or balanced minimum evolution. |
 | [Tanglegrams and rogue taxa](tanglegrams.md) | Order tips on two trees to reduce crossings between linked tips. Rank taxa or find the fewest tips to remove, including for many-to-one matches. |
 | [Taxon scores and diversity](taxon-scores.md) | Identify taxa that contribute to disagreement, select diverse subsets, identify tied optima and measure successive diversity losses. |
 | [Consensus and representative trees](summaries.md) | Estimate an extended consensus, a high-credibility topology (MCC or HIPSTR), the most probable tree (empirical or CCD1 MAP) or a topology with high quartet agreement. Select medoids, construct credible sets, identify agreement subtrees (MAST and KAST) or prune taxa with MAPminer. |

@@ -39,6 +39,10 @@ crpx_status crpx_hdbscan_run (crpx_distance_generator_t generator, size_t compon
    storage is borrowed only during this call. */
 crpx_status crpx_hdbscan_from_mst (const crpx_spanning_forest *mst, size_t min_cluster_size,
                                    crpx_hdbscan_selection selection, bool allow_single_cluster, crpx_hdbscan **out);
+/* GLOSH for each observation, including noise, in input order. Uses the entire condensed hierarchy
+   produced by either constructor, before flat cluster selection. Scores[samples] range from zero to
+   one. Equal departure and maximum densities, including infinite ties, give zero. O(n) time and scratch. */
+crpx_status crpx_hdbscan_glosh (const crpx_hdbscan *result, double *scores);
 void crpx_hdbscan_free (crpx_hdbscan *result);
 #ifdef __cplusplus
 }
