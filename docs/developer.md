@@ -12,6 +12,10 @@ The [repository instructions](https://github.com/leomrtns/curupixa/blob/main/AGE
 - [Tree algorithms and performance](tree-algorithms.md) covers storage, rooting, likelihood integration, topology proposals, tree distances, reconciliation and taxon selection. It includes derivations and comparisons with earlier implementations.
 - [Parallelism and vectorisation](performance.md) compares serial calls, reusable batches, worker budgets and compiler optimisations, with timings and allocation counts.
 
+## Ideas for future development
+(delete once implemented)
+while devising [sumauma](https://github.com/leomrtns/sumauma), it will be better to develop here Generic FFT operations, General dimensionality reduction, and Generic affine alignment. It will be useful for alignment of general objects (e.g. FFT between two numerical vectors, or two embeddings)
+
 ## Library organisation
 
 Curupixá groups its C functions into five libraries. Each source file belongs to one build target. Choose the library that provides the functions you call, or select all enabled components with the CMake target `curupixa::curupixa` or pkg-config package `curupixa`.
