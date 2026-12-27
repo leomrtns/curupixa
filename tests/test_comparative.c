@@ -515,9 +515,103 @@ association (void)
   crpx_association_workspace_free (workspace);
   crpx_tree_free (tree);
 }
+/* A repeated species, a zero terminal edge, a polytomy and a crossed site effect.
+   Compare the elimination path against explicit covariance matrices and independent GLS. */
+static void
+mixed_trees (void)
+{
+  crpx_tree *tree;
+  OK (crpx_tree_from_newick ("((A:0,B:1):2,C:3,D:1):8;", &tree, NULL));
+  crpx_node_id ids[4], order[6];
+  map (tree, 4, ids);
+  size_t observation[] = {0, 0, 1, 2, 2, 3}, site[] = {0, 1, 1, 1, 0, 0};
+  crpx_node_id tips[6];
+  for (size_t i = 0; i < 6; i++) tips[i] = ids[observation[i]];
+  double y[] = {1, 2, 4, 1, 3, 6}, x[] = {1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1}, scales[] = {.7, .25};
+  crpx_regression_data data = {6, 2, x, y, NULL, NULL, NULL};
+  crpx_random_term term = {2, site, NULL, NULL};
+  crpx_trait_covariance_options trait;
+  crpx_trait_covariance_options_init (&trait);
+  trait.lambda = .8;
+  crpx_regression_workspace *work;
+  OK (crpx_regression_workspace_new (&work));
+  crpx_mixed_plan *plan = NULL;
+  for (int ou = 0; ou < 2; ou++) {
+    if (ou) {
+      OK (crpx_tree_set_rooted (tree, false));
+      assert (crpx_phylogenetic_mixed_plan_new (tree, tips, 6, &trait, NULL, 0, NULL, &plan) ==
+                  CRPX_ERROR_UNSUPPORTED &&
+              !plan);
+      trait.kind = CRPX_TRAIT_OU_STATIONARY;
+      trait.alpha = .3;
+    }
+    OK (crpx_phylogenetic_mixed_plan_new (tree, tips, 6, &trait, &term, 1, order, &plan));
+    crpx_covariance *c, *dense;
+    OK (crpx_phylogenetic_covariance (tree, ids, 4, &trait, &c));
+    double matrix[36];
+    for (size_t i = 0; i < 6; i++)
+      for (size_t j = 0; j < 6; j++) {
+        double cov = 0;
+        for (size_t k = 0; k < 4; k++) cov += c->lower[4 * observation[i] + k] * c->lower[4 * observation[j] + k];
+        matrix[6 * i + j] = (i == j) + scales[0] * scales[0] * cov + scales[1] * scales[1] * (site[i] == site[j]);
+      }
+    crpx_covariance_free (c);
+    OK (crpx_covariance_new (matrix, 6, &dense));
+    for (int reml = 0; reml < 2; reml++) {
+      crpx_mixed_options opt;
+      crpx_mixed_options_init (&opt, CRPX_GLM_GAUSSIAN);
+      opt.reml = reml != 0;
+      crpx_regression_result *gls;
+      crpx_mixed_result *mixed;
+      OK (crpx_gaussian_regression (dense, x, 2, y, opt.reml, work, &gls));
+      OK (crpx_mixed_evaluate (plan, &data, &opt, NULL, scales, &mixed));
+      assert (fabs (gls->log_likelihood - mixed->log_likelihood) < 1e-10);
+      assert (fabs (gls->variance - mixed->variance) < 1e-10);
+      for (size_t i = 0; i < 6; i++) {
+        size_t j = 0;
+        while (j < 6 && order[j] != tips[i]) j++;
+        assert (j < 6);
+        assert (fabs (mixed->random_effects[j] + mixed->random_effects[6 + site[i]] - mixed->latent[i]) < 1e-10);
+      }
+      crpx_mixed_result_free (mixed);
+      crpx_regression_result_free (gls);
+    }
+    crpx_covariance_free (dense);
+    crpx_mixed_plan_free (plan);
+  }
+  crpx_regression_workspace_free (work);
+  /* Equivalent OU paths with a different storage root. Plans own all process arrays. */
+  crpx_mixed_plan *alternate;
+  OK (crpx_phylogenetic_mixed_plan_new (tree, tips, 6, &trait, NULL, 0, NULL, &plan));
+  crpx_tree_free (tree);
+  OK (crpx_tree_from_newick ("(A:0,B:1,(C:3,D:1):2);", &tree, NULL));
+  OK (crpx_tree_set_rooted (tree, false));
+  map (tree, 4, ids);
+  for (size_t i = 0; i < 6; i++) tips[i] = ids[observation[i]];
+  OK (crpx_phylogenetic_mixed_plan_new (tree, tips, 6, &trait, NULL, 0, NULL, &alternate));
+  crpx_mixed_plan *invalid;
+  OK (crpx_tree_clear_branch_length (tree, ids[2]));
+  assert (crpx_phylogenetic_mixed_plan_new (tree, tips, 6, &trait, NULL, 0, NULL, &invalid) != CRPX_OK && !invalid);
+  crpx_tree_free (tree);
+  crpx_mixed_options opt;
+  crpx_mixed_options_init (&opt, CRPX_GLM_BINOMIAL);
+  double binary[] = {0, 1, 1, 0, 0, 1}, beta[] = {-.1, .4};
+  data.response = binary;
+  crpx_mixed_result *a, *b;
+  OK (crpx_mixed_evaluate (plan, &data, &opt, beta, scales, &a));
+  OK (crpx_mixed_evaluate (alternate, &data, &opt, beta, scales, &b));
+  assert (fabs (a->log_likelihood - b->log_likelihood) < 1e-9);
+  for (size_t i = 0; i < 6; i++) assert (fabs (a->latent[i] - b->latent[i]) < 1e-9);
+  crpx_mixed_result_free (a);
+  crpx_mixed_result_free (b);
+  crpx_mixed_plan_free (plan);
+  crpx_mixed_plan_free (alternate);
+}
+
 int
 main (void)
 {
+  mixed_trees ();
   compare_distances ();
   check_path_scales ();
   check_ou_scales ();

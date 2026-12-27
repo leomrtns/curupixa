@@ -11,6 +11,7 @@ Use a flat array of doubles for a single fit or prepare a reusable object for re
 | [Dense and sparse matrices](#linear-algebra) | [svd.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/svd.h) | `crpx_matrix_from_array()`, `crpx_sparse_matrix_new()`, `crpx_svd_decompose()` |
 | [Finite Markov chains](#finite-markov-chains) | [ctmc.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/ctmc.h) | `crpx_ctmc_new()`, `crpx_ctmc_apply()`, `crpx_ctmc_transition()`, `crpx_ctmc_transition_gamma()` |
 | [Gaussian regression and prediction](#covariance-and-regression) | [gaussian.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/gaussian.h) | `crpx_covariance_new()`, `crpx_gaussian_regression()`, `crpx_gaussian_predict()` |
+| [Generalised linear and mixed models](regression.md) | [regression.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/regression.h) | `crpx_glm_fit()`, `crpx_mixed_plan_new()`, `crpx_mixed_evaluate()`, `crpx_mixed_fit()` |
 | [Tails and effect shrinkage](#empirical-statistics) | [empirical_statistics.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/empirical_statistics.h) | `crpx_pareto_tail_fit()`, `crpx_normal_shrinkage()` |
 
 ## Linear algebra
@@ -168,7 +169,7 @@ crpx_status fit_gls (const crpx_covariance *factor, const double *x, const doubl
 
 Read `fit->coefficients`, `fit->coefficient_covariance` and `fit->log_likelihood` before `crpx_regression_result_free(fit)`. The Gaussian routines retain the triangular factor of the whitened design for coefficient covariance and restricted maximum likelihood. A singular design returns `CRPX_ERROR_INVALID_ARGUMENT`. Zero residual variation gives variance zero and log likelihood `+INFINITY`.
 
-`crpx_gaussian_prediction_new()` prepares conditional prediction and `crpx_gaussian_predict()` evaluates it. For a binary response use `crpx_logistic_mixed_fit()`, an approximate penalised quasi-likelihood fit. Release independent results and factors with `crpx_gaussian_prediction_free()`, `crpx_logistic_result_free()` and `crpx_covariance_free()`. See [phylogenetic regression](traits.md#continuous-traits-and-regression) for constructing covariance from a tree.
+`crpx_gaussian_prediction_new()` prepares conditional prediction and `crpx_gaussian_predict()` evaluates it. For logistic regression, random slopes and estimation of variance components see [generalised linear and mixed models](regression.md). For a binary response with a fixed random-effect covariance, `crpx_logistic_mixed_fit()` provides a penalised quasi-likelihood approximation. Release independent results and factors with `crpx_gaussian_prediction_free()`, `crpx_logistic_result_free()` and `crpx_covariance_free()`. See [phylogenetic regression](traits.md#continuous-traits-and-regression) for constructing covariance from a tree.
 
 ## Empirical statistics
 

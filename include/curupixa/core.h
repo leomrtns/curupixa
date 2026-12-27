@@ -14,6 +14,7 @@
 #include "prob_distribution.h"
 #include "svd.h"
 #include "gaussian.h"
+#include "regression.h"
 #include "empirical_statistics.h"
 #include "outliers.h"
 #include "global/hash_functions_generators.h"

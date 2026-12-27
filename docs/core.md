@@ -9,6 +9,7 @@ Use Core for general calculations on arrays, byte strings and numbered observati
 | Topic | Methods |
 | --- | --- |
 | [Numerics and statistics](numerics.md) | Finite Markov chains, ordinary and non-negative least squares, singular value decomposition, Gaussian regression, tail estimation and empirical Bayes shrinkage |
+| [Generalised linear and mixed models](regression.md) | Logistic and count regression, Gamma responses, ridge and Firth penalties, random slopes, variance components and marginal likelihoods |
 | [Outliers and distribution changes](outliers.md) | Robust scales, projections, empirical tails, Mahalanobis distance, principal components, density, isolation forests, conformal calibration, energy and kernel distances |
 | [Probability and random streams](probability.md) | Densities, tail probabilities, quantiles, simulation and reproducible parallel streams |
 | [Hash tables, containers and statistics](containers.md) | Byte hashes, integer mixers, string vectors, bit sets, HyperLogLog, MinHash, Count-Min, frequency tables, ranks, quantiles, minimisation and quasi-random points |

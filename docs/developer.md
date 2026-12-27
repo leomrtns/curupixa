@@ -59,7 +59,7 @@ Use this table to locate related declarations when extending the library. The [c
 | `topology_distance.h`, `splitset_distances.h`, `spr_distance.h`, `quartet_distance.h`, `triplet_distance.h`, `tree_comparison.h`, `tanglegram.h`, `taxon_scores.h` | General phylogenetics | Tree links, operations on sets of tips, assignment and ancestor queries. |
 | `alignment.h`, `character_data.h`, `length_grid.h`, `substitution_model.h`, `sequence_models.h`, `site_models.h`, `likelihood.h`, `character_analysis.h` | General phylogenetics | Data storage, mappings from observations to tips and caller-owned numerical workspaces. |
 | `continuous_traits.h`, `reconstruction.h`, `parsimony.h` | General phylogenetics | Tree traversals and observations indexed by tip. |
-| `gaussian.h` (core), `phylogenetic_regression.h`, `trait_association.h` (phylogenetics) | Core or general phylogenetics as indicated | Covariance factors, Gaussian conditional distributions and a separate tree preparation step. |
+| `gaussian.h`, [`regression.h`](regression.md) (core), `phylogenetic_regression.h`, `trait_association.h` (phylogenetics) | Core or general phylogenetics as indicated | Covariance factors, generalised linear and mixed models, Gaussian prediction and preparation of tree processes. |
 | `sampling.h`, `stochastic_mapping.h` | General phylogenetics | Random draws supplied by the application, tree construction and substitution models. |
 | `clock.h`, `particle_weights.h` | General phylogenetics | Node ages, branch rates and particle weights stored in caller-supplied arrays. |
 | `molecular_clock.h` | Inference | Tree traversals and lognormal densities for branch rates. |
@@ -459,6 +459,8 @@ Consider a read-only description of a run that records the original seed, genera
 Consider a tree description function for bindings that need a common report of rootedness, tip count, degree, length coverage and validation status. The [first program](README.md#first-program) uses accessors directly. Newick export already covers topology and labels.
 
 ### Outstanding algorithms and scale limits
+
+For [mixed models](regression.md#elimination-and-numerical-checks), compare sparse factorisation and iterative solves when several large factors are crossed. A likelihood also requires a log determinant. Measure its error and cost alongside the solve. Compare analytic derivatives with the current simplex on weakly identified components and boundary fits. Consider estimated intercept–slope correlation and shape profiling for count and Gamma models.
 
 Compare the [current two-stage draw](tree-algorithms.md#four-ways-to-propose-the-same-tree) for nearest-neighbour interchange (NNI) with drawing an internal edge uniformly and then choosing one of its two alternatives uniformly. Specify how branch lengths change under each move.
 

@@ -228,24 +228,28 @@ crpx_logistic_mixed_fit (const crpx_covariance *random_covariance, const double 
   result->latent = calloc (rows, sizeof (double));
   result->probabilities = calloc (rows, sizeof (double));
   if (!result->coefficients || !result->latent || !result->probabilities) { status = CRPX_ERROR_ALLOCATION; goto done; }
-  double *eta = buffer, *working = eta + rows, *weights = working + rows, *residual = weights + rows;
+  double *eta = buffer, *working = eta + rows, *diagonal = working + rows, *residual = diagonal + rows;
   double *solution = residual + rows, *old = solution + rows;
   for (size_t i = 0; i < rows; i++) if (response[i] > 1) { status = CRPX_ERROR_INVALID_ARGUMENT; goto done; }
+  /* Only the working diagonal changes. Recover the supplied covariance once per fit. */
+  for (size_t i = 0; i < rows; i++) {
+    for (size_t j = 0; j <= i; j++) {
+      long double value = 0;
+      for (size_t k = 0; k <= j; k++)
+        value += (long double)random_covariance->lower[i * rows + k] * random_covariance->lower[j * rows + k];
+      matrix[i * rows + j] = matrix[j * rows + i] = (double)value;
+    }
+    diagonal[i] = matrix[i * rows + i];
+  }
   bool converged = false;
   for (size_t iteration = 0; iteration < max_iterations; iteration++) {
     for (size_t i = 0; i < rows; i++) {
       double probability = eta[i] >= 0 ? 1 / (1 + exp (-eta[i])) : exp (eta[i]) / (1 + exp (eta[i]));
       probability = fmin (1 - 1e-12, fmax (1e-12, probability));
-      weights[i] = probability * (1 - probability);
-      working[i] = eta[i] + (response[i] - probability) / weights[i];
+      double weight = probability * (1 - probability);
+      working[i] = eta[i] + (response[i] - probability) / weight;
       old[i] = eta[i];
-      for (size_t j = 0; j <= i; j++) {
-        long double value = 0;
-        for (size_t k = 0; k <= j; k++)
-          value += (long double)random_covariance->lower[i * rows + k] * random_covariance->lower[j * rows + k];
-        matrix[i * rows + j] = matrix[j * rows + i] = (double)value;
-      }
-      matrix[i * rows + i] += 1 / weights[i];
+      matrix[i * rows + i] = diagonal[i] + 1 / weight;
     }
     crpx_covariance *working_covariance = NULL;
     crpx_regression_result *fit = NULL;
@@ -266,7 +270,7 @@ crpx_logistic_mixed_fit (const crpx_covariance *random_covariance, const double 
     for (size_t i = 0; i < rows; i++) {
       long double latent = 0;
       for (size_t j = 0; j < rows; j++)
-        latent += (long double)(matrix[i * rows + j] - (i == j ? 1 / weights[i] : 0)) * solution[j];
+        latent += (long double)(i == j ? diagonal[i] : matrix[i * rows + j]) * solution[j];
       result->latent[i] = (double)latent;
       eta[i] = result->latent[i];
       for (size_t j = 0; j < predictors; j++) eta[i] += design[i * predictors + j] * result->coefficients[j];

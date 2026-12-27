@@ -11,6 +11,7 @@ Use ancestral state reconstruction (ASR) to infer values at internal nodes from 
 | [Optimal parsimony states](#parsimony-reconstruction) | [reconstruction.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/reconstruction.h) | `crpx_parsimony_reconstruct()` |
 | [Brownian fit and PIC](#continuous-traits) | [continuous_traits.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/continuous_traits.h) | `crpx_brownian_fit()`, [`crpx_brownian_multivariate()`](#correlated-continuous-traits), `crpx_pic_calculate()` |
 | [Regression and prediction](#continuous-traits-and-regression) | [phylogenetic_regression.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/phylogenetic_regression.h), [gaussian.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/gaussian.h) | `crpx_phylogenetic_covariance()`, `crpx_gaussian_regression()` |
+| [Phylogenetic mixed models](#phylogenetic-mixed-models) | [phylogenetic_regression.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/phylogenetic_regression.h), [regression.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/regression.h) | `crpx_phylogenetic_mixed_plan_new()`, `crpx_mixed_fit()` |
 | [Binary association](#bacterial-trait-association) | [trait_association.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/trait_association.h) | `crpx_trait_contrasting_pairs()`, `crpx_trait_d_statistic()` |
 
 ## Discrete ancestral reconstruction
@@ -187,6 +188,70 @@ Prepare the covariance factor once, then pass each response and design matrix to
 `crpx_logistic_mixed_fit()` fits a binary response with a supplied Gaussian random-effect covariance, using penalised quasi-likelihood (PQL). A phylogenetic covariance gives a phylogenetic logistic regression. Set the covariance scale before fitting. The working regressions call the general Gaussian fitter. Following [Breslow and Clayton (1993)](https://doi.org/10.2307/2290687), PQL approximates the fit. The reported penalised log likelihood conditions on fitted random effects. Computing a marginal likelihood would require integrating over them. Non-convergence or separation returns an error. Parameter optimisation and significance testing remain separate operations.
 
 Stationary OU covariance uses dimensionless sums $\alpha\,d(i,j)$ along actual paths and evaluates $\exp[-\log(2)-\log(\alpha)-\alpha\,d(i,j)]$. Zero distances use the directly computed variance $0.5/\alpha$. Scaling each edge before summation avoids raw-distance overflow when $\alpha$ is small. If the scaled sum overflows, the covariance is already numerically zero. Combining variance and decay in log space preserves covariances that would disappear if `exp(-distance)` underflowed first. OU covariance and prediction remain available on unrooted trees, with root stems ignored. Brownian covariance requires a biological root.
+
+### Phylogenetic mixed models
+
+Use `crpx_phylogenetic_mixed_plan_new()` when repeated observations share a species effect or when you want to estimate how much variation follows the tree. Pass one tip identifier per observation. A species may appear several times or be absent. Additional `crpx_random_term` entries can represent laboratory, site or subject effects. See [Core mixed models](regression.md#random-effects) for all five response families, starting values and output conventions.
+
+This example estimates variation among species separately from variation between replicate measurements. The three tips have equal root-to-tip lengths. A and B share one unit of evolutionary history. Each pair of observations shares its entire species effect.
+
+```c
+#include <curupixa/phylogenetics.h>
+#include <stdio.h>
+#include <string.h>
+
+int main(void)
+{
+  crpx_tree *tree = NULL;
+  if (crpx_tree_from_newick("[&R]((A:1,B:1):1,C:2);", &tree, NULL) != CRPX_OK)
+    return 1;
+  /* Match rows by name, independently of the parser's numbering. */
+  const char *species[] = {"A","A","B","B","C","C"};
+  crpx_node_id tips[6];
+  for (size_t i = 0; i < 6; ++i) {
+    tips[i] = CRPX_NODE_NONE;
+    for (size_t j = 0; j < crpx_tree_node_count(tree); ++j) {
+      const char *name = crpx_tree_label(tree, (crpx_node_id)j);
+      if (name && !strcmp(name, species[i])) tips[i] = (crpx_node_id)j;
+    }
+  }
+  crpx_trait_covariance_options trait;
+  crpx_trait_covariance_options_init(&trait);  /* Brownian motion */
+  crpx_mixed_plan *plan = NULL;
+  crpx_status s = crpx_phylogenetic_mixed_plan_new(tree, tips, 6, &trait,
+                                                   NULL, 0, NULL, &plan);
+  crpx_tree_free(tree);  /* The plan owns its copy of the process. */
+  if (s != CRPX_OK) return 1;
+
+  double x[] = {1,1,1,1,1,1}, y[] = {0,2,3,5,6,8};
+  crpx_regression_data d = {6, 1, x, y, NULL, NULL, NULL};
+  crpx_mixed_options o;
+  crpx_mixed_options_init(&o, CRPX_GLM_GAUSSIAN);
+  crpx_mixed_result *r = NULL;
+  s = crpx_mixed_fit(plan, &d, &o, &r);
+  if (s == CRPX_OK) {
+    double rate = r->variance * r->scales[0] * r->scales[0];
+    printf("Brownian variance per unit length %.4f, residual variance %.4f\n",
+           rate, r->variance);
+  }
+  crpx_mixed_result_free(r);
+  crpx_mixed_plan_free(plan);
+  return s == CRPX_OK ? 0 : 1;
+}
+```
+
+The example gives a Brownian variance rate of 2.7180 and a residual variance of 2.0278. For this tree the marginal covariance between measurements on A and B is the fitted Brownian rate times one. Between two measurements on A it is the rate times two. Each observation also has its own residual variance. For unequal residual variances pass relative precisions as Gaussian weights. Leave `tip_error_variances` null for this API. To inspect node effects, supply `node_order` with room for `crpx_tree_node_count(tree)` identifiers. Then `random_effects[j]` refers to the original node `node_order[j]`. These are estimates of the random contribution alone. Add the appropriate fixed predictor before interpreting a response.
+
+#### From branch lengths to a Gaussian process
+
+Supply finite non-negative lengths for every edge. The root stem is ignored. The tree may have multifurcations. Each child inherits its parent's effect multiplied by $a$ and adds an independent Gaussian increment of variance $v$ before the overall scale is applied. A zero-length edge copies the parent under either base process.
+
+- Brownian motion requires a logically rooted tree. The root effect is fixed at zero. For branch length $t$, $a=1$ and $v=t$.
+- Stationary Ornstein–Uhlenbeck (OU) accepts rooted and unrooted trees. Set `trait.kind=CRPX_TRAIT_OU_STATIONARY` and `trait.alpha` to a positive decay rate $\alpha$. The root variance is $1/(2\alpha)$. Along a branch $a=\exp(-\alpha t)$ and $v=(1-a^2)/(2\alpha)$. This preserves the stationary variance and gives covariance $\exp(-\alpha d)/(2\alpha)$ for path length $d$, independent of the storage root.
+
+For Pagel's $\lambda\in[0,1]$, multiply all innovation variances by $\lambda$ and add $(1-\lambda)$ times the original marginal variance at each tip to its terminal innovation. This preserves the variance of each species and scales covariance between distinct species. The addition occurs once per tip, so even at $\lambda=0$ replicates still share a species effect. The plan fixes $\alpha$ and $\lambda$. To profile either parameter, prepare a plan at each candidate value and refit the other parameters.
+
+Preparation takes linear time in nodes and observations before adding further random terms. [Core elimination](regression.md#elimination-and-numerical-checks) integrates the Gaussian model exactly and uses the Laplace approximation for non-Gaussian responses. A tree process couples the species, so the independent-group quadrature option is unavailable. The underlying approach is related to the tree recursions of [Ho and Ané (2014)](https://doi.org/10.1093/sysbio/syu005).
 
 ### Bacterial trait association
 

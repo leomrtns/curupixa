@@ -1,13 +1,13 @@
 /* Copyright (C) 2026 Leonardo de Oliveira Martins
    SPDX-License-Identifier: MIT */
 /*! \file phylogenetic_regression.h
-   \brief Construct Brownian/OU trait covariances for the shared Gaussian regression API.
+   \brief Prepare Brownian and stationary OU covariances and random effects for Core regression.
    Felsenstein (1985), doi:10.1086/284325; Pagel (1999), doi:10.1038/44766; Hansen and Martins (1996), Evolution 50:1404–1417 (stationary OU
    covariance). */
 #ifndef CURUPIXA_PHYLOGENETIC_REGRESSION_H
 #define CURUPIXA_PHYLOGENETIC_REGRESSION_H
 #include "tree.h"
-#include "gaussian.h"
+#include "regression.h"
 /* Brownian covariance/prediction requires explicit logical rootedness. Stationary OU covariance depends only on path distance and also accepts unrooted trees. */
 #ifdef __cplusplus
 extern "C" {
@@ -29,6 +29,19 @@ typedef struct {
 void crpx_trait_covariance_options_init (crpx_trait_covariance_options *options);
 crpx_status crpx_phylogenetic_covariance (const crpx_tree *tree, const crpx_node_id *tips, size_t count,
                                           const crpx_trait_covariance_options *options, crpx_covariance **out);
+/* Prepare a phylogenetic random intercept followed by zero or more independent or crossed terms.
+   tips[observations] may repeat or omit species. The first scale multiplies the tree process.
+   Brownian requires a biological root. Stationary OU also accepts unrooted trees. Finite non-negative
+   edge lengths required, root stem ignored, arbitrary degrees. lambda scales between-tip covariance.
+   Supply measurement precision through Gaussian regression weights. tip_error_variances must be NULL.
+   Optional node_order[crpx_tree_node_count(tree)] receives tree IDs indexing the process effects in
+   preorder, i.e. random_effects[j] belongs to node_order[j]. The plan is independent of tree lifetime.
+   Preparation O(nodes + observations) before extra terms. See regression.h for fit costs. */
+crpx_status crpx_phylogenetic_mixed_plan_new (const crpx_tree *tree, const crpx_node_id *tips, size_t observations,
+                                              const crpx_trait_covariance_options *options,
+                                              const crpx_random_term *terms, size_t term_count,
+                                              crpx_node_id *node_order, crpx_mixed_plan **out);
+
 /* Prepare conditional ancestral moments for every node (including tips) using the same Brownian/OU covariance definition. Call
    crpx_gaussian_predict() with the chosen mean vectors. Brownian root mean is fixed by that vector; this is different from brownian_fit()'s
    flat-root, fitted-rate reconstruction. Observed error variances affect conditioning, but not the latent target variances. */

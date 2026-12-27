@@ -2,6 +2,7 @@
   - [Core](core.md)
     - Numerical methods and data structures
       - [Numerics and statistics](numerics.md)
+      - [Generalised linear and mixed models](regression.md)
       - [Outliers and distribution changes](outliers.md)
       - [Probability and random streams](probability.md)
       - [Hash tables, containers and statistics](containers.md)
