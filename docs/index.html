@@ -8,7 +8,52 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/docsify@4.13.1/lib/themes/vue.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.css">
   <style>
-    :root { --theme-color: #087153; }
+    :root {
+      color-scheme: only light;
+      --paper: #fdfaf3;
+      --theme-color: #00665d;
+      --rule: #cad7cf;
+    }
+    @media screen {
+      body { background: var(--paper); color: #1b3240; }
+      .sidebar { background: #f7f6ee; border-right-color: var(--rule); }
+      .sidebar .search input, .markdown-section table { background: #fffdf8; }
+      .markdown-section th { background: #e9f0eb; }
+      .markdown-section td, .markdown-section th { border-color: var(--rule); }
+      .markdown-section tr:nth-child(even), .markdown-section :not(pre) > code { background: #f4f3ec; }
+      .markdown-section .anchor span { color: #123c4b; }
+      .markdown-section em, .markdown-section blockquote { color: #435e69; }
+    }
+
+    /* Follow the sidebar as it opens. Fade the handwriting before the 80% reading column. */
+    @media screen and (min-width: 961px) and (forced-colors: none) {
+      .content { padding-top: 1rem; }
+      .content::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        left: inherit;
+        z-index: -1;
+        pointer-events: none;
+        background: linear-gradient(90deg, transparent 1%, var(--paper) 10% 90%, transparent 99%),
+                    url("bayesian-margins.webp") center / 100% 100% no-repeat;
+        opacity: .5;
+      }
+    }
+    @media screen and (forced-colors: none) {
+      .markdown-section > h1:first-child {
+        padding: clamp(1.2rem, 3vw, 2rem) clamp(1rem, 2.4vw, 2rem);
+        padding-right: 28%;
+        background: linear-gradient(100deg, #eaf0e7 42%, #eaf0e7ed 68%, #f5f1df30 93%),
+                    url("priors.webp") center / cover no-repeat;
+        border-bottom: 2px solid #b4ccca;
+        line-height: 1.2;
+        text-wrap: balance;
+      }
+    }
+    @media screen and (max-width: 960px) and (forced-colors: none) {
+      .markdown-section > h1:first-child { font-size: 1.75rem; padding-right: 20%; }
+    }
     .markdown-section :not(pre) > code { color: #964413; }
     .sidebar-toggle { width: auto; }
     .markdown-section table { display: table; width: 100%; }
@@ -37,6 +82,10 @@
       }
       .markdown-section table:first-of-type:has(td:first-child > a) tr { padding: .5em 0; }
       .markdown-section table:first-of-type:has(td:first-child > a) td { padding: .25em .5em; }
+    }
+    @media screen and (max-width: 768px) {
+      .content { padding-top: 2rem; }
+      body:not(.close) .sidebar-toggle { padding-left: 4px; }
     }
     .sidebar li { margin: 2px 0; line-height: 1.4; }
     .sidebar .sidebar-nav li a { white-space: normal; padding: 3px 0; }
