@@ -11,6 +11,21 @@
 extern "C" {
 #endif
 
+/* Local minimisers of consecutive hashes. Pass each hash with its start position. A break in
+   consecutive positions starts a new run. Reset between records, even if positions are contiguous.
+   Emit the leftmost minimum of each complete window only when its position changes. On success
+   *emitted indicates whether *selected was written. O(width) space, amortised O(1) per hash. */
+typedef struct crpx_minimiser_window crpx_minimiser_window;
+typedef struct {
+  uint64_t hash;
+  size_t position;
+} crpx_minimiser;
+crpx_status crpx_minimiser_window_new (size_t width, crpx_minimiser_window **out);
+void crpx_minimiser_window_reset (crpx_minimiser_window *window);
+void crpx_minimiser_window_free (crpx_minimiser_window *window);
+crpx_status crpx_minimiser_window_add (crpx_minimiser_window *window, uint64_t hash, size_t position,
+                                       crpx_minimiser *selected, bool *emitted);
+
 /* One worker per mutable sketch. Supply uniformly hashed keys using a common convention.
    Keep at most k distinct hashes <= threshold. Use SIZE_MAX for threshold sampling alone,
    UINT64_MAX for bottom-k alone. Frequencies accumulate on retained keys. */

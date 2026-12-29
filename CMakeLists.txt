@@ -36,7 +36,7 @@ option(CURUPIXA_ENABLE_LZMA "Enable XZ file streams" OFF)
 option(CURUPIXA_INSTALL "Generate installation rules" ${CURUPIXA_TOP_LEVEL})
 
 set(curupixa_core_sources
-  src/centroids.c src/reduction.c src/transforms.c src/affine.c
+  src/centroids.c src/reduction.c src/transforms.c src/affine.c src/score_matrix.c
   src/status.c src/execution.c src/ctmc.c src/numerics_qr.c src/numerics_svd.c src/random_stream.c src/svd.c src/prob_distribution.c
   src/probability_sampling.c src/probability_extra.c src/probability_special_internal.c src/gaussian.c src/regression.c src/mixed_regression.c
   src/empirical_statistics.c src/bipartition.c src/char_vector.c src/hashtable.c src/hll.c src/rolling_hash.c src/suffix_tree.c
@@ -335,6 +335,8 @@ elseif(UNIX)
 endif()
 
 if(CURUPIXA_INSTALL)
+  install(FILES matrices/BLOSUM45 matrices/BLOSUM50 matrices/BLOSUM62 matrices/BLOSUM80 matrices/BLOSUM90
+    matrices/PAM30 matrices/PAM70 matrices/PAM250 DESTINATION ${CMAKE_INSTALL_DATADIR}/curupixa/matrices)
   install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/curupixa)
   install(FILES
     LICENSES/Assignment-SciPy-BSD-3-Clause.txt

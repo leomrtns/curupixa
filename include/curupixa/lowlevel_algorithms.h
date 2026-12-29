@@ -32,6 +32,11 @@ crpx_status crpx_assignment_solve (const double *costs, size_t rows, size_t colu
    checked. */
 crpx_status crpx_levenshtein_distance (const void *a, size_t n, const void *b, size_t m, uint64_t substitution_cost,
                                        uint64_t indel_cost, bool free_ends, uint64_t *distance);
+/* Exact global unit-cost byte distance up to limit. A larger distance returns NOT_FOUND without
+   reporting a failure or changing *distance. Optional scratch has 2*limit+3 ptrdiff_t entries,
+   private to this call. NULL requests temporary storage. Wavefront search, O((n+m+1)(limit+1)) time. */
+crpx_status crpx_levenshtein_bounded (const void *a, size_t n, const void *b, size_t m, size_t limit,
+                                      ptrdiff_t *scratch, size_t *distance);
 /* Strings must be non-NULL. Invalid inputs report INVALID_ARGUMENT and return NULL/zero. An absent substring or empty common prefix is a
    normal result without an error diagnostic. */
 const char *crpx_string_last_substring (const char *text, const char *needle);

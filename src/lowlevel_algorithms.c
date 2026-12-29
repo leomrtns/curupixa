@@ -132,6 +132,64 @@ crpx_levenshtein_distance (const void *left, size_t n, const void *right, size_t
   return CRPX_OK;
 }
 
+/* Each wavefront keeps the furthest prefix i on diagonal k=i-j at the current edit cost.
+   Unlike a full matrix this only visits diagonals reachable within the caller's budget. */
+crpx_status
+crpx_levenshtein_bounded (const void *left, size_t n, const void *right, size_t m, size_t limit, ptrdiff_t *scratch,
+                          size_t *distance)
+{
+  if ((!left && n) || (!right && m) || !distance) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (n > PTRDIFF_MAX || m > PTRDIFF_MAX) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  if ((n > m ? n - m : m - n) > limit) return CRPX_ERROR_NOT_FOUND;
+  const unsigned char *a = left, *b = right;
+  while (n && m && a[n - 1] == b[m - 1]) {
+    --n;
+    --m;
+  }
+  size_t prefix = 0;
+  while (prefix < n && prefix < m && a[prefix] == b[prefix]) ++prefix;
+  if (prefix == n || prefix == m) {
+    *distance = (n > m ? n : m) - prefix;
+    return CRPX_OK;
+  }
+  if (!limit) return CRPX_ERROR_NOT_FOUND;
+  if (limit > (n > m ? n : m) - prefix) limit = (n > m ? n : m) - prefix;
+  if (limit > (SIZE_MAX / sizeof (ptrdiff_t) - 3) / 2) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  ptrdiff_t *storage = scratch ? scratch : malloc ((2 * limit + 3) * sizeof (*storage));
+  if (!storage) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+  ptrdiff_t *front = storage + limit + 1;
+  front[0] = (ptrdiff_t)prefix;
+  crpx_status status = CRPX_ERROR_NOT_FOUND;
+  for (ptrdiff_t d = 1; d <= (ptrdiff_t)limit; ++d) {
+    /* Scan in place. Save the old left neighbour for the next deletion. */
+    ptrdiff_t lower = -1;
+    front[-d] = front[d] = front[d + 1] = -1;
+    for (ptrdiff_t k = -d; k <= d; ++k) {
+      ptrdiff_t old = front[k], higher = front[k + 1], i = -1;
+      if (lower >= 0 && lower < (ptrdiff_t)n) i = lower + 1;
+      if (old >= 0 && old < (ptrdiff_t)n && old - k < (ptrdiff_t)m && old + 1 > i) i = old + 1;
+      if (higher > i && higher - (k + 1) < (ptrdiff_t)m) i = higher;
+      lower = old;
+      if (i >= 0) {
+        ptrdiff_t j = i - k;
+        while (i < (ptrdiff_t)n && j < (ptrdiff_t)m && a[i] == b[j]) {
+          ++i;
+          ++j;
+        }
+        if (i == (ptrdiff_t)n && j == (ptrdiff_t)m) {
+          *distance = (size_t)d;
+          status = CRPX_OK;
+          goto done;
+        }
+      }
+      front[k] = i;
+    }
+  }
+done:
+  if (!scratch) free (storage);
+  return status;
+}
+
 const char *
 crpx_string_last_substring (const char *text, const char *needle)
 {

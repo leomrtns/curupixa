@@ -20,7 +20,7 @@ Use Core for general calculations on arrays, byte strings and numbered observati
 | [Centroid clustering and vector quantisation](centroids.md) | Mini-batch k-means, e-means, spherical clustering, approximate balancing, individual transfers and online updates |
 | [Dimensionality reduction](reduction.md) | Principal components, dense and sparse random projections, randomised singular value decomposition and landmark multidimensional scaling |
 | [Signal transforms and cross-correlation](transforms.md) | Real and complex fast Fourier transforms, convolution, lag scores for vector series, cosine and Walsh–Hadamard transforms |
-| [Affine alignment](affine.md) | Global, local and semi-global comparison of symbols, vectors and objects with custom scores, including banded search and traceback |
+| [Affine alignment](affine.md) | BLOSUM, PAM and custom score tables, repeated vector comparisons, global, local and semi-global alignment, bands and traceback |
 
 ## Data structures, execution and files
 
@@ -28,7 +28,7 @@ Use Core for general calculations on arrays, byte strings and numbered observati
 | --- | --- |
 | [Hash tables, containers and statistics](containers.md) | Byte hashes, integer mixers, string vectors, bit sets, HyperLogLog, MinHash, Count-Min, frequency tables, ranks, quantiles, minimisation and quasi-random points |
 | [Batches and threads](parallelism.md) | Repeated calculations, worker limits, reusable workspaces, error reporting and reproducible draws for each job |
-| [Files and byte strings](files.md) | Raw, gzip, bzip2, XZ and Zstandard streams, rolling hashes, suffix arrays and edit distance |
+| [Files and byte strings](files.md) | Raw, gzip, bzip2, XZ and Zstandard streams, rolling hashes, local minimisers, suffix arrays and bounded or weighted edit distance |
 
 ## Graphs and selection
 

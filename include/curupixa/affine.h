@@ -13,10 +13,29 @@
 extern "C" {
 #endif
 
+/* Labelled square alignment scores in header order. Read-only after loading. Pass an explicit
+   path, e.g. <prefix>/share/curupixa/matrices/BLOSUM62. The first data line lists 1..256 unique
+   case-sensitive tokens (1..15 bytes), followed by one labelled row per token, in any order.
+   Use whitespace separators, # comments and finite numeric scores in the current numeric locale.
+   On failure *out is NULL. Borrow labels and scores until free. */
+typedef struct {
+  size_t width;
+  char (*labels)[16];
+  double *scores;
+} crpx_score_matrix;
+crpx_status crpx_score_matrix_read (const char *path, crpx_score_matrix **out);
+void crpx_score_matrix_free (crpx_score_matrix *matrix);
+/* Look up a token such as "A" or "TTC". Unknown labels return NOT_FOUND and leave *code unchanged. */
+crpx_status crpx_score_matrix_code (const crpx_score_matrix *matrix, const char *label, uint8_t *code);
+
 typedef enum {
   CRPX_AFFINE_GLOBAL, /**< Consume both inputs. */
   CRPX_AFFINE_FIT,    /**< Consume the first input, free prefix and suffix of the second. */
-  CRPX_AFFINE_LOCAL   /**< Best pair of intervals, possibly empty. */
+  CRPX_AFFINE_LOCAL,  /**< Best pair of intervals, possibly empty. */
+  /* Same endpoints, requiring a paired column between opposite gaps. */
+  CRPX_AFFINE_GLOBAL_SEPARATED,
+  CRPX_AFFINE_FIT_SEPARATED,
+  CRPX_AFFINE_LOCAL_SEPARATED
 } crpx_affine_mode;
 
 typedef struct {
@@ -34,21 +53,45 @@ typedef enum {
   CRPX_AFFINE_DOT,                 /**< Dot product of two rows. */
   CRPX_AFFINE_COSINE,              /**< Cosine of two non-zero rows. */
   CRPX_AFFINE_NEGATIVE_SQUARED_L2, /**< Negative SQUARED Euclidean distance. */
-  CRPX_AFFINE_CALLBACK             /**< User function of zero-based indices. */
+  CRPX_AFFINE_CALLBACK,            /**< User function of zero-based indices. */
+  CRPX_AFFINE_BYTE_TABLE,          /**< uint8_t labels, alphabet of at most 256 symbols. */
+  CRPX_AFFINE_SPAN,                /**< Score a contiguous part of one row per call. */
+  CRPX_AFFINE_PACKED_DOT           /**< Ordinary x rows and y from crpx_affine_pack_target(). */
 } crpx_affine_metric;
+
+/* Rearrange m rows of width finite values into a separate m*width buffer for PACKED_DOT.
+   O(m*width) time, no allocation. Keep the packed values immutable for repeated searches and
+   use only with the same dimensions. Normalise both series first for cosine similarity. */
+crpx_status crpx_affine_pack_target (const double *y, size_t m, size_t width, double *packed);
 
 /* Called for in-band pairs. On success write one finite score. Errors propagate to the caller. */
 typedef crpx_status (*crpx_affine_callback) (void *context, size_t i, size_t j, double *score);
+
+/* Write count finite scores for (i,first_j) through (i,first_j+count-1). Borrow scores for this
+   call only. Applies the same offset and error rules as the single-pair callback. */
+typedef crpx_status (*crpx_affine_span_callback) (void *context, size_t i, size_t first_j, size_t count,
+                                                  double *scores);
 
 typedef struct {
   size_t n, m; /**< First and second row counts. Empty inputs allowed. */
   crpx_affine_metric metric;
   double offset;                /**< Add to every paired score, e.g. -0.5 for cosine. */
   size_t width;                 /**< Vector dimension or alphabet size. Ignored for callback. */
-  const double *x, *y;          /**< Row-major n*width and m*width finite values for vector metrics. */
-  const size_t *first, *second; /**< n and m labels in [0,width) for table scoring. */
+  const double *x, *y;          /**< Row-major finite vectors except packed y for PACKED_DOT. */
+  /* n and m codes in [0,width). Select the union member matching the metric. */
+  union {
+    const size_t *first;
+    const uint8_t *first_bytes;
+  };
+  union {
+    const size_t *second;
+    const uint8_t *second_bytes;
+  };
   const double *table;          /**< table[first[i]*width + second[j]]. */
-  crpx_affine_callback pair;
+  union {
+    crpx_affine_callback pair;
+    crpx_affine_span_callback span;
+  };
   void *context;
 } crpx_affine_input;
 
@@ -66,7 +109,7 @@ crpx_status crpx_affine_workspace_new (crpx_affine_workspace **out);
 void crpx_affine_workspace_free (crpx_affine_workspace *workspace);
 void crpx_affine_result_free (crpx_affine_result *result);
 
-/* Maximise the score inside the requested band, allowing switches between opposite gaps.
+/* Maximise the score inside the requested band, allowing switches between opposite gaps by default.
    CRPX_ERROR_NOT_FOUND if the band admits no path. A successful restricted search can miss the
    unrestricted optimum. Inputs are borrowed for the call. Supply non-overlapping output storage.
    For w columns in the band: O((n+1)w) cell updates plus pair scoring and input validation.

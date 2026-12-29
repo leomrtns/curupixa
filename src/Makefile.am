@@ -71,7 +71,7 @@ otherinclude_HEADERS += $(phylogenetics_headers)
 endif
 
 lib_LTLIBRARIES = libcurupixa_core.la
-libcurupixa_core_la_SOURCES = bipartition.c centroids.c reduction.c transforms.c affine.c \
+libcurupixa_core_la_SOURCES = bipartition.c centroids.c reduction.c transforms.c affine.c score_matrix.c \
   status.c execution.c ctmc.c numerics_qr.c numerics_svd.c random_stream.c svd.c prob_distribution.c \
   probability_sampling.c probability_extra.c probability_special_internal.c gaussian.c regression.c mixed_regression.c empirical_statistics.c \
   char_vector.c hashtable.c hll.c rolling_hash.c suffix_tree.c lowlevel_algorithms.c file_compression.c \

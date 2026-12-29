@@ -1,6 +1,8 @@
 /* Copyright (C) 2026 Leonardo de Oliveira Martins
  * SPDX-License-Identifier: MIT */
 #include "suffix_tree.h"
+#include "lowlevel_algorithms.h"
+#include "sketch.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -66,9 +68,75 @@ verify (const unsigned char *data, size_t length)
   return 0;
 }
 
+/* Use the full dynamic programme as an independent oracle on every short binary string. */
+static int
+check_edits (void)
+{
+  unsigned char a[6], b[6];
+  ptrdiff_t scratch[15];
+  for (unsigned x = 1; x < 128; x++) {
+    size_t n = 0;
+    for (unsigned v = x; v > 1; v >>= 1) a[n++] = v & 1;
+    for (unsigned y = 1; y < 128; y++) {
+      size_t m = 0;
+      for (unsigned v = y; v > 1; v >>= 1) b[m++] = v & 1;
+      uint64_t expected;
+      CHECK (!crpx_levenshtein_distance (a, n, b, m, 1, 1, false, &expected));
+      for (size_t k = 0; k <= 6; k++) {
+        size_t distance = SIZE_MAX;
+        crpx_status s = crpx_levenshtein_bounded (a, n, b, m, k, scratch, &distance);
+        if (k < expected) CHECK (s == CRPX_ERROR_NOT_FOUND && distance == SIZE_MAX);
+        else CHECK (!s && distance == expected);
+      }
+    }
+  }
+  size_t d;
+  CHECK (!crpx_levenshtein_bounded ("kitten", 6, "sitting", 7, SIZE_MAX, NULL, &d) && d == 3);
+  CHECK (crpx_levenshtein_bounded (NULL, 2, NULL, 0, 4, NULL, &d) == CRPX_ERROR_INVALID_ARGUMENT);
+  return 0;
+}
+
+static int
+check_minimisers (void)
+{
+  crpx_minimiser_window *w;
+  CHECK (crpx_minimiser_window_new (0, &w) == CRPX_ERROR_INVALID_ARGUMENT && !w);
+  CHECK (crpx_minimiser_window_new (SIZE_MAX, &w) == CRPX_ERROR_OVERFLOW && !w);
+  /* Compare a wrapping deque against a full rescan, including ties and skipped positions. */
+  uint64_t h[137];
+  for (size_t i = 0; i < 137; ++i) h[i] = (i * i * 3 + i) % 11;
+  for (size_t width = 1; width < 18; ++width) {
+    CHECK (!crpx_minimiser_window_new (width, &w));
+    for (int run = 0; run < 2; run++) {
+      crpx_minimiser_window_reset (w);
+      size_t last = SIZE_MAX;
+      for (size_t i = 0; i < 137; ++i) {
+        size_t shift = i >= 63 ? 1 : 0;
+        bool emitted;
+        crpx_minimiser selected;
+        CHECK (!crpx_minimiser_window_add (w, h[i], i + shift, &selected, &emitted));
+        if (i + 1 < width + 63 * shift) {
+          CHECK (!emitted);
+          continue;
+        }
+        size_t best = i + 1 - width;
+        for (size_t j = best + 1; j <= i; ++j)
+          if (h[j] < h[best]) best = j;
+        CHECK (emitted == (best != last));
+        if (emitted) CHECK (selected.position == best + shift && selected.hash == h[best]);
+        last = best;
+      }
+    }
+    crpx_minimiser_window_free (w);
+  }
+  return 0;
+}
+
 int
 main (void)
 {
+  CHECK (!check_edits ());
+  CHECK (!check_minimisers ());
   unsigned char data[10];
   for (size_t length = 0; length <= 10; length++)
     for (unsigned bits = 0; bits < (1u << length); bits++) {

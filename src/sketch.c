@@ -7,6 +7,65 @@
 #include <string.h>
 
 #include "global/hash_functions_generators.h"
+struct crpx_minimiser_window {
+  size_t width, head, count, run, last;
+  crpx_minimiser queue[];
+};
+
+crpx_status
+crpx_minimiser_window_new (size_t width, crpx_minimiser_window **out)
+{
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  *out = NULL;
+  if (!width) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (width > (SIZE_MAX - sizeof (**out)) / sizeof (crpx_minimiser)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  *out = malloc (sizeof (**out) + width * sizeof (crpx_minimiser));
+  if (!*out) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+  (*out)->width = width;
+  crpx_minimiser_window_reset (*out);
+  return CRPX_OK;
+}
+
+void
+crpx_minimiser_window_reset (crpx_minimiser_window *w)
+{
+  if (w) w->head = w->count = w->run = 0;
+}
+
+void
+crpx_minimiser_window_free (crpx_minimiser_window *w)
+{ free (w); }
+
+crpx_status
+crpx_minimiser_window_add (crpx_minimiser_window *w, uint64_t hash, size_t position, crpx_minimiser *selected,
+                           bool *emitted)
+{
+  if (!w || !selected || !emitted) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (w->run && (!position || position - 1 != w->last)) crpx_minimiser_window_reset (w);
+  w->last = position;
+  bool full = w->run == w->width;
+  size_t previous = full ? w->queue[w->head].position : 0;
+  if (!full) ++w->run;
+  else if (position - previous == w->width) {
+    if (++w->head == w->width) w->head = 0;
+    --w->count;
+  }
+  /* A later, smaller hash outlives all larger candidates. Keep ties in arrival order. */
+  size_t tail = w->head + w->count;
+  if (tail >= w->width) tail -= w->width;
+  while (w->count) {
+    size_t back = tail ? tail - 1 : w->width - 1;
+    if (w->queue[back].hash <= hash) break;
+    tail = back;
+    --w->count;
+  }
+  w->queue[tail] = (crpx_minimiser){hash, position};
+  ++w->count;
+  *emitted = w->run == w->width && (!full || previous != w->queue[w->head].position);
+  if (*emitted) *selected = w->queue[w->head];
+  return CRPX_OK;
+}
+
 struct crpx_sketch {
   size_t k, n, capacity;
   uint64_t threshold, *keys;

@@ -3,6 +3,8 @@
 # Distribute sources, documentation, metadata and attribution notices.
 ACLOCAL_AMFLAGS = -I m4
 SUBDIRS = src tests
+matrixdir = $(datadir)/curupixa/matrices
+dist_matrix_DATA = matrices/BLOSUM45 matrices/BLOSUM50 matrices/BLOSUM62 matrices/BLOSUM80 matrices/BLOSUM90 matrices/PAM30 matrices/PAM70 matrices/PAM250
 pkgconfigdir = $(libdir)/pkgconfig
 pkgconfig_DATA = curupixa.pc curupixa-core.pc
 if BUILD_PHYLOGENETICS

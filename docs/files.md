@@ -8,7 +8,8 @@ Use a stream for sequential access, a rolling hash for successive windows and a 
 | --- | --- | --- |
 | [Raw and compressed streams](#compressed-streams) | [file_compression.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/file_compression.h) | `crpx_file_open()`, `crpx_file_getline()` |
 | [Sliding windows](#sliding-windows) | [rolling_hash.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/rolling_hash.h) | `crpx_rolling_hash_new()`, `crpx_rolling_hash_reset()` |
-| [Index or compare strings](#substring-and-edit-distance) | [suffix_tree.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/suffix_tree.h), [lowlevel_algorithms.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/lowlevel_algorithms.h) | `crpx_suffix_index_find()`, `crpx_levenshtein_distance()` |
+| [Select local minimisers](#local-minimisers) | [sketch.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/sketch.h) | `crpx_minimiser_window_add()` |
+| [Index or compare strings](#substring-and-edit-distance) | [suffix_tree.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/suffix_tree.h), [lowlevel_algorithms.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/lowlevel_algorithms.h) | `crpx_suffix_index_find()`, `crpx_levenshtein_distance()`, `crpx_levenshtein_bounded()` |
 
 ## Compressed streams
 
@@ -105,6 +106,40 @@ A sliding window is a fixed number of consecutive bytes. For example, the three-
 
 Allocate an iterator with `crpx_rolling_hash_new()`. Set the byte range with `crpx_rolling_hash_reset()` and read a hash and starting offset with `crpx_rolling_hash_next()` until it returns `CRPX_ERROR_NOT_FOUND`. Verify candidate matches against the original bytes. Release the iterator with `crpx_rolling_hash_free()`.
 
+## Local minimisers
+
+To find candidate matches between long strings, keep a few local fingerprints with their positions. First hash each consecutive string of $k$ symbols. For each window of $w$ consecutive hashes, the minimiser is the leftmost occurrence of the smallest hash. Two identical runs of $k+w-1$ symbols contain a common minimiser under identical hashing and tie rules. Check a candidate against the original symbols because different strings can share a hash.
+
+```c
+#include <curupixa/core.h>
+#include <stdio.h>
+
+int main(void)
+{
+  /* These are five successive hash values, with positions starting at zero. */
+  uint64_t hashes[] = {9, 2, 2, 6, 1};
+  crpx_minimiser_window *w = NULL;
+  crpx_status s = crpx_minimiser_window_new(3, &w);
+  for (size_t i = 0; !s && i < 5; ++i) {
+    crpx_minimiser seed;
+    bool emitted;
+    s = crpx_minimiser_window_add(w, hashes[i], i, &seed, &emitted);
+    if (!s && emitted) printf("%zu\n", seed.position);
+  }
+  crpx_minimiser_window_free(w);
+  return s != CRPX_OK;
+}
+```
+
+The selected positions are 1 and 4. Position 1 remains the minimum for the first two windows and is reported only once. The first output requires $w$ consecutive positions. A break in the positions starts a new run. Call `crpx_minimiser_window_reset()` between records and use one window per worker. For biological inputs see [rolling sequence hashes](sequences.md#rolling-sequence-hashes).
+
+A double-ended queue holds up to $w$ candidates in increasing position and nondecreasing hash order. On each step discard expired positions from the front and larger hashes from the back. Each candidate enters and leaves at most once, giving linear time over the stream and one allocation proportional to $w$.
+
+For a fixed budget over a whole record use [bottom-k sketches](containers.md#set-and-frequency-sketches). With threshold `UINT64_MAX`, `crpx_sketch_add()` retains the smallest distinct hashes, independently of local windows. To recover their positions, scan the record again against the retained keys. Linclust also groups matching seeds across records and verifies candidate alignments. A shared hash alone establishes neither sequence identity nor cluster membership.
+
+- [Roberts et al. (2004)](https://doi.org/10.1093/bioinformatics/bth408) describe local minimisers for reducing storage during sequence comparison.
+- [Steinegger and Söding (2018)](https://doi.org/10.1038/s41467-018-04964-5) describe sequence-wide seed selection and clustering in Linclust.
+
 ## Substring and edit distance
 
 To align ordered observations with separate costs for opening and extending a gap, see [affine alignment](affine.md).
@@ -139,3 +174,28 @@ int main (void)
 For a single search, use `crpx_string_last_substring()` to locate the last occurrence of a substring or `crpx_string_common_prefix()` to measure a shared prefix. `crpx_levenshtein_distance()` compares byte sequences with explicit substitution and insertion/deletion costs. Set `free_ends` to ignore any unmatched suffix after one sequence ends. For byte strings of lengths $n$ and $m$, dynamic programming takes $O(nm)$ work and $O(\min(n,m))$ memory.
 
 Release the index with `crpx_suffix_index_free()`. See [algorithm sources](references.md) for the suffix array and edit distance references.
+
+### Bounded global edit distance
+
+Use `crpx_levenshtein_bounded()` to ask whether two entire byte strings differ by at most $K$ single-byte substitutions, insertions or deletions. A match costs zero and each edit costs one. The comparison is literal, including embedded zero bytes. When the distance exceeds $K$, the result is `CRPX_ERROR_NOT_FOUND` and the output stays unchanged. This expected filtering outcome generates no error diagnostic.
+
+```c
+#include <curupixa/core.h>
+#include <stdio.h>
+
+int main(void)
+{
+  enum { limit = 3 };
+  ptrdiff_t scratch[2 * limit + 3]; /* Reuse for pairs with this budget. */
+  size_t edits;
+  crpx_status s = crpx_levenshtein_bounded("kitten", 6, "sitting", 7, limit, scratch, &edits);
+  if (s == CRPX_ERROR_NOT_FOUND) return 0; /* Skip this candidate. */
+  if (!s) printf("%zu edits\n", edits);
+  return s != CRPX_OK;
+}
+```
+
+The answer is three edits. Pass `NULL` for temporary scratch or supply a separate buffer per worker. The function first checks the length difference and skips common ends. At edit cost $d$, a wavefront records the furthest reachable prefix $i$ on each diagonal $i-j$ from $-d$ to $d$. Extend each substitution, insertion or deletion through consecutive exact matches. The first wavefront reaching both ends gives the exact minimum. The worst-case bounds are $O((n+m+1)(K+1))$ time and $O(K+1)$ scratch. A small edit budget favours this search. For a path, variable gap penalties or substitution scores use [affine alignment](affine.md).
+
+- [Ukkonen (1985)](https://doi.org/10.1016/S0019-9958(85)80046-2) develops output-sensitive edit distance algorithms on diagonals.
+- [Marco-Sola et al. (2021)](https://doi.org/10.1093/bioinformatics/btaa777) extend wavefront search to affine gaps. The bounded function implements the unit-cost case and returns the distance alone.

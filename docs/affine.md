@@ -8,6 +8,8 @@ Align two ordered series when corresponding observations occur at different offs
 | --- | --- |
 | A score for each candidate target | [Score and traceback](#score-and-traceback) · `crpx_affine_score()` |
 | The actual row pairs and gaps | [Score and traceback](#score-and-traceback) · `crpx_affine_align()` |
+| BLOSUM, PAM, 3Di or a custom alphabet | [Labelled score tables](#labelled-score-tables) · `crpx_score_matrix_read()` |
+| Many comparisons against one vector series | [Repeated vector comparisons](#repeated-vector-comparisons) · `crpx_affine_pack_target()` |
 | A substitution table, vector score or custom function | [Pair scores](#pair-scores) · `crpx_affine_input` |
 | A specific interval or a restricted search | [Endpoints and bands](#endpoints-and-bands) · `crpx_affine_options_init()` |
 | Recurrences, ties and memory requirements | [Algorithm](#algorithm) |
@@ -69,6 +71,9 @@ Zero-initialise `crpx_affine_input` and supply lengths `n` and `m`. Each score r
 | `COSINE` | Same arrays with finite, non-zero row norms | $x_i^\top y_j/(\Vert x_i\Vert\Vert y_j\Vert)$ |
 | `NEGATIVE_SQUARED_L2` | Same arrays | $-\Vert x_i-y_j\Vert^2$ |
 | `TABLE` | `first` and `second` arrays of `size_t` labels and a square `table` | Entry at row `first[i]` and column `second[j]` |
+| `BYTE_TABLE` | `first_bytes` and `second_bytes` arrays of `uint8_t` codes, square `table` | Table entry for two codes in $[0,\text{width})$ |
+| `PACKED_DOT` | Ordinary rows in `x`, packed target in `y` | Dot product of the original rows |
+| `SPAN` | `span` function and optional `context` | Scores for consecutive pairs in one row |
 | `CALLBACK` | `pair` function and optional `context` | Score supplied for indices `i` and `j` |
 
 Store finite numbers in row-major order. For table scoring set `width` to the alphabet size. Labels start at zero. Both inputs must use the same mapping. For example, a run of [spherical e-means](centroids.md) on pooled rows gives a common set of directions. Their pairwise dot products form a score table. Replacing each row by the nearest centre is an approximation. You can evaluate its effect by comparing the row pairs to those obtained from the original vectors.
@@ -112,6 +117,100 @@ int main(void)
 
 Both scores are 2.9. Two identical pairs earn 4 and a run of two gaps costs 1.1.
 
+With `CRPX_AFFINE_SPAN`, supply `a.span` in place of `a.pair`. Curupixá calls `span(context, i, first_j, count, scores)` once per row containing candidate pairs. For each `k` from zero to `count-1`, write the finite score for pair `(i, first_j + k)` into `scores[k]`. Only the part inside the band is requested. The temporary array belongs to the workspace. This interface lets an application combine several measurements for a whole row or use vector instructions. Returning an error interrupts the search. Use named fields when initialising inputs, since the callback pointers and the two label representations now occupy unions.
+
+## Labelled score tables
+
+For a fixed reward or penalty for each pair of symbols, pass a file path to `crpx_score_matrix_read()`. The default installation directory is `<prefix>/share/curupixa/matrices/`. The [source tables](https://github.com/leomrtns/curupixa/tree/main/matrices) contain five BLOSUM (blocks substitution matrix) tables (BLOSUM45, BLOSUM50, BLOSUM62, BLOSUM80 and BLOSUM90) and three point accepted mutation matrices (PAM30, PAM70 and PAM250). Choose the gap costs in the same units as the table. BLOSUM45, BLOSUM50 and PAM250 use thirds of a bit and the others use half bits. A score of 4 in BLOSUM62 corresponds to a log odds of two bits, or about four times the background odds.
+
+Pass the path to `BLOSUM62` as the first argument to this example. The two input sequences are `AW` and `AR`. The example chooses gap costs of 11 and 1 table units.
+
+```c
+#include <curupixa/core.h>
+#include <stdio.h>
+
+int main(int argc, char **argv)
+{
+  if (argc != 2) return 1;
+  crpx_score_matrix *m = NULL;
+  crpx_status s = crpx_score_matrix_read(argv[1], &m);
+  uint8_t x[2], y[2];
+  /* Look up the codes once. The ordering depends on the file. */
+  if (!s) s = crpx_score_matrix_code(m, "A", &x[0]);
+  if (!s) s = crpx_score_matrix_code(m, "W", &x[1]);
+  if (!s) s = crpx_score_matrix_code(m, "R", &y[1]);
+  if (!s) {
+    y[0] = x[0];
+    crpx_affine_input a = {0};
+    a.n = a.m = 2;
+    a.metric = CRPX_AFFINE_BYTE_TABLE;
+    a.first_bytes = x;
+    a.second_bytes = y;
+    a.width = m->width;
+    a.table = m->scores;
+    crpx_affine_options o;
+    crpx_affine_options_init(&o);
+    o.open = 11;
+    o.extend = 1;
+    double score;
+    s = crpx_affine_score(&a, &o, NULL, &score);
+    if (!s) printf("score %.1f\n", score);
+  }
+  crpx_score_matrix_free(m);
+  return s != CRPX_OK;
+}
+```
+
+BLOSUM62 gives $4-3=1$. Keep the loaded table for all comparisons, sharing it read-only across workers. For long sequences of single-byte symbols, prepare a lookup array once from `m->labels`, flagging absent symbols explicitly. A direct call to `crpx_score_matrix_code()` scans up to $q$ labels and returns `CRPX_ERROR_NOT_FOUND` for an unknown symbol. A table with $q$ labels needs $q^2$ doubles and $16q$ label bytes plus the descriptor. Only requested tables are loaded.
+
+### File format
+
+Put 1 to 256 unique, case-sensitive labels of up to 15 bytes on the first data line. Supply one row per label in any order, with scores in header order. Separate fields with whitespace. A `#` begins a comment. Use finite numbers in the current numeric locale. The reader accepts asymmetric scores and rejects duplicate, missing, extra or malformed rows with `CRPX_ERROR_PARSE`. A failed read leaves the output pointer null. Reading takes linear time in the file size plus $O(q^2)$ label comparisons. For example, a custom table for two codons could contain
+
+```text
+    AAA AAG
+AAA   3   1
+AAG   1   4
+```
+
+DNA ambiguity codes require explicit labels and scores if they occur in the input. For the 3Di structural alphabet, supply Foldseek's [mat3di.out](https://github.com/steineggerlab/foldseek/blob/master/data/mat3di.out) separately. Each symbol represents a structural environment even when its letter also names an amino acid. The reader uses the printed scores and ignores calibration comments. A probability of substitution over a branch requires an [evolutionary model in Phylogenetics](sequences.md#protein-matrices).
+
+## Repeated vector comparisons
+
+For many cosine comparisons, normalise each vector once with `crpx_normalise_rows()` from [numerics.h](numerics.md#linear-algebra). Then use `CRPX_AFFINE_DOT` on the normalised rows. For a repeatedly used target, `crpx_affine_pack_target()` groups eight adjacent rows by coordinate so the compiler can evaluate independent dot products together. The final incomplete group remains in row order. The output occupies exactly as many doubles as the input. Preparation takes linear time and requires separate input and output buffers. You may release the original target afterwards.
+
+```c
+#include <curupixa/core.h>
+#include <stdio.h>
+
+int main(void)
+{
+  double target[] = {0,2, 2,0, 0,1, 2,2, -1,0, 1,1, 0,-1, 2,1};
+  double packed[16], query[] = {3,0, 0,5};
+  /* Prepare the target outside the query loop. */
+  crpx_status s = crpx_normalise_rows(target, 8, 2, target);
+  if (!s) s = crpx_affine_pack_target(target, 8, 2, packed);
+  crpx_affine_input a = {0};
+  a.metric = CRPX_AFFINE_PACKED_DOT;
+  a.width = 2;
+  a.m = 8;
+  a.y = packed;
+  crpx_affine_options o;
+  crpx_affine_options_init(&o);
+  o.mode = CRPX_AFFINE_FIT;
+  /* Repeat from here for each query. Reuse a workspace for large batches. */
+  if (!s) s = crpx_normalise_rows(query, 2, 2, query);
+  a.n = 2;
+  a.x = query;
+  double score;
+  if (!s) s = crpx_affine_score(&a, &o, NULL, &score);
+  if (!s) printf("%.1f\n", score);
+  return s != CRPX_OK;
+}
+```
+
+The score is 2.0 because target rows 1 and 2 point in the two query directions. Share the packed target read-only. Supply one workspace per worker. Both row callbacks and packed scoring use up to one extra row of doubles, reusing the space otherwise used for cosine norms. The two dot metrics use the supplied values directly. Rounding and the clipping of direct cosine scores to $[-1,1]$ can affect ties. With very narrow bands or short targets there may be few complete groups to process.
+
 ## Endpoints and bands
 
 Prefix coordinates $(i,j)$ count rows already consumed. The mode determines which prefixes may begin and end a path.
@@ -121,6 +220,8 @@ Prefix coordinates $(i,j)$ count rows already consumed. The mode determines whic
 | `CRPX_AFFINE_GLOBAL` | $(0,0)$ | $(n,m)$ |
 | `CRPX_AFFINE_FIT` | Any $(0,j)$ | Any $(n,j)$ |
 | `CRPX_AFFINE_LOCAL` | Any cell | Any cell |
+
+To require a paired column between opposite gap runs, choose `CRPX_AFFINE_GLOBAL_SEPARATED`, `CRPX_AFFINE_FIT_SEPARATED` or `CRPX_AFFINE_LOCAL_SEPARATED`. These preserve the corresponding endpoints above and omit the $I$ to $D$ and $D$ to $I$ transitions below. For two single symbols scoring $-5$ with opening cost 1, global mode can score $-2$ with two opposite gaps. Separated global mode must pair the symbols and scores $-5$. Check endpoint and tie conventions separately when comparing implementations.
 
 Fit mode consumes the whole first series and skips unused ends of the second for free. Local mode allows an empty path with score zero. When all pair scores are non-positive, as with unshifted negative squared distances, a positive offset may be needed for a useful local match. Empty series are permitted. A global alignment against an empty series pays for one gap run if the other series has any rows.
 
@@ -144,8 +245,18 @@ For tied end scores the first endpoint in row order wins, with priority $M,D,I$ 
 
 For $w=\min(m+1,2r+1)$ or $w=m+1$ without a band, two rolling rows use $O(w)$ scores. Traceback stores one byte per allocated cell, $(n+1)w$ bytes, plus at most $n+m$ path operations and a terminator. Each byte encodes a predecessor for each state. After input validation, table scoring costs $O((n+1)w)$ time. Vector scoring multiplies the per-pair cost by the dimension. Cosine scoring additionally stores $n+m$ norms. The [tests](https://github.com/leomrtns/curupixa/blob/main/tests/test_affine.c) enumerate paths independently on short series and recompute scores from returned operations.
 
+### Measurements
+
+The [benchmark](https://github.com/leomrtns/curupixa/blob/main/benchmarks/affine.c) compares two synthetic series of 256 rows with 128 coordinates, using full global search and one worker. The [five runs](https://github.com/leomrtns/curupixa/blob/main/benchmarks/affine.tsv) report CPU time on an AMD EPYC 9V74 with GCC 14.2 at `-O3`. Median times per search were 35.70 ms for direct cosine, 10.31 ms for dot products on unit rows and 2.83 ms for packed dot products. Each figure excludes one-time preparation. The scores agreed within $10^{-10}$. Normalising both inputs took a median 0.33 ms and packing the target took 0.54 ms, each paid once. Packing used a separate 256 KiB buffer. After warm-up, score calls used the retained workspace without further allocations. Using a row callback for the same scalar loop gave no measurable improvement over the pair callback. These timings apply to this input shape and machine. The layout follows the grouping of target vectors in [Sumaúma](https://github.com/leomrtns/sumauma/blob/4f685b2fc0d96dbf7e6e2cdca076b84ede5b4559/src/alignment.c#L161-L227).
+
+For the separate [bounded edit search](files.md#bounded-global-edit-distance), two 2,048-byte strings at distance 21 and limit 32 required 67 caller-supplied scratch entries (536 bytes here). Median times were 3.77 microseconds for the wavefront and 14.88 ms for full dynamic programming. This favourable example contains long exact matches. Compile the benchmark with assertions enabled. Define `BASELINE` to compare the original operations against commit `30b6ddc`.
+
 ### References
 
+- [Henikoff and Henikoff (1992)](https://doi.org/10.1073/pnas.89.22.10915) estimate substitution scores from conserved protein blocks.
+- Dayhoff, Schwartz and Orcutt (1978), *A model of evolutionary change in proteins*, describe the accepted mutation model behind PAM scores.
+- [NCBI score tables](https://github.com/ncbi/ncbi-cxx-toolkit-public/tree/1120b446567bc431c0a56e3edcdb2b836d04f360/src/util/tables) provide the public-domain numerical values and scale factors. The distributed files record authors and original sources.
+- [van Kempen et al. (2024)](https://doi.org/10.1038/s41587-023-01773-0) describe the 3Di alphabet and structural search in Foldseek.
 - [Gotoh (1982)](https://doi.org/10.1016/0022-2836(82)90398-9) derives dynamic programming with affine gap costs.
 - [Smith and Waterman (1981)](https://doi.org/10.1016/0022-2836(81)90087-5) describe optimal local alignment by allowing restarts.
 - [Altschul and Erickson (1986)](https://doi.org/10.1007/BF02462326) explain why traceback must retain information about the gap states.

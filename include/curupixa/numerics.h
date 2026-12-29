@@ -4,8 +4,7 @@
    \brief Array-based dense linear algebra, independent of phylogenetics and runtime contexts.
 
    Include this header for QR least squares or thin SVD; link curupixa::core. Arrays are contiguous row-major doubles with explicit positive
-   dimensions. Inputs are borrowed and read-only; caller-owned outputs must not overlap inputs or one another. No logging, context, Python
-   or global state is used. The dependency-free algorithms target small/moderate dense matrices. */
+   dimensions. Use separate input and output arrays unless explicitly allowed. Failures use the calling thread's diagnostics. The dependency-free algorithms target small/moderate dense matrices. */
 #ifndef CURUPIXA_NUMERICS_H
 #define CURUPIXA_NUMERICS_H
 #include <stddef.h>
@@ -13,6 +12,11 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+/* Divide each nonzero row by its Euclidean length. Input must contain rows*columns finite
+   values. Supply a separate output array or out==x for in-place preparation. A zero row or
+   invalid input leaves out unchanged. Linear time and constant scratch space. */
+crpx_status crpx_normalise_rows (const double *x, size_t rows, size_t columns, double *out);
 
 typedef enum {
   CRPX_STOP_NONE = 0,

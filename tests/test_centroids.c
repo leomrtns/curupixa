@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* Exact examples for transfer gains, streaming state and scheduled e-means. */
 #include "centroids.h"
+#include "numerics.h"
 #include <assert.h>
 #include <float.h>
 #include <math.h>
@@ -193,6 +194,15 @@ directions (void)
 int
 main (void)
 {
+  double a[] = {DBL_MAX, DBL_MAX, DBL_MIN, 0}, b[4];
+  OK (crpx_normalise_rows (a, 2, 2, b));
+  near_value (b[0], sqrt (.5));
+  near_value (b[2], 1);
+  OK (crpx_normalise_rows (a, 2, 2, a));
+  assert (!memcmp (a, b, sizeof a));
+  a[0] = 2;
+  a[2] = 0;
+  assert (crpx_normalise_rows (a, 2, 2, a) == CRPX_ERROR_INVALID_ARGUMENT && a[0] == 2);
   assignment ();
   streaming ();
   scheduled ();

@@ -45,6 +45,24 @@ unit (const double *x, size_t d, double *out)
   return true;
 }
 
+crpx_status
+crpx_normalise_rows (const double *x, size_t n, size_t d, double *out)
+{
+  /* Check all directions before touching an in-place input. */
+  if (!out || !crpx_numerics_valid (x, n, d)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  for (size_t i = 0; i < n; ++i) {
+    size_t j = 0;
+    while (j < d && x[i * d + j] == 0) ++j;
+    if (j == d) {
+      crpx_diagnostic_message (CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__,
+                               "A zero row has no direction. Supply nonzero vectors for normalisation.");
+      return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+    }
+  }
+  for (size_t i = 0; i < n; ++i) unit (x + i * d, d, out + i * d);
+  return CRPX_OK;
+}
+
 static double
 squared (const double *x, const double *y, size_t d)
 {

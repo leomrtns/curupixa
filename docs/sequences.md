@@ -152,6 +152,8 @@ The constructors copy the observations. With `compact=true` identical observatio
 
 ### Protein matrices
 
+For fixed alignment scores such as BLOSUM62, PAM250 or structural 3Di scores, see [labelled score tables in Core](affine.md#labelled-score-tables). For a probability of change along a branch, choose one of the evolutionary models below. Its exchangeabilities and frequencies determine a rate matrix $Q$ and the transition probabilities $P(t)=\exp(Qt)$ depend on branch length $t$.
+
 First convert the alignment with `crpx_character_data_from_alignment_protein()`. Then match the substitution process to the same alphabet. `crpx_substitution_model_protein(matrix, frequencies, &model)` uses the published stationary frequencies when `frequencies` is `NULL`. To change composition, supply 20 positive weights in `CRPX_PROTEIN_ALPHABET` order, `ARNDCQEGHILKMFPSTWYV`. The same order identifies reconstructed states. B permits D or N, Z permits E or Q, J permits I or L, and X, `?` and `-` permit any residue. Other symbols, including a stop, give `CRPX_ERROR_PARSE`.
 
 The model uses symmetric exchangeabilities $r_{ij}$ with off-diagonal rates $Q_{ij}=c\,r_{ij}\pi_j$. The normalisation $-\sum_i\pi_i Q_{ii}=1$ puts lengths in expected substitutions per residue. For fixed lengths, reversible substitution models support rooted and unrooted trees, including multifurcations. This example obtains the probability of alanine at a specified internal node on a rooted tree.
@@ -342,6 +344,8 @@ For larger inputs, read the required capacity from `count` on `CRPX_ERROR_OUT_OF
 For raw or compressed input see [Core file streams](files.md#compressed-streams). The same stream interface underlies the biological readers.
 
 ## Rolling sequence hashes
+
+To select local seeds, pass the `hash` and `position` fields returned by `crpx_sequence_hash_next()` to [Core's minimiser window](files.md#local-minimisers). Positions skipped after ambiguous bases break the run. For a reduced protein alphabet apply `crpx_sequence_hash_set_map()` before scanning. Use the same map, window length and seed in all sequences.
 
 A k-mer is a stretch of $k$ consecutive symbols. To treat a DNA k-mer and its reverse complement as the same word, use `kmerhash.h` with $1\le k\le32$. Encode each base in two bits and choose the smaller of the two strand encodings as the canonical value. Each step returns the original sequence position, forward and reverse-complement encodings, the canonical encoding, orientation and a seeded final hash. A, C, G, T and U are case-insensitive. Other bytes interrupt the window. The iterator borrows the input sequence and never joins bases across an ambiguous character or gap. For longer windows use `crpx_sequence_hash_new()` and compare original strings to resolve hash collisions.
 

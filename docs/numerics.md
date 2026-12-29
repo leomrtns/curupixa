@@ -16,6 +16,8 @@ Use a flat array of doubles for a single fit or prepare a reusable object for re
 
 ## Linear algebra
 
+For repeated comparisons of directions, call `crpx_normalise_rows(x, n, d, out)` from `numerics.h` on $n$ finite rows of $d$ entries. Each output row is the input divided by its Euclidean norm. Scaling by its largest absolute entry before squaring avoids overflow and underflow of the whole sum. A zero row returns `CRPX_ERROR_INVALID_ARGUMENT` before any output changes. The operation takes $O(nd)$ time and constant scratch space. Supply a separate array or use `out=x` to replace the original values. The [alignment example](affine.md#repeated-vector-comparisons) reuses these rows for cosine scoring.
+
 For low-rank approximation, projections and eigenvectors of a symmetric matrix see [dimensionality reduction](reduction.md). For frequency analysis or similarity at different offsets see [signal transforms](transforms.md).
 
 Use `crpx_lstsq()` to find the coefficients $x$ that minimise the sum of squared residuals $\|Ax-y\|_2^2$. The columns of the design matrix $A$ must be linearly independent. Pass a flat row-major array with one row per observation. This function fits an intercept and slope to three observations. The caller provides two doubles for the result.
