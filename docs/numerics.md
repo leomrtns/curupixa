@@ -16,6 +16,8 @@ Use a flat array of doubles for a single fit or prepare a reusable object for re
 
 ## Linear algebra
 
+For low-rank approximation, projections and eigenvectors of a symmetric matrix see [dimensionality reduction](reduction.md). For frequency analysis or similarity at different offsets see [signal transforms](transforms.md).
+
 Use `crpx_lstsq()` to find the coefficients $x$ that minimise the sum of squared residuals $\|Ax-y\|_2^2$. The columns of the design matrix $A$ must be linearly independent. Pass a flat row-major array with one row per observation. This function fits an intercept and slope to three observations. The caller provides two doubles for the result.
 
 ```c

@@ -12,10 +12,6 @@ The [repository instructions](https://github.com/leomrtns/curupixa/blob/main/AGE
 - [Tree algorithms and performance](tree-algorithms.md) covers storage, rooting, likelihood integration, topology proposals, tree distances, reconciliation and taxon selection. It includes derivations and comparisons with earlier implementations.
 - [Parallelism and vectorisation](performance.md) compares serial calls, reusable batches, worker budgets and compiler optimisations, with timings and allocation counts.
 
-## Ideas for future development
-(delete once implemented)
-while devising [sumauma](https://github.com/leomrtns/sumauma), it will be better to develop here Generic FFT operations, General dimensionality reduction, and Generic affine alignment. It will be useful for alignment of general objects (e.g. FFT between two numerical vectors, or two embeddings)
-
 ## Library organisation
 
 Curupixá groups its C functions into five libraries. Each source file belongs to one build target. Choose the library that provides the functions you call, or select all enabled components with the CMake target `curupixa::curupixa` or pkg-config package `curupixa`.
@@ -55,6 +51,7 @@ Use this table to locate related declarations when extending the library. The [c
 | Functions or headers | Component | Shared dependencies |
 | --- | --- | --- |
 | `numerics.h`, `ctmc.h`, `quasi_sequence.h`, `random_stream.h` | Core | Dense numerical methods, finite Markov chains and caller-owned streams. |
+| [`centroids.h`](centroids.md), [`reduction.h`](reduction.md), [`transforms.h`](transforms.md), [`affine.h`](affine.md) | Core | Numerical rows, pairwise distances, time series and arbitrary ordered observations. |
 | `hashtable.h`, `global/hash_functions_generators.h`, `file_compression.h` | Core | Byte keys, integer mixers and streams with optional codecs. |
 | `distance_matrix.h`, `assignment.h`, `graph.h`, `dendrogram.h` | Core | Packed distances, explicit costs and numbered observations. |
 | [`diversity.h`](diversity.md), `neighbours.h` | Core | Distance callbacks, bit sets, similarity matrices, feature rows, positive semidefinite kernels and worker-owned random streams. |
@@ -145,6 +142,8 @@ A static archive contains one object file per source file. The linker selects th
 On Linux, the loader maps a shared object into virtual memory. The resident set consists of pages currently in physical memory. Private dirty pages have been modified by the process. Disk size, virtual size and resident size therefore answer different questions. The loader uses space for mappings, relocations and bookkeeping. The maths and optional compression libraries have their own mappings. Your program allocates trees, random contexts and workspaces when it constructs them.
 
 To remove unused functions within a selected object, check whether your compiler supports a separate section per function or variable and whether the linker can discard unused sections.
+
+The four [vector and signal APIs](core.md#vectors-and-ordered-observations) increased the combined text, data and zero-initialised sections of the Core shared object by 62,744 bytes (61.3 KiB) relative to [ad039d5](https://github.com/leomrtns/curupixa/commit/ad039d5). GNU `size` reported 397,206 and 459,950 bytes on Linux x86-64 with GCC 14.2, CMake Release, `BUILD_SHARED_LIBS=ON` and default hardware options. Scratch space and fitted parameters are allocated on demand. The [clustering benchmark](centroids.md#measurements-and-references) measures heap storage for actual fits.
 
 ### Trait-API update measurement
 
@@ -438,6 +437,8 @@ These are questions for future work. The linked guides describe the functions av
 
 ### Subset selection, distances and sequences
 
+For [Sumaúma](https://github.com/leomrtns/sumauma), compare full pairwise alignments with those obtained after projecting residue vectors, learning a shared alphabet with spherical e-means or selecting a band by cross-correlation. Start with the [vector-align application](https://github.com/leomrtns/curupixa-apps/blob/main/docs/vector-align.md). Record agreement of paired positions, score on the original vectors, time and peak memory. Compare several promising offsets or widen bands when long gaps change the offset. Test generalisation to held-out families before reusing an alphabet across families. Keep embedding generation, profile merging and biological interpretation in Sumaúma.
+
 Compare [Core subset selection](diversity.md) and [landmarks](graphs.md#nearest-neighbours-and-landmarks) with three ways of choosing representatives. In genefam-dist, the reference points can come from outside the sample. Cumaru selects reference sequences from length classes. On a phylogenetic tree, diversity can be measured by the total length of the subtree joining selected tips.
 
 Assess multiple starting sets and choices of projection on Itauba data. Evaluate canopy clustering, Kohonen maps and landmark multidimensional scaling for large samples of trees. Compare the estimated distances with the full matrix. Test whether subsampling preserves rare groups of trees and the rankings of representatives.
@@ -448,7 +449,7 @@ Compare `NJ*` and `BioNJ*`, which reconstruct trees directly from incomplete dis
 
 For species trees, investigate a search over the bipartitions supported by gene families. Curupixá already scores [quartets with paralogs](paralogs.md#paralogy-aware-quartet-objective) using the ASTRAL-Pro criterion. Test the search independently of that scoring function.
 
-Compare SetSketch, HyperLogLog and samples of the smallest $k$ hashes for estimating both the number of distinct observations and the similarity of two sets. Review how Tatajuba represents runs of identical bases. Keep sequence alignment in the application.
+Compare SetSketch, HyperLogLog and samples of the smallest $k$ hashes for estimating both the number of distinct observations and the similarity of two sets. Review how Tatajuba represents runs of identical bases. Use Core for pairwise affine scoring and traceback. Keep biological alphabets, sequence formats and multiple alignment workflows in the application.
 
 ### Outlier scores and cluster assessment
 
@@ -474,7 +475,7 @@ For likelihood calculations, investigate how to integrate over lengths shared ac
 
 Compare approximations for closely related samples with the full likelihood, especially when repeated changes affect ancestral states. MAPLE (De Maio et al., 2023, *Maximum-likelihood pandemic-scale phylogenetics*) exploits sparse differences from a reference. Measure accuracy as divergence increases before automating the choice of method.
 
-For insertions and deletions, compare treating a block of gaps as one observation with the [Poisson indel process](sequences.md#poisson-indel-process). Evaluate models in which the insertion rate depends on the current sequence length, such as TKF91. Keep alignment search in the application.
+For insertions and deletions, compare treating a block of gaps as one observation with the [Poisson indel process](sequences.md#poisson-indel-process). Evaluate models in which the insertion rate depends on the current sequence length, such as TKF91. Keep joint searches over trees and alignments in the application.
 
 Compare [distance and agreement rankings](taxon-scores.md) and [tanglegram rankings](tanglegrams.md#ranking-a-tree-sample) with changes in consensus information after pruning. Assess sensitivity to tied orders, reference choice and missing species. Investigate how to preserve both diversity and stability across several trees, and how to classify ties more quickly when the number of selected tips is fixed.
 

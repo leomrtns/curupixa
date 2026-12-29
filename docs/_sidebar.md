@@ -1,12 +1,17 @@
 - [Capability map](README.md)
   - [Core](core.md)
-    - Numerical methods and data structures
+    - Numerical methods and statistics
       - [Numerics and statistics](numerics.md)
       - [Generalised linear and mixed models](regression.md)
       - [Outliers and distribution changes](outliers.md)
       - [Probability and random streams](probability.md)
+    - Vectors and ordered observations
+      - [Centroid clustering and vector quantisation](centroids.md)
+      - [Dimensionality reduction](reduction.md)
+      - [Signal transforms and cross-correlation](transforms.md)
+      - [Affine alignment](affine.md)
+    - Data structures, execution and files
       - [Hash tables, containers and statistics](containers.md)
-    - Execution and files
       - [Batches and threads](parallelism.md)
       - [Files and byte strings](files.md)
     - Graphs and selection

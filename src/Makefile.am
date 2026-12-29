@@ -46,6 +46,10 @@ noinst_HEADERS = execution_internal.h dna_internal.h priority_queue_internal.h u
 
 otherincludedir = $(includedir)/curupixa
 otherinclude_HEADERS = $(top_srcdir)/include/curupixa/bipartition.h \
+  $(top_srcdir)/include/curupixa/centroids.h \
+  $(top_srcdir)/include/curupixa/reduction.h \
+  $(top_srcdir)/include/curupixa/transforms.h \
+  $(top_srcdir)/include/curupixa/affine.h \
   $(top_srcdir)/include/curupixa/core.h $(top_srcdir)/include/curupixa/status.h $(top_srcdir)/include/curupixa/execution.h $(top_srcdir)/include/curupixa/ctmc.h \
   $(top_srcdir)/include/curupixa/numerics.h $(top_srcdir)/include/curupixa/random_stream.h \
   $(top_srcdir)/include/curupixa/svd.h $(top_srcdir)/include/curupixa/gaussian.h $(top_srcdir)/include/curupixa/regression.h \
@@ -67,7 +71,8 @@ otherinclude_HEADERS += $(phylogenetics_headers)
 endif
 
 lib_LTLIBRARIES = libcurupixa_core.la
-libcurupixa_core_la_SOURCES = bipartition.c status.c execution.c ctmc.c numerics_qr.c numerics_svd.c random_stream.c svd.c prob_distribution.c \
+libcurupixa_core_la_SOURCES = bipartition.c centroids.c reduction.c transforms.c affine.c \
+  status.c execution.c ctmc.c numerics_qr.c numerics_svd.c random_stream.c svd.c prob_distribution.c \
   probability_sampling.c probability_extra.c probability_special_internal.c gaussian.c regression.c mixed_regression.c empirical_statistics.c \
   char_vector.c hashtable.c hll.c rolling_hash.c suffix_tree.c lowlevel_algorithms.c file_compression.c \
   quickselect_quantile.c empirical_frequency.c minimiser_simplex.c quasi_sequence.c distance_matrix.c \

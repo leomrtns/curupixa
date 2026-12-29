@@ -36,6 +36,7 @@ option(CURUPIXA_ENABLE_LZMA "Enable XZ file streams" OFF)
 option(CURUPIXA_INSTALL "Generate installation rules" ${CURUPIXA_TOP_LEVEL})
 
 set(curupixa_core_sources
+  src/centroids.c src/reduction.c src/transforms.c src/affine.c
   src/status.c src/execution.c src/ctmc.c src/numerics_qr.c src/numerics_svd.c src/random_stream.c src/svd.c src/prob_distribution.c
   src/probability_sampling.c src/probability_extra.c src/probability_special_internal.c src/gaussian.c src/regression.c src/mixed_regression.c
   src/empirical_statistics.c src/bipartition.c src/char_vector.c src/hashtable.c src/hll.c src/rolling_hash.c src/suffix_tree.c
@@ -64,6 +65,7 @@ set(curupixa_inference_sources
   src/inference.c src/tree_search.c src/tree_prior.c src/molecular_clock.c src/tree_distribution.c)
 
 set(curupixa_headers
+  include/curupixa/centroids.h include/curupixa/reduction.h include/curupixa/transforms.h include/curupixa/affine.h
   include/curupixa/bipartition.h
   include/curupixa/core.h include/curupixa/status.h include/curupixa/execution.h include/curupixa/ctmc.h include/curupixa/numerics.h include/curupixa/random_stream.h
   include/curupixa/svd.h include/curupixa/gaussian.h include/curupixa/regression.h include/curupixa/prob_distribution.h
@@ -266,7 +268,7 @@ if(CURUPIXA_BUILD_TESTS)
     target_compile_options(test_numerics PRIVATE -UNDEBUG)
   endif()
   add_test(NAME numerics COMMAND test_numerics)
-  foreach(foundation_test regression ctmc execution svd probability empirical_statistics dendrogram density_clustering neighbour_scores partition_scores outliers diversity suffix_index minimiser compression)
+  foreach(foundation_test regression centroids reduction transforms affine ctmc execution svd probability empirical_statistics dendrogram density_clustering neighbour_scores partition_scores outliers diversity suffix_index minimiser compression)
     add_executable(test_foundation_${foundation_test} tests/test_${foundation_test}.c)
     target_link_libraries(test_foundation_${foundation_test} PRIVATE curupixa::core)
     if(MSVC)

@@ -107,6 +107,8 @@ Allocate an iterator with `crpx_rolling_hash_new()`. Set the byte range with `cr
 
 ## Substring and edit distance
 
+To align ordered observations with separate costs for opening and extending a gap, see [affine alignment](affine.md).
+
 For repeated substring queries use the `crpx_suffix_index_*` functions in `suffix_tree.h`. Build an immutable index with `crpx_suffix_index_new()`. This copies the input and sorts the starting positions of its suffixes by the byte strings they introduce. Building the resulting suffix array and a table of common prefix lengths takes $O(n\log^2 n)$ time and linear memory. Concurrent queries can share the index.
 
 `crpx_suffix_index_find()` returns a range in suffix order. Use `crpx_suffix_index_position()` to recover byte offsets, `crpx_suffix_index_lcp()` for common prefixes and `crpx_suffix_index_longest_repeat()` for repeated substrings, including overlaps.

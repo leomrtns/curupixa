@@ -15,7 +15,8 @@ extern "C" {
 #include "random_stream.h"
 #include "distance_matrix.h"
 /* Owned labels[n] index sizes[k] and centres[k*dimensions] or exemplars[k].
-   cost is within-cluster SSE for centroids or summed assigned distances for exemplars.
+   cost sums squared errors for Euclidean centroids, one minus cosine for spherical centroids,
+   or assigned distances for exemplars. Fixed-budget fits leave converged false.
    At an iteration limit inspect converged. Failures leave *out NULL. */
 typedef struct {
   size_t n, k, dimensions, iterations;

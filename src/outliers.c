@@ -496,19 +496,65 @@ done:
   return CRPX_REPORT_STATUS (status);
 }
 
+const double *
+crpx_pca_axes (const crpx_pca_reference *r)
+{
+  return r ? r->axes : NULL;
+}
+
+const double *
+crpx_pca_standard_deviations (const crpx_pca_reference *r)
+{
+  return r ? r->sd : NULL;
+}
+
+/* Retain the two-part centre throughout. A rounded mean can hide variation when
+   the observations are close together but far from zero. */
+crpx_status
+crpx_pca_transform (const crpx_pca_reference *r, const double *x, size_t n, double *coordinates)
+{
+  if (!r || !x || !n || !coordinates) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (n > SIZE_MAX / sizeof (double) / r->p) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  if (!finite_array (x, n * r->p)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  for (size_t row = 0; row < n; ++row)
+    for (size_t i = 0; i < r->r; ++i) {
+      long double z = 0;
+      for (size_t j = 0; j < r->p; ++j)
+        z += ((long double)x[row * r->p + j] - r->origin[j] - r->offset[j]) * r->axes[i * r->p + j];
+      if (!isfinite ((double)z)) return CRPX_REPORT_STATUS (CRPX_ERROR_NUMERIC);
+      coordinates[row * r->r + i] = (double)z;
+    }
+  return CRPX_OK;
+}
+
+crpx_status
+crpx_pca_reconstruct (const crpx_pca_reference *r, const double *coordinates, size_t n, double *x)
+{
+  if (!r || !x || !n || !coordinates) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (n > SIZE_MAX / sizeof (double) / r->p) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  if (!finite_array (coordinates, n * r->r)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  for (size_t row = 0; row < n; ++row)
+    for (size_t j = 0; j < r->p; ++j) {
+      long double z = r->offset[j];
+      for (size_t i = 0; i < r->r; ++i)
+        z += (long double)coordinates[row * r->r + i] * r->axes[i * r->p + j];
+      z += r->origin[j];
+      if (!isfinite ((double)z)) return CRPX_REPORT_STATUS (CRPX_ERROR_NUMERIC);
+      x[row * r->p + j] = (double)z;
+    }
+  return CRPX_OK;
+}
+
 crpx_status
 crpx_pca_evaluate (const crpx_pca_reference *r, const double *query, double *coordinates, double *t_squared,
                    double *residual)
 {
-  if (!r || !query || !coordinates || !t_squared || !residual || !finite_array (query, r->p))
-    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!t_squared || !residual) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  crpx_status status = crpx_pca_transform (r, query, 1, coordinates);
+  if (status != CRPX_OK) return status;
   long double t = 0, q = 0;
   for (size_t i = 0; i < r->r; ++i) {
-    long double z = 0;
-    for (size_t j = 0; j < r->p; ++j)
-      z += ((long double)query[j] - r->origin[j] - r->offset[j]) * r->axes[i * r->p + j];
-    coordinates[i] = (double)z;
-    z /= r->sd[i];
+    long double z = (long double)coordinates[i] / r->sd[i];
     t += z * z;
   }
   /* Reconstruct explicitly. Subtracting two squared norms loses small residuals. */

@@ -342,6 +342,8 @@ For additional geometry, `crpx_knn_geometry()` needs a symmetric distance betwee
 
 ## Centroids and exemplars
 
+For [e-means, spherical and mini-batch clustering](centroids.md) use `crpx_centroids_fit()`. To improve an existing Euclidean partition one transfer at a time, use `crpx_centroids_refine()`.
+
 Use `crpx_kmeans_run()` to partition coordinate rows around group means (centroids). Store finite Euclidean coordinates row by row. Supply distinct starting row IDs or pass `NULL` with an initialised random stream for k-means++. With this option the first centre is drawn uniformly and each subsequent centre is drawn in proportion to squared distance from the nearest existing centre. Each Lloyd iteration assigns points to nearest centres and replaces each centre by its cluster mean. Tied assignments retain their label. Empty groups take the largest residual from a group with several points. The cost is the sum of squared residuals. The result is a local solution. Check `converged` before interpreting an iteration-limited partition. With $n$ rows, $k$ groups and $d$ coordinates the cost per iteration is $O(nkd)$ with $O(n+kd)$ working space.
 
 ```c

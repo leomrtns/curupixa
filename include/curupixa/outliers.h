@@ -12,6 +12,7 @@
 #include "gaussian.h"
 #include "graph.h"
 #include "random_stream.h"
+#include "reduction.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -74,11 +75,6 @@ crpx_status crpx_sample_covariance_new (const double *x, size_t n, size_t p, dou
 crpx_status crpx_mahalanobis_squared (const crpx_covariance *covariance, const double *mean, const double *query,
                                       double *work, double *squared, double *log_density);
 
-typedef struct crpx_pca_reference crpx_pca_reference;
-/* Centre n*p observations without rescaling. Retain r positive principal variances, 1<=r<=min(n-1,p). Uses crpx_svd_array with default
-   controls. Returns RANK on a null retained direction. */
-crpx_status crpx_pca_reference_new (const double *x, size_t n, size_t p, size_t r, crpx_pca_reference **out);
-void crpx_pca_reference_free (crpx_pca_reference *reference);
 /* Project a p-vector, storing the r coordinates. T squared is the sum of squared standardised coordinates using n-1 sample variances.
    Residual is squared Euclidean reconstruction error. O(p*r), no allocation. Coordinates may be partial on error. */
 crpx_status crpx_pca_evaluate (const crpx_pca_reference *reference, const double *query, double *coordinates,

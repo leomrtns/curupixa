@@ -40,6 +40,10 @@
 #include "dendrogram.h"
 #include "sketch.h"
 #include "partition.h"
+#include "centroids.h"
+#include "reduction.h"
+#include "transforms.h"
+#include "affine.h"
 #include "neighbours.h"
 #include "diversity.h"
 #endif

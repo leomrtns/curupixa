@@ -49,6 +49,8 @@ For two alternative scales call `crpx_robust_scales(x, n, &qn, &sn)` on one colu
 
 ## Covariance and principal components
 
+See [dimensionality reduction](reduction.md) to project a matrix, reconstruct observations or inspect the fitted axes with the same principal component reference.
+
 Use squared Mahalanobis distance when departures along correlated measurements should count less than departures across them. With covariance $C=LL^T$, solve $Lz=x-\bar x$ and return $z^Tz$. The optional Gaussian log density includes the normalising constant and log determinant. You can reuse a supplied [covariance factor](numerics.md) or estimate one from a training sample.
 
 ```c
