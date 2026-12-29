@@ -34,7 +34,7 @@ enum method { BUILD, MATRIX, ACTION, APPROX, LOG_ACTION };
 typedef struct {
   size_t n;
   bool ordered, integrated;
-  crpx_ctmc *m;
+  crpx_markov *m;
   double *q, *kernel, *input, *output, *reference, *log_input;
 } study;
 
@@ -43,23 +43,23 @@ run (study *s, enum method method)
 {
   switch (method) {
   case BUILD: {
-    crpx_ctmc *copy;
-    OK (crpx_ctmc_new (s->n, s->q, &copy));
-    crpx_ctmc_free (copy);
+    crpx_markov *copy;
+    OK (crpx_markov_new (s->n, s->q, &copy));
+    crpx_markov_free (copy);
     break;
   }
   case MATRIX:
-    OK (crpx_ctmc_transition (s->m, 0.5, s->integrated, s->kernel, s->n * s->n));
+    OK (crpx_markov_compute_transition_matrix (s->m, 0.5, s->integrated, s->kernel, s->n * s->n));
     break;
   case ACTION:
-    OK (crpx_ctmc_apply (s->m, 0.5, s->integrated, false, s->input, s->output));
+    OK (crpx_markov_apply_transition (s->m, 0.5, s->integrated, false, s->input, s->output));
     break;
   case LOG_ACTION:
-    OK (crpx_ctmc_apply_log (s->m, 0.5, false, s->log_input, s->output));
+    OK (crpx_markov_apply_transition_log (s->m, 0.5, false, s->log_input, s->output));
     break;
   case APPROX: {
     double tail;
-    OK (crpx_ctmc_apply_truncated (s->m, 0.5, false, s->input, 1e-6, s->output, &tail));
+    OK (crpx_markov_apply_transition_truncated (s->m, 0.5, false, s->input, 1e-6, s->output, &tail));
     assert (tail <= 1e-6);
     break;
   }
@@ -141,7 +141,7 @@ experiment (size_t n, bool ordered)
       s.q[i * n + i] -= rate;
     }
   }
-  OK (crpx_ctmc_new (n, s.q, &s.m));
+  OK (crpx_markov_new (n, s.q, &s.m));
   measure (&s, BUILD, "none");
   for (int b = 0; b < 2; ++b) {
     s.integrated = b;
@@ -164,7 +164,7 @@ experiment (size_t n, bool ordered)
       measure (&s, LOG_ACTION, "indicator");
     }
   }
-  crpx_ctmc_free (s.m);
+  crpx_markov_free (s.m);
   free (memory);
 }
 int

@@ -36,14 +36,14 @@ main (void)
   assert (isnan (crpx_simplex_best_value (s)));
   assert (!crpx_simplex_best_point (s));
   crpx_status_clear_error ();
-  assert (crpx_simplex_initialise (s, point, steps) == CRPX_OK);
-  assert (crpx_simplex_run (s, 1, 1e-10, 1e-12, &iterations) == CRPX_ERROR_CONVERGENCE && iterations == 1);
-  assert (crpx_simplex_run (s, 2000, 1e-10, 1e-12, &iterations) == CRPX_OK);
+  assert (crpx_simplex_init (s, point, steps) == CRPX_OK);
+  assert (crpx_simplex_minimise (s, 1, 1e-10, 1e-12, &iterations) == CRPX_ERROR_CONVERGENCE && iterations == 1);
+  assert (crpx_simplex_minimise (s, 2000, 1e-10, 1e-12, &iterations) == CRPX_OK);
   const double *best = crpx_simplex_best_point (s);
   assert (fabs (best[0] - 1) < 1e-7 && fabs (best[1] - 1) < 1e-7 && crpx_simplex_best_value (s) < 1e-18);
   crpx_simplex_free (s);
   assert (crpx_simplex_new (2, fail, NULL, &s) == CRPX_OK);
-  assert (crpx_simplex_initialise (s, point, steps) == CRPX_ERROR_IO);
+  assert (crpx_simplex_init (s, point, steps) == CRPX_ERROR_IO);
   assert (!crpx_simplex_best_point (s));
   crpx_simplex_free (s);
   puts ("bounded Nelder-Mead minimiser: passed");

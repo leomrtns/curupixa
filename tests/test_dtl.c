@@ -27,11 +27,11 @@ map_tips (const crpx_tree *gene, const crpx_tree *species, crpx_node_id *mapping
   for (size_t node = 0; node < crpx_tree_node_count (gene); node++) {
     mapping[node] = CRPX_NODE_NONE;
     if (crpx_tree_first_child (gene, (crpx_node_id)node) != CRPX_NODE_NONE) continue;
-    const char *label = crpx_tree_label (gene, (crpx_node_id)node);
+    const char *label = crpx_tree_get_label (gene, (crpx_node_id)node);
     size_t length = strcspn (label, "|");
     for (size_t tip = 0; tip < crpx_tree_node_count (species); tip++) {
       if (crpx_tree_first_child (species, (crpx_node_id)tip) != CRPX_NODE_NONE) continue;
-      const char *species_label = crpx_tree_label (species, (crpx_node_id)tip);
+      const char *species_label = crpx_tree_get_label (species, (crpx_node_id)tip);
       if (strlen (species_label) == length && !strncmp (label, species_label, length))
         mapping[node] = (crpx_node_id)tip;
     }
@@ -43,9 +43,9 @@ static void
 check_two_species (bool dated)
 {
   crpx_tree *gene, *species;
-  OK (crpx_tree_from_newick ("(A|1,B|1);", &gene, NULL));
+  OK (crpx_tree_new_from_newick ("(A|1,B|1);", &gene, NULL));
   OK (crpx_tree_set_rooted (gene, true));
-  OK (crpx_tree_from_newick ("(A,B);", &species, NULL));
+  OK (crpx_tree_new_from_newick ("(A,B);", &species, NULL));
   OK (crpx_tree_set_rooted (species, true));
   crpx_node_id map[3];
   map_tips (gene, species, map);
@@ -90,9 +90,9 @@ static void
 check_paralogs_and_losses (void)
 {
   crpx_tree *gene, *species;
-  OK (crpx_tree_from_newick ("(A|1,A|2);", &gene, NULL));
+  OK (crpx_tree_new_from_newick ("(A|1,A|2);", &gene, NULL));
   OK (crpx_tree_set_rooted (gene, true));
-  OK (crpx_tree_from_newick ("(A,B);", &species, NULL));
+  OK (crpx_tree_new_from_newick ("(A,B);", &species, NULL));
   OK (crpx_tree_set_rooted (species, true));
   crpx_node_id map[3];
   map_tips (gene, species, map);
@@ -112,7 +112,7 @@ check_paralogs_and_losses (void)
   assert (fabs (value - log (exp (-4) + exp (-5))) < 1e-12);
   crpx_dtl_species_free (prepared);
   crpx_tree_free (species);
-  OK (crpx_tree_from_newick ("A;", &species, NULL));
+  OK (crpx_tree_new_from_newick ("A;", &species, NULL));
   OK (crpx_tree_set_rooted (species, true));
   map_tips (gene, species, map);
   OK (crpx_dtl_species_new (species, NULL, 0, &prepared));
@@ -132,11 +132,11 @@ check_dates_and_shapes (void)
 {
   crpx_tree *species, *gene;
   crpx_dtl_species *prepared = NULL;
-  OK (crpx_tree_from_newick ("(A,B,C);", &species, NULL));
+  OK (crpx_tree_new_from_newick ("(A,B,C);", &species, NULL));
   OK (crpx_tree_set_rooted (species, true));
   assert (crpx_dtl_species_new (species, NULL, 0, &prepared) == CRPX_ERROR_UNSUPPORTED && !prepared);
   crpx_tree_free (species);
-  OK (crpx_tree_from_newick ("((A,B),C);", &species, NULL));
+  OK (crpx_tree_new_from_newick ("((A,B),C);", &species, NULL));
   OK (crpx_tree_set_rooted (species, true));
   size_t nodes = crpx_tree_node_count (species);
   double ages[5];
@@ -149,7 +149,7 @@ check_dates_and_shapes (void)
   crpx_dtl_workspace *workspace;
   OK (crpx_dtl_workspace_new (&workspace));
   crpx_dtl_costs costs = {10, 1, 1};
-  OK (crpx_tree_from_newick ("((A|1,C|1),B|1);", &gene, NULL));
+  OK (crpx_tree_new_from_newick ("((A|1,C|1),B|1);", &gene, NULL));
   OK (crpx_tree_set_rooted (gene, true));
   crpx_node_id map[5];
   map_tips (gene, species, map);
@@ -172,9 +172,9 @@ static void
 check_temporal_restriction (void)
 {
   crpx_tree *species, *gene;
-  OK (crpx_tree_from_newick ("(((A,B),C),((D,E),F));", &species, NULL));
+  OK (crpx_tree_new_from_newick ("(((A,B),C),((D,E),F));", &species, NULL));
   OK (crpx_tree_set_rooted (species, true));
-  OK (crpx_tree_from_newick ("(((B,A),F),(E,(D,C)));", &gene, NULL));
+  OK (crpx_tree_new_from_newick ("(((B,A),F),(E,(D,C)));", &gene, NULL));
   OK (crpx_tree_set_rooted (gene, true));
   /* AB and DE incoming branches occupy disjoint intervals. */
   double ages[11] = {0};
@@ -227,8 +227,8 @@ static void
 check_optimiser (const char *gene_text, bool dated)
 {
   crpx_tree *gene, *species;
-  OK (crpx_tree_from_newick (gene_text, &gene, NULL));
-  OK (crpx_tree_from_newick ("((A,B),(C,D));", &species, NULL));
+  OK (crpx_tree_new_from_newick (gene_text, &gene, NULL));
+  OK (crpx_tree_new_from_newick ("((A,B),(C,D));", &species, NULL));
   double ages[7];
   for (size_t i = 0; i < 7; i++)
     ages[i] = crpx_tree_first_child (species, (crpx_node_id)i) == CRPX_NODE_NONE ? 0

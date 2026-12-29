@@ -45,7 +45,7 @@ typedef struct {
   size_t max_exact_subsets;     /**< MAPminer: zero selects 4096 subsets per exact layer. */
   size_t search_restarts;       /**< MAPminer: zero selects eight reproducible exchange-search starts. */
   size_t exhaustive_taxa_limit; /**< MAST/KAST: zero selects 16; larger binary problems use pair dynamic programming. */
-  crpx_medoid_distance medoid_distance;          /**< Only used by crpx_tree_space_medoids(). */
+  crpx_medoid_distance medoid_distance;          /**< Only used by crpx_tree_space_find_medoids(). */
   crpx_medoid_distance_function custom_distance; /**< Required for CUSTOM. */
   void *distance_state;                          /**< Borrowed callback data, owned by this worker. */
 } crpx_representative_options;
@@ -81,8 +81,8 @@ void crpx_tree_representatives_free (crpx_tree_representatives *result);
    require roots. Multifurcations remain unresolved. Store O(entries^2) distances plus per-tree indices during preparation. Exact for k=1
    with a complete search. A work limit returns a usable local result with exact=false. Schubert and Rousseeuw (2021),
    doi:10.1016/j.is.2021.101804. */
-crpx_status crpx_tree_space_medoids (const crpx_tree_space *space, size_t k, const double *likelihoods,
-                                     const crpx_representative_options *options, crpx_tree_representatives **out);
+crpx_status crpx_tree_space_find_medoids (const crpx_tree_space *space, size_t k, const double *likelihoods,
+                                          const crpx_representative_options *options, crpx_tree_representatives **out);
 
 /*! Find maximum agreement subtrees, suppressing unary paths. Scores are retained taxon counts. All trees participate. Up to
    exhaustive_taxa_limit (default16), enumerate retained subsets from largest to smallest and complete the first feasible layer. Larger
@@ -91,16 +91,16 @@ crpx_status crpx_tree_space_medoids (const crpx_tree_space *space, size_t k, con
    witnesses; truncated warns when that witness list is not certified complete. Multifurcations use budgeted exhaustive subsets. A work
    limit returns exact=false if a candidate was found, otherwise CONVERGENCE and NULL. Finden and Gordon (1985), Obtaining common pruned
    trees, Journal of Classification 2:255–276; Swenson et al. (2012), The Kernel of Maximum Agreement Subtrees, IEEE/ACM TCBB 9:1023–1030. */
-crpx_status crpx_tree_space_mast (const crpx_tree_space *space, const crpx_representative_options *options,
-                                  crpx_tree_representatives **out);
+crpx_status crpx_tree_space_find_mast (const crpx_tree_space *space, const crpx_representative_options *options,
+                                       crpx_tree_representatives **out);
 
 /*! Intersect retained taxa across ALL maximum agreement subtrees. The kernel can be empty; then trees[0] is an empty tree and score zero.
    Binary pair dynamic programming intersects tied optimum subsolutions before combining independent sides. Neither witness-list truncation
    nor max_results affects that intersection. A work limit before the complete optimum is established returns CONVERGENCE and NULL.
    Small/multifurcating problems use the exhaustive search described above. Scores are kernel taxon counts. Swenson et al. (2012), The
    Kernel of Maximum Agreement Subtrees, IEEE/ACM TCBB 9:1023–1030. */
-crpx_status crpx_tree_space_kast (const crpx_tree_space *space, const crpx_representative_options *options,
-                                  crpx_tree_representatives **out);
+crpx_status crpx_tree_space_find_kast (const crpx_tree_space *space, const crpx_representative_options *options,
+                                       crpx_tree_representatives **out);
 
 /*! Search removal counts 0..maximum_removed for projected MAP probability >=minimum_frequency (0<minimum_frequency<=1). For each retained
    taxon set, merge identical restricted topologies and sum their normalised weights. Return the best-scoring retained sets at the smallest
@@ -110,16 +110,33 @@ crpx_status crpx_tree_space_kast (const crpx_tree_space *space, const crpx_repre
    exact=false when a usable candidate exists, otherwise CONVERGENCE. Small layers are searched exhaustively; larger layers use reproducible
    multistart exchange search with exact=false. max_evaluations remains a total work budget and warning diagnostics report the heuristic
    fallback. Cranston and Rannala (2007), doi:10.1080/10635150701485091. */
-crpx_status crpx_tree_space_mapminer (const crpx_tree_space *space, double minimum_frequency, size_t maximum_removed,
-                                      const bool *protected_taxa, const double *likelihoods,
-                                      const crpx_representative_options *options, crpx_tree_representatives **out);
+crpx_status crpx_tree_space_find_mapminer_subtrees (const crpx_tree_space *space, double minimum_frequency,
+                                                    size_t maximum_removed, const bool *protected_taxa,
+                                                    const double *likelihoods,
+                                                    const crpx_representative_options *options,
+                                                    crpx_tree_representatives **out);
 
 /*! Group duplicate topologies and sum normalised weights as in medoids. Retain the shortest prefix in descending frequency order reaching
    requested_coverage in (0,1]. Ties use source order. scores[i] is the relative frequency of topology i. coverage is their sum. A
    max_results limit sets truncated if more topologies were needed. */
+crpx_status crpx_tree_space_select_credible_set (const crpx_tree_space *space, double requested_coverage,
+                                                 const double *likelihoods, const crpx_representative_options *options,
+                                                 crpx_tree_representatives **out);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
+crpx_status crpx_tree_space_medoids (const crpx_tree_space *space, size_t k, const double *likelihoods,
+                                     const crpx_representative_options *options, crpx_tree_representatives **out);
+crpx_status crpx_tree_space_mast (const crpx_tree_space *space, const crpx_representative_options *options,
+                                  crpx_tree_representatives **out);
+crpx_status crpx_tree_space_kast (const crpx_tree_space *space, const crpx_representative_options *options,
+                                  crpx_tree_representatives **out);
+crpx_status crpx_tree_space_mapminer (const crpx_tree_space *space, double minimum_frequency, size_t maximum_removed,
+                                      const bool *protected_taxa, const double *likelihoods,
+                                      const crpx_representative_options *options, crpx_tree_representatives **out);
 crpx_status crpx_tree_space_credible_set (const crpx_tree_space *space, double requested_coverage,
                                           const double *likelihoods, const crpx_representative_options *options,
                                           crpx_tree_representatives **out);
+
 #ifdef __cplusplus
 }
 #endif

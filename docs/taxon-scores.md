@@ -7,7 +7,7 @@ A rogue taxon is one whose placement varies across a tree sample. A taxon can ch
 | Question | Header | First call |
 | --- | --- | --- |
 | [Which tips account for disagreement across trees?](#distance-based-rogue-scores) | [taxon_scores.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/taxon_scores.h) | `crpx_tree_space_rogue_scores()` |
-| [How often do tied agreement subtrees exclude a tip?](#agreement-ties) | [tree_representatives.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_representatives.h), `taxon_scores.h` | `crpx_tree_space_mast()`, `crpx_mast_exclusion_scores()` |
+| [How often do tied agreement subtrees exclude a tip?](#agreement-ties) | [tree_representatives.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_representatives.h), `taxon_scores.h` | `crpx_tree_space_find_mast()`, `crpx_mast_exclusion_scores()` |
 | [How much diversity does one tip add?](#individual-losses) | [tree_lengths.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_lengths.h) | `crpx_tree_tip_diversity_loss()` |
 | [Which sets of tips maximise diversity?](#selecting-a-diverse-subset) | `tree_lengths.h` | `crpx_tree_diversity_new()`, `crpx_tree_diversity_order()` |
 
@@ -50,7 +50,7 @@ With $m$ entries, a fixed reference needs $m$ comparisons and storage for two pr
 | `CRPX_ROGUE_PATH_EDGES` | Decrease in the Euclidean path difference after omitting pairs involving $t$, in edge counts | `crpx_cophenetic_path_removal_scores()` |
 | `CRPX_ROGUE_PATRISTIC` | Same decrease in branch-length units | `crpx_cophenetic_path_removal_scores()` |
 
-Only the patristic option reads branch lengths. It requires a finite, non-negative length on every edge except the root stem. For the split methods on a single pair, prepare two `crpx_splitset` objects with `crpx_splitset_from_tree()`, assigning the same bit to each taxon in both trees. All pair functions write one score per tip in the order used at preparation. Check the status before reading output and free each set with `crpx_splitset_free()`.
+Only the patristic option reads branch lengths. It requires a finite, non-negative length on every edge except the root stem. For the split methods on a single pair, prepare two `crpx_splitset` objects with `crpx_splitset_new_from_tree()`, assigning the same bit to each taxon in both trees. All pair functions write one score per tip in the order used at preparation. Check the status before reading output and free each set with `crpx_splitset_free()`.
 
 Workers may share immutable preparations. Give each worker its own output buffers and a separate workspace for the approximate subtree prune and regraft distance (dSPR).
 
@@ -82,9 +82,9 @@ For trees on $n$ tips with up to $V$ nodes, use `crpx_cophenetic_index_new()` wi
 
 ## Agreement ties
 
-A maximum agreement subtree (MAST) retains the largest possible number of tips on which all trees agree. `crpx_tree_space_mast()` uses the sample’s rooted or unrooted interpretation. For each tip, `crpx_mast_exclusion_scores(result, scores, capacity, &complete)` counts the returned subsets omitting it and divides by `result->count`. Read `scores[i]` alongside `result->taxon_labels[i]` in lexical order. Scanning $r$ subsets of an $n$-tip sample takes $O(rn)$ time. Release the result with `crpx_tree_representatives_free()`.
+A maximum agreement subtree (MAST) retains the largest possible number of tips on which all trees agree. `crpx_tree_space_find_mast()` uses the sample’s rooted or unrooted interpretation. For each tip, `crpx_mast_exclusion_scores(result, scores, capacity, &complete)` counts the returned subsets omitting it and divides by `result->count`. Read `scores[i]` alongside `result->taxon_labels[i]` in lexical order. Scanning $r$ subsets of an $n$-tip sample takes $O(rn)$ time. Release the result with `crpx_tree_representatives_free()`.
 
-For two incompatible unrooted quartets all four three-tip subsets agree. Each tip has exclusion frequency 0.25. When `complete` is false, the fraction describes only the returned subsets. It is possible to prove the maximum size while omitting tied subsets. For membership in every maximum agreement subtree use `crpx_tree_space_kast()`, which intersects optimal solutions. See the [representative trees chapter](summaries.md) for limits on enumeration and the dynamic programme for binary trees.
+For two incompatible unrooted quartets all four three-tip subsets agree. Each tip has exclusion frequency 0.25. When `complete` is false, the fraction describes only the returned subsets. It is possible to prove the maximum size while omitting tied subsets. For membership in every maximum agreement subtree use `crpx_tree_space_find_kast()`, which intersects optimal solutions. See the [representative trees chapter](summaries.md) for limits on enumeration and the dynamic programme for binary trees.
 
 ## Individual losses
 

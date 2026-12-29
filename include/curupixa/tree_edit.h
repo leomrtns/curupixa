@@ -2,9 +2,8 @@
  * SPDX-License-Identifier: MIT */
 /*! \file tree_edit.h
  * \brief Optional sparse undo journals for exclusive edits of canonical trees.
- * Existing trees and mutators keep their default behavior. Create a separate
- * enabled handle to record reversible changes. Per-node backbone arrays have
- * no journal fields. One active edit borrows its tree exclusively.
+ * Create an enabled handle to record reversible changes. While the edit is active
+ * the handle borrows its tree exclusively. The journal belongs to this handle.
  *
  * The first write to a node stores its canonical ordered links, optional branch
  * value and original label pointer. Replaced labels stay owned by the journal
@@ -19,7 +18,7 @@
  * adjacent child lists. Reroot-edge retains its existing transactional scratch
  * strategy. Stable node IDs carry all application annotations across edits.
  * Tree rearrangement terminology follows Semple and Steel (2003), Phylogenetics,
- * Oxford University Press. Use one handle at a time under caller synchronization. */
+ * Oxford University Press. Use one handle at a time under caller synchronisation. */
 #ifndef CURUPIXA_TREE_EDIT_H
 #define CURUPIXA_TREE_EDIT_H
 #include "tree.h"
@@ -63,16 +62,18 @@ typedef struct {
  * Constructors set *out=NULL on failure. */
 crpx_status crpx_tree_edit_new (bool enabled, crpx_tree_edit **out);
 void crpx_tree_edit_free (crpx_tree_edit *edit);
-bool crpx_tree_edit_enabled (const crpx_tree_edit *edit);
+bool crpx_tree_edit_is_enabled (const crpx_tree_edit *edit);
 bool crpx_tree_edit_is_active (const crpx_tree_edit *edit);
-crpx_tree *crpx_tree_edit_tree (const crpx_tree_edit *edit);
+/* Borrow the tree associated with the most recent edit, or NULL before the first begin(). */
+crpx_tree *crpx_tree_edit_get_tree (const crpx_tree_edit *edit);
 size_t crpx_tree_edit_storage_size (const crpx_tree_edit *edit);
 /* Reserve capacity for distinct changed nodes. Commit and rollback allocate nothing. */
 crpx_status crpx_tree_edit_reserve (crpx_tree_edit *edit, size_t nodes);
 crpx_status crpx_tree_edit_begin (crpx_tree_edit *edit, crpx_tree *tree);
 crpx_status crpx_tree_edit_commit (crpx_tree_edit *edit);
 crpx_status crpx_tree_edit_rollback (crpx_tree_edit *edit);
-crpx_status crpx_tree_edit_changes (const crpx_tree_edit *edit, crpx_tree_edit_record *record);
+/* Query the active or most recently closed edit. A subsequent tree revision invalidates a closed record. */
+crpx_status crpx_tree_edit_get_changes (const crpx_tree_edit *edit, crpx_tree_edit_record *record);
 
 /* Mutation policies match tree.h. Direct legacy mutators on an actively edited
    tree are rejected. Wrappers reserve undo storage before writing; failure
@@ -89,15 +90,21 @@ crpx_status crpx_tree_edit_swap_subtrees (crpx_tree_edit *edit, crpx_node_id fir
 crpx_status crpx_tree_edit_spr (crpx_tree_edit *edit, crpx_node_id prune, crpx_node_id regraft, double fraction);
 /*! Replace relationships for a fixed node count, preserving node-attached
  * labels/lengths and exactly the same leaf IDs. Validate the full proposed tree
- * before writing. Only changed triples are journaled. O(nodes) validation scratch
+ * before writing. Only changed triples are journalled. O(nodes) validation scratch
  * is transient; retained undo storage is O(changed nodes). This supports
- * topology-only bridges and anchored unrooted proposals. */
+ * unrooted proposals with a fixed reference tip. */
 crpx_status crpx_tree_edit_rewire (crpx_tree_edit *edit, const crpx_tree_links *links, size_t count,
                                   crpx_node_id root);
 /* Parallel-array convenience form of rewire, with the same validation. */
 crpx_status crpx_tree_edit_replace_topology (crpx_tree_edit *edit, crpx_node_id root,
                                             const crpx_node_id *parents, const crpx_node_id *first_children,
                                             const crpx_node_id *next_siblings, size_t count);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
+bool crpx_tree_edit_enabled (const crpx_tree_edit *edit);
+crpx_tree *crpx_tree_edit_tree (const crpx_tree_edit *edit);
+crpx_status crpx_tree_edit_changes (const crpx_tree_edit *edit, crpx_tree_edit_record *record);
+
 #ifdef __cplusplus
 }
 #endif

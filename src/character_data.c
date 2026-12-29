@@ -142,44 +142,46 @@ done:
 }
 
 crpx_status
-crpx_character_data_from_states (const char *const *names, size_t taxa, size_t sites, size_t states,
-                                 const size_t *values, const size_t *weights, bool compact, crpx_character_data **out)
+crpx_character_data_new_from_states (const char *const *names, size_t taxa, size_t sites, size_t states,
+                                     const size_t *values, const size_t *weights, bool compact,
+                                     crpx_character_data **out)
 {
   return CRPX_REPORT_STATUS (create_data (names, taxa, sites, states, values, weights, compact, INPUT_STATES, out));
 }
 crpx_status
-crpx_character_data_from_masks (const char *const *names, size_t taxa, size_t sites, size_t states,
-                                const uint64_t *values, const size_t *weights, bool compact, crpx_character_data **out)
+crpx_character_data_new_from_masks (const char *const *names, size_t taxa, size_t sites, size_t states,
+                                    const uint64_t *values, const size_t *weights, bool compact,
+                                    crpx_character_data **out)
 {
   if (states > 64) {
     if (out) *out = NULL;
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   }
-  return crpx_character_data_from_mask_words (names, taxa, sites, states, values, weights, compact, out);
+  return crpx_character_data_new_from_mask_words (names, taxa, sites, states, values, weights, compact, out);
 }
 crpx_status
-crpx_character_data_from_mask_words (const char *const *names, size_t taxa, size_t sites, size_t states,
-                                     const uint64_t *values, const size_t *weights, bool compact,
-                                     crpx_character_data **out)
+crpx_character_data_new_from_mask_words (const char *const *names, size_t taxa, size_t sites, size_t states,
+                                         const uint64_t *values, const size_t *weights, bool compact,
+                                         crpx_character_data **out)
 {
   return CRPX_REPORT_STATUS (create_data (names, taxa, sites, states, values, weights, compact, INPUT_MASKS, out));
 }
 crpx_status
-crpx_character_data_from_binary (const char *const *names, size_t taxa, size_t sites, const uint8_t *values,
-                                 const size_t *weights, bool compact, crpx_character_data **out)
+crpx_character_data_new_from_binary (const char *const *names, size_t taxa, size_t sites, const uint8_t *values,
+                                     const size_t *weights, bool compact, crpx_character_data **out)
 {
   return CRPX_REPORT_STATUS (create_data (names, taxa, sites, 2, values, weights, compact, INPUT_BINARY, out));
 }
 crpx_status
-crpx_character_data_from_tip_likelihoods (const char *const *names, size_t taxa, size_t sites, size_t states,
-                                          const double *values, const size_t *weights, bool compact,
-                                          crpx_character_data **out)
+crpx_character_data_new_from_tip_likelihoods (const char *const *names, size_t taxa, size_t sites, size_t states,
+                                              const double *values, const size_t *weights, bool compact,
+                                              crpx_character_data **out)
 {
   return CRPX_REPORT_STATUS (create_data (names, taxa, sites, states, values, weights, compact, INPUT_VALUES, out));
 }
 
 crpx_status
-crpx_character_data_from_alignment_dna (const crpx_alignment *alignment, bool compact, crpx_character_data **out)
+crpx_character_data_new_from_dna_alignment (const crpx_alignment *alignment, bool compact, crpx_character_data **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
@@ -192,14 +194,14 @@ crpx_character_data_from_alignment_dna (const crpx_alignment *alignment, bool co
   if (!names || (sites && !masks)) { free (names); free (masks); return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION); }
   crpx_status status = CRPX_OK;
   for (size_t taxon = 0; taxon < taxa; ++taxon) {
-    names[taxon] = crpx_alignment_name (alignment, taxon);
+    names[taxon] = crpx_alignment_get_taxon_name (alignment, taxon);
     const unsigned char *sequence = (const unsigned char *)crpx_alignment_sequence (alignment, taxon);
     for (size_t site = 0; site < sites; ++site) {
       masks[site * taxa + taxon] = crpx_dna_state_mask (sequence[site]);
       if (!masks[site * taxa + taxon]) status = CRPX_ERROR_INVALID_ARGUMENT;
     }
   }
-  if (status == CRPX_OK) status = crpx_character_data_from_masks (names, taxa, sites, 4, masks, NULL, compact, out);
+  if (status == CRPX_OK) status = crpx_character_data_new_from_masks (names, taxa, sites, 4, masks, NULL, compact, out);
   free (names);
   free (masks);
   return CRPX_REPORT_STATUS (status);
@@ -231,12 +233,12 @@ crpx_character_data_total_weight (const crpx_character_data *data)
   return data ? data->total_weight : 0;
 }
 const char *
-crpx_character_data_name (const crpx_character_data *data, size_t taxon)
+crpx_character_data_get_taxon_name (const crpx_character_data *data, size_t taxon)
 {
   return data ? crpx_char_vector_get (data->names, taxon) : NULL;
 }
 const double *
-crpx_character_data_pattern_data (const crpx_character_data *data)
+crpx_character_data_get_tip_likelihoods (const crpx_character_data *data)
 {
   return data ? data->values : NULL;
 }
@@ -276,7 +278,7 @@ crpx_character_data_map_tips (const crpx_character_data *data, const crpx_tree *
   for (size_t node = 0; node < crpx_tree_node_count (tree); ++node) {
     if (crpx_tree_first_child (tree, (crpx_node_id)node) != CRPX_NODE_NONE) continue;
     size_t taxon;
-    status = crpx_character_data_find_taxon (data, crpx_tree_label (tree, (crpx_node_id)node), &taxon);
+    status = crpx_character_data_find_taxon (data, crpx_tree_get_label (tree, (crpx_node_id)node), &taxon);
     if (status != CRPX_OK || mapping[taxon] != CRPX_NODE_NONE) { status = CRPX_ERROR_TOPOLOGY; break; }
     mapping[taxon] = (crpx_node_id)node;
   }
@@ -286,39 +288,88 @@ crpx_character_data_map_tips (const crpx_character_data *data, const crpx_tree *
 }
 
 crpx_status
-crpx_character_data_expand_hidden (const crpx_character_data *visible, size_t classes, crpx_character_data **out)
+crpx_character_data_new_with_hidden_classes (const crpx_character_data *visible, size_t classes,
+                                             crpx_character_data **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   if (!visible || !classes) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  size_t taxa = visible->taxa, k = visible->states, p = visible->patterns;
-  if (classes > SIZE_MAX / k / taxa / sizeof (double) || (p && classes > SIZE_MAX / k / taxa / p / sizeof (double)))
+  size_t taxa = visible->taxa, states = visible->states, patterns = visible->patterns;
+  if (classes > SIZE_MAX / states / taxa / sizeof (double) ||
+      (patterns && classes > SIZE_MAX / states / taxa / patterns / sizeof (double)))
     return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
-  /* Build just the name index, then expand distinct patterns once each. */
+  /* The hidden class is unobserved. Repeat the same visible likelihoods in every
+     class, once per distinct pattern, preserving the original site map. */
   const char **names = malloc (taxa * sizeof (*names));
   if (!names) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
-  for (size_t i = 0; i < taxa; ++i) names[i] = crpx_character_data_name (visible, i);
-  crpx_character_data *d;
-  crpx_status status = create_data (names, taxa, 0, k * classes, NULL, NULL, false, INPUT_VALUES, &d);
+  for (size_t i = 0; i < taxa; ++i) names[i] = crpx_character_data_get_taxon_name (visible, i);
+  crpx_character_data *expanded;
+  crpx_status status = create_data (names, taxa, 0, states * classes, NULL, NULL, false, INPUT_VALUES, &expanded);
   free (names);
   if (status) return status;
-  if (p) {
-    d->values = malloc (p * taxa * classes * k * sizeof (double));
-    d->weights = malloc (p * sizeof (size_t));
-    d->site_patterns = malloc (visible->sites * sizeof (size_t));
-    if (!d->values || !d->weights || !d->site_patterns) {
-      crpx_character_data_free (d);
+  if (patterns) {
+    expanded->values = malloc (patterns * taxa * classes * states * sizeof (double));
+    expanded->weights = malloc (patterns * sizeof (size_t));
+    expanded->site_patterns = malloc (visible->sites * sizeof (size_t));
+    if (!expanded->values || !expanded->weights || !expanded->site_patterns) {
+      crpx_character_data_free (expanded);
       return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
     }
-    for (size_t row = 0; row < p * taxa; ++row)
-      for (size_t c = 0; c < classes; ++c)
-        memcpy (d->values + (row * classes + c) * k, visible->values + row * k, k * sizeof (double));
-    memcpy (d->weights, visible->weights, p * sizeof (size_t));
-    memcpy (d->site_patterns, visible->site_patterns, visible->sites * sizeof (size_t));
+    for (size_t row = 0; row < patterns * taxa; ++row)
+      for (size_t hidden = 0; hidden < classes; ++hidden)
+        memcpy (expanded->values + (row * classes + hidden) * states, visible->values + row * states,
+                states * sizeof (double));
+    memcpy (expanded->weights, visible->weights, patterns * sizeof (size_t));
+    memcpy (expanded->site_patterns, visible->site_patterns, visible->sites * sizeof (size_t));
   }
-  d->patterns = p;
-  d->sites = visible->sites;
-  d->total_weight = visible->total_weight;
-  *out = d;
+  expanded->patterns = patterns;
+  expanded->sites = visible->sites;
+  expanded->total_weight = visible->total_weight;
+  *out = expanded;
   return CRPX_OK;
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_character_data_expand_hidden (const crpx_character_data *visible, size_t classes, crpx_character_data **out)
+{ return crpx_character_data_new_with_hidden_classes (visible, classes, out); }
+
+crpx_status
+crpx_character_data_from_states (const char *const *names, size_t taxa, size_t sites, size_t states,
+                                 const size_t *observations, const size_t *weights, bool compact,
+                                 crpx_character_data **out)
+{ return crpx_character_data_new_from_states (names, taxa, sites, states, observations, weights, compact, out); }
+
+crpx_status
+crpx_character_data_from_masks (const char *const *names, size_t taxa, size_t sites, size_t states,
+                                const uint64_t *masks, const size_t *weights, bool compact, crpx_character_data **out)
+{ return crpx_character_data_new_from_masks (names, taxa, sites, states, masks, weights, compact, out); }
+
+crpx_status
+crpx_character_data_from_mask_words (const char *const *names, size_t taxa, size_t sites, size_t states,
+                                     const uint64_t *words, const size_t *weights, bool compact,
+                                     crpx_character_data **out)
+{ return crpx_character_data_new_from_mask_words (names, taxa, sites, states, words, weights, compact, out); }
+
+crpx_status
+crpx_character_data_from_binary (const char *const *names, size_t taxa, size_t sites, const uint8_t *observations,
+                                 const size_t *weights, bool compact, crpx_character_data **out)
+{ return crpx_character_data_new_from_binary (names, taxa, sites, observations, weights, compact, out); }
+
+crpx_status
+crpx_character_data_from_tip_likelihoods (const char *const *names, size_t taxa, size_t sites, size_t states,
+                                          const double *values, const size_t *weights, bool compact,
+                                          crpx_character_data **out)
+{ return crpx_character_data_new_from_tip_likelihoods (names, taxa, sites, states, values, weights, compact, out); }
+
+crpx_status
+crpx_character_data_from_alignment_dna (const crpx_alignment *alignment, bool compact, crpx_character_data **out)
+{ return crpx_character_data_new_from_dna_alignment (alignment, compact, out); }
+
+const char *
+crpx_character_data_name (const crpx_character_data *data, size_t taxon)
+{ return crpx_character_data_get_taxon_name (data, taxon); }
+
+const double *
+crpx_character_data_pattern_data (const crpx_character_data *data)
+{ return crpx_character_data_get_tip_likelihoods (data); }

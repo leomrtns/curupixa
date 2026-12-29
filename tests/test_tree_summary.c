@@ -31,16 +31,16 @@ check_consensus (void)
   assert (crpx_tree_summary_taxa (model) == 4 && crpx_tree_summary_feature_count (model) == 2);
   crpx_tree *tree;
   double score;
-  OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_EXTENDED, &tree, &score));
+  OK (crpx_tree_summary_build_tree (model, CRPX_SUMMARY_EXTENDED, &tree, &score));
   assert (fabs (score - 2.0 / 3) < 1e-12 && !crpx_tree_is_rooted (tree));
   size_t rf;
   OK (crpx_tree_rf_distance (tree, crpx_tree_space_get (space, 0), false, &rf));
   assert (!rf);
   crpx_tree_free (tree);
-  OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_MCC, &tree, &score));
+  OK (crpx_tree_summary_build_tree (model, CRPX_SUMMARY_MCC, &tree, &score));
   assert (fabs (score - log (2.0 / 3)) < 1e-12);
   crpx_tree_free (tree);
-  OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_QUARTET, &tree, &score));
+  OK (crpx_tree_summary_build_tree (model, CRPX_SUMMARY_QUARTET, &tree, &score));
   assert (fabs (score - 2.0 / 3) < 1e-12);
   crpx_tree_free (tree);
   crpx_tree_summary_diagnostics diagnostics;
@@ -53,10 +53,10 @@ check_consensus (void)
   OK (crpx_tree_summary_new (space, weights, &model));
   size_t entry;
   double log_frequency;
-  OK (crpx_tree_summary_entry_quantile (model, 0, &entry, &log_frequency));
+  OK (crpx_tree_summary_find_entry_by_quantile (model, 0, &entry, &log_frequency));
   assert (entry == 2 && !log_frequency);
-  assert (crpx_tree_summary_entry_quantile (model, 1, &entry, NULL) == CRPX_ERROR_INVALID_ARGUMENT);
-  OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_EXTENDED, &tree, &score));
+  assert (crpx_tree_summary_find_entry_by_quantile (model, 1, &entry, NULL) == CRPX_ERROR_INVALID_ARGUMENT);
+  OK (crpx_tree_summary_build_tree (model, CRPX_SUMMARY_EXTENDED, &tree, &score));
   OK (crpx_tree_rf_distance (tree, crpx_tree_space_get (space, 2), false, &rf));
   assert (!rf && score == 1);
   crpx_tree_free (tree);
@@ -73,7 +73,7 @@ check_unseen_and_orientation (void)
   OK (crpx_tree_summary_new (space, NULL, &model));
   crpx_tree *tree;
   double score;
-  OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_HIPSTR, &tree, &score));
+  OK (crpx_tree_summary_build_tree (model, CRPX_SUMMARY_HIPSTR, &tree, &score));
   assert (crpx_tree_is_rooted (tree));
   assert (fabs (score - 2 * log (2.0 / 3)) < 1e-12);
   size_t rf;
@@ -84,14 +84,14 @@ check_unseen_and_orientation (void)
   OK (crpx_tree_space_set_rooted (space, false));
   OK (crpx_tree_summary_new (space, NULL, &model));
   crpx_tree *before;
-  OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_HIPSTR, &before, &score));
+  OK (crpx_tree_summary_build_tree (model, CRPX_SUMMARY_HIPSTR, &before, &score));
   assert (!crpx_tree_is_rooted (before));
   crpx_tree_summary_free (model);
   /* Equivalent unrooted storage roots and child orders must not change the reconstructed split set. */
   crpx_tree_space *rerooted =
       space_from_text ("(A,(B,(C,((D,E),F))));(B,(A,(C,((D,F),E))));(C,(A,(B,((D,E),F))));", false);
   OK (crpx_tree_summary_new (rerooted, NULL, &model));
-  OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_HIPSTR, &tree, NULL));
+  OK (crpx_tree_summary_build_tree (model, CRPX_SUMMARY_HIPSTR, &tree, NULL));
   OK (crpx_tree_rf_distance (tree, before, false, &rf));
   assert (!rf);
   crpx_tree_free (tree);
@@ -113,7 +113,7 @@ check_genuinely_unsampled (void)
     OK (crpx_tree_summary_new (space, NULL, &model));
     crpx_tree *tree;
     double score;
-    OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_HIPSTR, &tree, &score));
+    OK (crpx_tree_summary_build_tree (model, CRPX_SUMMARY_HIPSTR, &tree, &score));
     assert (fabs (score - 3 * log (2.0 / 3)) < 1e-12);
     for (size_t i = 0; i < 3; i++) {
       size_t distance;
@@ -121,20 +121,20 @@ check_genuinely_unsampled (void)
       assert (distance > 0);
     }
     crpx_tree *ccp;
-    OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_CCP_MAP, &ccp, &score));
+    OK (crpx_tree_summary_build_tree (model, CRPX_SUMMARY_CCP_MAP, &ccp, &score));
     size_t difference;
     OK (crpx_tree_rf_distance (tree, ccp, rooted, &difference));
     assert (!difference && fabs (score - 3 * log (2.0 / 3)) < 1e-12);
     crpx_tree_free (ccp);
     crpx_tree_free (tree);
     double observed;
-    OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_QUARTET_OBSERVED, &tree, &observed));
+    OK (crpx_tree_summary_build_tree (model, CRPX_SUMMARY_QUARTET_OBSERVED, &tree, &observed));
     crpx_tree_free (tree);
     bool local_optimum = true;
-    OK (crpx_tree_summary_quartet_search (model, 1, &local_optimum, &tree, &score));
+    OK (crpx_tree_summary_optimise_quartets_nni (model, 1, &local_optimum, &tree, &score));
     assert (!local_optimum && score > observed);
     crpx_tree_free (tree);
-    OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_QUARTET, &tree, &score));
+    OK (crpx_tree_summary_build_tree (model, CRPX_SUMMARY_QUARTET, &tree, &score));
     assert (score > observed);
     assert (!crpx_tree_is_rooted (tree));
     for (size_t i = 0; i < 3; i++) {
@@ -156,26 +156,27 @@ check_ties_and_interfaces (void)
   OK (crpx_tree_summary_new (space, NULL, &model));
   crpx_tree *tree;
   double score;
-  OK (crpx_tree_summary_from_features (model, NULL, 0, &tree));
+  OK (crpx_tree_summary_build_tree_from_features (model, NULL, 0, &tree));
   assert (crpx_tree_node_count (tree) == 5);
   crpx_tree_free (tree);
-  OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_EXTENDED, &tree, &score));
+  OK (crpx_tree_summary_build_tree (model, CRPX_SUMMARY_EXTENDED, &tree, &score));
   assert (score == .5);
   crpx_tree *extended = tree;
   size_t conflicting[] = {0, 1};
-  assert (crpx_tree_summary_from_features (model, conflicting, 2, &tree) == CRPX_ERROR_TOPOLOGY && !tree);
-  assert (crpx_tree_summary_from_features (model, conflicting, SIZE_MAX, &tree) == CRPX_ERROR_OVERFLOW && !tree);
-  OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_MAP, &tree, &score));
+  assert (crpx_tree_summary_build_tree_from_features (model, conflicting, 2, &tree) == CRPX_ERROR_TOPOLOGY && !tree);
+  assert (crpx_tree_summary_build_tree_from_features (model, conflicting, SIZE_MAX, &tree) == CRPX_ERROR_OVERFLOW &&
+          !tree);
+  OK (crpx_tree_summary_build_tree (model, CRPX_SUMMARY_MAP, &tree, &score));
   assert (score == .5);
   crpx_tree_free (tree);
   bool local = false;
-  OK (crpx_tree_summary_quartet_search (model, 1, &local, &tree, &score));
+  OK (crpx_tree_summary_optimise_quartets_nni (model, 1, &local, &tree, &score));
   assert (local && score == .5);
   crpx_tree_free (tree);
   crpx_tree_space *reverse = space_from_text ("((D,B),(C,A));((D,C),(B,A));", false);
   crpx_tree_summary *other;
   OK (crpx_tree_summary_new (reverse, NULL, &other));
-  OK (crpx_tree_summary_estimate (other, CRPX_SUMMARY_EXTENDED, &tree, NULL));
+  OK (crpx_tree_summary_build_tree (other, CRPX_SUMMARY_EXTENDED, &tree, NULL));
   size_t rf;
   OK (crpx_tree_rf_distance (tree, extended, false, &rf));
   assert (!rf);
@@ -214,7 +215,7 @@ check_packed_words_and_edge_roots (void)
   assert (words == 2 && !(bits[1] >> 6));
   crpx_tree *tree;
   double score;
-  OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_HIPSTR, &tree, &score));
+  OK (crpx_tree_summary_build_tree (model, CRPX_SUMMARY_HIPSTR, &tree, &score));
   size_t distance;
   OK (crpx_tree_rf_distance (tree, large, false, &distance));
   assert (!distance && score == 0);
@@ -225,7 +226,7 @@ check_packed_words_and_edge_roots (void)
   space = space_from_text ("(((A,B),C),((D,E),F));(((A,C),B),((D,F),E));", false);
   OK (crpx_tree_summary_new (space, NULL, &model));
   crpx_tree *baseline;
-  OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_HIPSTR, &baseline, &score));
+  OK (crpx_tree_summary_build_tree (model, CRPX_SUMMARY_HIPSTR, &baseline, &score));
   double baseline_score = score;
   crpx_tree_summary_free (model);
   crpx_tree_space *alternatives;
@@ -242,7 +243,7 @@ check_packed_words_and_edge_roots (void)
     }
   }
   OK (crpx_tree_summary_new (alternatives, NULL, &model));
-  OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_HIPSTR, &tree, &score));
+  OK (crpx_tree_summary_build_tree (model, CRPX_SUMMARY_HIPSTR, &tree, &score));
   OK (crpx_tree_rf_distance (tree, baseline, false, &distance));
   assert (!distance && fabs (score - baseline_score) < 1e-12);
   crpx_tree_free (tree);
@@ -302,7 +303,7 @@ check_cached_topology_counts (void)
   assert (diagnostics.credible_entries == 2 && fabs (diagnostics.coverage - 1) < 1e-12);
   crpx_tree *tree;
   double score;
-  OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_MAP, &tree, &score));
+  OK (crpx_tree_summary_build_tree (model, CRPX_SUMMARY_MAP, &tree, &score));
   size_t rf;
   OK (crpx_tree_rf_distance (tree, crpx_tree_space_get (templates, 0), false, &rf));
   assert (!rf && fabs (score - first) < 1e-12);
@@ -319,16 +320,16 @@ check_edge_cases (void)
   crpx_tree_summary *model;
   OK (crpx_tree_summary_new (space, NULL, &model));
   crpx_tree *tree = NULL;
-  OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_EXTENDED, &tree, NULL));
+  OK (crpx_tree_summary_build_tree (model, CRPX_SUMMARY_EXTENDED, &tree, NULL));
   assert (crpx_tree_leaf_count (tree) == 4);
   crpx_tree_free (tree);
-  assert (crpx_tree_summary_estimate (model, CRPX_SUMMARY_HIPSTR, &tree, NULL) == CRPX_ERROR_UNSUPPORTED && !tree);
+  assert (crpx_tree_summary_build_tree (model, CRPX_SUMMARY_HIPSTR, &tree, NULL) == CRPX_ERROR_UNSUPPORTED && !tree);
   crpx_tree_summary_free (model);
   crpx_tree_space_free (space);
   space = space_from_text ("A;", false);
   OK (crpx_tree_summary_new (space, NULL, &model));
-  OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_HIPSTR, &tree, NULL));
-  assert (crpx_tree_leaf_count (tree) == 1 && !strcmp (crpx_tree_label (tree, crpx_tree_root (tree)), "A"));
+  OK (crpx_tree_summary_build_tree (model, CRPX_SUMMARY_HIPSTR, &tree, NULL));
+  assert (crpx_tree_leaf_count (tree) == 1 && !strcmp (crpx_tree_get_label (tree, crpx_tree_root (tree)), "A"));
   crpx_tree_free (tree);
   crpx_tree_summary_free (model);
   crpx_tree_space_free (space);

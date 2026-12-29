@@ -65,28 +65,28 @@ crpx_optics_predecessors (const struct crpx_optics_struct *ordering)
 }
 
 crpx_status
-crpx_optics_run (crpx_distance_generator_t generator, size_t component, size_t min_points, double epsilon,
-                 crpx_optics_t *out)
+crpx_optics_order_from_distances (crpx_distance_generator_t generator, size_t component, size_t min_points,
+                                  double epsilon, crpx_optics_t *out)
 { // Ankerst et al., SIGMOD (1999): use the same ordering kernel for a full scan or an indexed neighbourhood search.
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   if (!generator || component >= crpx_distance_generator_components (generator))
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   struct optics_distances data = {generator, component};
-  return CRPX_REPORT_STATUS (crpx_optics_run_neighbours (crpx_distance_generator_samples (generator), optics_neighbours,
-                                                         &data, min_points, epsilon, out));
+  return CRPX_REPORT_STATUS (crpx_optics_order_from_neighbours (crpx_distance_generator_samples (generator),
+                                                                optics_neighbours, &data, min_points, epsilon, out));
 }
 
 crpx_status
-crpx_optics_run_neighbours (size_t size, crpx_neighbour_callback neighbours, void *data, size_t min_points,
-                            double epsilon, crpx_optics_t *out)
+crpx_optics_order_from_neighbours (size_t size, crpx_neighbour_callback neighbours, void *data, size_t min_points,
+                                   double epsilon, crpx_optics_t *out)
 { // Decrease-key updates replace the previous scan of all remaining points at each ordering step.
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   if (!neighbours || !size || !min_points || min_points > size || !isfinite (epsilon) || epsilon < 0)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  crpx_priority_queue queue;
-  crpx_status status = crpx_queue_init (&queue, size);
+  crpx_indexed_heap queue;
+  crpx_status status = crpx_indexed_heap_init (&queue, size);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   crpx_optics_t ordering = calloc (1, sizeof (*ordering));
   bool *processed = calloc (size, sizeof (*processed));
@@ -116,7 +116,7 @@ crpx_optics_run_neighbours (size_t size, crpx_neighbour_callback neighbours, voi
   size_t root = 0;
   for (size_t position = 0; position < size; position++) {
     size_t current;
-    if (queue.size) current = crpx_queue_pop (&queue);
+    if (queue.size) current = crpx_indexed_heap_pop_min (&queue);
     else {
       while (processed[root]) root++;
       current = root;
@@ -153,7 +153,7 @@ crpx_optics_run_neighbours (size_t size, crpx_neighbour_callback neighbours, voi
       if (!processed[next] && reachability < ordering->reachability[next]) {
         ordering->reachability[next] = reachability;
         ordering->predecessors[next] = current;
-        crpx_queue_offer (&queue, next, reachability);
+        crpx_indexed_heap_insert_or_decrease (&queue, next, reachability);
       }
     }
   }
@@ -163,7 +163,7 @@ done:
   free (seen);
   free (distances);
   free (selection);
-  crpx_queue_free (&queue);
+  crpx_indexed_heap_clear (&queue);
   if (status != CRPX_OK) crpx_optics_free (ordering);
   else *out = ordering;
   return CRPX_REPORT_STATUS (status);
@@ -216,3 +216,14 @@ optics_neighbours (void *data, size_t query, double epsilon, size_t *ids, double
   }
   return CRPX_OK;
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_optics_run (crpx_distance_generator_t generator, size_t component, size_t min_points, double epsilon,
+                 crpx_optics_t *out)
+{ return crpx_optics_order_from_distances (generator, component, min_points, epsilon, out); }
+
+crpx_status
+crpx_optics_run_neighbours (size_t samples, crpx_neighbour_callback neighbours, void *data, size_t min_points,
+                            double epsilon, crpx_optics_t *out)
+{ return crpx_optics_order_from_neighbours (samples, neighbours, data, min_points, epsilon, out); }

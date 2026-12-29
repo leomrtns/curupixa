@@ -11,7 +11,7 @@
 typedef struct {
   crpx_log_kernel kernel;
   double log_survival, log_deletion, visibility;
-  size_t row, required;
+  size_t row, required_tips;
   double log_gap; /* Log product over tips which permit absence, excluding compulsory presences. */
 } indel_node;
 
@@ -87,8 +87,8 @@ prepare_workspace (crpx_poisson_indel_workspace *w, const crpx_tree *tree, const
 /* The probability that one present character leaves any descendants is independent of
    its state. Compute it once, accumulating the expected alignment length in units of lambda/mu. */
 static crpx_status
-prepare_edges (crpx_poisson_indel_workspace *w, const crpx_tree *tree, const crpx_substitution_model *model, double mu,
-               double *visible)
+prepare_indel_edges (crpx_poisson_indel_workspace *w, const crpx_tree *tree, const crpx_substitution_model *model,
+                     double mu, double *visible)
 {
   const crpx_node_id *order = crpx_tree_workspace_postorder (w->traversal);
   crpx_node_id root = crpx_tree_root (tree);
@@ -98,14 +98,14 @@ prepare_edges (crpx_poisson_indel_workspace *w, const crpx_tree *tree, const crp
     indel_node *node = w->node + v;
     node->visibility = child == CRPX_NODE_NONE ? 1 : 0;
     for (; child != CRPX_NODE_NONE; child = crpx_tree_next_sibling (tree, child)) {
-      const indel_node *c = w->node + child;
-      node->visibility += (1 - node->visibility) * exp (c->log_survival) * c->visibility;
+      const indel_node *child_info = w->node + child;
+      node->visibility += (1 - node->visibility) * exp (child_info->log_survival) * child_info->visibility;
     }
     /* At the root the stationary population replaces arrivals on an incoming edge. */
     node->log_deletion = 0;
     if (v != root) {
       double t;
-      crpx_status status = crpx_tree_branch_length (tree, v, &t);
+      crpx_status status = crpx_tree_get_branch_length (tree, v, &t);
       if (status) return status;
       if (!isfinite (t) || t < 0) return CRPX_ERROR_INVALID_ARGUMENT;
       status = crpx_private_likelihood_prepare_kernel (model, t, CRPX_BRANCH_FIXED, &node->kernel, NULL);
@@ -116,6 +116,9 @@ prepare_edges (crpx_poisson_indel_workspace *w, const crpx_tree *tree, const crp
       else if (node->log_survival != 0) node->log_deletion = log (-expm1 (node->log_survival));
       else node->log_deletion = log (mu) + log (t);
     }
+    /* An insertion survives from its position to this node with an exponential
+       probability. Integrating along the edge gives (1 - exp(-mu*t))/mu.
+       Apply the common factor lambda/mu after summing over origins. */
     *visible += exp (node->log_deletion) * node->visibility;
   }
   return CRPX_OK;
@@ -137,23 +140,23 @@ prune_column (crpx_poisson_indel_workspace *w, const crpx_tree *tree, const crpx
     if (child == CRPX_NODE_NONE) {
       const double *row = column + node->row * (k + 1);
       for (size_t j = 0; j < k; ++j) partial[j] = row[j] > 0 ? log (row[j]) : -HUGE_VAL;
-      node->required = row[k] == 0;
-      node->log_gap = node->required ? 0 : log (row[k]);
+      node->required_tips = row[k] == 0;
+      node->log_gap = node->required_tips ? 0 : log (row[k]);
       continue;
     }
-    node->required = 0;
+    node->required_tips = 0;
     node->log_gap = 0;
     for (size_t j = 0; j < k; ++j) partial[j] = 0;
     for (; child != CRPX_NODE_NONE; child = crpx_tree_next_sibling (tree, child)) {
-      const indel_node *c = w->node + child;
-      node->required += c->required;
-      node->log_gap += c->log_gap;
+      const indel_node *child_info = w->node + child;
+      node->required_tips += child_info->required_tips;
+      node->log_gap += child_info->log_gap;
       const double *input = w->values + child * k;
-      crpx_status status = crpx_private_likelihood_project (model, &c->kernel, input, log_pi, projected);
+      crpx_status status = crpx_private_likelihood_project (model, &child_info->kernel, input, log_pi, projected);
       if (status) return status;
-      double deleted = c->required ? -HUGE_VAL : c->log_deletion + c->log_gap;
+      double deleted = child_info->required_tips ? -HUGE_VAL : child_info->log_deletion + child_info->log_gap;
       for (size_t j = 0; j < k; ++j)
-        partial[j] += crpx_private_likelihood_log_add (deleted, c->log_survival + projected[j]);
+        partial[j] += crpx_private_likelihood_log_add (deleted, child_info->log_survival + projected[j]);
     }
   }
   return CRPX_OK;
@@ -170,7 +173,7 @@ column_intensity (const crpx_poisson_indel_workspace *w, const crpx_tree *tree, 
   double sum = -HUGE_VAL;
   for (size_t v = 0; v < n; ++v) {
     const indel_node *node = w->node + v;
-    if (node->required != root->required) continue;
+    if (node->required_tips != root->required_tips) continue;
     double term = -HUGE_VAL;
     for (size_t j = 0; j < k; ++j) term = crpx_private_likelihood_log_add (term, log_pi[j] + w->values[v * k + j]);
     double outside = root->log_gap - node->log_gap;
@@ -181,9 +184,11 @@ column_intensity (const crpx_poisson_indel_workspace *w, const crpx_tree *tree, 
 
 static crpx_status
 evaluate_alignment (const crpx_tree *tree, const crpx_character_data *data, const crpx_substitution_model *model,
-                    double lambda, double mu, crpx_poisson_indel_workspace *w, crpx_poisson_indel_result *result)
+                    double insertion_rate, double deletion_rate, crpx_poisson_indel_workspace *w,
+                    crpx_poisson_indel_result *result)
 {
-  if (!tree || !data || !model || !w || !result || !isfinite (lambda) || lambda <= 0 || !isfinite (mu) || mu <= 0 ||
+  if (!tree || !data || !model || !w || !result || !isfinite (insertion_rate) || insertion_rate <= 0 ||
+      !isfinite (deletion_rate) || deletion_rate <= 0 ||
       model->states + 1 != crpx_character_data_states (data))
     return CRPX_ERROR_INVALID_ARGUMENT;
   /* Detailed balance makes the stationary process invariant to the storage root
@@ -192,38 +197,49 @@ evaluate_alignment (const crpx_tree *tree, const crpx_character_data *data, cons
   crpx_status status = prepare_workspace (w, tree, data, model->states);
   if (status) return status;
   double visible;
-  status = prepare_edges (w, tree, model, mu, &visible);
+  status = prepare_indel_edges (w, tree, model, deletion_rate, &visible);
   if (status) return status;
-  double population = lambda / mu, mean = population * visible;
-  if (!isfinite (mean) || mean <= 0) return CRPX_ERROR_OVERFLOW;
+  double mean_length = insertion_rate / deletion_rate, expected_columns = mean_length * visible;
+  if (!isfinite (expected_columns) || expected_columns <= 0) return CRPX_ERROR_OVERFLOW;
 
   size_t k = model->states, columns = crpx_character_data_total_weight (data);
   double *log_pi = w->values + (crpx_tree_node_count (tree) + 1) * k;
   for (size_t i = 0; i < k; ++i) log_pi[i] = log (model->pi[i]);
   /* The ordered alignment has the Poisson length factor 1/L! even after compaction. */
-  double score = -mean - crpx_lgammafn ((double)columns + 1, NULL);
-  double log_population = log (population);
+  double score = -expected_columns - crpx_lgammafn ((double)columns + 1, NULL);
+  double log_population = log (mean_length);
   const size_t *counts = crpx_character_data_pattern_weights (data);
   size_t stride = crpx_character_data_taxa (data) * (k + 1);
   for (size_t p = 0; p < crpx_character_data_patterns (data); ++p) {
     if (!counts[p]) continue;
-    status = prune_column (w, tree, model, crpx_character_data_pattern_data (data) + p * stride);
+    status = prune_column (w, tree, model, crpx_character_data_get_tip_likelihoods (data) + p * stride);
     if (status) return status;
-    if (!w->node[crpx_tree_root (tree)].required) return CRPX_ERROR_INVALID_ARGUMENT;
+    if (!w->node[crpx_tree_root (tree)].required_tips) return CRPX_ERROR_INVALID_ARGUMENT;
     score += (double)counts[p] * (log_population + column_intensity (w, tree, k));
   }
   if (isnan (score) || score == HUGE_VAL) return CRPX_ERROR_OVERFLOW;
-  *result = (crpx_poisson_indel_result){score, mean};
+  *result = (crpx_poisson_indel_result){score, expected_columns};
   return CRPX_OK;
 }
 
 crpx_status
-crpx_poisson_indel_evaluate (const crpx_tree *tree, const crpx_character_data *data,
-                             const crpx_substitution_model *model, double lambda, double mu,
-                             crpx_poisson_indel_workspace *w, crpx_poisson_indel_result *result)
+crpx_poisson_indel_evaluate_likelihood (const crpx_tree *tree, const crpx_character_data *data,
+                                        const crpx_substitution_model *model, double insertion_rate,
+                                        double deletion_rate, crpx_poisson_indel_workspace *w,
+                                        crpx_poisson_indel_result *result)
 {
-  crpx_status status = evaluate_alignment (tree, data, model, lambda, mu, w, result);
+  crpx_status status = evaluate_alignment (tree, data, model, insertion_rate, deletion_rate, w, result);
   /* Keep storage across calls, releasing the borrowed tree even after numerical errors. */
   if (w) crpx_tree_workspace_reset (w->traversal);
   return CRPX_REPORT_STATUS (status);
+}
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_poisson_indel_evaluate (const crpx_tree *tree, const crpx_character_data *alignment,
+                             const crpx_substitution_model *model, double insertion_rate, double deletion_rate,
+                             crpx_poisson_indel_workspace *workspace, crpx_poisson_indel_result *result)
+{
+  return crpx_poisson_indel_evaluate_likelihood (tree, alignment, model, insertion_rate, deletion_rate, workspace,
+                                                 result);
 }

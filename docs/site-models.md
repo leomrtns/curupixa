@@ -2,7 +2,7 @@
 
 [Discrete character models](characters.md) · Include [`<curupixa/site_models.h>`](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/site_models.h) or `<curupixa/phylogenetics.h>` and link `curupixa::phylogenetics`.
 
-A categorical feature may evolve slowly or rapidly, or follow one of several transition models. A site is one such feature observed across taxa. Use `crpx_site_likelihood_evaluate()` to average its likelihood across categories. Use `crpx_site_likelihood_reconstruct()` for the same score and conditional node probabilities. If certain constant columns were systematically discarded during data collection, condition on the rule used to retain the remaining columns. This adjustment is called ascertainment correction.
+A categorical feature may evolve slowly or rapidly, or follow one of several transition models. A site is one such feature observed across taxa. Use `crpx_site_likelihood_evaluate()` to average its likelihood across categories. Use `crpx_site_likelihood_reconstruct_marginals()` for the same score and conditional node probabilities. If certain constant columns were systematically discarded during data collection, condition on the rule used to retain the remaining columns. This adjustment is called ascertainment correction.
 
 ## Example with two binary traits
 
@@ -15,40 +15,40 @@ Suppose a dataset contains only traits present in at least one taxon. Each trait
 int main (void)
 {
   const char *names[] = {"A", "B", "C"};
-  /* Rows are traits, columns are taxa. Only the all-absent column is excluded. */
+  /* Rows are traits, columns are taxa. Exclude traits absent from all three taxa. */
   const size_t values[] = {1, 0, 0,  1, 1, 1};
   const unsigned char exclude[] = {1, 0};
   crpx_tree *tree = NULL;
   crpx_character_data *data = NULL;
   crpx_substitution_model *model = NULL;
   crpx_site_likelihood_workspace *work = NULL;
-  crpx_status s = crpx_tree_from_newick ("[&R] (A:0.1,B:0.2,C:0.3);", &tree, NULL);
-  if (!s) s = crpx_character_data_from_states (names, 3, 2, 2, values, NULL, true, &data);
-  if (!s) s = crpx_substitution_model_poisson (2, &model);
-  if (!s) s = crpx_site_likelihood_workspace_new (&work);
+  crpx_status status = crpx_tree_new_from_newick ("[&R] (A:0.1,B:0.2,C:0.3);", &tree, NULL);
+  if (!status) status = crpx_character_data_new_from_states (names, 3, 2, 2, values, NULL, true, &data);
+  if (!status) status = crpx_substitution_model_new_poisson (2, &model);
+  if (!status) status = crpx_site_likelihood_workspace_new (&work);
 
   /* Before selection the slow and rapid classes have equal weight and mean rate one. */
   const crpx_site_category classes[] = {{model, 0.25, 1}, {model, 1.75, 1}};
-  double score;
-  if (!s) s = crpx_site_likelihood_reconstruct (tree, data, classes, 2, exclude, NULL, work, &score);
-  if (!s) {
-    printf ("Conditional log likelihood %.6f\n", score);
-    const size_t *patterns = crpx_character_data_site_patterns (data);
+  double log_likelihood;
+  if (!status) status = crpx_site_likelihood_reconstruct_marginals (tree, data, classes, 2, exclude, NULL, work, &log_likelihood);
+  if (!status) {
+    printf ("Conditional log likelihood %.6f\n", log_likelihood);
+    const size_t *pattern_index = crpx_character_data_site_patterns (data);
     for (size_t i = 0; i < 2; ++i) {
-      const double *rate = crpx_site_likelihood_category_probabilities (work, patterns[i]);
-      const double *root = crpx_site_likelihood_node_probabilities (work, crpx_tree_root (tree), patterns[i]);
-      printf ("Trait %zu  P(rapid) %.6f  P(root present) %.6f\n", i, rate[1], root[1]);
+      const double *category_posterior = crpx_site_likelihood_category_probabilities (work, pattern_index[i]);
+      const double *root_posterior = crpx_site_likelihood_node_probabilities (work, crpx_tree_root (tree), pattern_index[i]);
+      printf ("Trait %zu  P(rapid) %.6f  P(root present) %.6f\n", i, category_posterior[1], root_posterior[1]);
     }
     /* If the survey also recorded four omitted traits, include that count. */
-    s = crpx_site_likelihood_with_omitted_count (work, 4, &score);
-    if (!s) printf ("Log likelihood with four omissions %.6f\n", score);
+    status = crpx_site_likelihood_evaluate_with_omitted_count (work, 4, &log_likelihood);
+    if (!status) printf ("Log likelihood with four omissions %.6f\n", log_likelihood);
   }
-  if (s) fprintf (stderr, "%s\n", crpx_status_string (s));
+  if (status) fprintf (stderr, "%s\n", crpx_status_string (status));
   crpx_site_likelihood_workspace_free (work);
   crpx_substitution_model_free (model);
   crpx_character_data_free (data);
   crpx_tree_free (tree);
-  return s != CRPX_OK;
+  return status != CRPX_OK;
 }
 ```
 
@@ -58,7 +58,7 @@ The first trait requires a change somewhere on the tree. Its posterior probabili
 
 Each `crpx_site_category` contains a borrowed substitution model, a positive rate multiplier and a positive weight. Use the same ordered alphabet for all categories. For free rates, supply the desired multipliers and weights directly. Their weighted mean rate determines the branch-length scale, so fix that mean to one when comparing models on a common scale. For different transition processes, supply a different model pointer per class. Weights are normalised internally. Pattern weights in [character data](characters.md#constructing-data) count replicate features.
 
-For a mean-one gamma distribution use `crpx_site_categories_gamma(model, shape, count, categories)`. Supply space for `count` values of type `crpx_site_category`. Each rate is the conditional mean in an equal-probability interval, calculated by `crpx_discrete_gamma()` with shape and rate parameters both equal to `shape`. A bin rounded to zero gives `CRPX_ERROR_OUT_OF_RANGE`. The finite mixture approximates the continuous distribution.
+For a mean-one gamma distribution use `crpx_site_categories_init_gamma(model, shape, count, categories)`. Supply space for `count` values of type `crpx_site_category`. Each rate is the conditional mean in an equal-probability interval, calculated by `crpx_discrete_gamma()` with shape and rate parameters both equal to `shape`. A bin rounded to zero gives `CRPX_ERROR_OUT_OF_RANGE`. The finite mixture approximates the continuous distribution.
 
 Each site belongs to one category across the entire tree. Multiply the fixed lengths or exponential mean lengths by that category’s rate, including the combined edge at a collapsed root. Curupixá performs this scaling during evaluation. Pass `NULL` options for fixed lengths from the tree. Every component follows the [likelihood conventions](characters.md#one-analysis-workspace-per-worker) for polytomies, missing lengths and root interpretation. Logically unrooted trees require all components to satisfy detailed balance with their own root frequencies. For an unrooted tree with a binary storage root, use `collapse_binary_root=true` when integrating exponential lengths or using transition tables.
 
@@ -79,7 +79,7 @@ For a single model use one category `{model, 1, 1}`. The filters assume independ
 
 For a character with hidden states, constancy means that both the visible state and the hidden class agree at all tips. Use it only when the collection rule is defined on that full alphabet.
 
-Let $E$ be the set of excluded constants, $\pi_c$ the normalised category weight before selection, $L_c(D)$ the ordinary likelihood of a pattern and $C_{cx}$ the probability that all true tip states equal $x$ in category $c$. Let $a_x(D)$ be the product of the tip likelihoods for $x$. The numerator and retention probability for the mixture are
+Let $E$ be the set of excluded constants, $\pi_c$ the normalised category weight before selection, $L_c(D)$ the ordinary likelihood of a pattern and $C_{cx}$ the probability that all true tip states equal $x$ in category $c$. Let $a_x(D)$ be the product of the tip likelihoods for $x$. The contribution $B_c(D)$ to the numerator for category $c$ and the retention probability $Z$ for the whole mixture are
 
 $$
 B_c(D)=L_c(D)-\sum_{x\in E} C_{cx}a_x(D),
@@ -91,7 +91,7 @@ The conditional log likelihood per pattern is $\log\sum_c\pi_c B_c(D)-\log Z$. C
 
 ### Known number of omitted characters
 
-Use `crpx_site_likelihood_with_omitted_count()` after evaluation or reconstruction when the survey recorded the total number $m$ of omitted characters. Each omitted character could have any excluded constant state. For an all-ones filter this is the Felsenstein ascertainment correction. A known count of zero is informative. If the count is unknown, use the conditional score above.
+Use `crpx_site_likelihood_evaluate_with_omitted_count()` after evaluation or reconstruction when the survey recorded the total number $m$ of omitted characters. Each omitted character could have any excluded constant state. For an all-ones filter this is the Felsenstein ascertainment correction. A known count of zero is informative. For example, observing all ten characters and retaining all ten contributes a factor $Z^{10}$ relative to the likelihood conditional on retention. If the count is unknown, use the conditional score above.
 
 Let $n$ be the sum of retained pattern weights. The log likelihood including the count is
 
@@ -108,7 +108,7 @@ The workspace saves the joint log likelihood of retained observations before div
 Create one `crpx_site_likelihood_workspace_new()` per worker. Reuse it for successive models or trees and release it with `crpx_site_likelihood_workspace_free()`. Inputs are borrowed during the call. The next evaluation or reconstruction invalidates borrowed result vectors, even on error. Copy any values you need to retain.
 
 - `crpx_site_likelihood_log_retention()` gives $\log Z$.
-- `crpx_site_likelihood_pattern_logs()` gives unweighted conditional log likelihoods in compact pattern order. The scalar score sums them with pattern weights.
+- `crpx_site_likelihood_get_pattern_log_likelihoods()` gives unweighted conditional log likelihoods in compact pattern order. The scalar score sums them with pattern weights.
 - `crpx_site_likelihood_category_probabilities()` gives a vector in category order. For an impossible pattern there is no posterior and the function returns `NULL`. Its log likelihood is $-\infty$. A zero-weight pattern contributes zero to the total.
 - `crpx_site_likelihood_node_probabilities()` gives one marginal state vector after reconstruction. Reconstruction requires a possible outcome for every pattern, even at zero weight. A filter with zero probability of retaining any character also gives `CRPX_ERROR_INVALID_ARGUMENT`.
 

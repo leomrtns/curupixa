@@ -8,11 +8,11 @@ A batch groups independent calls to the same calculation, such as comparing one 
 
 | Repeated calculation | Entry points and component guide | Reusable input or storage |
 | --- | --- | --- |
-| Repeated initialisations of k-means++ | [`crpx_kmeans_run_batch()`](graphs.md#centroids-and-exemplars) | One feature matrix |
+| Repeated initialisations of k-means++ | [`crpx_kmeans_fit_batch()`](graphs.md#centroids-and-exemplars) | One feature matrix |
 | Determinantal sampling | [`crpx_kdpp_sample_batch()`](diversity.md#determinants-and-sampling) | One fitted model |
 | DNA comparisons with ambiguity codes | [`crpx_dna_compare_batch()`](sequences.md#iupac-comparison-and-translation) | One reference row |
-| Tree distances | [`crpx_tree_comparison_distance_batch()` and `crpx_tree_spr_distance_batch()`](distances.md#one-reference-and-many-trees) | Prepared comparisons or one workspace per worker for subtree prune and regraft distances |
-| Discrete characters | [`crpx_character_analysis_likelihood_batch()` and `crpx_character_analysis_parsimony_batch()`](characters.md#one-analysis-workspace-per-worker) | Shared observations and one analysis workspace per worker |
+| Tree distances | [`crpx_tree_comparison_compute_split_distances_batch()` and `crpx_tree_spr_distance_batch()`](distances.md#one-reference-and-many-trees) | Prepared comparisons or one workspace per worker for subtree prune and regraft distances |
+| Discrete characters | [`crpx_character_analysis_evaluate_likelihood_batch()` and `crpx_character_analysis_score_parsimony_batch()`](characters.md#one-analysis-workspace-per-worker) | Shared observations and one analysis workspace per worker |
 | Duplication, loss and incomplete lineage sorting | [`crpx_dli_reconcile_batch()`](reconciliation.md#several-gene-families) | One prepared species tree and one workspace per worker |
 
 For other calculations, pass your own C function to `crpx_batch_run()`. It runs once for each input index. Keep shared inputs unchanged and write to separate output elements. Keep the arrays alive until the batch returns, when all calls have finished.
@@ -37,7 +37,7 @@ typedef struct {
 static crpx_status
 resample (void *data, size_t item, unsigned worker)
 {
-  experiment *e = data;
+  experiment *samples = data;
   (void)worker;  /* Local arrays are small enough for the stack. */
   crpx_rng_stream stream;
   crpx_rng_stream_init (&stream, 1701, item);
@@ -47,23 +47,24 @@ resample (void *data, size_t item, unsigned worker)
   crpx_status s = crpx_rng_stream_fill_range (&stream, observations, observations, rows);
   if (s != CRPX_OK) return s;
   double sum = 0;
-  for (size_t i = 0; i < observations; ++i) sum += e->values[rows[i]];
-  e->means[item] = sum / observations;
+  for (size_t i = 0; i < observations; ++i) sum += samples->values[rows[i]];
+  /* Each replicate writes to its own slot, even when the worker runs several jobs. */
+  samples->means[item] = sum / observations;
   return CRPX_OK;
 }
 
 int main (void)
 {
-  experiment e = {{3, 7, 2, 5, 6, 9, 8, 4}, {0}};
+  experiment samples = {{3, 7, 2, 5, 6, 9, 8, 4}, {0}};
   /* Group 128 short jobs per block. Use up to four threads in an OpenMP build. */
   crpx_execution_options options = {crpx_openmp_enabled () ? 4u : 1u, 128};
-  crpx_status s = crpx_batch_run (replicates, resample, &e, &options, NULL);
+  crpx_status s = crpx_batch_run (replicates, resample, &samples, &options, NULL);
   if (s != CRPX_OK) {
     fprintf (stderr, "%s\n", crpx_status_string (s));
     return 1;
   }
   /* Read the first sample after all writes have finished. */
-  printf ("First bootstrap mean = %.3f\n", e.means[0]);
+  printf ("First bootstrap mean = %.3f\n", samples.means[0]);
   return 0;
 }
 ```

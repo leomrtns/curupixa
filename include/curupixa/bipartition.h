@@ -32,7 +32,8 @@ crpx_status crpx_bipartition_resize (crpx_bipartition_t bits, size_t size);
 crpx_status crpx_bipartition_set (crpx_bipartition_t bits, size_t position, bool value);
 crpx_status crpx_bipartition_get (const struct crpx_bipartition_struct *bits, size_t position, bool *value);
 void crpx_bipartition_clear (crpx_bipartition_t bits);
-crpx_status crpx_bipartition_singleton (crpx_bipartition_t bits, size_t position);
+/* Replace the entire set by the single position. An invalid position leaves the set unchanged. */
+crpx_status crpx_bipartition_set_singleton (crpx_bipartition_t bits, size_t position);
 crpx_status crpx_bipartition_copy (crpx_bipartition_t to, const struct crpx_bipartition_struct *from);
 crpx_status crpx_bipartition_combine (crpx_bipartition_t out, const struct crpx_bipartition_struct *a,
                                       const struct crpx_bipartition_struct *b, crpx_bit_operation operation);
@@ -53,10 +54,17 @@ crpx_status crpx_bipartition_canonicalise_masked (crpx_bipartition_t bits,
                                                   const struct crpx_bipartition_struct *present);
 /* Choose the smaller side; break equal-size ties by clearing bit zero. */
 void crpx_bipartition_canonicalise (crpx_bipartition_t bits);
-crpx_status crpx_bipartition_indices (const struct crpx_bipartition_struct *bits, size_t *indices, size_t capacity,
-                                      size_t *required);
+/* Write set positions in increasing order. On insufficient capacity, report the count through
+   required and return CRPX_ERROR_OUT_OF_RANGE without writing indices. */
+crpx_status crpx_bipartition_get_set_indices (const struct crpx_bipartition_struct *bits, size_t *indices,
+                                              size_t capacity, size_t *required);
 /* Read-only words are invalidated by resize/free. */
 const uint64_t *crpx_bipartition_words (const struct crpx_bipartition_struct *bits, size_t *count);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
+crpx_status crpx_bipartition_singleton (crpx_bipartition_t bits, size_t position);
+crpx_status crpx_bipartition_indices (const struct crpx_bipartition_struct *bits, size_t *indices, size_t capacity,
+                                      size_t *required);
 
 #ifdef __cplusplus
 }

@@ -6,7 +6,7 @@ A species may have several copies of a gene following duplication. These copies 
 
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
-| [Species projection](#species-splits) · [Reduce family distances](#family-distances) | [species_projection.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/species_projection.h) | `crpx_species_splitset_projection()`, `crpx_family_distances_add()` |
+| [Species projection](#species-splits) · [Reduce family distances](#family-distances) | [species_projection.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/species_projection.h) | `crpx_species_projection_new_from_gene_splitset()`, `crpx_family_distances_add()` |
 | [Mapped distances and tanglegrams](#mapped-tree-distances) | [gene_species_distances.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/gene_species_distances.h) | `crpx_gene_species_split_distances()`, `crpx_gene_species_spr_distance()` |
 | [Paralogy-aware quartets](#paralogy-aware-quartet-objective) | [paralog_quartets.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/paralog_quartets.h) | `crpx_paralog_quartets_new()`, `crpx_paralog_quartets_score()` |
 
@@ -21,13 +21,13 @@ To work at the level of gene copies, give each copy one position in both trees. 
 | Unrooted Robinson–Foulds (RF) distance and split assignment | `crpx_gene_species_split_distances()` | `crpx_splitset_compare()` |
 | Approximate unrooted subtree prune and regraft distance (dSPR) | `crpx_gene_species_spr_distance()` | `crpx_splitset_spr_distance()` with one `crpx_spr_workspace` per worker |
 | Crossings in the supplied or optimised layout | `crpx_gene_species_tanglegram_new()` | `crpx_tanglegram_score()` or `crpx_tanglegram_optimise()` |
-| RF, weighted RF and branch score | `crpx_gene_species_comparison_new()` | `crpx_tree_comparison_distance()` |
+| RF, weighted RF and branch score | `crpx_gene_species_comparison_new()` | `crpx_tree_comparison_compute_split_distances()` |
 | Edge-count or patristic path difference | Same comparison pair | `crpx_tree_comparison_path_difference()`, `crpx_tree_comparison_path_removal_scores()` |
 | Cophenetic distances by edge count or length, or rooted Kendall–Colijn interpolation | Same comparison pair | `crpx_tree_comparison_cophenetic_topology()`, `crpx_tree_comparison_cophenetic_length()`, `crpx_tree_comparison_kendall_colijn()` |
 
 ### Split and pruning scores per gene copy
 
-Use `crpx_gene_species_splitsets()` once for several topology scores. The example measures how much RF decreases after removing each copy separately. Supply space for one score per copy in ascending gene tip ID. Replacing the scoring call with `crpx_splitset_assignment_scores()` gives the contributions to an optimal split matching. To count how often each copy is pruned when comparing in both directions, use `crpx_splitset_spr_pruning_scores()`.
+Use `crpx_gene_species_splitsets_new()` once for several topology scores. The example measures how much RF decreases after removing each copy separately. Supply space for one score per copy in ascending gene tip ID. Replacing the scoring call with `crpx_splitset_assignment_scores()` gives the contributions to an optimal split matching. To count how often each copy is pruned when comparing in both directions, use `crpx_splitset_spr_pruning_scores()`.
 
 ```c
 #include <curupixa/gene_species.h>
@@ -37,7 +37,7 @@ crpx_status copy_scores (const crpx_tree *gene, const crpx_tree *species,
                          size_t *rf)
 {
   crpx_splitset *a = NULL, *b = NULL;
-  crpx_status s = crpx_gene_species_splitsets (gene, species, map, &a, &b);
+  crpx_status s = crpx_gene_species_splitsets_new (gene, species, map, &a, &b);
   /* scores[i] is the decrease from *rf if copy i is removed. */
   if (s == CRPX_OK) s = crpx_splitset_rf_removal_scores (a, b, scores, capacity, rf);
   crpx_splitset_free (a);
@@ -46,7 +46,7 @@ crpx_status copy_scores (const crpx_tree *gene, const crpx_tree *species,
 }
 ```
 
-When many families share the same ordered map, retain the species splitset. Prepare only the gene side with `crpx_splitset_from_tree()` in the same bit order. Rebuild the species split set if the copy number, bit order or mapping changes. The sum of several single-copy scores can count the same split more than once. To measure the joint effect of removing a species, omit all its copies from both tip arrays and compare the induced splitsets again.
+When many families share the same ordered map, retain the species splitset. Prepare only the gene side with `crpx_splitset_new_from_tree()` in the same bit order. Rebuild the species split set if the copy number, bit order or mapping changes. The sum of several single-copy scores can count the same split more than once. To measure the joint effect of removing a species, omit all its copies from both tip arrays and compare the induced splitsets again.
 
 The separate [tree distances chapter](distances.md#choosing-a-distance) gives the RF units, assignment penalties and dSPR conventions. The [complete C example](https://github.com/leomrtns/curupixa/blob/main/examples/gene_species_distances.c) combines mapping, distances and reconciliation.
 
@@ -76,7 +76,7 @@ ASTRAL-Pro roots and tags gene trees and searches a constrained set of bipartiti
 
 ## Species splits
 
-Use `crpx_species_edge_projection()` for one gene bipartition or `crpx_species_splitset_projection()` for a [splitset](distances.md#choosing-a-distance). Supply one species index per gene bit, with `SIZE_MAX` for an unmapped copy. Both operations read unrooted edge splits at any resolution. Root position and branch lengths do not affect membership.
+Use `crpx_species_projection_new_from_gene_split()` for one gene bipartition or `crpx_species_projection_new_from_gene_splitset()` for a [splitset](distances.md#choosing-a-distance). Supply one species index per gene bit, with `SIZE_MAX` for an unmapped copy. Both operations read unrooted edge splits at any resolution. Root position and branch lengths do not affect membership.
 
 For each side of an edge, collect the species occurring on that side and form a split between those species and all other observed species. In `A1 B C1 | A2 D E` both sides contain A, so they give two distinct results.
 
@@ -101,7 +101,7 @@ crpx_status family_projection (const crpx_splitset *gene, crpx_species_projectio
 {
   const size_t species[] = {0, 1, 2, 0, 3, 4};
   if (crpx_splitset_taxa (gene) != 6) return CRPX_ERROR_INVALID_ARGUMENT;
-  return crpx_species_splitset_projection (gene, species, 6, out);
+  return crpx_species_projection_new_from_gene_splitset (gene, species, 6, out);
 }
 ```
 
@@ -109,7 +109,7 @@ For $m$ input splits, $g$ gene tips and $s$ species, projection takes expected $
 
 ### From families to candidate splits
 
-`crpx_species_projection_support()` compares a complete candidate against each family on its observed taxa. A matching family contributes its weight once, regardless of how many gene edges agree. A `NULL` weights array gives the number of supporting families. The cost per candidate is linear in the total number of stored words.
+`crpx_species_projection_sum_family_support()` compares a complete candidate against each family on its observed taxa. A matching family contributes its weight once, regardless of how many gene edges agree. A `NULL` weights array gives the number of supporting families. The cost per candidate is linear in the total number of stored words.
 
 Choose complete candidate splits from full families, proposed species trees or explicit completions. Score each distinct candidate once, then pass the weights to [extended consensus or split sampling](tree-distributions.md#sampling-from-bipartitions-alone). A partial observation can support several incompatible completions. Dividing by the sum of all family weights gives the fraction of all families supporting a candidate, including uninformative families in the denominator. These fractions provide priorities for reconstruction. Conditional division counts require additional observations of the joint relationships within each tree.
 
@@ -117,7 +117,7 @@ Choose complete candidate splits from full families, proposed species trees or e
 
 Create one `crpx_family_distances_new()` accumulator per worker. For each family pass its distance matrix, species indices in matrix row order and a weight to `crpx_family_distances_add()`. When starting from `crpx_tree_patristic_matrix()`, use its leaf order to translate a node-indexed mapping. When every mapped species has only one copy, the function updates the species distances directly. For families with paralogs, it reuses a temporary triangular array containing one entry per species pair. Missing pairs, same-species pairs and zero-weight families contribute nothing.
 
-`crpx_family_distances_export()` writes into a caller-owned species matrix. The optional packed coverage array counts families with an observed pair. Unobserved pairs remain NaN. Use [matrix completion](graphs.md#incomplete-distances) or [fit observed distances](rooting.md#incomplete-pair-observations). Release the accumulator with `crpx_family_distances_free()`.
+`crpx_family_distances_export()` writes into a caller-owned species matrix. For $s$ species, supply an optional coverage array of $s(s-1)/2$ entries in strict lower-triangle order. Each entry counts positive-weight families with at least one observation of that species pair, regardless of the number of copies. Unobserved pairs remain NaN. Use [matrix completion](graphs.md#incomplete-distances) or [fit observed distances](rooting.md#incomplete-pair-observations). Release the accumulator with `crpx_family_distances_free()`.
 
 | Within-family choice | CRPX_ACROSS_MEAN | CRPX_ACROSS_MINIMUM |
 | --- | --- | --- |
@@ -128,6 +128,14 @@ Create one `crpx_family_distances_new()` accumulator per worker. For each family
 Suppose the distances between copies in two species are (2, 4, 6, 8) in one family and (10) in a second family. With equal family weights, the mean of family means is $(5+10)/2=7.5$, the mean of minima is $(2+10)/2=6$ and the pooled mean is $30/5=6$. Pooling gives families with many copies greater influence. Positive weights affect means only. Single-copy families give the same within-family statistic for every choice. The across-family minimum can still differ from the mean. Adding a family costs $O(g^2+s)$ without duplication and $O(g^2+s^2)$ otherwise. Extra copy statistics are allocated only when a positive-weight multicopy family first arrives. The accumulator retains $O(s^2)$ storage.
 
 To count edges instead of summing branch lengths, apply [edge transformations](rooting.md#edge-transformations) before forming the matrices. Average internode distances can feed [neighbour joining or BioNJ](distances.md#distance-based-construction) or a [balanced minimum-evolution search](distances.md#balanced-minimum-evolution). Choose the distance estimator and reconstruction method separately.
+
+### Pooling observations across workers
+
+If each copy pair should have equal weight and you need the observation count, use the simpler accumulator in [distance_matrix.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/distance_matrix.h), available through Core. In the example above the count is five copy pairs, whereas family coverage is two.
+
+Create one accumulator per worker with `crpx_species_distances_new()`. Add a single non-negative distance with `crpx_species_distances_add()` or a whole gene matrix with `crpx_species_distances_add_genes()`. Map each row to a species index or `SIZE_MAX` to skip it. Same-species pairs and missing values (`NAN`) are skipped. Combine workers with `crpx_species_distances_merge()` using the same species order throughout.
+
+For one species pair, `crpx_species_distances_get()` returns the mean, minimum and observation count. For an unobserved pair of distinct species, both distances are NaN and the count is zero. To fill an existing species matrix, call `crpx_species_distances_export()` with `use_minimum=0` for means or `1` for minima. Reuse storage with `crpx_species_distances_clear()` or release it with `crpx_species_distances_free()`.
 
 ## References
 

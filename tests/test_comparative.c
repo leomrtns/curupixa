@@ -10,7 +10,7 @@ static crpx_node_id
 leaf (const crpx_tree *tree, const char *label)
 {
   for (size_t i = 0; i < crpx_tree_node_count (tree); i++) {
-    const char *name = crpx_tree_label (tree, (crpx_node_id)i);
+    const char *name = crpx_tree_get_label (tree, (crpx_node_id)i);
     if (name && !strcmp (name, label)) return (crpx_node_id)i;
   }
   assert (0);
@@ -30,19 +30,19 @@ check_path_scales (void)
 {
   crpx_tree *a, *b;
   double distance;
-  OK (crpx_tree_from_newick ("((A:1,B:2):1e20,C:1);", &a, NULL));
-  OK (crpx_tree_from_newick ("((A:2,B:2):1e20,C:1);", &b, NULL));
+  OK (crpx_tree_new_from_newick ("((A:1,B:2):1e20,C:1);", &a, NULL));
+  OK (crpx_tree_new_from_newick ("((A:2,B:2):1e20,C:1);", &b, NULL));
   OK (crpx_tree_path_difference (a, b, true, &distance));
   assert (distance == 1);
   crpx_tree_free (a);
   crpx_tree_free (b);
-  OK (crpx_tree_from_newick ("((A:1,B:2):1e308,C:1);", &a, NULL));
+  OK (crpx_tree_new_from_newick ("((A:1,B:2):1e308,C:1);", &a, NULL));
   OK (crpx_tree_path_difference (a, a, true, &distance));
   assert (distance == 0);
   OK (crpx_tree_kendall_colijn_distance (a, a, 1, &distance));
   assert (distance == 0);
   crpx_tree_free (a);
-  OK (crpx_tree_from_newick ("(((A:1,B:2):1e308):1e308);", &a, NULL));
+  OK (crpx_tree_new_from_newick ("(((A:1,B:2):1e308):1e308);", &a, NULL));
   crpx_distance_matrix_t metric;
   OK (crpx_tree_patristic_matrix (a, NAN, &metric, NULL));
   OK (crpx_distance_matrix_get (metric, 0, 1, &distance));
@@ -50,8 +50,8 @@ check_path_scales (void)
   crpx_distance_matrix_free (metric);
   crpx_tree_free (a);
   /* The same unrooted quartet stored on the internal edge and at its endpoint. */
-  OK (crpx_tree_from_newick ("[&U]((A:1,B:2):3,(C:4,D:5):6);", &a, NULL));
-  OK (crpx_tree_from_newick ("[&U](A:1,B:2,(C:4,D:5):9);", &b, NULL));
+  OK (crpx_tree_new_from_newick ("[&U]((A:1,B:2):3,(C:4,D:5):6);", &a, NULL));
+  OK (crpx_tree_new_from_newick ("[&U](A:1,B:2,(C:4,D:5):9);", &b, NULL));
   OK (crpx_tree_cophenetic_topology_distance (a, b, &distance));
   assert (!distance);
   OK (crpx_tree_cophenetic_length_distance (a, b, &distance));
@@ -61,7 +61,7 @@ check_path_scales (void)
   crpx_tree_free (a);
   crpx_tree_free (b);
   /* Ancestors above the selected MRCA do not contribute to its paths. Duplicate selected tips remain invalid. */
-  OK (crpx_tree_from_newick ("(((A:1,B:2):1e308):1e308,C:1);", &a, NULL));
+  OK (crpx_tree_new_from_newick ("(((A:1,B:2):1e308):1e308,C:1);", &a, NULL));
   crpx_node_id tips[] = {leaf (a, "B"), leaf (a, "A")};
   crpx_tree_comparison *index;
   OK (crpx_tree_comparison_new (a, tips, 2, false, true, &index));
@@ -75,18 +75,18 @@ static void
 check_ou_scales (void)
 {
   crpx_tree *tree;
-  OK (crpx_tree_from_newick ("[&U]((A:1,B:2):1e20,C:1);", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("[&U]((A:1,B:2):1e20,C:1);", &tree, NULL));
   crpx_node_id tips[] = {leaf (tree, "A"), leaf (tree, "B")};
   crpx_trait_covariance_options options;
   crpx_trait_covariance_options_init (&options);
   options.kind = CRPX_TRAIT_OU_STATIONARY;
   options.alpha = 1;
   crpx_covariance *covariance;
-  OK (crpx_phylogenetic_covariance (tree, tips, 2, &options, &covariance));
+  OK (crpx_phylogenetic_covariance_new (tree, tips, 2, &options, &covariance));
   assert (fabs (covariance->lower[0] * covariance->lower[2] - .5 * exp (-3)) < 1e-14);
   crpx_covariance_free (covariance);
   crpx_gaussian_prediction *prediction;
-  OK (crpx_phylogenetic_prediction (tree, tips, 2, &options, &prediction));
+  OK (crpx_phylogenetic_prediction_new (tree, tips, 2, &options, &prediction));
   size_t nodes = crpx_tree_node_count (tree);
   double *zero = calloc (nodes, sizeof (double)), *means = calloc (nodes, sizeof (double)),
          *variances = calloc (nodes, sizeof (double));
@@ -100,20 +100,20 @@ check_ou_scales (void)
   crpx_gaussian_prediction_free (prediction);
   crpx_tree_free (tree);
   /* Scale alpha and lengths inversely: raw path overflow must not change stationary correlations. */
-  OK (crpx_tree_from_newick ("(A:1e308,B:1e308);", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("(A:1e308,B:1e308);", &tree, NULL));
   tips[0] = leaf (tree, "A");
   tips[1] = leaf (tree, "B");
   options.alpha = 1e-308;
-  OK (crpx_phylogenetic_covariance (tree, tips, 2, &options, &covariance));
+  OK (crpx_phylogenetic_covariance_new (tree, tips, 2, &options, &covariance));
   double diagonal = covariance->lower[0] * covariance->lower[0];
   assert (fabs ((covariance->lower[0] * covariance->lower[2]) / diagonal - exp (-2)) < 1e-12);
   crpx_covariance_free (covariance);
   crpx_tree_free (tree);
-  OK (crpx_tree_from_newick ("(A:1,B:1);", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("(A:1,B:1);", &tree, NULL));
   tips[0] = leaf (tree, "A");
   tips[1] = leaf (tree, "B");
   options.alpha = 1e308;
-  OK (crpx_phylogenetic_covariance (tree, tips, 2, &options, &covariance));
+  OK (crpx_phylogenetic_covariance_new (tree, tips, 2, &options, &covariance));
   assert (covariance->lower[0] > 0 && covariance->lower[2] == 0);
   crpx_covariance_free (covariance);
   crpx_tree_free (tree);
@@ -134,7 +134,7 @@ check_ou_scales (void)
   OK (crpx_tree_set_label (tree, tips[1], "B"));
   OK (crpx_tree_set_branch_length (tree, tips[1], 1e308));
   options.alpha = 1e-308;
-  OK (crpx_phylogenetic_covariance (tree, tips, 2, &options, &covariance));
+  OK (crpx_phylogenetic_covariance_new (tree, tips, 2, &options, &covariance));
   double actual = covariance->lower[0] * covariance->lower[2];
   double expected = exp (log (0.5 / 1e-308) - 1001);
   assert (actual > 0 && fabs (actual / expected - 1) < 1e-11);
@@ -152,7 +152,7 @@ walk_coordinate (const crpx_tree *tree, crpx_node_id a, crpx_node_id b, bool wei
   for (size_t side = 0; side < 2; side++)
     for (crpx_node_id v = side ? b : a; v != ancestor; v = crpx_tree_parent (tree, v)) {
       double edge = 1;
-      if (weighted) OK (crpx_tree_branch_length (tree, v, &edge));
+      if (weighted) OK (crpx_tree_get_branch_length (tree, v, &edge));
       value += edge;
     }
   crpx_node_id first = crpx_tree_first_child (tree, crpx_tree_root (tree));
@@ -182,7 +182,7 @@ check_coordinate_cases (void)
       active[draw] = next;
     }
     crpx_tree *tree, *peer;
-    OK (crpx_tree_from_binary_history (n, children, 2 * n - 2, NULL, NULL, &tree));
+    OK (crpx_tree_new_from_binary_history (n, children, 2 * n - 2, NULL, NULL, &tree));
     size_t at = 0;
     for (crpx_node_id v = 0; v < crpx_tree_node_count (tree); v++) {
       if (v != crpx_tree_root (tree)) OK (crpx_tree_set_branch_length (tree, v, 1 + (v % 7)));
@@ -270,7 +270,7 @@ check_coordinate_cases (void)
           size_t expected;
           crpx_tree_distance_result result;
           OK (crpx_tree_rf_distance (tree, peer, rooted, &expected));
-          OK (crpx_tree_comparison_distance (x, y, &result));
+          OK (crpx_tree_comparison_compute_split_distances (x, y, &result));
           assert (result.rf == expected);
         }
         crpx_tree_comparison_free (x);
@@ -285,11 +285,11 @@ static void
 compare_distances (void)
 {
   crpx_tree *first, *second, *star;
-  OK (crpx_tree_from_newick ("((A:1,B:1):1,C:2);", &first, NULL));
+  OK (crpx_tree_new_from_newick ("((A:1,B:1):1,C:2);", &first, NULL));
   OK (crpx_tree_set_rooted (first, true));
-  OK (crpx_tree_from_newick ("((A:2,B:1):1,C:2);", &second, NULL));
+  OK (crpx_tree_new_from_newick ("((A:2,B:1):1,C:2);", &second, NULL));
   OK (crpx_tree_set_rooted (second, true));
-  OK (crpx_tree_from_newick ("(A:1,B:1,C:1);", &star, NULL));
+  OK (crpx_tree_new_from_newick ("(A:1,B:1,C:1);", &star, NULL));
   OK (crpx_tree_set_rooted (star, true));
   crpx_node_id a[3], b[3], c[3];
   map (first, 3, a);
@@ -299,7 +299,7 @@ compare_distances (void)
   OK (crpx_tree_comparison_new (first, a, 3, true, true, &x));
   OK (crpx_tree_comparison_new (second, b, 3, true, true, &y));
   crpx_tree_distance_result result;
-  OK (crpx_tree_comparison_distance (x, y, &result));
+  OK (crpx_tree_comparison_compute_split_distances (x, y, &result));
   assert (!result.rf && result.weighted_rf == 1 && result.branch_score == 1);
   /* Shared preparations, mixed length availability and an incompatible rooting. */
   crpx_tree_comparison *topology, *unrooted;
@@ -310,15 +310,15 @@ compare_distances (void)
   crpx_status statuses[5];
   crpx_tree_distance_result results[5];
   results[1].rf = 123;
-  OK (crpx_tree_comparison_distance_batch (NULL, NULL, 0, NULL, NULL, NULL));
-  assert (crpx_tree_comparison_distance_batch (x, queries, 5, results, &plan, statuses)
+  OK (crpx_tree_comparison_compute_split_distances_batch (NULL, NULL, 0, NULL, NULL, NULL));
+  assert (crpx_tree_comparison_compute_split_distances_batch (x, queries, 5, results, &plan, statuses)
           == CRPX_ERROR_INVALID_ARGUMENT);
   assert (statuses[0] == CRPX_OK && !results[0].rf && results[0].weighted_rf == 0);
   assert (statuses[1] == CRPX_ERROR_INVALID_ARGUMENT && results[1].rf == 123);
   assert (statuses[3] == CRPX_OK && results[3].rf == 1 && isnan (results[3].weighted_rf));
   for (size_t i = 2; i <= 4; i += 2)
     assert (statuses[i] == CRPX_OK && results[i].weighted_rf == 1 && results[i].branch_score == 1);
-  OK (crpx_tree_comparison_distance_batch (x, queries + 2, 3, results, NULL, NULL));
+  OK (crpx_tree_comparison_compute_split_distances_batch (x, queries + 2, 3, results, NULL, NULL));
   assert (results[0].branch_score == 1 && isnan (results[1].branch_score));
   crpx_tree_comparison_free (topology);
   crpx_tree_comparison_free (unrooted);
@@ -340,27 +340,27 @@ compare_distances (void)
   crpx_tree_free (second);
   crpx_tree_free (star);
   /* Equivalent unrooted storage roots combine their incident lengths. */
-  OK (crpx_tree_from_newick ("((A:1,B:1):2,(C:1,D:1):3);", &first, NULL));
+  OK (crpx_tree_new_from_newick ("((A:1,B:1):2,(C:1,D:1):3);", &first, NULL));
   OK (crpx_tree_set_rooted (first, true));
-  OK (crpx_tree_from_newick ("(A:1,B:1,(C:1,D:1):5);", &second, NULL));
+  OK (crpx_tree_new_from_newick ("(A:1,B:1,(C:1,D:1):5);", &second, NULL));
   OK (crpx_tree_set_rooted (second, true));
-  OK (crpx_tree_weighted_distances (first, second, false, &result));
+  OK (crpx_tree_compute_weighted_split_distances (first, second, false, &result));
   assert (!result.rf && result.weighted_rf == 0 && result.branch_score == 0);
   OK (crpx_tree_path_difference (first, second, false, &value));
   assert (value == 0);
   crpx_tree_free (second);
-  OK (crpx_tree_from_newick ("((A:1,C:1):2,(B:1,D:1):3);", &second, NULL));
+  OK (crpx_tree_new_from_newick ("((A:1,C:1):2,(B:1,D:1):3);", &second, NULL));
   OK (crpx_tree_set_rooted (second, true));
-  OK (crpx_tree_weighted_distances (first, second, false, &result));
+  OK (crpx_tree_compute_weighted_split_distances (first, second, false, &result));
   assert (result.rf == 2 && result.weighted_rf == 10);
   assert (fabs (result.branch_score - sqrt (50)) < 1e-12);
   size_t rf;
   OK (crpx_tree_rf_distance (first, second, false, &rf));
   assert (rf == result.rf);
   crpx_tree_free (second);
-  OK (crpx_tree_from_newick ("(A:1,B:1,C:1,E:1);", &second, NULL));
+  OK (crpx_tree_new_from_newick ("(A:1,B:1,C:1,E:1);", &second, NULL));
   OK (crpx_tree_set_rooted (second, true));
-  assert (crpx_tree_weighted_distances (first, second, false, &result) == CRPX_ERROR_INVALID_ARGUMENT);
+  assert (crpx_tree_compute_weighted_split_distances (first, second, false, &result) == CRPX_ERROR_INVALID_ARGUMENT);
   crpx_tree_free (first);
   crpx_tree_free (second);
 }
@@ -374,7 +374,7 @@ regression (void)
   crpx_regression_result *result;
   OK (crpx_covariance_new (identity, 4, &covariance));
   OK (crpx_regression_workspace_new (&workspace));
-  OK (crpx_gaussian_regression (covariance, design, 2, response, false, workspace, &result));
+  OK (crpx_gaussian_regression_fit (covariance, design, 2, response, false, workspace, &result));
   assert (fabs (result->coefficients[0] - .9) < 1e-12 && fabs (result->coefficients[1] - .9) < 1e-12);
   assert (fabs (result->residual_sum_squares - .7) < 1e-12 && fabs (result->variance - .175) < 1e-12);
   assert (fabs (result->coefficient_covariance[0] - .1225) < 1e-12);
@@ -382,7 +382,7 @@ regression (void)
   crpx_covariance *correlated;
   double matrix[] = {2, 1, 0, 1, 2, 1, 0, 1, 2}, intercept[] = {1, 1, 1}, observed[] = {1, 2, 4};
   OK (crpx_covariance_new (matrix, 3, &correlated));
-  OK (crpx_gaussian_regression (correlated, intercept, 1, observed, false, workspace, &result));
+  OK (crpx_gaussian_regression_fit (correlated, intercept, 1, observed, false, workspace, &result));
   assert (fabs (result->coefficients[0] - 2.5) < 1e-12);
   assert (fabs (result->residual_sum_squares - 2.5) < 1e-12);
   assert (fabs (result->coefficient_covariance[0] - 5.0 / 6) < 1e-12);
@@ -396,7 +396,7 @@ gaussian_predictions (void)
 {
   crpx_tree *tree;
   crpx_node_id tips[2];
-  OK (crpx_tree_from_newick ("(A:1,B:1);", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("(A:1,B:1);", &tree, NULL));
   OK (crpx_tree_set_rooted (tree, true));
   map (tree, 2, tips);
   crpx_trait_covariance_options options;
@@ -404,7 +404,7 @@ gaussian_predictions (void)
   options.kind = CRPX_TRAIT_OU_STATIONARY;
   options.alpha = 1;
   crpx_gaussian_prediction *prediction;
-  OK (crpx_phylogenetic_prediction (tree, tips, 2, &options, &prediction));
+  OK (crpx_phylogenetic_prediction_new (tree, tips, 2, &options, &prediction));
   double response[] = {1, 3}, observed_mean[] = {0, 0}, target_mean[] = {0, 0, 0}, means[3], variances[3];
   OK (crpx_gaussian_predict (prediction, response, observed_mean, target_mean, means, variances));
   double gain = exp (-1) / (1 + exp (-2));
@@ -420,7 +420,7 @@ gaussian_predictions (void)
   crpx_logistic_result *result;
   OK (crpx_covariance_new (identity, 4, &covariance));
   OK (crpx_regression_workspace_new (&workspace));
-  OK (crpx_logistic_mixed_fit (covariance, design, 1, binary, 1e-10, 100, workspace, &result));
+  OK (crpx_logistic_mixed_fit_pql (covariance, design, 1, binary, 1e-10, 100, workspace, &result));
   assert (fabs (result->coefficients[0]) < 1e-10);
   for (size_t i = 0; i < 4; i++) assert (fabs (binary[i] - result->probabilities[i] - result->latent[i] / .1) < 1e-8);
   crpx_logistic_result_free (result);
@@ -476,7 +476,7 @@ association (void)
   crpx_tree *tree;
   crpx_node_id tips[4];
   crpx_association_workspace *workspace;
-  OK (crpx_tree_from_newick ("((A:1,B:1):1,(C:1,D:1):1);", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("((A:1,B:1):1,(C:1,D:1):1);", &tree, NULL));
   OK (crpx_tree_set_rooted (tree, true));
   map (tree, 4, tips);
   uint64_t paths[4][4] = {{0}};
@@ -498,19 +498,19 @@ association (void)
     }
     crpx_pairing_result result, oracle = {0, SIZE_MAX, 0, 4};
     enumerate_pairs (states, paths, 15, 0, 0, 0, &oracle);
-    OK (crpx_trait_contrasting_pairs (tree, tips, 4, first, second, workspace, &result));
+    OK (crpx_trait_maximise_contrasting_pairs (tree, tips, 4, first, second, workspace, &result));
     assert (result.pairs == oracle.pairs && result.supporting_minimum == oracle.supporting_minimum &&
             result.supporting_maximum == oracle.supporting_maximum);
   }
   uint8_t clumped[] = {0, 0, 1, 1}, dispersed[] = {0, 1, 0, 1};
   double a, b, d;
-  OK (crpx_trait_binary_dispersion (tree, tips, 4, clumped, workspace, &a));
+  OK (crpx_trait_compute_binary_dispersion (tree, tips, 4, clumped, workspace, &a));
   assert (a == 1);
-  OK (crpx_trait_binary_dispersion (tree, tips, 4, dispersed, workspace, &b));
+  OK (crpx_trait_compute_binary_dispersion (tree, tips, 4, dispersed, workspace, &b));
   assert (b == 2);
-  OK (crpx_trait_d_statistic (a, a, b, &d));
+  OK (crpx_trait_compute_d_statistic (a, a, b, &d));
   assert (d == 0);
-  OK (crpx_trait_d_statistic (b, a, b, &d));
+  OK (crpx_trait_compute_d_statistic (b, a, b, &d));
   assert (d == 1);
   crpx_association_workspace_free (workspace);
   crpx_tree_free (tree);
@@ -521,7 +521,7 @@ static void
 mixed_trees (void)
 {
   crpx_tree *tree;
-  OK (crpx_tree_from_newick ("((A:0,B:1):2,C:3,D:1):8;", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("((A:0,B:1):2,C:3,D:1):8;", &tree, NULL));
   crpx_node_id ids[4], order[6];
   map (tree, 4, ids);
   size_t observation[] = {0, 0, 1, 2, 2, 3}, site[] = {0, 1, 1, 1, 0, 0};
@@ -547,7 +547,7 @@ mixed_trees (void)
     }
     OK (crpx_phylogenetic_mixed_plan_new (tree, tips, 6, &trait, &term, 1, order, &plan));
     crpx_covariance *c, *dense;
-    OK (crpx_phylogenetic_covariance (tree, ids, 4, &trait, &c));
+    OK (crpx_phylogenetic_covariance_new (tree, ids, 4, &trait, &c));
     double matrix[36];
     for (size_t i = 0; i < 6; i++)
       for (size_t j = 0; j < 6; j++) {
@@ -563,8 +563,8 @@ mixed_trees (void)
       opt.reml = reml != 0;
       crpx_regression_result *gls;
       crpx_mixed_result *mixed;
-      OK (crpx_gaussian_regression (dense, x, 2, y, opt.reml, work, &gls));
-      OK (crpx_mixed_evaluate (plan, &data, &opt, NULL, scales, &mixed));
+      OK (crpx_gaussian_regression_fit (dense, x, 2, y, opt.reml, work, &gls));
+      OK (crpx_mixed_score_at_scales (plan, &data, &opt, NULL, scales, &mixed));
       assert (fabs (gls->log_likelihood - mixed->log_likelihood) < 1e-10);
       assert (fabs (gls->variance - mixed->variance) < 1e-10);
       for (size_t i = 0; i < 6; i++) {
@@ -584,7 +584,7 @@ mixed_trees (void)
   crpx_mixed_plan *alternate;
   OK (crpx_phylogenetic_mixed_plan_new (tree, tips, 6, &trait, NULL, 0, NULL, &plan));
   crpx_tree_free (tree);
-  OK (crpx_tree_from_newick ("(A:0,B:1,(C:3,D:1):2);", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("(A:0,B:1,(C:3,D:1):2);", &tree, NULL));
   OK (crpx_tree_set_rooted (tree, false));
   map (tree, 4, ids);
   for (size_t i = 0; i < 6; i++) tips[i] = ids[observation[i]];
@@ -598,8 +598,8 @@ mixed_trees (void)
   double binary[] = {0, 1, 1, 0, 0, 1}, beta[] = {-.1, .4};
   data.response = binary;
   crpx_mixed_result *a, *b;
-  OK (crpx_mixed_evaluate (plan, &data, &opt, beta, scales, &a));
-  OK (crpx_mixed_evaluate (alternate, &data, &opt, beta, scales, &b));
+  OK (crpx_mixed_score_at_scales (plan, &data, &opt, beta, scales, &a));
+  OK (crpx_mixed_score_at_scales (alternate, &data, &opt, beta, scales, &b));
   assert (fabs (a->log_likelihood - b->log_likelihood) < 1e-9);
   for (size_t i = 0; i < 6; i++) assert (fabs (a->latent[i] - b->latent[i]) < 1e-9);
   crpx_mixed_result_free (a);

@@ -21,30 +21,30 @@ extern uint64_t crpx_wyhash64_mixer (uint64_t a, uint64_t b);
 extern uint32_t crpx_hash_64_to_32 (uint64_t key);
 
 extern uint64_t
-crpx_hashint_staffordmix64 (uint64_t z); // same as hashint_splitmix64 but adds prime number as initial state
+crpx_hashint_staffordmix64 (uint64_t z); /* Add a fixed offset before mixing. */
 extern uint64_t
-crpx_hashint_splitmix64 (uint64_t x); // same as rng_splitmix with state=0 and hashint_staffordmix without state
+crpx_hashint_splitmix64 (uint64_t x); /* Mix the supplied word directly. */
 extern uint64_t crpx_hashint_splitmix64_inverse (uint64_t x);
 extern uint64_t crpx_hashint_degski64 (uint64_t x);
 extern uint64_t crpx_hashint_degski64_inverse (uint64_t x);
 extern uint64_t crpx_hashint_fastmix64 (uint64_t x); /*!< \brief compression, _not_ for RNG */
 extern uint64_t crpx_hashint_murmurmix64 (uint64_t k);
-extern uint64_t crpx_hashint_pelican64 (uint64_t z); /*!< \brief good dieharder/practrand propeties */
+extern uint64_t crpx_hashint_pelican64 (uint64_t z);
 
 extern uint32_t crpx_hashint_jenkins (uint32_t a);
 extern uint32_t crpx_hashint_jenkins_v2 (uint32_t a);
 extern uint32_t crpx_hashint_avalanche (uint32_t a);
 extern uint32_t crpx_hashint_murmurmix (uint32_t x);
-extern uint32_t crpx_hashint_wellons3ple (uint32_t x); /*!< \brief OK dieharder/practrand propeties (not great) */
+extern uint32_t crpx_hashint_wellons3ple (uint32_t x);
 extern uint32_t crpx_hashint_wellons3ple_inverse (uint32_t x); // inverse of crpx_hashint_wellons3ple()
-extern uint32_t crpx_hashint_wellons (uint32_t x); /*!< \brief OK dieharder/practrand propeties (not great) */
+extern uint32_t crpx_hashint_wellons (uint32_t x);
 extern uint32_t crpx_hashint_wellons_inverse (uint32_t x);
 extern uint32_t crpx_hashint_degski (uint32_t x);
 extern uint32_t crpx_hashint_degski_inverse (uint32_t x);
 
 extern uint16_t crpx_hashint_2xor_16bits (uint16_t x);  // 2-round xorshift-multiply; bias = 0.00859
 extern uint16_t crpx_hashint_3xor_16bits (uint16_t x);  // 3-round xorshift-multiply; bias = 0.00459
-extern uint16_t crpx_hashint_noxor_16bits (uint16_t x); // No multiplication; bias = 0.02384
+extern uint16_t crpx_hashint_mix_shift_add_xor16 (uint16_t x); /* Multiplication-free 16-bit mixer. */
 
 uint64_t crpx_hash_pearson_seed2048 (const void *vkey, size_t len, const void *vseed); // seed must have >= 256 bytes
 uint32_t crpx_hash_pseudocrc32_seed8192 (const void *vkey, size_t len, const void *vseed,
@@ -57,10 +57,10 @@ uint32_t crpx_hash_mailund_seed32 (const void *vkey, size_t len, void *vseed); /
 
 uint64_t crpx_fasthash64_seed64 (const void *vkey, size_t len,
                                  void *vseed); /*!< \brief FastHash byte hashing with an explicit 64-bit seed */
-uint32_t crpx_fnv_hash32 (const void *vkey, size_t len); /*!< \brief _not_for RNG */
-uint64_t crpx_fnv_hash64 (const void *vkey, size_t len); /*!< \brief _not_for RNG */
+uint32_t crpx_fnv_hash32 (const void *vkey, size_t len);
+uint64_t crpx_fnv_hash64 (const void *vkey, size_t len);
 uint32_t crpx_hsieh_hash32_seed32 (const void *vkey, size_t len,
-                                   void *vseed); /*!< \brief _not_for RNG (not terrible) */
+                                   void *vseed);
 
 /* MetroHash seeds point to a native uint64_t value; 128-bit output holds two native words. */
 uint64_t crpx_metrohash64_v1_seed64 (const void *vkey, size_t vlen, const void *seed);
@@ -74,6 +74,9 @@ uint64_t
 crpx_siphash128_seed128 (const void *in, const size_t inlen, const void *seed,
                          void *out); // return 64 bits is a mixer of the 128bits, for true 64 bits use siphash64
 uint64_t crpx_siphash64_seed128 (const void *in, const size_t inlen, const void *seed);
+
+/* Earlier API name. The implementation uses shifts, additions and XOR. */
+uint16_t crpx_hashint_noxor_16bits (uint16_t x);
 
 #ifdef __cplusplus
 }

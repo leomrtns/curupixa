@@ -35,13 +35,14 @@ crpx_private_likelihood_prepare_kernel (const crpx_substitution_model *m, double
       double row[CRPX_CTMC_MAX_STATES];
       for (size_t i = 0; i < m->states; ++i) {
         for (size_t j = 0; j < m->states; ++j) row[j] = i == j ? 0 : -INFINITY;
-        crpx_status status = crpx_ctmc_apply_log (m->process, t, true, row, dense + i * m->states);
+        crpx_status status = crpx_markov_apply_transition_log (m->process, t, true, row, dense + i * m->states);
         if (status) return status;
       }
       return CRPX_OK;
     }
     size_t count = m->states * m->states;
-    crpx_status status = crpx_ctmc_transition (m->process, t, mode == CRPX_BRANCH_SITEWISE_EXPONENTIAL, dense, count);
+    crpx_status status =
+        crpx_markov_compute_transition_matrix (m->process, t, mode == CRPX_BRANCH_SITEWISE_EXPONENTIAL, dense, count);
     if (status) return status;
     for (size_t i = 0; i < count; ++i) dense[i] = log (dense[i]);
     return CRPX_OK;
@@ -79,7 +80,8 @@ project_process (const crpx_substitution_model *m, const crpx_log_kernel *k, boo
   size_t n = m->states;
   const double *matrix = k->dense;
   if (!matrix) {
-    if (k->mode == CRPX_BRANCH_FIXED_LOG) return crpx_ctmc_apply_log (m->process, k->time, transpose, input, out);
+    if (k->mode == CRPX_BRANCH_FIXED_LOG)
+      return crpx_markov_apply_transition_log (m->process, k->time, transpose, input, out);
     double largest = -INFINITY, smallest = INFINITY;
     for (size_t i = 0; i < n; ++i)
       if (input[i] != -INFINITY) {
@@ -92,8 +94,8 @@ project_process (const crpx_substitution_model *m, const crpx_log_kernel *k, boo
     }
     if (largest - smallest < 600) {
       for (size_t i = 0; i < n; ++i) out[i] = exp (input[i] - largest);
-      crpx_status s =
-          crpx_ctmc_apply (m->process, k->time, k->mode == CRPX_BRANCH_SITEWISE_EXPONENTIAL, transpose, out, out);
+      crpx_status s = crpx_markov_apply_transition (m->process, k->time, k->mode == CRPX_BRANCH_SITEWISE_EXPONENTIAL,
+                                                    transpose, out, out);
       if (s) return s;
       for (size_t i = 0; i < n; ++i) out[i] = log (out[i]) + largest;
       return CRPX_OK;
@@ -110,8 +112,8 @@ project_process (const crpx_substitution_model *m, const crpx_log_kernel *k, boo
         if (input[i] - largest >= -400) band[i] = exp (input[i] - largest);
         else next = fmax (next, input[i]);
       }
-      crpx_status s =
-          crpx_ctmc_apply (m->process, k->time, k->mode == CRPX_BRANCH_SITEWISE_EXPONENTIAL, transpose, band, band);
+      crpx_status s = crpx_markov_apply_transition (m->process, k->time, k->mode == CRPX_BRANCH_SITEWISE_EXPONENTIAL,
+                                                    transpose, band, band);
       if (s) return s;
       for (size_t i = 0; i < n; ++i)
         if (band[i] > 0) out[i] = crpx_private_likelihood_log_add (out[i], largest + log (band[i]));
@@ -121,11 +123,11 @@ project_process (const crpx_substitution_model *m, const crpx_log_kernel *k, boo
     return CRPX_OK;
   }
   for (size_t i = 0; i < n; ++i) {
-    double v = -INFINITY;
+    double log_sum = -INFINITY;
     for (size_t j = 0; j < n; ++j)
       if (input[j] != -INFINITY)
-        v = crpx_private_likelihood_log_add (v, input[j] + matrix[transpose ? j * n + i : i * n + j]);
-    out[i] = v;
+        log_sum = crpx_private_likelihood_log_add (log_sum, input[j] + matrix[transpose ? j * n + i : i * n + j]);
+    out[i] = log_sum;
   }
   return CRPX_OK;
 }
@@ -137,8 +139,8 @@ grid_entry (const crpx_log_kernel *k, size_t n, size_t i, size_t j)
 {
   if (!k->dense) return i == j ? 1 : 0;
   size_t index = i * n + j;
-  double v = k->dense[index];
-  return k->factor ? (1 - k->factor) * v + k->factor * k->dense[n * n + index] : v;
+  double probability = k->dense[index];
+  return k->factor ? (1 - k->factor) * probability + k->factor * k->dense[n * n + index] : probability;
 }
 
 /* Contiguous row updates and a single scale per vector make table reuse

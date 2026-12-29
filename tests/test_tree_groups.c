@@ -48,7 +48,7 @@ subset_length (const crpx_tree *tree, unsigned subset)
   for (crpx_node_id i = 0; i < crpx_tree_node_count (tree); ++i) {
     if (i == crpx_tree_root (tree) || !sides[i] || (!crpx_tree_is_rooted (tree) && sides[i] == subset)) continue;
     double length;
-    OK (crpx_tree_branch_length (tree, i, &length));
+    OK (crpx_tree_get_branch_length (tree, i, &length));
     sum += length;
   }
   return sum;
@@ -82,8 +82,8 @@ static void
 check_storage_root (void)
 {
   crpx_tree *a, *b;
-  OK (crpx_tree_from_newick ("[&U]((A:1,B:5):2,(C:3,D:4):7);", &a, NULL));
-  OK (crpx_tree_from_newick ("[&U](A:1,B:5,(C:3,D:4):9);", &b, NULL));
+  OK (crpx_tree_new_from_newick ("[&U]((A:1,B:5):2,(C:3,D:4):7);", &a, NULL));
+  OK (crpx_tree_new_from_newick ("[&U](A:1,B:5,(C:3,D:4):9);", &b, NULL));
   const size_t labels[] = {0, 0, 1, 1};
   double x[8], y[8];
   for (int lengths = 0; lengths < 2; ++lengths) {
@@ -107,7 +107,7 @@ main (void)
 {
   crpx_tree *tree;
   const size_t groups[] = {0, 1, 2, 1, 0, 1, 3};
-  OK (crpx_tree_from_newick ("[&R]((((A:1,B:2,C:1):2):5,D:4):6,(E:7,F:8,G:9):10):-1;", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("[&R]((((A:1,B:2,C:1):2):5,D:4):6,(E:7,F:8,G:9):10):-1;", &tree, NULL));
   compare_matrix (tree, 4, groups);
   check_shares (tree);
   OK (crpx_tree_unroot (tree));
@@ -118,7 +118,7 @@ main (void)
 
   double sums[16], mean;
   crpx_silhouette items[4];
-  OK (crpx_tree_from_newick ("[&U](A:0,B:0,C:0,D:0);", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("[&U](A:0,B:0,C:0,D:0);", &tree, NULL));
   compare_matrix (tree, 3, groups);
   OK (crpx_tree_silhouette (tree, true, groups, 4, 3, items, &mean));
   assert (mean == 0 && items[0].neighbour == 1 && items[1].neighbour == 0);
@@ -130,7 +130,7 @@ main (void)
 
   /* Retain short distances below a branch longer than 2^53. */
   const size_t pairs[] = {0, 0, 1, 1};
-  OK (crpx_tree_from_newick ("[&R]((A:1,B:1):1e30,C:1,D:1);", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("[&R]((A:1,B:1):1e30,C:1,D:1);", &tree, NULL));
   OK (crpx_tree_silhouette (tree, true, pairs, 4, 2, items, NULL));
   for (size_t i = 0; i < 4; ++i) assert (items[i].within == 2);
   crpx_node_id v = crpx_tree_first_child (tree, crpx_tree_root (tree));
@@ -143,7 +143,7 @@ main (void)
   OK (crpx_tree_silhouette (tree, false, pairs, 4, 2, items, NULL));
   crpx_tree_free (tree);
 
-  OK (crpx_tree_from_newick ("[&U]A;", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("[&U]A;", &tree, NULL));
   check_shares (tree);
   OK (crpx_tree_group_distance_sums (tree, true, pairs, 1, 1, sums));
   assert (sums[0] == 0);

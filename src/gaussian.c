@@ -79,9 +79,9 @@ crpx_regression_result_free (crpx_regression_result *result)
 /* Whiten observations by the supplied covariance, retain QR for coefficient covariance and REML, then return an independently owned fitted
    result. */
 crpx_status
-crpx_gaussian_regression (const crpx_covariance *factor, const double *design, size_t predictors,
-                          const double *response, bool reml, crpx_regression_workspace *workspace,
-                          crpx_regression_result **out)
+crpx_gaussian_regression_fit (const crpx_covariance *factor, const double *design, size_t predictors,
+                              const double *response, bool reml, crpx_regression_workspace *workspace,
+                              crpx_regression_result **out)
 { /* Whiten by the covariance factor, then solve and estimate uncertainty by QR. */
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
@@ -205,9 +205,9 @@ crpx_logistic_result_free (crpx_logistic_result *result)
 /* Iterate PQL working Gaussian fits and latent predictions with a supplied covariance; numerical failure or exhaustion destroys the partial
    result. */
 crpx_status
-crpx_logistic_mixed_fit (const crpx_covariance *random_covariance, const double *design, size_t predictors,
-                         const uint8_t *response, double tolerance, size_t max_iterations,
-                         crpx_regression_workspace *workspace, crpx_logistic_result **out)
+crpx_logistic_mixed_fit_pql (const crpx_covariance *random_covariance, const double *design, size_t predictors,
+                             const uint8_t *response, double tolerance, size_t max_iterations,
+                             crpx_regression_workspace *workspace, crpx_logistic_result **out)
 { /* PQL alternates working Gaussian fits with latent Gaussian predictions. The covariance is supplied, not fitted. */
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
@@ -255,7 +255,7 @@ crpx_logistic_mixed_fit (const crpx_covariance *random_covariance, const double 
     crpx_regression_result *fit = NULL;
     status = crpx_covariance_new (matrix, rows, &working_covariance);
     if (status == CRPX_OK)
-      status = crpx_gaussian_regression (working_covariance, design, predictors, working, false, workspace, &fit);
+      status = crpx_gaussian_regression_fit (working_covariance, design, predictors, working, false, workspace, &fit);
     if (status != CRPX_OK) { crpx_covariance_free (working_covariance); crpx_regression_result_free (fit); goto done; }
     memcpy (result->coefficients, fit->coefficients, predictors * sizeof (double));
     for (size_t i = 0; i < rows; i++) {
@@ -381,4 +381,20 @@ reserve (double **array, size_t *capacity, size_t required)
   *array = replacement;
   *capacity = required;
   return CRPX_OK;
+}
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_gaussian_regression (const crpx_covariance *covariance, const double *design, size_t predictors,
+                          const double *response, bool reml, crpx_regression_workspace *workspace,
+                          crpx_regression_result **out)
+{ return crpx_gaussian_regression_fit (covariance, design, predictors, response, reml, workspace, out); }
+
+crpx_status
+crpx_logistic_mixed_fit (const crpx_covariance *random_covariance, const double *design, size_t predictors,
+                         const uint8_t *response, double tolerance, size_t max_iterations,
+                         crpx_regression_workspace *workspace, crpx_logistic_result **out)
+{
+  return crpx_logistic_mixed_fit_pql (random_covariance, design, predictors, response, tolerance, max_iterations,
+                                      workspace, out);
 }

@@ -54,14 +54,14 @@ check_qr (void)
   const double a[] = {1, -1, 1, 0, 1, 1};
   const double y[] = {0, 0, 6}; /* 2+3t plus residual (1,-2,1). */
   double x[] = {-17, -17};
-  assert (crpx_lstsq (a, 3, 2, y, x) == CRPX_OK);
+  assert (crpx_least_squares_solve (a, 3, 2, y, x) == CRPX_OK);
   assert (fabs (x[0] - 2) < 1e-13 && fabs (x[1] - 3) < 1e-13);
   const double rank_deficient[] = {1, 2, 2, 4, 3, 6};
   x[0] = x[1] = -17;
-  assert (crpx_lstsq (rank_deficient, 3, 2, y, x) == CRPX_ERROR_RANK);
+  assert (crpx_least_squares_solve (rank_deficient, 3, 2, y, x) == CRPX_ERROR_RANK);
   assert (x[0] == -17 && x[1] == -17);
-  assert (crpx_lstsq (a, 0, 2, y, x) == CRPX_ERROR_INVALID_ARGUMENT);
-  assert (crpx_lstsq (a, SIZE_MAX, 2, y, x) == CRPX_ERROR_INVALID_ARGUMENT);
+  assert (crpx_least_squares_solve (a, 0, 2, y, x) == CRPX_ERROR_INVALID_ARGUMENT);
+  assert (crpx_least_squares_solve (a, SIZE_MAX, 2, y, x) == CRPX_ERROR_INVALID_ARGUMENT);
 }
 
 /* Compare known singular values and reconstructed entries for tall and wide matrices, and guard against treating tiny units as numerical
@@ -72,7 +72,7 @@ check_svd (void)
   const double a[] = {3, 0, 0, 2, 0, 0};
   double u[6], s[2], vt[4];
   crpx_report report;
-  assert (crpx_svd_array (a, 3, 2, u, s, vt, NULL, &report) == CRPX_OK);
+  assert (crpx_svd_decompose_array (a, 3, 2, u, s, vt, NULL, &report) == CRPX_OK);
   assert (s[0] == 3 && s[1] == 2 && report.reason == CRPX_STOP_RELATIVE);
   for (size_t i = 0; i < 3; ++i)
     for (size_t j = 0; j < 2; ++j) {
@@ -82,16 +82,16 @@ check_svd (void)
     }
   const double wide[] = {3, 0, 0, 0, 2, 0};
   double wu[4], wvt[6];
-  assert (crpx_svd_array (wide, 2, 3, wu, s, wvt, NULL, NULL) == CRPX_OK);
+  assert (crpx_svd_decompose_array (wide, 2, 3, wu, s, wvt, NULL, NULL) == CRPX_OK);
   assert (s[0] == 3 && s[1] == 2);
   const double tiny[] = {1e-200, 0, 0, 2e-200};
-  assert (crpx_svd_array (tiny, 2, 2, u, s, vt, NULL, NULL) == CRPX_OK);
+  assert (crpx_svd_decompose_array (tiny, 2, 2, u, s, vt, NULL, NULL) == CRPX_OK);
   assert (fabs (s[0] / 2e-200 - 1) < 1e-14 && fabs (s[1] / 1e-200 - 1) < 1e-14);
   const double correlated[] = {1, 1, 0, 1, 1, 0};
   crpx_control bound = {1, 0, 0};
-  assert (crpx_svd_array (correlated, 3, 2, u, s, vt, &bound, &report) == CRPX_ERROR_CONVERGENCE);
+  assert (crpx_svd_decompose_array (correlated, 3, 2, u, s, vt, &bound, &report) == CRPX_ERROR_CONVERGENCE);
   assert (report.reason == CRPX_STOP_LIMIT && report.iterations == 1);
-  assert (crpx_svd_array (a, 0, 2, u, s, vt, NULL, NULL) == CRPX_ERROR_INVALID_ARGUMENT);
+  assert (crpx_svd_decompose_array (a, 0, 2, u, s, vt, NULL, NULL) == CRPX_ERROR_INVALID_ARGUMENT);
 }
 
 /* Rank-deficient round-off/subnormal columns must deflate rather than rotate indefinitely. This was the source of a compiler-dependent
@@ -101,7 +101,7 @@ check_null_columns (void)
 {
   const double a[] = {1, 0, 0, 0, 1e-310, 1e-310, 0, 1e-310, 2e-310};
   double u[9], s[3], vt[9];
-  assert (crpx_svd_array (a, 3, 3, u, s, vt, NULL, NULL) == CRPX_OK);
+  assert (crpx_svd_decompose_array (a, 3, 3, u, s, vt, NULL, NULL) == CRPX_OK);
   assert (s[0] == 1 && s[1] == 0 && s[2] == 0);
 }
 
@@ -159,8 +159,8 @@ check_nnls (void)
 {
   const double a[] = {1,0, 1,1, 1,2}, y[] = {3,2,1}, bad[] = {1,1, 2,2, 3,3};
   double fit[2] = {-1,-1};
-  assert (crpx_nnls (bad, 3, 2, y, fit) == CRPX_ERROR_RANK && fit[0] == -1 && fit[1] == -1);
-  assert (crpx_nnls (a, 3, 2, y, fit) == CRPX_OK);
+  assert (crpx_least_squares_solve_nonnegative (bad, 3, 2, y, fit) == CRPX_ERROR_RANK && fit[0] == -1 && fit[1] == -1);
+  assert (crpx_least_squares_solve_nonnegative (a, 3, 2, y, fit) == CRPX_OK);
   assert (fabs (fit[0] - 2) < 1e-12 && fit[1] == 0);
   uint32_t state = 74123;
   for (size_t trial = 0; trial < 256; ++trial) {
@@ -170,7 +170,7 @@ check_nnls (void)
       design[i] = (double)state / UINT32_MAX + (trial % 2 ? 1 : -0.5);
       if (i < 8) response[i] = sin ((double)(trial + i));
     }
-    assert (crpx_nnls (design, 8, 6, response, x) == CRPX_OK);
+    assert (crpx_least_squares_solve_nonnegative (design, 8, 6, response, x) == CRPX_OK);
     for (size_t i = 0; i < 8; ++i) {
       double residual = response[i];
       for (size_t j = 0; j < 6; ++j) residual -= design[6 * i + j] * x[j];

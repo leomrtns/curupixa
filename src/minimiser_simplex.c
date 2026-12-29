@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: MIT
  * Nelder, J.A. and Mead, R. (1965), Computer Journal 7:308-313.
  * Replaces the incomplete GSL-derived draft with an independent implementation. */
-/* Minimise a supplied numerical objective using a simplex; parameters and stopping rules are explicit. */
+/* Unconstrained Nelder–Mead search with a caller-supplied iteration limit. */
 #include "minimiser_simplex.h"
 #include <math.h>
 #include <stdbool.h>
@@ -67,7 +67,7 @@ refresh_best (crpx_simplex *s)
   for (size_t i = 1; i <= s->n; ++i) if (s->values[i] < s->values[s->best]) s->best = i;
 }
 static crpx_status
-evaluate (crpx_simplex *s, const double *point, double *value)
+evaluate_vertex (crpx_simplex *s, const double *point, double *value)
 {
   for (size_t i = 0; i < s->n; ++i) if (!isfinite (point[i])) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   crpx_status status = s->objective (point, s->n, s->parameters, value);
@@ -75,17 +75,18 @@ evaluate (crpx_simplex *s, const double *point, double *value)
   return CRPX_REPORT_STATUS (isfinite (*value) ? CRPX_OK : CRPX_ERROR_INVALID_ARGUMENT);
 }
 crpx_status
-crpx_simplex_initialise (crpx_simplex *s, const double *point, const double *steps)
+crpx_simplex_init (crpx_simplex *s, const double *point, const double *steps)
 {
   if (!s || !point || !steps) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   for (size_t j = 0; j < s->n; ++j)
     if (!isfinite (point[j]) || !isfinite (steps[j]) || !steps[j] || point[j] + steps[j] == point[j])
       return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  /* Construct the axis-aligned simplex separately so a failed evaluation preserves the previous one. */
   for (size_t i = 0; i <= s->n; ++i) {
     double *vertex = s->staged_vertices + i * s->n;
     memcpy (vertex, point, s->n * sizeof (double));
     if (i) vertex[i - 1] += steps[i - 1];
-    crpx_status status = evaluate (s, vertex, s->staged_values + i);
+    crpx_status status = evaluate_vertex (s, vertex, s->staged_values + i);
     if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   }
   memcpy (s->vertices, s->staged_vertices, s->n * (s->n + 1) * sizeof (double));
@@ -95,7 +96,7 @@ crpx_simplex_initialise (crpx_simplex *s, const double *point, const double *ste
   return CRPX_OK;
 }
 static void
-accept (crpx_simplex *s, size_t index, const double *point, double value)
+replace_vertex (crpx_simplex *s, size_t index, const double *point, double value)
 {
   memcpy (s->vertices + index * s->n, point, s->n * sizeof (double));
   s->values[index] = value;
@@ -105,34 +106,39 @@ crpx_status
 crpx_simplex_iterate (crpx_simplex *s)
 {
   if (!s || !s->initialised) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  size_t worst = 0, second;
+  size_t worst = 0, second_worst;
   for (size_t i = 1; i <= s->n; ++i) if (s->values[i] > s->values[worst]) worst = i;
-  second = worst ? 0 : 1;
-  for (size_t i = 0; i <= s->n; ++i) if (i != worst && s->values[i] > s->values[second]) second = i;
+  second_worst = worst ? 0 : 1;
+  for (size_t i = 0; i <= s->n; ++i) if (i != worst && s->values[i] > s->values[second_worst]) second_worst = i;
+  /* Reflect the worst vertex through the centroid of the opposite face. */
   for (size_t j = 0; j < s->n; ++j) {
     long double centre = 0;
     for (size_t i = 0; i <= s->n; ++i) if (i != worst) centre += (long double)s->vertices[i * s->n + j] / s->n;
     s->centroid[j] = (double)centre;
     s->reflection[j] = (double)(2 * centre - s->vertices[worst * s->n + j]);
   }
-  double reflected, trial_value;
-  crpx_status status = evaluate (s, s->reflection, &reflected);
+  double reflected_value, trial_value;
+  crpx_status status = evaluate_vertex (s, s->reflection, &reflected_value);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
-  if (reflected < s->values[s->best]) {
+  if (reflected_value < s->values[s->best]) {
     for (size_t j = 0; j < s->n; ++j) s->trial[j] = (double)(2 * (long double)s->reflection[j] - s->centroid[j]);
-    status = evaluate (s, s->trial, &trial_value);
+    status = evaluate_vertex (s, s->trial, &trial_value);
     if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
-    if (trial_value < reflected) accept (s, worst, s->trial, trial_value);
-    else accept (s, worst, s->reflection, reflected);
-  } else if (reflected < s->values[second]) accept (s, worst, s->reflection, reflected);
+    if (trial_value < reflected_value) replace_vertex (s, worst, s->trial, trial_value);
+    else replace_vertex (s, worst, s->reflection, reflected_value);
+  } else if (reflected_value < s->values[second_worst])
+    replace_vertex (s, worst, s->reflection, reflected_value);
   else {
-    bool outside = reflected < s->values[worst];
+    /* Contract towards the centroid from the better of the old vertex and its reflection. */
+    bool outside = reflected_value < s->values[worst];
     const double *endpoint = outside ? s->reflection : s->vertices + worst * s->n;
     for (size_t j = 0; j < s->n; ++j) s->trial[j] = 0.5 * s->centroid[j] + 0.5 * endpoint[j];
-    status = evaluate (s, s->trial, &trial_value);
+    status = evaluate_vertex (s, s->trial, &trial_value);
     if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
-    if (outside ? trial_value <= reflected : trial_value < s->values[worst]) accept (s, worst, s->trial, trial_value);
+    if (outside ? trial_value <= reflected_value : trial_value < s->values[worst])
+      replace_vertex (s, worst, s->trial, trial_value);
     else {
+      /* Shrinking moves all but the best vertex. Commit only once all evaluations succeed. */
       for (size_t i = 0; i <= s->n; ++i) {
         double *vertex = s->staged_vertices + i * s->n;
         if (i == s->best) {
@@ -141,7 +147,7 @@ crpx_simplex_iterate (crpx_simplex *s)
         } else {
           for (size_t j = 0; j < s->n; ++j)
             vertex[j] = 0.5 * s->vertices[i * s->n + j] + 0.5 * s->vertices[s->best * s->n + j];
-          status = evaluate (s, vertex, s->staged_values + i);
+          status = evaluate_vertex (s, vertex, s->staged_values + i);
           if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
         }
       }
@@ -166,7 +172,7 @@ crpx_simplex_size (const crpx_simplex *s)
   return maximum;
 }
 crpx_status
-crpx_simplex_run (crpx_simplex *s, size_t maximum, double xtol, double ftol, size_t *iterations)
+crpx_simplex_minimise (crpx_simplex *s, size_t maximum, double xtol, double ftol, size_t *iterations)
 {
   if (!s || !s->initialised || !iterations || !isfinite (xtol) || !isfinite (ftol) || xtol < 0 || ftol < 0)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
@@ -201,3 +207,13 @@ crpx_simplex_dimensions (const crpx_simplex *s)
 {
   return s ? s->n : 0;
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_simplex_initialise (crpx_simplex *simplex, const double *point, const double *steps)
+{ return crpx_simplex_init (simplex, point, steps); }
+
+crpx_status
+crpx_simplex_run (crpx_simplex *simplex, size_t maximum_iterations, double point_tolerance, double value_tolerance,
+                  size_t *iterations)
+{ return crpx_simplex_minimise (simplex, maximum_iterations, point_tolerance, value_tolerance, iterations); }

@@ -31,7 +31,7 @@ typedef struct {
    comma-separated attribute values remain separate, so an escaped comma remains part of one value. %00 is unsupported. Scores accept finite
    decimal/scientific notation and always use a decimal point, independently of the calling process locale. This parser checks syntax; it
    does not validate the Sequence Ontology or Parent graph. */
-crpx_status crpx_gff3_from_text (const char *text, crpx_gff3 **result);
+crpx_status crpx_gff3_new_from_text (const char *text, crpx_gff3 **result);
 crpx_status crpx_gff3_read (const char *path, crpx_gff3 **result);
 void crpx_gff3_free (crpx_gff3 *document);
 crpx_status crpx_gff3_to_text (const crpx_gff3 *document, char **result);
@@ -56,6 +56,10 @@ crpx_status crpx_gff3_sequence (const crpx_gff3 *document, const char *seqid, co
    OUT_OF_RANGE leaves indices untouched. Immutable queries may run concurrently. Returned feature/string pointers last until free. */
 crpx_status crpx_gff3_query (const crpx_gff3 *document, const char *seqid, uint64_t start, uint64_t end,
                              const char *type, size_t *indices, size_t capacity, size_t *count);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
+crpx_status crpx_gff3_from_text (const char *text, crpx_gff3 **result);
+
 #ifdef __cplusplus
 }
 #endif

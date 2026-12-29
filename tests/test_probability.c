@@ -287,7 +287,7 @@ main (void)
   crpx_discrete_sampler_t sampler = NULL;
   CHECK (crpx_discrete_sampler_new (weights, 4, &sampler) == CRPX_OK);
   CHECK (crpx_discrete_sampler_size (sampler) == 4);
-  CHECK (crpx_discrete_sampler_pdf (sampler, 1, &total) == CRPX_OK && total == 0.5);
+  CHECK (crpx_discrete_sampler_get_probability (sampler, 1, &total) == CRPX_OK && total == 0.5);
   size_t first = 0;
   for (int i = 0; i < 10000; ++i) {
     size_t index;

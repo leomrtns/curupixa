@@ -39,7 +39,10 @@ void crpx_sketch_free (crpx_sketch *s);
 crpx_status crpx_sketch_add (crpx_sketch *s, uint64_t hash, double weight);
 /* Borrow ascending distinct hashes until mutation/free. */
 const uint64_t *crpx_sketch_hashes (const crpx_sketch *s, size_t *count);
-/* Restrict both to the smaller threshold and bottom-k of the union. Empty denominators give NaN. */
+/* Restrict the union to the lower threshold and the smaller k. Each containment fraction divides the
+   common count by the number retained from its own input within that union. Weighted Jaccard divides
+   the sum of minimum weights by the sum of maximum weights, using zero for missing keys. An empty
+   denominator gives NaN. */
 crpx_status crpx_sketch_compare (const crpx_sketch *a, const crpx_sketch *b, crpx_sketch_overlap *out);
 
 /* Independent MinHash coordinates using exponential races (ProbMinHash2). One complete

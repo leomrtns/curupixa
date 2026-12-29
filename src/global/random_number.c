@@ -68,14 +68,14 @@ crpx_set_random_generator_checked (crpx_global_t cglob, uint8_t rng_id, uint64_t
     strcpy (configuration.rng_name, "8.romu_192");
     break;
   case 9:
-    configuration.rng_get = &crpx_xoroshiro_pv6_seed128;
+    configuration.rng_get = &crpx_rng_xoroshiro128_plus_2016;
     configuration.rng_size = 2;
-    strcpy (configuration.rng_name, "9.xoroshiro_pv6_128");
+    strcpy (configuration.rng_name, "9.xoroshiro128+_2016");
     break;
   case 10:
-    configuration.rng_get = &crpx_xoroshiro_pv8_seed128;
+    configuration.rng_get = &crpx_rng_xoroshiro128_plus_2018;
     configuration.rng_size = 2;
-    strcpy (configuration.rng_name, "10.xoroshiro_pv8_128");
+    strcpy (configuration.rng_name, "10.xoroshiro128+_2018");
     break;
   case 11:
     configuration.rng_get = &crpx_rng_romu_seed256;
@@ -88,12 +88,12 @@ crpx_set_random_generator_checked (crpx_global_t cglob, uint8_t rng_id, uint64_t
     strcpy (configuration.rng_name, "12.xorshift_p_128");
     break;
   case 14:
-    configuration.rng_get = &crpx_xoroshiro_pp_seed128;
+    configuration.rng_get = &crpx_rng_xoroshiro128_plusplus;
     configuration.rng_size = 2;
-    strcpy (configuration.rng_name, "14.xoroshiro_pp_128");
+    strcpy (configuration.rng_name, "14.xoroshiro128++");
     break;
   case 15:
-    configuration.rng_get = &crpx_xoroshiro_star_seed256;
+    configuration.rng_get = &crpx_rng_xoshiro256_starstar;
     configuration.rng_size = 4;
     strcpy (configuration.rng_name, "15.xoshiro256**");
     break;
@@ -103,7 +103,7 @@ crpx_set_random_generator_checked (crpx_global_t cglob, uint8_t rng_id, uint64_t
     strcpy (configuration.rng_name, "16.wyrand_64");
     break;
   case 17:
-    configuration.rng_get = &crpx_xoroshiro_pp_seed256;
+    configuration.rng_get = &crpx_rng_xoshiro256_plusplus;
     configuration.rng_size = 4;
     strcpy (configuration.rng_name, "17.xoshiro256++");
     break;
@@ -243,42 +243,40 @@ crpx_random_double_positive_include_one (crpx_global_t cglob) // (0,1]
   return x;
 }
 
+/* Marsaglia's polar method, following biomcmc. Accept a point in the open
+   unit disc and scale both coordinates by the same factor. The 53-bit version
+   uses two words per attempt. The 32-bit version splits one word in half. */
 double
-crpx_random_normal (crpx_global_t cglob,
-                    double *extra_result) // generates _2_ random numbers, one is stored in extra_result
-{                                         // from biomcmc
-  double s, u, v;                         /* u and v are U(-1,1) = -1 + 2 * U(0,1) */
-  do {                                    /* Marsaglia's Polar method; runs, on average, 1.2732 times */
-    /*    u and v are between -1 and +1 => -1 + 2 * U       */
+crpx_random_normal_polar53 (crpx_global_t context, double *extra_result)
+{
+  double radius_squared, u, v;
+  do {
     uint64_t first, second;
-    if (legacy_draw (cglob, &first) != CRPX_OK || legacy_draw (cglob, &second) != CRPX_OK) return NAN;
+    if (legacy_draw (context, &first) != CRPX_OK || legacy_draw (context, &second) != CRPX_OK) return NAN;
     u = -1. + 2. * ((double)(first >> 11) / 9007199254740991.0);  /* (2^53) - 1 => 1 included */
     v = -1. + 2. * ((double)(second >> 11) / 9007199254740991.0); /* (2^53) - 1 => 1 included */
-    s = (u * u) + (v * v);
-  } while ((s <= 0.) || (s >= 1.));
-  s = sqrt (-2. * log (s) / s);
-  if (extra_result) *extra_result = u * s;
-  return v * s;
+    radius_squared = (u * u) + (v * v);
+  } while ((radius_squared <= 0.) || (radius_squared >= 1.));
+  double scale = sqrt (-2. * log (radius_squared) / radius_squared);
+  if (extra_result) *extra_result = u * scale;
+  return v * scale;
 }
 
 double
-crpx_random_normal_polar32 (crpx_global_t cglob,
-                            double *extra_result) // generates _2_ random numbers, one is stored in extra_result
-{                                                 // from biomcmc (using 32 bits instead of 53)
-  double s, u, v;                                 /* u and v are U(-1,1) = -1 + 2 * U(0,1) */
-  uint32_t res2;
-  do { /* Marsaglia's Polar method; runs, on average, 1.2732 times */
-    /*    u and v are between -1 and +1 => -1 + 2 * U       */
+crpx_random_normal_polar32 (crpx_global_t context, double *extra_result)
+{
+  double radius_squared, u, v;
+  do {
     uint64_t value;
-    if (legacy_draw (cglob, &value) != CRPX_OK) return NAN;
-    res2 = value >> 32;
+    if (legacy_draw (context, &value) != CRPX_OK) return NAN;
+    uint32_t upper = value >> 32;
     u = -1. + 2. * ((double)(uint32_t)value / 4294967295.0); /* (2^32) - 1 => 1 included */
-    v = -1. + 2. * ((double)(res2) / 4294967295.0);          /* (2^32) - 1 => 1 included */
-    s = (u * u) + (v * v);
-  } while ((s <= 0.) || (s >= 1.));
-  s = sqrt (-2. * log (s) / s);
-  if (extra_result) *extra_result = u * s;
-  return v * s;
+    v = -1. + 2. * ((double)upper / 4294967295.0);          /* (2^32) - 1 => 1 included */
+    radius_squared = (u * u) + (v * v);
+  } while ((radius_squared <= 0.) || (radius_squared >= 1.));
+  double scale = sqrt (-2. * log (radius_squared) / radius_squared);
+  if (extra_result) *extra_result = u * scale;
+  return v * scale;
 }
 
 crpx_status
@@ -302,3 +300,8 @@ range_accept (uint64_t value, uint64_t bound, uint64_t *result)
   *result = (uint64_t)(product >> 64);
   return true;
 }
+
+/* Compatibility for clients using the default 53-bit normal sampler. */
+double
+crpx_random_normal (crpx_global_t context, double *extra_result)
+{ return crpx_random_normal_polar53 (context, extra_result); }

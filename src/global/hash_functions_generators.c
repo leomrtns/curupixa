@@ -38,16 +38,15 @@ crpx_hash_64_to_32 (uint64_t key)
 uint64_t
 crpx_hashint_staffordmix64 (uint64_t z)
 { // biomcmc and https://github.com/vigna/MRG32k3a/blob/master/MRG32k3a.c (aka Mix13 by David Stafford see blogpost below)
-  z += 0xbd63743fULL; // 32bit primer number added by @leomrtns; o.w. identical to splitmix64
+  z += 0xbd63743fULL; // Retain the original Curupixá offset before applying Mix13.
   z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9;
   z = (z ^ (z >> 27)) * 0x94d049bb133111eb;
   return z ^ (z >> 31);
 }
 
 uint64_t
-crpx_hashint_splitmix64 (
-    uint64_t x) // same as rng_splitmix with state=0; hashint_staffordmix is this with a different state
-{               // https://github.com/skeeto/hash-prospector
+crpx_hashint_splitmix64 (uint64_t x)
+{ // https://github.com/skeeto/hash-prospector
   x ^= x >> 30;
   x *= 0xbf58476d1ce4e5b9U;
   x ^= x >> 27;
@@ -117,7 +116,7 @@ crpx_hashint_pelican64 (uint64_t z)
 }
 
 uint32_t
-crpx_hashint_jenkins (uint32_t a) // slower than most
+crpx_hashint_jenkins (uint32_t a)
 { // full avalanche (https://gist.github.com/badboy/6267743) (http://burtleburtle.net/bob/hash/integer.html) and biomcmc
   a = (a + 0x7ed55d16) + (a << 12);
   a = (a ^ 0xc761c23c) ^ (a >> 19);
@@ -129,7 +128,7 @@ crpx_hashint_jenkins (uint32_t a) // slower than most
 }
 
 uint32_t
-crpx_hashint_jenkins_v2 (uint32_t a) // slower than most
+crpx_hashint_jenkins_v2 (uint32_t a)
 {                                    // full avalanche (http://burtleburtle.net/bob/hash/integer.html) and biomcmc
   a = (a + 0x7fb9b1ee) + (a << 12);
   a = (a ^ 0xab35dd63) ^ (a >> 19);
@@ -141,7 +140,7 @@ crpx_hashint_jenkins_v2 (uint32_t a) // slower than most
 }
 
 uint32_t
-crpx_hashint_avalanche (uint32_t a) // a bit slower than others
+crpx_hashint_avalanche (uint32_t a)
 {                                   // https://burtleburtle.net/bob/hash/integer.html and biomcmc
   a ^= 0xb41bf865U;                 // 32bit primer number added by @leomrtns
   a -= (a << 6);
@@ -167,7 +166,7 @@ crpx_hashint_murmurmix (uint32_t x)
 
 uint32_t
 crpx_hashint_wellons3ple (uint32_t x)
-{      // https://github.com/skeeto/hash-prospector  (minimally biased hashed by Christopher Wellons)
+{ // https://github.com/skeeto/hash-prospector  (minimally biased hashed by Christopher Wellons)
   x++; // avoid hash(0) = 0
   x ^= x >> 17;
   x *= 0xed5ad4bbU;
@@ -180,8 +179,8 @@ crpx_hashint_wellons3ple (uint32_t x)
 }
 
 uint32_t
-crpx_hashint_wellons3ple_inverse (uint32_t x) // inverse of crpx_hashint_triple32()
-{                                             // https://github.com/skeeto/hash-prospector
+crpx_hashint_wellons3ple_inverse (uint32_t x) // inverse of crpx_hashint_wellons3ple()
+{ // https://github.com/skeeto/hash-prospector
   x ^= x >> 14 ^ x >> 28;
   x *= 0x32b21703U;
   x ^= x >> 15 ^ x >> 30;
@@ -194,7 +193,7 @@ crpx_hashint_wellons3ple_inverse (uint32_t x) // inverse of crpx_hashint_triple3
 
 uint32_t
 crpx_hashint_wellons (uint32_t x)
-{               // https://github.com/skeeto/hash-prospector
+{ // https://github.com/skeeto/hash-prospector
   x += 0x34f1U; // 16 bit prime number added by @leomrtns
   x ^= x >> 16;
   x *= 0x7feb352dU;
@@ -241,7 +240,7 @@ crpx_hashint_degski_inverse (uint32_t x)
 
 uint16_t
 crpx_hashint_2xor_16bits (uint16_t x) // 2-round xorshift-multiply; bias = 0.00859
-{                                     // https://github.com/skeeto/hash-prospector
+{ // https://github.com/skeeto/hash-prospector
   x ^= x >> 8;
   x *= 0x88b5U;
   x ^= x >> 7;
@@ -252,7 +251,7 @@ crpx_hashint_2xor_16bits (uint16_t x) // 2-round xorshift-multiply; bias = 0.008
 
 uint16_t
 crpx_hashint_3xor_16bits (uint16_t x) // 3-round xorshift-multiply; bias = 0.00459
-{                                     // https://github.com/skeeto/hash-prospector
+{ // https://github.com/skeeto/hash-prospector
   x ^= x >> 7;
   x *= 0x2993U;
   x ^= x >> 5;
@@ -264,8 +263,8 @@ crpx_hashint_3xor_16bits (uint16_t x) // 3-round xorshift-multiply; bias = 0.004
 }
 
 uint16_t
-crpx_hashint_noxor_16bits (uint16_t x) // No multiplication; bias = 0.02384
-{                                      // https://github.com/skeeto/hash-prospector
+crpx_hashint_mix_shift_add_xor16 (uint16_t x)
+{ // https://github.com/skeeto/hash-prospector
   x += x << 7;
   x ^= x >> 8;
   x += x << 3;
@@ -274,3 +273,8 @@ crpx_hashint_noxor_16bits (uint16_t x) // No multiplication; bias = 0.02384
   x ^= x >> 8;
   return x;
 }
+
+/* Compatibility for callers using the historical name. */
+uint16_t
+crpx_hashint_noxor_16bits (uint16_t x)
+{ return crpx_hashint_mix_shift_add_xor16 (x); }

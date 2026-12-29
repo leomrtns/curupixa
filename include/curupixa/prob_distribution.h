@@ -57,13 +57,15 @@ double crpx_rng_pois (crpx_rng_stream *stream, double lambda);
 
 typedef struct crpx_discrete_sampler_struct *crpx_discrete_sampler_t;
 /* Finite non-negative weights are normalised; at least one must be positive. Independent samplers own their arrays. Concurrent reads with
-   separate streams are safe. Construction takes O(n); each sample takes O(1). */
+   separate streams are safe. Construction takes O(n) time. Each sample takes O(1) expected time. */
 crpx_status crpx_discrete_sampler_new (const double *weights, size_t size, crpx_discrete_sampler_t *out);
 void crpx_discrete_sampler_free (crpx_discrete_sampler_t sampler);
 size_t crpx_discrete_sampler_size (const struct crpx_discrete_sampler_struct *sampler);
 crpx_status crpx_discrete_sampler_sample (const struct crpx_discrete_sampler_struct *sampler, crpx_rng_stream *stream,
                                           size_t *out);
-crpx_status crpx_discrete_sampler_pdf (const struct crpx_discrete_sampler_struct *sampler, size_t index, double *out);
+/* Read the normalised probability of a zero-based category without drawing from the stream. */
+crpx_status crpx_discrete_sampler_get_probability (const struct crpx_discrete_sampler_struct *sampler, size_t index,
+                                                   double *out);
 
 /* Direct tails: upper=true evaluates P(X>x), false evaluates P(X<=x). Use these for small upper-tail probabilities instead of subtracting
    from one. */
@@ -83,6 +85,10 @@ double crpx_qweibull (double p, double shape, double scale, bool log_p);
 double crpx_dlogis (double x, double location, double scale, bool log_p);
 double crpx_plogis (double x, double location, double scale, bool log_p);
 double crpx_qlogis (double p, double location, double scale, bool log_p);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
+crpx_status crpx_discrete_sampler_pdf (const struct crpx_discrete_sampler_struct *sampler, size_t index, double *out);
+
 #ifdef __cplusplus
 }
 #endif

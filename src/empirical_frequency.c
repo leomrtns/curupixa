@@ -189,7 +189,9 @@ typedef struct {
   size_t index;
 } ranked_double;
 
-#define DEFINE_RANK(TYPE, NAME)                                                                                        \
+/* A permutation maps each sorted position to an input index. Break ties by the
+   original index in both directions so that equal values keep their order. */
+#define DEFINE_ARGSORT(TYPE, NAME, FUNCTION)                                                                           \
   static int compare_##NAME##_ascending (const void *left, const void *right)                                          \
   {                                                                                                                    \
     const ranked_##NAME *a = left, *b = right;                                                                         \
@@ -202,7 +204,7 @@ typedef struct {
     if (a->value != b->value) return (a->value < b->value) ? 1 : -1;                                                   \
     return (a->index > b->index) - (a->index < b->index);                                                              \
   }                                                                                                                    \
-  crpx_status crpx_rank_##NAME (const TYPE *values, size_t size, bool decreasing, size_t *indices)                     \
+  crpx_status FUNCTION (const TYPE *values, size_t size, bool decreasing, size_t *indices)                             \
   {                                                                                                                    \
     if (size && (!values || !indices)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);                        \
     if (size > SIZE_MAX / sizeof (ranked_##NAME)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);                     \
@@ -222,5 +224,14 @@ typedef struct {
     return CRPX_OK;                                                                                                    \
   }
 
-DEFINE_RANK (int64_t, int64)
-DEFINE_RANK (double, double)
+DEFINE_ARGSORT (int64_t, int64, crpx_argsort_int64)
+DEFINE_ARGSORT (double, double, crpx_argsort_double)
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_rank_int64 (const int64_t *values, size_t size, bool decreasing, size_t *indices)
+{ return crpx_argsort_int64 (values, size, decreasing, indices); }
+
+crpx_status
+crpx_rank_double (const double *values, size_t size, bool decreasing, size_t *indices)
+{ return crpx_argsort_double (values, size, decreasing, indices); }

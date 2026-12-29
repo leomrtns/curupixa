@@ -16,7 +16,7 @@ Matrices have one row per observation, in contiguous row-major order. Supply fin
 
 ## Robust scales and projections
 
-For each variable, compare a query with the reference median and the median absolute deviation (MAD). The signed modified score is $0.67449(x-\mathrm{median})/\mathrm{MAD}$. The constant makes the scale comparable to a standard deviation for normal data. The signed `iqr_excess` measures how far the value lies outside the central half of the sample in units of the interquartile range (IQR). A magnitude above 1.5 therefore crosses the usual boxplot fence. Quantiles interpolate at zero-based position $(n-1)p$. A zero scale gives zero for zero displacement and signed infinity otherwise.
+Compare a query with a fixed reference sample, one variable or projection at a time. For each direction use the reference median and the median absolute deviation (MAD). The signed modified score is $0.67449(x-\mathrm{median})/\mathrm{MAD}$. The constant makes the scale comparable to a standard deviation for normal data. The signed `iqr_excess` measures how far the value lies outside the central half of the sample in units of the interquartile range (IQR). A magnitude above 1.5 therefore crosses the usual boxplot fence. Quantiles interpolate at zero-based position $(n-1)p$. A zero scale gives zero for zero displacement and signed infinity otherwise.
 
 ```c
 #include <curupixa/core.h>
@@ -30,7 +30,7 @@ int main (void)
   crpx_projection_summary result;
   /* NULL uses the two columns directly. Fit once for any number of queries. */
   crpx_status s = crpx_projection_reference_new (training, 5, 2, NULL, 2, &ref);
-  if (!s) s = crpx_projection_evaluate (ref, query, axis, &result);
+  if (!s) s = crpx_projection_score_query (ref, query, axis, &result);
   if (!s) printf ("%zu at or above 4, depth %.2f\n", axis[0].upper, result.depth);
   crpx_projection_reference_free (ref);
   return s != CRPX_OK;
@@ -41,7 +41,7 @@ Two reference observations have a first coordinate of at least four. The minimum
 
 For empirical cumulative distribution outlier detection (ECOD), `left` and `right` sum the negative natural logarithms of the lower and upper tail fractions respectively. The third sum, `skew`, uses the upper tail for positive empirical skew and the lower for negative skew. Here a numerically zero third moment uses the more extreme tail. `ecod` is the largest of these sums. This convention for zero skew and a fixed reference matter when comparing implementations. An empty tail gives infinity. Inspect individual counts to locate the responsible measurements. Repeated or correlated measurements can increase the score together.
 
-For histogram scoring, call `crpx_projection_histogram_score(ref, query, bins, &score)`. Each direction contributes the negative log of its bin count divided by sample size and bin width. Bins are equally wide over the observed range, closed on the left, with the maximum included. Average over varying directions. A matching constant contributes nothing and all matching constants give zero. Empty bins and values outside the range give infinity. This variant of lightweight online detector of anomalies (LODA) uses caller-supplied projections, a fixed sample and a chosen bin count. It reuses ranks, so you can change the number of bins between calls. Rescale directions consistently when comparing scores.
+For histogram scoring, call `crpx_projection_histogram_score(ref, query, bins, &score)`. For a bin containing $c$ of $n$ observations and width $w$, the contribution is $-\log(c/(nw))$. Bins are equally wide over the observed range, closed on the left, with the maximum included. Average over varying directions. A matching constant contributes nothing and all matching constants give zero. Empty bins and values outside the range give infinity. This variant of lightweight online detector of anomalies (LODA) uses caller-supplied projections, a fixed sample and a chosen bin count. It reuses ranks, so you can change the number of bins between calls. Rescale directions consistently when comparing scores.
 
 For $m$ directions, $p$ columns and $n$ reference rows, preparation costs $O(mn(p+\log n))$ and retains $O(m(n+p))$ values. A query costs $O(m(p+\log n))$. On the original columns the projection cost falls from $O(p)$ to constant per direction.
 
@@ -68,7 +68,7 @@ int main (void)
   if (!s) s = crpx_mahalanobis_squared (c, mean, query, work, &squared, NULL);
   /* Keep one principal component and measure variation orthogonal to it too. */
   if (!s) s = crpx_pca_reference_new (x, 3, 2, 1, &pc);
-  if (!s) s = crpx_pca_evaluate (pc, query, coordinate, &t2, &residual);
+  if (!s) s = crpx_pca_score_query (pc, query, coordinate, &t2, &residual);
   if (!s) printf ("Mahalanobis squared %.1f, T squared %.1f, residual %.1f\n", squared, t2, residual);
   crpx_pca_reference_free (pc);
   crpx_covariance_free (c);
@@ -84,7 +84,7 @@ For multimodal samples, `crpx_gaussian_kernel_log_density(distances, n, p, bandw
 
 ## Isolation forest
 
-An observation isolated after few random cuts receives a high score. Fit on a row-major reference and retain the forest to score later observations without further random draws.
+An observation isolated after few random cuts receives a high score. Fit one forest to the rows of the reference sample. Reuse its cuts for each new query. Randomness enters only when fitting the forest.
 
 ```c
 #include <curupixa/core.h>
@@ -95,14 +95,14 @@ int main (void)
   const double x[] = {0,0,0,0,0,1};
   crpx_rng_stream rng;
   crpx_rng_stream_init (&rng, 17, 2); /* Seed and independent job identifier. */
-  crpx_isolation_forest *f = NULL;
-  crpx_status s = crpx_isolation_forest_new (x, 6, 1, 4, 32, &rng, &f);
+  crpx_isolation_forest *forest = NULL;
+  crpx_status s = crpx_isolation_forest_new (x, 6, 1, 4, 32, &rng, &forest);
   for (size_t i = 0; !s && i < 6; ++i) {
     double score;
-    s = crpx_isolation_forest_evaluate (f, x + i, NULL, &score);
+    s = crpx_isolation_forest_score_query (forest, x + i, NULL, &score);
     if (!s) printf ("%zu %.4f\n", i, score); /* The final point scores highest. */
   }
-  crpx_isolation_forest_free (f);
+  crpx_isolation_forest_free (forest);
   return s != CRPX_OK;
 }
 ```

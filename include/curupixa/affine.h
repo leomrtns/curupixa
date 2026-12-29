@@ -16,7 +16,7 @@ extern "C" {
 
 /* Borrow the configured data directory. CURUPIXA_MATRIX_DIR in the program environment
    overrides the build default. Configure it before starting threads and leave it unchanged. */
-const char *crpx_matrix_directory (void);
+const char *crpx_matrix_get_data_directory (void);
 
 /* Labelled square alignment scores in header order. Read-only after loading. Pass an explicit
    path, e.g. <prefix>/share/curupixa/matrices/BLOSUM62. The first data line lists 1..256 unique
@@ -40,20 +40,23 @@ crpx_status crpx_pair_counts_add (size_t width, const uint8_t *first, const uint
    uses O(width^2) time and output storage, returns NULL in *out on error. */
 crpx_status crpx_score_matrix_new (size_t width, const char *const *labels, const double *values,
                                    crpx_score_matrix **out);
-/* Joint vs independent frequencies using both empirical marginals. Add pseudocount >= 0
+/* Construct log-odds scores from paired observations. The independent model uses
+   the two empirical marginal frequencies. Add pseudocount >= 0
    per ordered cell. Every smoothed count must be positive. units_per_bit=2 gives half bits. */
-crpx_status crpx_score_matrix_from_counts (size_t width, const char *const *labels, const double *counts,
-                                           double pseudocount, double units_per_bit, crpx_score_matrix **out);
-/* units_per_bit * log2(P[i,j]/background[j]). Positive stochastic rows and positive
+crpx_status crpx_score_matrix_new_from_pair_counts (size_t width, const char *const *labels, const double *counts,
+                                                    double pseudocount, double units_per_bit, crpx_score_matrix **out);
+/* Construct log-odds scores from conditional transition probabilities using
+   units_per_bit * log2(P[i,j]/background[j]). Positive stochastic rows and positive
    background probabilities each summing to one within 1e-10. Scores are unrounded. */
-crpx_status crpx_score_matrix_from_transition (size_t width, const char *const *labels, const double *transition,
-                                               const double *background, double units_per_bit, crpx_score_matrix **out);
+crpx_status crpx_score_matrix_new_from_transition_probabilities (size_t width, const char *const *labels,
+                                                                 const double *transition, const double *background,
+                                                                 double units_per_bit, crpx_score_matrix **out);
 /* Replace path with a labelled text table. Optional compression follows the file suffix. */
 crpx_status crpx_score_matrix_write (const char *path, const crpx_score_matrix *matrix);
 crpx_status crpx_score_matrix_read (const char *path, crpx_score_matrix **out);
 void crpx_score_matrix_free (crpx_score_matrix *matrix);
 /* Look up a token such as "A" or "TTC". Unknown labels return NOT_FOUND and leave *code unchanged. */
-crpx_status crpx_score_matrix_code (const crpx_score_matrix *matrix, const char *label, uint8_t *code);
+crpx_status crpx_score_matrix_find_code (const crpx_score_matrix *matrix, const char *label, uint8_t *code);
 
 typedef enum {
   CRPX_AFFINE_GLOBAL, /**< Consume both inputs. */
@@ -146,6 +149,15 @@ crpx_status crpx_affine_score (const crpx_affine_input *data, const crpx_affine_
                                crpx_affine_workspace *workspace, double *score);
 crpx_status crpx_affine_align (const crpx_affine_input *data, const crpx_affine_options *options,
                                crpx_affine_workspace *workspace, crpx_affine_result **out);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
+const char *crpx_matrix_directory (void);
+crpx_status crpx_score_matrix_from_counts (size_t width, const char *const *labels, const double *counts,
+                                           double pseudocount, double units_per_bit, crpx_score_matrix **out);
+crpx_status crpx_score_matrix_from_transition (size_t width, const char *const *labels, const double *transition,
+                                               const double *background, double units_per_bit, crpx_score_matrix **out);
+crpx_status crpx_score_matrix_code (const crpx_score_matrix *matrix, const char *label, uint8_t *code);
+
 #ifdef __cplusplus
 }
 #endif

@@ -13,7 +13,7 @@ Use a stream for sequential access, a rolling hash for successive windows and a 
 
 ## Compressed streams
 
-Use `crpx_file_open()` with mode `"r"` to read or `"w"` to write. Give each worker its own handle. With `CRPX_FILE_AUTO`, Curupixá detects compression from the file signature on input and the suffix on output (`.gz`, `.bz2`, `.xz`, `.zst` or `.zstd`). When you specify a compression format for reading, the file header must match. Check [thread and memory limits](#codec-workers-and-memory) when processing large files.
+Use `crpx_file_open()` with mode `"r"` to read or `"w"` to write. Give each worker its own handle. With `CRPX_FILE_AUTO`, Curupixá detects compression from the file signature on input and the suffix on output (`.gz`, `.bz2`, `.xz`, `.zst` or `.zstd`). After opening the stream, use `crpx_file_get_format()` to check which format was selected. When you specify a compression format for reading, the file header must match. Check [thread and memory limits](#codec-workers-and-memory) when processing large files.
 
 A codec is the library that compresses and decompresses the bytes. Check [codec support](build-systems.md#optional-codecs) for gzip, bzip2, XZ or Zstandard. With CMake, Zstandard (`CRPX_FILE_ZSTD`) requires libzstd ≥ 1.4 via pkg-config. Curupixá includes a checksum in each Zstandard frame it writes. An unavailable compression format gives `CRPX_ERROR_UNSUPPORTED` before file creation.
 
@@ -144,7 +144,7 @@ For a fixed budget over a whole record use [bottom-k sketches](containers.md#set
 
 To align ordered observations with separate costs for opening and extending a gap, see [affine alignment](affine.md).
 
-For repeated substring queries use the `crpx_suffix_index_*` functions in `suffix_tree.h`. Build an immutable index with `crpx_suffix_index_new()`. This copies the input and sorts the starting positions of its suffixes by the byte strings they introduce. Building the resulting suffix array and a table of common prefix lengths takes $O(n\log^2 n)$ time and linear memory. Concurrent queries can share the index.
+For repeated substring queries, build an immutable index with `crpx_suffix_index_new()` in `suffix_tree.h`. This copies the input and sorts the starting positions of its suffixes by the byte strings they introduce. Use `crpx_suffix_index_length()` to recover the original byte count, including any embedded zeros. Building the resulting suffix array and a table of common prefix lengths takes $O(n\log^2 n)$ time and linear memory. Concurrent queries can share the index.
 
 `crpx_suffix_index_find()` returns a range in suffix order. Use `crpx_suffix_index_position()` to recover byte offsets, `crpx_suffix_index_lcp()` for common prefixes and `crpx_suffix_index_longest_repeat()` for repeated substrings, including overlaps.
 

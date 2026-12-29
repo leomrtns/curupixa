@@ -92,7 +92,7 @@ locate (const crpx_tree *tree, crpx_rooting_workspace *workspace, crpx_root_loca
     w->first[v] = crpx_tree_first_child (tree, v);
     w->next[v] = crpx_tree_next_sibling (tree, v);
     if (v != root) {
-      status = crpx_tree_branch_length (tree, v, &length);
+      status = crpx_tree_get_branch_length (tree, v, &length);
       if (status != CRPX_OK) goto done;
     }
     w->length[v] = length;

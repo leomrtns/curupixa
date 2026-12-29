@@ -25,8 +25,16 @@ void crpx_parsimony_workspace_free (crpx_parsimony_workspace *workspace);
 crpx_status crpx_parsimony_score (const crpx_tree *tree, const crpx_node_id *tip_nodes, size_t tip_count,
                                   unsigned int states, size_t patterns, const uint64_t *masks, const size_t *weights,
                                   crpx_parsimony_workspace *workspace, uint64_t *total, uint64_t *per_pattern);
+/* Match aligned DNA sequences to leaf names, convert IUPAC codes to four-state masks
+   and sum changes with the alignment pattern multiplicities. For other alphabets
+   use explicit masks above or general character data in character_analysis.h. */
+crpx_status crpx_parsimony_score_dna_alignment (const crpx_tree *tree, const crpx_alignment *alignment,
+                                                crpx_parsimony_workspace *workspace, uint64_t *score);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
 crpx_status crpx_parsimony_score_alignment (const crpx_tree *tree, const crpx_alignment *alignment,
                                             crpx_parsimony_workspace *workspace, uint64_t *score);
+
 #ifdef __cplusplus
 }
 #endif

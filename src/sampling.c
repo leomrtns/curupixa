@@ -6,7 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 
-static crpx_status bounded (size_t bound, crpx_uniform_function uniform, void *state, size_t *value);
+static crpx_status draw_bounded_index (size_t bound, crpx_uniform_function uniform, void *state, size_t *value);
 
 crpx_status
 crpx_sample_uniform (crpx_uniform_function uniform, void *state, double *value)
@@ -19,27 +19,29 @@ crpx_sample_uniform (crpx_uniform_function uniform, void *state, double *value)
 }
 
 crpx_status
-crpx_sample_log_weights (const double *weights, size_t count, crpx_uniform_function uniform, void *state,
-                         size_t *selected)
+crpx_sample_index_from_log_weights (const double *log_weights, size_t count, crpx_uniform_function uniform, void *state,
+                                    size_t *selected)
 { /* Rescale before exponentiation so very small conditional probabilities remain usable. */
-  if (!weights || !count || !selected) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!log_weights || !count || !selected) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   double maximum = -INFINITY, draw;
   long double total = 0, cumulative = 0;
   for (size_t i = 0; i < count; i++) {
-    if (isnan (weights[i]) || weights[i] == INFINITY) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-    if (weights[i] > maximum) maximum = weights[i];
+    if (isnan (log_weights[i]) || log_weights[i] == INFINITY) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+    if (log_weights[i] > maximum) maximum = log_weights[i];
   }
   if (!isfinite (maximum)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_status status = crpx_sample_uniform (uniform, state, &draw);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
-  for (size_t i = 0; i < count; i++) total += expl ((long double)weights[i] - maximum);
-  size_t last = 0;
-  for (size_t i = 0; i < count; i++) if (isfinite (weights[i])) {
-    last = i;
-    cumulative += expl ((long double)weights[i] - maximum);
+  for (size_t i = 0; i < count; i++) total += expl ((long double)log_weights[i] - maximum);
+  size_t last_finite = 0;
+  for (size_t i = 0; i < count; i++) if (isfinite (log_weights[i])) {
+    last_finite = i;
+    cumulative += expl ((long double)log_weights[i] - maximum);
     if ((long double)draw * total < cumulative) { *selected = i; return CRPX_OK; }
   }
-  *selected = last;
+  /* Rounding can put the scaled draw on the upper boundary. Select the last
+     eligible entry, skipping any trailing entries with zero weight. */
+  *selected = last_finite;
   return CRPX_OK;
 }
 
@@ -50,7 +52,7 @@ crpx_sample_permutation (size_t *indices, size_t count, crpx_uniform_function un
   for (size_t i = 0; i < count; i++) indices[i] = i;
   for (size_t i = count; i > 1; i--) {
     size_t index;
-    crpx_status status = bounded (i, uniform, state, &index);
+    crpx_status status = draw_bounded_index (i, uniform, state, &index);
     if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
     size_t temporary = indices[index];
     indices[index] = indices[i - 1];
@@ -64,8 +66,8 @@ typedef struct {
   crpx_node_id parent;
 } history_frame;
 crpx_status
-crpx_tree_from_binary_history (size_t leaves, const size_t *children, size_t root, const double *ages,
-                               const char *const *labels, crpx_tree **out)
+crpx_tree_new_from_binary_history (size_t leaves, const size_t *children, size_t root, const double *ages,
+                                   const char *const *labels, crpx_tree **out)
 {
   crpx_tree *tree = NULL;
   history_frame *stack = NULL;
@@ -156,8 +158,8 @@ crpx_tree_resolve_random (const crpx_tree *source, crpx_uniform_function uniform
   if (!parents || !children || !local || !labels || !lengths) { status = CRPX_ERROR_ALLOCATION; goto done; }
   for (size_t node = 0; node < original; node++) {
     parents[node] = crpx_tree_parent (source, (crpx_node_id)node);
-    labels[node] = crpx_tree_label (source, (crpx_node_id)node);
-    status = crpx_tree_branch_length (source, (crpx_node_id)node, lengths + node);
+    labels[node] = crpx_tree_get_label (source, (crpx_node_id)node);
+    status = crpx_tree_get_branch_length (source, (crpx_node_id)node, lengths + node);
     if (status == CRPX_ERROR_NOT_FOUND) { lengths[node] = NAN; status = CRPX_OK; }
     if (status != CRPX_OK) goto done;
   }
@@ -175,7 +177,7 @@ crpx_tree_resolve_random (const crpx_tree *source, crpx_uniform_function uniform
     local[2] = root_second;
     for (size_t tip = 2; tip < count; tip++) {
       size_t selected;
-      status = bounded (used, uniform, state, &selected);
+      status = draw_bounded_index (used, uniform, state, &selected);
       if (status != CRPX_OK) goto done;
       crpx_node_id edge = local[selected], inserted = (crpx_node_id)used_nodes++;
       if (edge == node) {
@@ -194,7 +196,7 @@ crpx_tree_resolve_random (const crpx_tree *source, crpx_uniform_function uniform
       local[used++] = children[tip];
     }
   }
-  status = crpx_tree_from_parents (parents, used_nodes, labels, lengths, out);
+  status = crpx_tree_new_from_parents (parents, used_nodes, labels, lengths, out);
   if (status == CRPX_OK) status = crpx_tree_set_rooted (*out, crpx_tree_is_rooted (source));
 done:
   free (parents);
@@ -206,8 +208,8 @@ done:
 }
 
 crpx_status
-crpx_tree_from_parents (const crpx_node_id *parents, size_t nodes, const char *const *labels, const double *lengths,
-                        crpx_tree **out)
+crpx_tree_new_from_parents (const crpx_node_id *parents, size_t nodes, const char *const *labels, const double *lengths,
+                            crpx_tree **out)
 { /* Counting offsets avoid repeated scans when constructing wide polytomies. */
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
@@ -270,7 +272,7 @@ done:
 }
 
 static crpx_status
-bounded (size_t bound, crpx_uniform_function uniform, void *state, size_t *value)
+draw_bounded_index (size_t bound, crpx_uniform_function uniform, void *state, size_t *value)
 {
   double draw;
   crpx_status status = crpx_sample_uniform (uniform, state, &draw);
@@ -301,8 +303,8 @@ crpx_tree_insert_tip (const crpx_tree *source, crpx_node_id child, double fracti
   if (!parents || !labels || !lengths) { status = CRPX_ERROR_ALLOCATION; goto done; }
   for (size_t node = 0; node < nodes; node++) {
     parents[node] = crpx_tree_parent (source, (crpx_node_id)node);
-    labels[node] = crpx_tree_label (source, (crpx_node_id)node);
-    (void)crpx_tree_branch_length_or (source, (crpx_node_id)node, NAN, lengths + node);
+    labels[node] = crpx_tree_get_label (source, (crpx_node_id)node);
+    (void)crpx_tree_get_branch_length_or (source, (crpx_node_id)node, NAN, lengths + node);
   }
   parents[nodes] = parents[child];
   parents[child] = (crpx_node_id)nodes;
@@ -316,7 +318,7 @@ crpx_tree_insert_tip (const crpx_tree *source, crpx_node_id child, double fracti
     lengths[nodes] = lengths[child] * fraction;
     lengths[child] *= 1 - fraction;
   }
-  status = crpx_tree_from_parents (parents, nodes + 2, labels, lengths, out);
+  status = crpx_tree_new_from_parents (parents, nodes + 2, labels, lengths, out);
   if (status == CRPX_OK) status = crpx_tree_set_rooted (*out, crpx_tree_is_rooted (source));
 done:
   free (parents);
@@ -324,3 +326,19 @@ done:
   free (lengths);
   return CRPX_REPORT_STATUS (status);
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_tree_from_parents (const crpx_node_id *parents, size_t nodes, const char *const *labels, const double *lengths,
+                        crpx_tree **out)
+{ return crpx_tree_new_from_parents (parents, nodes, labels, lengths, out); }
+
+crpx_status
+crpx_tree_from_binary_history (size_t leaves, const size_t *children, size_t root, const double *ages,
+                               const char *const *labels, crpx_tree **out)
+{ return crpx_tree_new_from_binary_history (leaves, children, root, ages, labels, out); }
+
+crpx_status
+crpx_sample_log_weights (const double *log_weights, size_t count, crpx_uniform_function uniform, void *state,
+                         size_t *selected)
+{ return crpx_sample_index_from_log_weights (log_weights, count, uniform, state, selected); }

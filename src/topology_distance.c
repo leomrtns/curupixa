@@ -251,7 +251,7 @@ collect_splits (const crpx_tree *tree, crpx_hashtable_t labels, size_t leaf_coun
   if (!bits || !seen) { status = CRPX_ERROR_ALLOCATION; goto finished; }
   for (i = 0; i < count; ++i) {
     if (crpx_tree_first_child (tree, (crpx_node_id)i) != CRPX_NODE_NONE) continue;
-    label = crpx_tree_label (tree, (crpx_node_id)i);
+    label = crpx_tree_get_label (tree, (crpx_node_id)i);
     if (!label) { status = CRPX_ERROR_INVALID_ARGUMENT; goto finished; }
     status = crpx_hashtable_get_string (labels, label, &label_id);
     if (status == CRPX_ERROR_NOT_FOUND) status = CRPX_ERROR_INVALID_ARGUMENT;
@@ -330,7 +330,7 @@ crpx_tree_rf_distance (const crpx_tree *first, const crpx_tree *second, bool roo
   if (status != CRPX_OK) goto finished;
   for (i = 0; i < crpx_tree_node_count (first); ++i) {
     if (crpx_tree_first_child (first, (crpx_node_id)i) != CRPX_NODE_NONE) continue;
-    label = crpx_tree_label (first, (crpx_node_id)i);
+    label = crpx_tree_get_label (first, (crpx_node_id)i);
     if (!label) { status = CRPX_ERROR_INVALID_ARGUMENT; goto finished; }
     status = crpx_hashtable_put_string (labels, label, label_id++, &replaced);
     if (status != CRPX_OK) goto finished;

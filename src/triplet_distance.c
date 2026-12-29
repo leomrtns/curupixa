@@ -50,7 +50,7 @@ done:
   return CRPX_REPORT_STATUS (status);
 }
 crpx_status
-crpx_triplet_topology (const crpx_triplet_index *index, size_t a, size_t b, size_t c, unsigned *topology)
+crpx_triplet_index_get_topology (const crpx_triplet_index *index, size_t a, size_t b, size_t c, unsigned *topology)
 {
   if (!index || !topology || a >= index->taxa || b >= index->taxa || c >= index->taxa || a == b || a == c || b == c ||
       !index->mrca_depth)
@@ -61,7 +61,8 @@ crpx_triplet_topology (const crpx_triplet_index *index, size_t a, size_t b, size
   return CRPX_OK;
 }
 crpx_status
-crpx_triplet_compare (const crpx_triplet_index *first, const crpx_triplet_index *second, crpx_triplet_counts *counts)
+crpx_triplet_index_compare (const crpx_triplet_index *first, const crpx_triplet_index *second,
+                            crpx_triplet_counts *counts)
 {
   if (!first || !second || !counts || first->taxa != second->taxa)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
@@ -70,8 +71,8 @@ crpx_triplet_compare (const crpx_triplet_index *first, const crpx_triplet_index 
     for (size_t b = a + 1; b < first->taxa; b++)
       for (size_t c = b + 1; c < first->taxa; c++) {
         unsigned left, right;
-        crpx_status status = crpx_triplet_topology (first, a, b, c, &left);
-        if (status == CRPX_OK) status = crpx_triplet_topology (second, a, b, c, &right);
+        crpx_status status = crpx_triplet_index_get_topology (first, a, b, c, &left);
+        if (status == CRPX_OK) status = crpx_triplet_index_get_topology (second, a, b, c, &right);
         if (status == CRPX_OK) status = crpx_private_topology_counts_add (&result, left, right);
         if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
       }
@@ -86,8 +87,17 @@ crpx_tree_triplet_distance (const crpx_tree *first, const crpx_node_id *first_ti
   crpx_triplet_index *left = NULL, *right = NULL;
   crpx_status status = crpx_triplet_index_new (first, first_tips, taxa, &left);
   if (status == CRPX_OK) status = crpx_triplet_index_new (second, second_tips, taxa, &right);
-  if (status == CRPX_OK) status = crpx_triplet_compare (left, right, counts);
+  if (status == CRPX_OK) status = crpx_triplet_index_compare (left, right, counts);
   crpx_triplet_index_free (left);
   crpx_triplet_index_free (right);
   return CRPX_REPORT_STATUS (status);
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_triplet_topology (const crpx_triplet_index *index, size_t a, size_t b, size_t c, unsigned *topology)
+{ return crpx_triplet_index_get_topology (index, a, b, c, topology); }
+
+crpx_status
+crpx_triplet_compare (const crpx_triplet_index *first, const crpx_triplet_index *second, crpx_triplet_counts *counts)
+{ return crpx_triplet_index_compare (first, second, counts); }

@@ -17,7 +17,7 @@ crpx_taxon_ranks (const double *scores, size_t count, size_t *ranks)
     if (!isfinite (scores[i])) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   size_t *order = malloc (count * sizeof (*order));
   if (!order) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
-  crpx_status status = crpx_rank_double (scores, count, true, order);
+  crpx_status status = crpx_argsort_double (scores, count, true, order);
   if (status == CRPX_OK) {
     size_t rank = 1;
     for (size_t i = 0; i < count; ++i) {
@@ -92,7 +92,7 @@ prepare (const crpx_tree *base, const crpx_tree *tree, crpx_rogue_method method,
   if (tips) memcpy (tips, map->first, map->taxa * sizeof (*tips));
   if (method == CRPX_ROGUE_PATH_EDGES || method == CRPX_ROGUE_PATRISTIC)
     s = crpx_cophenetic_index_new (tree, map->second, map->taxa, false, method == CRPX_ROGUE_PATRISTIC, &out->paths);
-  else s = crpx_splitset_from_tree (tree, map->second, map->taxa, &out->splits);
+  else s = crpx_splitset_new_from_tree (tree, map->second, map->taxa, &out->splits);
   crpx_tip_correspondence_free (map);
   return s;
 }
@@ -153,7 +153,7 @@ crpx_tree_space_rogue_scores (const crpx_tree_space *space, const crpx_tree *ref
   for (size_t i = 0; i < entries && s == CRPX_OK; ++i) {
     size_t k = reference ? 1 : i;
     s = prepare (base, crpx_tree_space_get (space, i), method, obs + k, k ? NULL : tips);
-    if (s == CRPX_OK) s = crpx_tree_space_weight (space, i, &obs[k].weight);
+    if (s == CRPX_OK) s = crpx_tree_space_get_entry_weight (space, i, &obs[k].weight);
     for (size_t j = 0; j < k && s == CRPX_OK; ++j) {
       s = score_pair (obs + j, obs + k, method, w, pair, n);
       if (s != CRPX_OK) break;

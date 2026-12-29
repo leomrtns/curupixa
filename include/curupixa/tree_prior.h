@@ -28,13 +28,14 @@ typedef struct {
    are rooted binary; labels are copied. Independent calls share no state. */
 crpx_status crpx_tree_prior_sample (const crpx_tree_prior *prior, size_t leaves, const char *const *labels,
                                     crpx_uniform_function uniform, void *state, crpx_tree **out);
-/* Condition on a specified root bipartition: side[i] assigns input tip i to either side; both must be nonempty. Uniform uses independent
+/* Draw a complete tree given a root split. side[i] assigns tip i to one of two non-empty groups. Uniform uses independent
    PDA resolutions on the two sides. Dated priors condition their ranked topology on the split while retaining their original branching-time
    distribution. No rejection sampling of rare splits is used. */
-crpx_status crpx_tree_prior_sample_split (const crpx_tree_prior *prior, size_t leaves, const char *const *labels,
-                                          const bool *side, crpx_uniform_function uniform, void *state,
-                                          crpx_tree **out);
-/* Natural log probability of one particular unordered root split with first_side tips on one side. */
+crpx_status crpx_tree_prior_sample_given_root_split (const crpx_tree_prior *prior, size_t leaves,
+                                                     const char *const *labels, const bool *side,
+                                                     crpx_uniform_function uniform, void *state, crpx_tree **out);
+/* Natural log probability of a particular labelled split with first_side tips on one side.
+   Exchangeability gives every split of that size the same probability. */
 crpx_status crpx_tree_prior_split_log_probability (const crpx_tree_prior *prior, size_t leaves, size_t first_side,
                                                    double *out);
 /* Density of labelled, non-plane trees with respect to ordered branching ages; child order contributes no factor. Inputs for dated priors
@@ -46,9 +47,18 @@ crpx_status crpx_tree_prior_log_density (const crpx_tree_prior *prior, const crp
    probability, not a density for new branch lengths. */
 crpx_status crpx_tree_resolution_sample (const crpx_tree *constraint, crpx_uniform_function uniform, void *state,
                                          crpx_tree **out);
+crpx_status crpx_tree_resolution_log_probability (const crpx_tree *constraint, const crpx_node_id *constraint_tips,
+                                                  const crpx_tree *candidate, const crpx_node_id *candidate_tips,
+                                                  size_t taxa, double *value);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
+crpx_status crpx_tree_prior_sample_split (const crpx_tree_prior *prior, size_t leaves, const char *const *labels,
+                                          const bool *side, crpx_uniform_function uniform, void *state,
+                                          crpx_tree **out);
 crpx_status crpx_tree_resolution_log_density (const crpx_tree *constraint, const crpx_node_id *constraint_tips,
                                               const crpx_tree *candidate, const crpx_node_id *candidate_tips,
                                               size_t taxa, double *value);
+
 #ifdef __cplusplus
 }
 #endif

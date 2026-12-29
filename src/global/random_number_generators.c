@@ -76,7 +76,7 @@ xoroshiro128_step (uint64_t *state)
 }
 
 uint64_t
-crpx_xoroshiro_pv8_seed128 (void *vstate)
+crpx_rng_xoroshiro128_plus_2018 (void *vstate)
 {
   uint64_t *state = vstate;
   uint64_t result = state[0] + state[1];
@@ -108,7 +108,7 @@ crpx_rng_xoroshiro64_starstar (void *vstate)
 }
 
 uint64_t
-crpx_xoroshiro_pp_seed128 (void *vstate) // 128++
+crpx_rng_xoroshiro128_plusplus (void *vstate) // 128++
 {
   uint64_t *v = (uint64_t *)vstate;
   uint64_t v0 = v[0], v1 = v[1];
@@ -120,7 +120,7 @@ crpx_xoroshiro_pp_seed128 (void *vstate) // 128++
 }
 
 uint64_t
-crpx_xoroshiro_star_seed256 (void *vstate)
+crpx_rng_xoshiro256_starstar (void *vstate)
 {
   uint64_t *v = (uint64_t *)vstate;
   uint64_t t = v[1] << 17;
@@ -171,7 +171,7 @@ crpx_rng_romu_seed128 (void *vstate)
 /* Sebastiano Vigna's public-domain xoroshiro128+ (2016) and xorshift recurrences. https://prng.di.unimi.it/ ; the 2016 xoroshiro variant is
    retained for existing explicit selections. */
 uint64_t
-crpx_xoroshiro_pv6_seed128 (void *vstate)
+crpx_rng_xoroshiro128_plus_2016 (void *vstate)
 {
   uint64_t *state = vstate;
   uint64_t first = state[0], second = state[1], result = first + second;
@@ -252,7 +252,7 @@ crpx_rng_mt19937_seed2504 (void *state) // needs 312 uint64_t for random state a
 }
 
 uint32_t
-crps_rng_widynski_seed192 (void *vstate)
+crpx_rng_widynski_seed192 (void *vstate)
 { // https://github.com/lemire/testingRNG/blob/master/source/widynski.h
   uint64_t *state = (uint64_t *)vstate;
   state[0] *= state[0];
@@ -321,3 +321,24 @@ crpx_rng_mt19937_set_seed2504 (void *state, uint64_t seed)
 
   for (int i = 0; i < 312; i++) r[i] = crpx_rng_splitmix_seed64 (&seed);
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+uint64_t
+crpx_xoroshiro_pv6_seed128 (void *vstate)
+{ return crpx_rng_xoroshiro128_plus_2016 (vstate); }
+
+uint64_t
+crpx_xoroshiro_pv8_seed128 (void *vstate)
+{ return crpx_rng_xoroshiro128_plus_2018 (vstate); }
+
+uint64_t
+crpx_xoroshiro_pp_seed128 (void *vstate)
+{ return crpx_rng_xoroshiro128_plusplus (vstate); }
+
+uint64_t
+crpx_xoroshiro_star_seed256 (void *vstate)
+{ return crpx_rng_xoshiro256_starstar (vstate); }
+
+uint32_t
+crps_rng_widynski_seed192 (void *vstate)
+{ return crpx_rng_widynski_seed192 (vstate); }

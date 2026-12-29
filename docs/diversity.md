@@ -6,7 +6,7 @@ Choose $k$ of $n$ observations. To represent a population, you might want most o
 
 | What should the selection preserve? | Input | Start with |
 | --- | --- | --- |
-| [Separation or small covering radius](#distances) | Distance callback or packed matrix | `crpx_distance_select()` |
+| [Separation or small covering radius](#distances) | Distance callback or packed matrix | `crpx_distance_select_subset()` |
 | [Coverage allowing outliers](#distances) | Complete packed metric | `crpx_robust_kcenter_select()` |
 | [Distinct features or good representatives](#coverage-and-representation) | Bit sets or similarities | `crpx_coverage_select()` or `crpx_facility_select()` |
 | [Extreme points and simplex volume](#extreme-points-and-volume) | Coordinates, Gram matrix or squared distances | `crpx_projection_extreme_counts()` or `crpx_simplex_volume_select()` |
@@ -16,7 +16,7 @@ Use zero-based row IDs. A packed distance matrix stores a single value for each 
 
 ## Distances
 
-For a selection of centres, the covering radius is the greatest distance from any observation to its nearest centre. To control this distance, call `crpx_distance_select()` with a starting row ID and `CRPX_MAXIMIN`. At each step add the point farthest from its nearest selected neighbour. For greater total separation use `CRPX_MAX_SUM`, which adds the point with the largest sum of distances to the selected rows. Both methods make greedy choices and break ties by smaller ID.
+For a selection of centres, the covering radius is the greatest distance from any observation to its nearest centre. To control this distance, call `crpx_distance_select_subset()` with a starting row ID and `CRPX_MAXIMIN`. At each step add the point farthest from its nearest selected neighbour. For greater total separation use `CRPX_MAX_SUM`, which adds the point with the largest sum of distances to the selected rows. Both methods make greedy choices and break ties by smaller ID.
 
 Supply an optional array of $k$ entries of type `crpx_distance_scores` to follow the selection. Entry $i$ describes the first $i+1$ selected rows. It gives their minimum pair distance (zero for one row), sum of distances over unordered pairs and covering radius.
 
@@ -34,9 +34,15 @@ int main (void)
   crpx_status s = crpx_distance_matrix_set (d, 0, 1, 2);
   if (!s) s = crpx_distance_matrix_set (d, 0, 2, 7);
   if (!s) s = crpx_distance_matrix_set (d, 1, 2, 5);
-  if (!s) s = crpx_distance_select (3, 2, 0, CRPX_MAXIMIN, crpx_matrix_distance, d, ids, curve);
+  if (!s) s = crpx_distance_select_subset (3, 2, 0, CRPX_MAXIMIN, crpx_matrix_distance, d, ids, curve);
   /* The middle point is two units from the nearer endpoint. */
   if (!s) assert (ids[1] == 2 && curve[1].radius == 2 && curve[1].sum == 7);
+  /* Score the supplied pair of centres without searching. The middle point
+     is one of these centres, so the far endpoint is now five units away. */
+  const size_t alternative[] = {0, 1};
+  crpx_distance_scores fixed;
+  if (!s) s = crpx_distance_subset_score (3, 2, alternative, 0, crpx_matrix_distance, d, &fixed, NULL);
+  if (!s) assert (fixed.radius == 5 && fixed.sum == 2);
   /* With one centre and one allowed omission, the closer pair fits in radius two. */
   double radius;
   if (!s) s = crpx_robust_kcenter_select (d, 1, 1, ids, &radius, NULL);
@@ -129,7 +135,7 @@ int main (void)
 
 ## Determinants and sampling
 
-Use a determinant to favour long vectors pointing in different directions from a chosen origin. Parallel vectors contribute no additional dimension. For feature rows $X$ define $L=XX^\mathsf{T}$, or supply $L$ directly with `CRPX_KERNEL`. `crpx_subset_logdet()` returns $\log\det L_{S,S}$ for subset $S$. `crpx_logdet_select()` greedily adds the row with the greatest squared residual after projection onto the span of previous rows. Its optional curve gives the natural log of each residual squared and the running log determinant. These quantities can be negative. Moving the origin can change these scores. Simplex volume remains unchanged under translation.
+Use a determinant to favour long vectors pointing in different directions from a chosen origin. Parallel vectors contribute no additional dimension. For feature rows $X$ define $L=XX^\mathsf{T}$, or supply $L$ directly with `CRPX_KERNEL`. `crpx_logdet_score()` returns $\log\det L_{S,S}$ for subset $S$. `crpx_logdet_select()` greedily adds the row with the greatest squared residual after projection onto the span of previous rows. Its optional curve gives the natural log of each residual squared and the running log determinant. These quantities can be negative. Moving the origin can change these scores. Simplex volume remains unchanged under translation.
 
 ```c
 #include <curupixa/diversity.h>

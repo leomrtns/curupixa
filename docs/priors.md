@@ -7,10 +7,10 @@ Use a tree prior to specify probabilities for topologies and, if needed, branchi
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
 | [Topology and time priors](#tree-priors) | [tree_prior.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_prior.h) | `crpx_tree_prior_sample()`, `crpx_tree_prior_log_density()` |
-| [Resolve a constraint tree](#constraint-resolutions) | [tree_prior.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_prior.h) | `crpx_tree_resolution_sample()`, `crpx_tree_resolution_log_density()` |
-| [Draw or score rates](#molecular-clocks) | [molecular_clock.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/molecular_clock.h) | `crpx_clock_sample()`, `crpx_clock_log_density()` |
-| [Convert ages and rates](#dates-rates-and-likelihood) | [clock.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/clock.h) | `crpx_tree_ages()`, `crpx_clock_lengths()` |
-| [Particle weights and resampling](#numerical-smc-primitives) | [particle_weights.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/particle_weights.h) | `crpx_particle_normalise()`, `crpx_particle_temperature()`, `crpx_particle_resample()` |
+| [Resolve a constraint tree](#constraint-resolutions) | [tree_prior.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_prior.h) | `crpx_tree_resolution_sample()`, `crpx_tree_resolution_log_probability()` |
+| [Draw or score rates](#molecular-clocks) | [molecular_clock.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/molecular_clock.h) | `crpx_clock_sample_rates()`, `crpx_clock_evaluate_rate_log_density()` |
+| [Convert ages and rates](#dates-rates-and-likelihood) | [clock.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/clock.h) | `crpx_clock_compute_ages_from_lengths()`, `crpx_clock_compute_lengths_from_ages()` |
+| [Particle weights and resampling](#numerical-smc-primitives) | [particle_weights.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/particle_weights.h) | `crpx_particle_normalise_log_weights()`, `crpx_particle_choose_next_temperature()`, `crpx_particle_resample_indices()` |
 
 ## Tree priors
 
@@ -31,7 +31,7 @@ The density refers to labelled trees with unordered children and to branching ag
 
 ### Conditioning on a specified root split
 
-`crpx_tree_prior_sample_split()` accepts one boolean group assignment per input tip and samples conditional on that root division. Both groups must be nonempty. Under the uniform prior, draw the topology within each group independently and uniformly. Dated coalescent/Yule/birth–death priors retain their branching-time distribution and sample compatible ranked histories directly. At each step before the final merger, the probability of choosing the first side is its remaining within-side merger count divided by the total remaining within-side merger count. This avoids rejection sampling for rare splits.
+`crpx_tree_prior_sample_given_root_split()` accepts one boolean group assignment per input tip and samples conditional on that root division. Both groups must be nonempty. Under the uniform prior, draw the topology within each group independently and uniformly. Dated coalescent/Yule/birth–death priors retain their branching-time distribution and sample compatible ranked histories directly. At each step before the final merger, the probability of choosing the first side is its remaining within-side merger count divided by the total remaining within-side merger count. This avoids rejection sampling for rare splits.
 
 `crpx_tree_prior_split_log_probability()` returns $\log P(S)$ for the specified unordered split $S$. For a tree $T$ containing that root split, subtract this value from the result of `crpx_tree_prior_log_density()` to obtain $\log p(T\mid S)=\log p(T)-\log P(S)$. For an incompatible tree the conditional log density is $-\infty$.
 
@@ -55,15 +55,15 @@ int main (void)
 
 ### Constraint resolutions
 
-`crpx_tree_resolution_sample()` draws a binary refinement of a constraint tree. It keeps each original relationship, assigns zero length to new edges and rejects unary constraints. To evaluate a binary candidate with the same logical rootedness, supply `crpx_tree_resolution_log_density()` with both sets of tip IDs in matching taxon order. An incompatible candidate has log probability minus infinity. See [resolution counts](moves.md#constructing-trees-and-resolving-constraints) for the rooted and unrooted normalisers.
+`crpx_tree_resolution_sample()` draws a binary refinement of a constraint tree. It keeps each original relationship, assigns zero length to new edges and rejects unary constraints. To evaluate a binary candidate with the same logical rootedness, supply `crpx_tree_resolution_log_probability()` with both sets of tip IDs in matching taxon order. An incompatible candidate has log probability minus infinity. See [resolution counts](moves.md#constructing-trees-and-resolving-constraints) for the rooted and unrooted normalisers.
 
 ## Molecular clocks
 
-For a rooted tree, let $a_v$ be the age of node $v$, increasing into the past. A branch from parent $u$ to child $v$ has duration $a_u-a_v$. The clock model gives a distribution for its rate $r_v$ in substitutions per site per unit time. `crpx_clock_sample()` draws rates into a caller-owned array. `crpx_clock_log_density()` evaluates supplied rates conditional on the ages. Both index the branch by its child ID. Use a traversal workspace per worker. A failed draw may consume random numbers and leave a partially filled array.
+For a rooted tree, let $a_v$ be the age of node $v$, increasing into the past. A branch from parent $u$ to child $v$ has duration $a_u-a_v$. The clock model gives a distribution for its rate $r_v$ in substitutions per site per unit time. `crpx_clock_sample_rates()` draws rates into a caller-owned array. `crpx_clock_evaluate_rate_log_density()` evaluates supplied rates conditional on the ages. Both index the branch by its child ID. Supply a separate rate array with one element per node. The root slot must contain `mean_rate`, including when evaluating rates supplied by the caller. A different positive root rate gives log density `-INFINITY`. Zero, negative or non-finite rates give `CRPX_ERROR_INVALID_ARGUMENT`. Use a traversal workspace per worker. A failed draw may consume random numbers and leave a partially filled array.
 
 ### Rate models
 
-Initialise a `crpx_clock_model` with its kind, arithmetic mean rate and relevant dispersion, then call `crpx_clock_sample()` or `crpx_clock_log_density()`. The root array entry equals the supplied mean rate and has no density factor. Callers retain ownership of all arrays and may release them after the call. Give each concurrent evaluation its own workspace and random stream.
+Initialise a `crpx_clock_model` with its kind, arithmetic mean rate and relevant dispersion, then call `crpx_clock_sample_rates()` or `crpx_clock_evaluate_rate_log_density()`. The root array entry equals the supplied mean rate and has no density factor. Callers retain ownership of all arrays and may release them after the call. Give each concurrent evaluation its own workspace and random stream.
 
 | Kind | Definition |
 | --- | --- |
@@ -78,9 +78,9 @@ For variable rates the returned log density is with respect to branch rates, con
 
 ## Dates, rates and likelihood
 
-`crpx_clock_lengths()` accepts node ages increasing into the past, plus either absolute branch rates or a single positive rate. It returns `(parent_age-child_age)*rate` for every incoming edge. Supply the resulting array through `crpx_likelihood_options.edge_values` and keep the time lengths on the tree. The root stem has no substitution length. Arrays use node IDs, and the conversion supports multifurcations, unary nodes and dated tips. Zero durations give zero substitution lengths. Choose rates in the same time unit as the ages.
+`crpx_clock_compute_lengths_from_ages()` accepts node ages increasing into the past, plus either absolute branch rates or a single positive rate. It returns `(parent_age-child_age)*rate` for every incoming edge. Supply the resulting array through `crpx_likelihood_options.edge_values` and keep the time lengths on the tree. The root stem has no substitution length. Arrays use node IDs, and the conversion supports multifurcations, unary nodes and dated tips. Zero durations give zero substitution lengths. Choose rates in the same time unit as the ages.
 
-`crpx_tree_ages()` reconstructs ages from time lengths and supplied leaf ages. Omit leaf ages for contemporary tips at zero. Every path to the tips must imply a consistent age for an internal node, within the supplied tolerance. Supply a traversal workspace once and reuse it. The function resets its borrowed tree identity after each call, allowing the input tree to be freed safely.
+`crpx_clock_compute_ages_from_lengths()` reconstructs ages from time lengths and supplied leaf ages. Omit leaf ages for contemporary tips at zero. Every path to the tips must imply a consistent age for an internal node, within the supplied tolerance. Supply a traversal workspace once and reuse it. The function resets its borrowed tree identity after each call, allowing the input tree to be freed safely.
 
 ```c
 #include <curupixa/phylogenetics.h>
@@ -89,7 +89,7 @@ crpx_status strict_lengths (const crpx_tree *tree, const double *ages, double *l
 {
   /* Ages are in years. The strict rate is 0.002 substitutions per site per year.
      Allocate separate arrays, each with crpx_tree_node_count(tree) entries. */
-  return crpx_clock_lengths (tree, ages, NULL, 0.002, lengths, crpx_tree_node_count (tree));
+  return crpx_clock_compute_lengths_from_ages (tree, ages, NULL, 0.002, lengths, crpx_tree_node_count (tree));
 }
 ```
 
@@ -97,17 +97,17 @@ A branch lasting three years gives 0.006 expected substitutions per site. For va
 
 ## Numerical SMC primitives
 
-In sequential Monte Carlo (SMC), each particle represents one candidate state, for example a tree with model parameters. An importance weight measures its contribution to the current approximation. `crpx_particle_normalise()` converts log weights to probabilities $w_i$ and returns the logarithm of the sum of the original weights and the effective sample size (ESS), $1/\sum_i w_i^2$. With $N$ equally weighted particles this is $N$. Pass `-INFINITY` for a particle with zero weight. If every entry is `-INFINITY` the sum of the weights is zero and the call returns `CRPX_ERROR_NOT_FOUND`. A log weight of zero represents a weight of one.
+In sequential Monte Carlo (SMC), each particle represents one candidate state, for example a tree with model parameters. An importance weight measures its contribution to the current approximation. `crpx_particle_normalise_log_weights()` converts log weights to probabilities $w_i$ and returns the logarithm of the sum of the original weights and the effective sample size (ESS), $1/\sum_i w_i^2$. With $N$ equally weighted particles this is $N$. Pass `-INFINITY` for a particle with zero weight. If every entry is `-INFINITY` the sum of the weights is zero and the call returns `CRPX_ERROR_NOT_FOUND`. A log weight of zero represents a weight of one.
 
-When introducing the likelihood gradually, raise it to a power $\beta$ increasing to one. Given normalised weights and finite log likelihoods $\ell_i$, `crpx_particle_temperature()` uses bisection to choose the largest next power $\beta+\delta\le1$ whose conditional ESS is at least `fraction` times $N$. Supply a fraction strictly between zero and one. The criterion measures the effect of the next increment with the current weights held fixed.
+When introducing the likelihood gradually, raise it to a power $\beta$ increasing to one. Given normalised weights and finite log likelihoods $\ell_i$, `crpx_particle_choose_next_temperature()` uses bisection to choose the largest next power $\beta+\delta\le1$ whose conditional ESS is at least `fraction` times $N$. Supply a fraction strictly between zero and one. The criterion measures the effect of the next increment with the current weights held fixed.
 
 $$
 \mathrm{CESS}(\delta)=N\frac{(\sum_i w_i e^{\delta\ell_i})^2}{\sum_i w_i e^{2\delta\ell_i}}.
 $$
 
-Choose the resampling threshold separately in the calling program.
+If 64 bisection steps yield no positive increment satisfying the bound, the call returns `CRPX_ERROR_CONVERGENCE`. Choose the resampling threshold separately in the calling program.
 
-`crpx_particle_resample()` returns ancestor indices for the previous population. Systematic resampling uses one uniform draw for the whole population. Stratified resampling uses a separate draw for each offspring. Use these indices to copy states into a separate particle array. Supply the output buffers and a checked `crpx_uniform_function` callback.
+`crpx_particle_resample_indices()` returns ancestor indices for the previous population. Systematic resampling uses one uniform draw for the whole population. Stratified resampling uses a separate draw for each offspring. Use these indices to copy states into a separate particle array. Supply the output buffers and a checked `crpx_uniform_function` callback.
 
 The [phyloSMC program](https://github.com/leomrtns/phyloSMC) combines these operations for annealed and online inference. [Tip insertion](moves.md#constructing-trees-and-resolving-constraints) describes the additional proposal terms.
 

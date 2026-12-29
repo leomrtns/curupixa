@@ -9,10 +9,10 @@
 #include <string.h>
 
 crpx_status
-crpx_assignment_solve (const double *costs, size_t rows, size_t columns, size_t *assignment, double *total)
+crpx_assignment_solve_hungarian (const double *costs, size_t rows, size_t columns, size_t *assignment, double *total)
 {
   size_t *matched = NULL, *previous = NULL;
-  long double *u = NULL, *v = NULL, *minimum = NULL;
+  long double *row_potential = NULL, *column_potential = NULL, *slack = NULL;
   bool *used = NULL;
   crpx_status status = CRPX_OK;
   if (!total || rows > columns || (!costs && rows && columns) || (!assignment && rows))
@@ -23,34 +23,41 @@ crpx_assignment_solve (const double *costs, size_t rows, size_t columns, size_t 
     return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   for (size_t i = 0; i < rows * columns; ++i)
     if (!isfinite (costs[i]) || costs[i] < 0) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  u = calloc (rows + 1, sizeof (*u));
-  v = calloc (columns + 1, sizeof (*v));
-  minimum = malloc ((columns + 1) * sizeof (*minimum));
+  row_potential = calloc (rows + 1, sizeof (*row_potential));
+  column_potential = calloc (columns + 1, sizeof (*column_potential));
+  slack = malloc ((columns + 1) * sizeof (*slack));
   used = malloc ((columns + 1) * sizeof (*used));
   matched = calloc (columns + 1, sizeof (*matched));
   previous = malloc ((columns + 1) * sizeof (*previous));
-  if (!u || !v || !minimum || !used || !matched || !previous) { status = CRPX_ERROR_ALLOCATION; goto done; }
+  if (!row_potential || !column_potential || !slack || !used || !matched || !previous) {
+    status = CRPX_ERROR_ALLOCATION;
+    goto done;
+  }
+  /* Hungarian assignment uses one-based indices internally. Column zero starts
+     the alternating path from the row that still needs a match. */
   for (size_t row = 1; row <= rows; ++row) {
     matched[0] = row;
     size_t column = 0;
-    for (size_t j = 0; j <= columns; ++j) { minimum[j] = INFINITY; used[j] = false; }
+    for (size_t j = 0; j <= columns; ++j) { slack[j] = INFINITY; used[j] = false; }
     do {
       used[column] = true;
-      size_t active_row = matched[column], next = 0;
+      size_t active_row = matched[column], next_column = 0;
       long double delta = INFINITY;
       for (size_t j = 1; j <= columns; ++j) if (!used[j]) {
-        long double reduced = (long double)costs[(active_row - 1) * columns + j - 1] - u[active_row] - v[j];
-        if (reduced < minimum[j]) { minimum[j] = reduced; previous[j] = column; }
-        if (minimum[j] < delta) { delta = minimum[j]; next = j; }
+        long double reduced = (long double)costs[(active_row - 1) * columns + j - 1]
+                              - row_potential[active_row] - column_potential[j];
+        if (reduced < slack[j]) { slack[j] = reduced; previous[j] = column; }
+        if (slack[j] < delta) { delta = slack[j]; next_column = j; }
       }
-      if (!next || !isfinite (delta)) { status = CRPX_ERROR_OVERFLOW; goto done; }
+      if (!next_column || !isfinite (delta)) { status = CRPX_ERROR_OVERFLOW; goto done; }
+      /* The minimum slack makes one more column reachable at zero reduced cost. */
       for (size_t j = 0; j <= columns; ++j) {
         if (used[j]) {
-          u[matched[j]] += delta;
-          v[j] -= delta;
-        } else minimum[j] -= delta;
+          row_potential[matched[j]] += delta;
+          column_potential[j] -= delta;
+        } else slack[j] -= delta;
       }
-      column = next;
+      column = next_column;
     } while (matched[column]);
     do {
       size_t last = previous[column];
@@ -64,9 +71,9 @@ crpx_assignment_solve (const double *costs, size_t rows, size_t columns, size_t 
   for (size_t j = 1; j <= columns; ++j) if (matched[j]) assignment[matched[j] - 1] = j - 1;
   *total = (double)sum;
 done:
-  free (u);
-  free (v);
-  free (minimum);
+  free (row_potential);
+  free (column_potential);
+  free (slack);
   free (used);
   free (matched);
   free (previous);
@@ -251,3 +258,8 @@ crpx_longest_ordered_intervals (const size_t *lower, const size_t *upper, size_t
   if (n && !upper) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   return longest_chain (lower, upper, n, indices, length, tails, previous);
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_assignment_solve (const double *costs, size_t rows, size_t columns, size_t *row_to_column, double *total)
+{ return crpx_assignment_solve_hungarian (costs, rows, columns, row_to_column, total); }

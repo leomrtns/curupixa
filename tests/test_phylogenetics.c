@@ -15,7 +15,7 @@ static crpx_node_id
 find_leaf (const crpx_tree *tree, const char *name)
 {
   for (size_t i = 0; i < crpx_tree_node_count (tree); ++i) {
-    const char *label = crpx_tree_label (tree, (crpx_node_id)i);
+    const char *label = crpx_tree_get_label (tree, (crpx_node_id)i);
     if (label && !strcmp (label, name) && crpx_tree_first_child (tree, (crpx_node_id)i) == CRPX_NODE_NONE)
       return (crpx_node_id)i;
   }
@@ -29,15 +29,15 @@ test_parsimony (void)
   crpx_parsimony_workspace *w;
   crpx_alignment *a;
   uint64_t score;
-  OK (crpx_tree_from_newick ("((A,B),(C,D));", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("((A,B),(C,D));", &tree, NULL));
   OK (crpx_parsimony_workspace_new (&w));
-  OK (crpx_alignment_from_text (">A\nAAAN\n>B\nAAGN\n>C\nCCAN\n>D\nCCGN\n", true, &a));
-  OK (crpx_parsimony_score_alignment (tree, a, w, &score));
+  OK (crpx_alignment_new_from_text (">A\nAAAN\n>B\nAAGN\n>C\nCCAN\n>D\nCCGN\n", true, &a));
+  OK (crpx_parsimony_score_dna_alignment (tree, a, w, &score));
   assert (score == 4);
   /* Reuse the analysis workspace after releasing its previous tree. */
   crpx_tree_free (tree);
-  OK (crpx_tree_from_newick ("(A,B,C,D);", &tree, NULL));
-  OK (crpx_parsimony_score_alignment (tree, a, w, &score));
+  OK (crpx_tree_new_from_newick ("(A,B,C,D);", &tree, NULL));
+  OK (crpx_parsimony_score_dna_alignment (tree, a, w, &score));
   assert (score == 6);
   crpx_node_id tips[] = {find_leaf (tree, "A"), find_leaf (tree, "B"), find_leaf (tree, "C"), find_leaf (tree, "D")};
   uint64_t masks[] = {1, 2, 3, 3}, per;
@@ -65,15 +65,15 @@ reconcile_case (const char *newick, uint64_t duplications, uint64_t losses, uint
 {
   crpx_tree *gene, *species;
   crpx_dli_details *r;
-  OK (crpx_tree_from_newick (newick, &gene, NULL));
+  OK (crpx_tree_new_from_newick (newick, &gene, NULL));
   OK (crpx_tree_set_rooted (gene, true));
-  OK (crpx_tree_from_newick ("((A,B),C);", &species, NULL));
+  OK (crpx_tree_new_from_newick ("((A,B),C);", &species, NULL));
   OK (crpx_tree_set_rooted (species, true));
   size_t nodes = crpx_tree_node_count (gene);
   crpx_node_id *mapping = malloc (nodes * sizeof (*mapping));
   assert (mapping);
   for (size_t i = 0; i < nodes; ++i) {
-    const char *label = crpx_tree_label (gene, (crpx_node_id)i);
+    const char *label = crpx_tree_get_label (gene, (crpx_node_id)i);
     char species_name[2] = {label && *label ? *label : '?', 0};
     mapping[i] = find_leaf (species, species_name);
   }

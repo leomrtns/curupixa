@@ -14,9 +14,9 @@ main (void)
   crpx_spr_workspace *workspace = NULL;
   crpx_dli_workspace *reconciliation = NULL;
   crpx_node_id *map = NULL;
-  crpx_status status = crpx_tree_from_newick ("[&U] (((A|1,A|2),C|1),(B|1,D|1));", &gene, NULL);
+  crpx_status status = crpx_tree_new_from_newick ("[&U] (((A|1,A|2),C|1),(B|1,D|1));", &gene, NULL);
   if (status != CRPX_OK) goto done;
-  status = crpx_tree_from_newick ("[&R] ((A,B),(C,D));", &species, NULL);
+  status = crpx_tree_new_from_newick ("[&R] ((A,B),(C,D));", &species, NULL);
   if (status != CRPX_OK) goto done;
   {
     size_t nodes = crpx_tree_node_count (gene);

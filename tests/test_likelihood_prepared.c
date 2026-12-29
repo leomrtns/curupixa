@@ -82,12 +82,12 @@ main (void)
   crpx_substitution_model *model, *other;
   crpx_likelihood_binding *binding, *second;
   crpx_likelihood_workspace *w;
-  OK (crpx_tree_from_newick ("(A:0.2,B:0.3);", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("(A:0.2,B:0.3);", &tree, NULL));
   OK (crpx_tree_set_rooted (tree, true));
-  OK (crpx_character_data_from_binary (names, 2, 1, observations, NULL, false, &data));
-  OK (crpx_substitution_model_poisson (2, &model));
+  OK (crpx_character_data_new_from_binary (names, 2, 1, observations, NULL, false, &data));
+  OK (crpx_substitution_model_new_poisson (2, &model));
   double frequencies[] = {.3, .7};
-  OK (crpx_substitution_model_f81 (2, frequencies, &other));
+  OK (crpx_substitution_model_new_f81 (2, frequencies, &other));
   OK (crpx_likelihood_workspace_new (&w));
   size_t empty = crpx_likelihood_workspace_storage_size (w);
   OK (crpx_likelihood_binding_new (tree, data, &binding));

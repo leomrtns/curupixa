@@ -29,7 +29,7 @@ void crpx_partition_free (crpx_partition *result);
 /* Lloyd iterations on n by dimensions row-major finite observations, k<=n. Supply distinct initial row
    indices or NULL for k-means++ with a private rng. Empty clusters take the largest residual
    from a non-singleton cluster. O(iterations*n*k*dimensions) time. */
-crpx_status crpx_kmeans_run (const double *x, size_t n, size_t dimensions, size_t k, const size_t *initial,
+crpx_status crpx_kmeans_fit (const double *x, size_t n, size_t dimensions, size_t k, const size_t *initial,
                              crpx_rng_stream *rng, size_t max_iterations, crpx_partition **out);
 /* Split largest eligible group first. Stop when k_limit groups are reached or every group is
    at/below max_size, at depth_limit, or fails min_gain (absolute SSE reduction). Each child needs
@@ -45,15 +45,15 @@ crpx_status crpx_kmeans_bisect (const double *x, size_t n, size_t dimensions, co
    If offsets[n+1] and indices are supplied, each sorted distinct row lists permitted exemplar IDs
    including self and at least one other. Restricted search needs two doubles per allowed pair.
    No exemplars or uncovered rows at limit return CONVERGENCE. */
-crpx_status crpx_affinity_propagation (const struct crpx_distance_matrix_struct *matrix, const double *preference,
-                                       const size_t *offsets, const size_t *indices, double damping, size_t stable,
-                                       size_t max_iterations, crpx_partition **out);
+crpx_status crpx_affinity_propagation_fit (const struct crpx_distance_matrix_struct *matrix, const double *preference,
+                                           const size_t *offsets, const size_t *indices, double damping, size_t stable,
+                                           size_t max_iterations, crpx_partition **out);
 
 /*! Independent k-means++ starts on the same rows. Use seed and stream IDs first_id through
    first_id+count-1, independent of scheduling. Supply count output slots. Free each successful
    partition with crpx_partition_free, even on partial failure. Failed items leave NULL.
    Top-level argument errors before dispatch leave the output array untouched. */
-crpx_status crpx_kmeans_run_batch (const double *x, size_t n, size_t dimensions, size_t k, size_t max_iterations,
+crpx_status crpx_kmeans_fit_batch (const double *x, size_t n, size_t dimensions, size_t k, size_t max_iterations,
                                    uint64_t seed, uint64_t first_id, size_t count, crpx_partition **results,
                                    const crpx_execution_options *options, crpx_status *statuses);
 
@@ -132,6 +132,16 @@ typedef struct {
    O(k*dimensions) scratch. All scoring routines borrow inputs. Discard output on error. */
 crpx_status crpx_partition_centroid_scores (const double *x, size_t n, size_t dimensions,
                                             const size_t *labels, size_t k, crpx_centroid_scores *out);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
+crpx_status crpx_kmeans_run (const double *x, size_t n, size_t dimensions, size_t k, const size_t *initial,
+                             crpx_rng_stream *rng, size_t max_iterations, crpx_partition **out);
+crpx_status crpx_kmeans_run_batch (const double *x, size_t n, size_t dimensions, size_t k, size_t max_iterations,
+                                   uint64_t seed, uint64_t first_id, size_t count, crpx_partition **results,
+                                   const crpx_execution_options *options, crpx_status *statuses);
+crpx_status crpx_affinity_propagation (const struct crpx_distance_matrix_struct *matrix, const double *preference,
+                                       const size_t *offsets, const size_t *indices, double damping, size_t stable,
+                                       size_t max_iterations, crpx_partition **out);
 
 #ifdef __cplusplus
 }

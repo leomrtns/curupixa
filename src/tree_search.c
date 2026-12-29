@@ -5,7 +5,7 @@
 #include <math.h>
 
 static crpx_status
-evaluate (const crpx_tree *tree, crpx_tree_objective objective, void *state, double *score, size_t *evaluations)
+score_topology (const crpx_tree *tree, crpx_tree_objective objective, void *state, double *score, size_t *evaluations)
 {
   crpx_status status;
   if (*evaluations == SIZE_MAX) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
@@ -47,7 +47,7 @@ search_nni (const crpx_tree *start, crpx_tree_objective objective, void *state, 
   }
   status = crpx_tree_validate_policy (search.tree, CRPX_TREE_REQUIRE_BINARY);
   if (status != CRPX_OK) goto failed;
-  status = evaluate (search.tree, objective, state, &search.score, &search.evaluations);
+  status = score_topology (search.tree, objective, state, &search.score, &search.evaluations);
   if (status != CRPX_OK) goto failed;
   while (!max_moves || search.moves < max_moves) {
     double best_score = search.score;
@@ -63,7 +63,7 @@ search_nni (const crpx_tree *start, crpx_tree_objective objective, void *state, 
         double score;
         status = crpx_tree_swap_subtrees (search.tree, children[side], sibling);
         if (status != CRPX_OK) goto failed;
-        status = evaluate (search.tree, objective, state, &score, &search.evaluations);
+        status = score_topology (search.tree, objective, state, &score, &search.evaluations);
         if (status != CRPX_OK) goto failed;
         status = crpx_tree_swap_subtrees (search.tree, children[side], sibling);
         if (status != CRPX_OK) goto failed;
@@ -76,19 +76,19 @@ search_nni (const crpx_tree *start, crpx_tree_objective objective, void *state, 
       crpx_node_id left = crpx_tree_first_child (search.tree, crpx_tree_root (search.tree));
       crpx_node_id right = crpx_tree_next_sibling (search.tree, left);
       if (left != CRPX_NODE_NONE && right != CRPX_NODE_NONE) {
-        crpx_node_id a = crpx_tree_first_child (search.tree, left);
-        crpx_node_id b = crpx_tree_first_child (search.tree, right);
-        if (a != CRPX_NODE_NONE && b != CRPX_NODE_NONE) {
-          crpx_node_id alternatives[] = {b, crpx_tree_next_sibling (search.tree, b)};
+        crpx_node_id left_child = crpx_tree_first_child (search.tree, left);
+        crpx_node_id right_child = crpx_tree_first_child (search.tree, right);
+        if (left_child != CRPX_NODE_NONE && right_child != CRPX_NODE_NONE) {
+          crpx_node_id alternatives[] = {right_child, crpx_tree_next_sibling (search.tree, right_child)};
           for (size_t side = 0; side < 2; side++) {
             double score;
-            status = crpx_tree_swap_subtrees (search.tree, a, alternatives[side]);
+            status = crpx_tree_swap_subtrees (search.tree, left_child, alternatives[side]);
             if (status != CRPX_OK) goto failed;
-            status = evaluate (search.tree, objective, state, &score, &search.evaluations);
+            status = score_topology (search.tree, objective, state, &score, &search.evaluations);
             if (status != CRPX_OK) goto failed;
-            status = crpx_tree_swap_subtrees (search.tree, a, alternatives[side]);
+            status = crpx_tree_swap_subtrees (search.tree, left_child, alternatives[side]);
             if (status != CRPX_OK) goto failed;
-            if (score < best_score) { best_score = score; best_child = a; best_sibling = alternatives[side]; }
+            if (score < best_score) { best_score = score; best_child = left_child; best_sibling = alternatives[side]; }
           }
         }
       }
@@ -99,8 +99,8 @@ search_nni (const crpx_tree *start, crpx_tree_objective objective, void *state, 
     search.score = best_score;
     search.moves++;
   }
-  /* Leave callback-owned numerical caches consistent with the returned tree, rather than the last rejected neighbour. */
-  status = evaluate (search.tree, objective, state, &search.score, &search.evaluations);
+  /* The last candidate may have been rejected. Refresh the caller’s cache for the returned topology. */
+  status = score_topology (search.tree, objective, state, &search.score, &search.evaluations);
   if (status != CRPX_OK) goto failed;
   *result = search;
   return CRPX_OK;

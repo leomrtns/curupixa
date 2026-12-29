@@ -13,7 +13,7 @@ Use a probability function to evaluate a specified distribution, for example the
 
 Initialise a stream once per independent sequence. A stable job ID gives repeatable draws regardless of worker scheduling. A seed of zero is deterministic here. See [context seeds and jumps](generators.md#generators-and-hashes) for the other seed convention and disjoint blocks.
 
-For repeated draws from a finite list of categories, prepare a Walker alias table. The table stores a probability threshold and an alternative category for each position. After choosing a position uniformly, a second draw determines whether to keep that category or use its alternative. Preparation takes linear time in the number of categories. Each subsequent draw takes constant expected time.
+For repeated draws from a finite list of categories, prepare a Walker alias table. The table stores a probability threshold and an alternative category for each position. Use `crpx_discrete_sampler_size()` to allocate one counter per category, including categories with zero weight. After choosing a position uniformly, a second draw determines whether to keep that category or use its alternative. Preparation takes linear time in the number of categories. Each subsequent draw takes constant expected time.
 
 ```c
 #include <curupixa/core.h>
@@ -27,6 +27,9 @@ int main (void)
   crpx_status s = crpx_discrete_sampler_new (weights, 3, &table);
   crpx_rng_stream rng;
   crpx_rng_stream_init (&rng, 123, 0);
+  /* Look up the normalised probability without advancing the stream. */
+  double probability;
+  if (!s) s = crpx_discrete_sampler_get_probability (table, 2, &probability);
   size_t hits = 0;
   for (size_t i = 0; !s && i < 1000; ++i) {
     size_t index;
@@ -34,12 +37,12 @@ int main (void)
     if (!s && index == 2) ++hits;  /* Count the third category. */
   }
   crpx_discrete_sampler_free (table);
-  if (!s) printf ("Third category in %zu of 1000 draws\n", hits);
+  if (!s) printf ("Third category in %zu of 1000 draws, expected %.1f\n", hits, 1000 * probability);
   return s != CRPX_OK;
 }
 ```
 
-Expect roughly 600 occurrences of index 2 per thousand draws. To retrieve its probability before freeing the table, call `crpx_discrete_sampler_pdf()`. To draw directly from a normal, lognormal, gamma or Poisson distribution, call `crpx_rng_norm()`, `crpx_rng_lnorm()`, `crpx_rng_gamma()` or `crpx_rng_pois()` respectively.
+The third category has probability $6/(1+3+6)=0.6$, so the expected count in 1,000 draws is 600. Each draw returns a zero-based category index. To draw directly from a normal, lognormal, gamma or Poisson distribution, call `crpx_rng_norm()`, `crpx_rng_lnorm()`, `crpx_rng_gamma()` or `crpx_rng_pois()` respectively.
 
 For repeated draws, use `crpx_rng_stream_fill()` for raw 64-bit words, `crpx_rng_stream_fill_double()` for uniforms in $[0,1)$ and `crpx_rng_stream_fill_range()` for integers below a positive bound. They produce exactly the sequence and final state of repeated `crpx_rng_stream_next()`, `crpx_rng_stream_double()` and `crpx_rng_stream_range()` calls. Supply a separate output buffer of the requested length. Each call takes linear expected time and constant scratch. Argument errors leave the stream and outputs unchanged.
 
@@ -92,7 +95,11 @@ The final Boolean argument selects natural logarithms. For example, `crpx_pnorm_
 | `exp`, `exp_dt` | Positive rate $\lambda$. For `exp_dt` supply an integer maximum $m\ge0$ for probability proportional to $e^{-\lambda d}$ on $d=0,\ldots,m$ |
 | `weibull`, `logis` | Shape and scale, or location and scale |
 
-Use `crpx_lgammafn(x, &sign)` for the natural logarithm of the absolute value of the gamma function. Pass `NULL` for the second argument when the sign is irrelevant. On both Microsoft Visual C++ and Unix toolchains Curupixá uses standard `tgamma` on `[1/2,32]`, recurrence for smaller positive arguments, and the Stirling expansion through inverse power 11 for larger arguments. Reflection handles negative non-integers, with the sine argument reduced before evaluation and a logarithmic near-pole form for subnormal distances. Computing the sign locally avoids dependencies on `lgamma_r` and process-wide `signgam`. Curupixá implements the expansion from [DLMF 5.11.1](https://dlmf.nist.gov/5.11.E1) using Bernoulli-number ratios. Poles and non-finite values follow the documented `crpx_lgammafn` contract.
+For small $x$, use `crpx_log1p(x)` for $\log(1+x)$ and `crpx_expm1(x)` for $e^x-1$ to retain precision near zero. When the linear term cancels, `crpx_log1pmx(x)` computes $\log(1+x)-x$ directly using a series for $|x|\le 1/8$.
+
+Use `crpx_gammafn(x)` for $\Gamma(x)$ itself. For large positive arguments the result can overflow even when the logarithm is finite. Use `crpx_lgammafn(x, &sign)` for the natural logarithm of the absolute value of the gamma function. Pass `NULL` for the second argument when the sign is irrelevant.
+
+For `crpx_lgammafn()` on both Microsoft Visual C++ and Unix toolchains Curupixá uses standard `tgamma` on `[1/2,32]`, recurrence for smaller positive arguments, and the Stirling expansion through inverse power 11 for larger arguments. Reflection handles negative non-integers, with the sine argument reduced before evaluation and a logarithmic near-pole form for subnormal distances. Computing the sign locally avoids dependencies on `lgamma_r` and process-wide `signgam`. Curupixá implements the expansion from [DLMF 5.11.1](https://dlmf.nist.gov/5.11.E1) using Bernoulli-number ratios. Poles and non-finite values follow the documented `crpx_lgammafn` contract.
 
 ### Source provenance
 

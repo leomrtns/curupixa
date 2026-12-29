@@ -16,7 +16,7 @@ For empirical and conditional topology proposals see [tree distributions and sam
 
 A nearest-neighbour interchange (NNI) swaps two subtrees on opposite ends of an internal edge. For a rooted tree, exchange one child of an internal node with that node's sibling. `crpx_tree_search_nni()` selects rooted or unrooted moves according to the tree's logical rootedness. Supply a binary tree. The function clones the input once and preserves the tip identifiers so that existing maps to observations remain valid.
 
-Each round evaluates a number of neighbours linear in the number of nodes. The search takes the move with the largest strict decrease in your objective. For a quantity to maximise, such as a log likelihood or a sum of quartet agreement scores, return its negative. Keep the objective deterministic for fixed inputs. Successive trials reuse one tree object. The pointer stays the same while the topology changes, so refresh cached quantities that depend on it. The last evaluation uses the returned tree.
+Each round evaluates a number of neighbours linear in the number of nodes. The search takes the move with the largest strict decrease in your objective. For a quantity to maximise, such as a log likelihood or a sum of quartet agreement scores, return its negative. Keep the objective deterministic for fixed inputs. Successive trials reuse one tree object. The pointer stays the same while the topology changes, so refresh cached quantities that depend on it. The last evaluation refreshes any cached values for the returned tree. The count in `result.evaluations` includes this call, the initial score and every trial, including rejected neighbours. The count in `result.moves` includes only accepted interchanges.
 
 For example, minimise the Robinson–Foulds distance to a known reference tree. The initial quartet differs from the reference in one split. One exchange should reduce the distance from two to zero.
 
@@ -37,8 +37,8 @@ int main (void)
 {
   crpx_tree *start = NULL, *reference = NULL;
   crpx_tree_search_result result = {0};
-  crpx_status s = crpx_tree_from_newick ("[&U] ((A,B),(C,D));", &start, NULL);
-  if (!s) s = crpx_tree_from_newick ("[&U] ((A,C),(B,D));", &reference, NULL);
+  crpx_status s = crpx_tree_new_from_newick ("[&U] ((A,B),(C,D));", &start, NULL);
+  if (!s) s = crpx_tree_new_from_newick ("[&U] ((A,C),(B,D));", &reference, NULL);
   /* A limit of zero allows the search to continue to a local optimum. */
   if (!s) s = crpx_tree_search_nni (start, distance, reference, 0, &result);
   if (!s) printf ("Moves %zu, final distance %.0f\n", result.moves, result.score);
@@ -49,7 +49,7 @@ int main (void)
 }
 ```
 
-Use `crpx_tree_search_unrooted_nni()` to request unrooted search explicitly. This is useful for objectives such as quartet agreement that ignore root position. When a binary storage root divides an internal edge, unrooted search also tries the two exchanges across that edge. Ordinary rooted moves adjacent to the storage root can simply relocate it. For a storage root with three children the search inserts a temporary binary root in its copy. Explicitly rooted input gives a warning and the returned copy is unrooted.
+Use `crpx_tree_search_unrooted_nni()` to request unrooted search explicitly. This is useful for objectives such as quartet agreement that ignore root position. When a binary storage root divides an internal edge, unrooted search also tries the two exchanges across that edge. Ordinary rooted moves adjacent to the storage root can simply relocate it. For a storage root with three children the search inserts a degree-two root halfway along its first child edge. That root remains in the returned copy for traversal. Explicitly rooted input gives a warning and the returned copy is unrooted.
 
 Swaps keep lengths attached to node IDs. If the objective requires fitted lengths, fit them on a separate copy in the scoring callback.
 

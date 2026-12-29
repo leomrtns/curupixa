@@ -101,7 +101,7 @@ gaussian (void)
     near_value (r->scales[0] * r->scales[0] * r->variance, var, 1e-5);
     near_value (r->random_effects[0], -3 * var / (1 + var), 1e-6);
     crpx_mixed_result *check;
-    OK (crpx_mixed_evaluate (p, &d, &o, NULL, r->scales, &check));
+    OK (crpx_mixed_score_at_scales (p, &d, &o, NULL, r->scales, &check));
     near_value (check->log_likelihood, r->log_likelihood, 1e-12);
     crpx_mixed_result_free (check);
     crpx_mixed_result_free (r);
@@ -145,8 +145,8 @@ crossed (void)
     o.reml = reml != 0;
     crpx_regression_result *gls;
     crpx_mixed_result *r;
-    OK (crpx_mixed_evaluate (plan, &d, &o, NULL, s, &r));
-    OK (crpx_gaussian_regression (dense, x, 2, adjusted, o.reml, work, &gls));
+    OK (crpx_mixed_score_at_scales (plan, &d, &o, NULL, s, &r));
+    OK (crpx_gaussian_regression_fit (dense, x, 2, adjusted, o.reml, work, &gls));
     near_value (r->log_likelihood, gls->log_likelihood, 1e-10);
     for (size_t k = 0; k < 2; k++) near_value (r->coefficients[k], gls->coefficients[k], 1e-10);
     for (size_t i = 0; i < 6; i++)
@@ -159,7 +159,7 @@ crossed (void)
   crpx_mixed_options_init (&o, CRPX_GLM_POISSON);
   crpx_mixed_result *r;
   double beta[] = {.3, .4};
-  OK (crpx_mixed_evaluate (plan, &d, &o, beta, s, &r));
+  OK (crpx_mixed_score_at_scales (plan, &d, &o, beta, s, &r));
   /* Conditional mode equation for the independent factor. */
   for (size_t j = 0; j < 3; j++) {
     double score = 0;
@@ -169,7 +169,7 @@ crossed (void)
   }
   crpx_mixed_result_free (r);
   o.quadrature = 7;
-  assert (crpx_mixed_evaluate (plan, &d, &o, beta, s, &r) == CRPX_ERROR_UNSUPPORTED && !r);
+  assert (crpx_mixed_score_at_scales (plan, &d, &o, beta, s, &r) == CRPX_ERROR_UNSUPPORTED && !r);
   crpx_mixed_plan_free (plan);
 }
 
@@ -188,7 +188,7 @@ integration (void)
   double beta[] = {.2, -.3}, s = .7;
   for (size_t q = 1; q <= 31; q = q == 1 ? 7 : 2 * q + 1) {
     o.quadrature = q;
-    OK (crpx_mixed_evaluate (p, &d, &o, beta, &s, &r));
+    OK (crpx_mixed_score_at_scales (p, &d, &o, beta, &s, &r));
     /* Independent 150-node unshifted standard-normal integration. */
     if (q == 31) near_value (r->log_likelihood, -19.246305170192766, 1e-9);
     crpx_mixed_result_free (r);
@@ -201,11 +201,11 @@ integration (void)
   s = .5;
   o.shape = 2.5;
   o.family = CRPX_GLM_NEGATIVE_BINOMIAL;
-  OK (crpx_mixed_evaluate (p, &d, &o, beta, &s, &r));
+  OK (crpx_mixed_score_at_scales (p, &d, &o, beta, &s, &r));
   near_value (r->log_likelihood, -17.690968523671515, 1e-9);
   crpx_mixed_result_free (r);
   o.family = CRPX_GLM_GAMMA;
-  OK (crpx_mixed_evaluate (p, &d, &o, beta, &s, &r));
+  OK (crpx_mixed_score_at_scales (p, &d, &o, beta, &s, &r));
   near_value (r->log_likelihood, -17.362648864166367, 1e-9);
   crpx_mixed_result_free (r);
   s = 0;
@@ -217,7 +217,7 @@ integration (void)
     o.family = (crpx_glm_family)f;
     o.shape = 2;
     OK (crpx_glm_log_likelihood (&d, o.family, o.shape, beta, 0, &ll));
-    OK (crpx_mixed_evaluate (p, &d, &o, beta, &s, &r));
+    OK (crpx_mixed_score_at_scales (p, &d, &o, beta, &s, &r));
     near_value (r->log_likelihood, ll, 1e-10);
     crpx_mixed_result_free (r);
   }
@@ -270,8 +270,8 @@ process (void)
   crpx_mixed_options o;
   crpx_mixed_options_init (&o, CRPX_GLM_POISSON);
   crpx_mixed_result *r, *s;
-  OK (crpx_mixed_evaluate (forest, &d, &o, &beta, &sd, &r));
-  OK (crpx_mixed_evaluate (dense, &d, &o, &beta, &sd, &s));
+  OK (crpx_mixed_score_at_scales (forest, &d, &o, &beta, &sd, &r));
+  OK (crpx_mixed_score_at_scales (dense, &d, &o, &beta, &sd, &s));
   near_value (r->log_likelihood, s->log_likelihood, 1e-9);
   for (size_t i = 0; i < 6; i++) near_value (r->latent[i], s->latent[i], 1e-9);
   crpx_mixed_result_free (r);

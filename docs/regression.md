@@ -8,7 +8,7 @@ Use a generalised linear model (GLM) to relate a measurement, probability or cou
 | --- | --- |
 | How do I fit logistic regression, handle separation or predict a new response? | [Fixed effects](#fixed-effects) · `crpx_glm_fit()` |
 | How do I estimate variation between groups or fit random slopes? | [Random effects](#random-effects) · `crpx_mixed_plan_new()` and `crpx_mixed_fit()` |
-| How do I compare integration methods or score parameters repeatedly? | [Marginal likelihood](#marginal-likelihood) · `crpx_mixed_evaluate()` |
+| How do I compare integration methods or score parameters repeatedly? | [Marginal likelihood](#marginal-likelihood) · `crpx_mixed_score_at_scales()` |
 | How does the calculation exploit groups and trees? | [Elimination and numerical checks](#elimination-and-numerical-checks) |
 
 For a known covariance between Gaussian observations see [covariance and regression](numerics.md#covariance-and-regression). For observations on related species see [phylogenetic mixed models](traits.md#phylogenetic-mixed-models).
@@ -132,11 +132,13 @@ For subjects nested in clinics, give each clinic a level in one term and each di
 
 ## Marginal likelihood
 
-The marginal likelihood averages the conditional likelihood over the distribution of the random effects. Use `crpx_mixed_evaluate()` to compare proposed parameters or run an external optimiser. Use `crpx_mixed_fit()` to maximise the same criterion. Initialise both with `crpx_mixed_options_init()`. Neither operation performs a significance test.
+The marginal likelihood averages the conditional likelihood over the distribution of the random effects. Initialise the controls with `crpx_mixed_options_init()`. To compare proposed parameters or use an external optimiser, call `crpx_mixed_score_at_scales()` with one non-negative scale per component. Supply the process scale first when present, then one scale per random term in plan order. Read `log_likelihood` from the result.
+
+For Gaussian data pass `NULL` for the coefficients. At the supplied scales the calculation estimates the fixed effects and residual variance. For other families pass the fixed coefficients you want to score. The internal search then finds the conditional modes of the random effects. To search over the scales as well, use `crpx_mixed_fit()`. This also varies the fixed coefficients for non-Gaussian families.
 
 ### Comparing integration rules
 
-For a non-Gaussian response give `crpx_mixed_evaluate()` fixed coefficients and non-negative scales. The example compares the Laplace approximation and adaptive Gauss–Hermite quadrature at exactly the same Poisson parameters. There are three groups of three observations, an intercept, a slope and one group standard deviation.
+For a non-Gaussian response give `crpx_mixed_score_at_scales()` fixed coefficients and non-negative scales. The example compares the Laplace approximation and adaptive Gauss–Hermite quadrature at exactly the same Poisson parameters. There are three groups of three observations, an intercept, a slope and one group standard deviation.
 
 ```c
 #include <curupixa/core.h>
@@ -160,7 +162,7 @@ int main(void)
     /* Only the numerical integration changes between calls. */
     o.quadrature = nodes[j];
     crpx_mixed_result *r = NULL;
-    s = crpx_mixed_evaluate(plan, &d, &o, beta, scale, &r);
+    s = crpx_mixed_score_at_scales(plan, &d, &o, beta, scale, &r);
     if (s != CRPX_OK) break;
     printf("%zu nodes, marginal log likelihood %.10f\n", nodes[j], r->log_likelihood);
     crpx_mixed_result_free(r);
@@ -198,7 +200,7 @@ $$
 $$
 Here $z_j,a_j$ are nodes and weights for expectation under a standard normal, with $\sum_j a_j=1$. Rescaling by $1/\sqrt h$ concentrates evaluations near the mode. One node at zero gives the Laplace result. Choose 7, 15 or 31 nodes for a single independent random intercept or slope. A process, correlated levels or multiple terms require Laplace. Unsupported combinations return `CRPX_ERROR_UNSUPPORTED`.
 
-For binary data with a fixed supplied covariance, `crpx_logistic_mixed_fit()` in [gaussian.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/gaussian.h) also provides penalised quasi-likelihood (PQL). It iterates working Gaussian regressions. Its penalised conditional log likelihood omits the integration determinant. Comparing it numerically to a marginal log likelihood would mix two criteria.
+For binary data with a fixed supplied covariance, `crpx_logistic_mixed_fit_pql()` in [gaussian.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/gaussian.h) also provides penalised quasi-likelihood (PQL). It iterates working Gaussian regressions. Its penalised conditional log likelihood omits the integration determinant. Comparing it numerically to a marginal log likelihood would mix two criteria.
 
 ### Optimisation and failure modes
 
@@ -241,7 +243,7 @@ The Laplace coefficients (−1.39853, −0.99233, −1.12867, −1.58031) agree 
 
 The [benchmark](https://github.com/leomrtns/curupixa/blob/main/benchmarks/regression.c) and [saved timings](https://github.com/leomrtns/curupixa/blob/main/benchmarks/regression.tsv) use eight observations per group, two fixed columns and 64 to 512 rows. At 512 rows, one Gaussian ML evaluation at scale 0.6 took 10.8 microseconds with grouped elimination, 713 microseconds with a previously factored dense covariance and 39.1 milliseconds including dense factorisation. All three gave −333.15545740206. The times cover profiling the coefficients and residual variance at one scale. A search over scales requires many evaluations.
 
-The separate binary benchmark times an entire PQL fit. Reconstructing the supplied covariance once per fit and updating only its working diagonal reduced the 512-row time from 386 to 232 milliseconds relative to [3469e6c](https://github.com/leomrtns/curupixa/commit/3469e6c). Both gave −288.67937798184. Timings are median CPU times across seven blocks after warm-up on an AMD EPYC 9V74 with GCC 14.2, a Release shared library and a single thread. Compile the driver with `cc -std=c17 -O3 benchmarks/regression.c $(pkg-config --cflags --libs curupixa-core) -lm -o regression`. Run `./regression` for all measurements or `./regression pql` for the legacy API alone.
+The separate binary benchmark times an entire PQL fit. Reconstructing the supplied covariance once per fit and updating only its working diagonal reduced the 512-row time from 386 to 232 milliseconds relative to [3469e6c](https://github.com/leomrtns/curupixa/commit/3469e6c). Both gave −288.67937798184. Timings are median CPU times across seven blocks after warm-up on an AMD EPYC 9V74 with GCC 14.2, a Release shared library and a single thread. Compile the driver with `cc -std=c17 -O3 benchmarks/regression.c $(pkg-config --cflags --libs curupixa-core) -lm -o regression`. Run `./regression` for all measurements or `./regression pql` for the penalised quasi-likelihood fit alone.
 
 ### References
 

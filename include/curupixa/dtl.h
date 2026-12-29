@@ -36,18 +36,10 @@ typedef struct {
 crpx_status crpx_dtl_species_new (const crpx_tree *species, const double *ages, double origin_age,
                                   crpx_dtl_species **result);
 void crpx_dtl_species_free (crpx_dtl_species *species);
+/* Count branches in the undated model or branch segments in the dated model, including the stem. */
 size_t crpx_dtl_species_states (const crpx_dtl_species *species);
 size_t crpx_dtl_species_storage_size (const crpx_dtl_species *species);
-/* Recommended minimum-cost reconciliation; no probability or likelihood interpretation. Its finite observed-history event space includes
-   observed-branching duplications/transfers and descent losses, with fixed species-root-stem origin, excluded hidden duplication and
-   transfer-loss chains, and the dated/undated transfer constraints. See Doyon et al. (2010), WABI, An Efficient Algorithm for Gene/Species
-   Trees Parsimonious Reconciliation with Losses, Duplications and Transfers, for dated DTL dynamic programming; this API's restricted
-   histories are explicit. Subtree/outside minima replace recipient scans. Rooted genes retain the supplied root; unrooted genes search
-   every edge using shared directed-component rows, including terminal edges. Supports paralogs and binary unrooted degree-three storage
-   roots. Branch lengths ignored. O(G*K) work/storage, K prepared species states, plus O(G+K) scratch. Counts and a selected root are
-   returned together for ONE optimum. Exact within this documented event space; undated solutions need not be globally time-consistent.
-   First encountered equal-cost history wins. */
-typedef struct crpx_dtl_workspace crpx_dtl_workspace;
+/* One optimal history under the supplied costs. Ties retain the first history encountered. */
 typedef struct {
   double cost;
   crpx_dtl_counts counts;
@@ -58,6 +50,18 @@ crpx_status crpx_dtl_workspace_new (crpx_dtl_workspace **result);
 void crpx_dtl_workspace_clear (crpx_dtl_workspace *workspace);
 void crpx_dtl_workspace_free (crpx_dtl_workspace *workspace);
 size_t crpx_dtl_workspace_storage_size (const crpx_dtl_workspace *workspace);
+/* Minimise duplication, transfer and loss costs. Index tip_map by gene node ID. Each gene tip
+   must map to a species tip, and multiple copies may map to the same tip. Input lengths are ignored.
+   The supplied root is fixed for rooted genes. For unrooted genes, reuse the costs computed in both
+   directions on every edge, including terminal edges. Require binary genes, allowing a singleton or
+   an unrooted degree-three storage root.
+
+   The history begins at the species root stem. Duplications and transfers must correspond to observed
+   gene branching events. Losses occur during descent at a species split. The minimum is exact for
+   these histories. Undated transfers may be globally inconsistent in time. Subtree and outside
+   minima give O(G*K) work and storage for G gene nodes and K prepared species states, plus O(G+K)
+   scratch. See Doyon et al. (2010), WABI, An Efficient Algorithm for Gene/Species Trees Parsimonious
+   Reconciliation with Losses, Duplications and Transfers, for the dated dynamic programme. */
 crpx_status crpx_dtl_reconcile (const crpx_tree *gene, const crpx_dtl_species *species, const crpx_node_id *tip_map,
                                 const crpx_dtl_costs *costs, crpx_dtl_workspace *workspace, crpx_dtl_result *result);
 /* Optional best-scenario mappings: allocate only if wanted. No per-cell traceback table is retained; choices are reconstructed from values.

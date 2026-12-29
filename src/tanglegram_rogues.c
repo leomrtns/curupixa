@@ -169,7 +169,7 @@ crpx_tree_space_tanglegram_rogues (const crpx_tree_space *space, const crpx_tree
   for (size_t i = 0; i < entries && status == CRPX_OK; ++i) {
     size_t k = reference ? 1 + i % 2 : i;
     status = prepare_observation (base, crpx_tree_space_get (space, i), obs + k);
-    if (status == CRPX_OK) status = crpx_tree_space_weight (space, i, &obs[k].weight);
+    if (status == CRPX_OK) status = crpx_tree_space_get_entry_weight (space, i, &obs[k].weight);
     for (size_t j = 0; j < (reference ? 1 : k) && status == CRPX_OK; ++j)
       status = accumulate (&r, obs + j, obs + k, options);
     if (reference && status == CRPX_OK) release_observation (obs + (3 - k));

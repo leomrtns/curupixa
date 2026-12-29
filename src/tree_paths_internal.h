@@ -18,7 +18,7 @@ typedef crpx_status (*crpx_tree_path_visitor) (void *state, size_t a, size_t b, 
 static inline crpx_status
 crpx_private_tree_edge (const crpx_tree *tree, crpx_node_id node, double fallback, double *value)
 {
-  crpx_status status = crpx_tree_branch_length_or (tree, node, fallback, value);
+  crpx_status status = crpx_tree_get_branch_length_or (tree, node, fallback, value);
   return status == CRPX_OK && isnan (*value) ? CRPX_ERROR_NOT_FOUND : status;
 }
 /* Header-local specialization lets each caller inline its pair visitor; one algorithm is maintained without a callback in the hot loop.

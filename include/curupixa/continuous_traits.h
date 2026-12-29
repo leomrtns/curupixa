@@ -48,7 +48,8 @@ double crpx_brownian_result_log_likelihood (const crpx_brownian_result *result);
 const double *crpx_brownian_result_means (const crpx_brownian_result *result, size_t *count);
 const double *crpx_brownian_result_variances (const crpx_brownian_result *result, size_t *count);
 
-/*! Joint Brownian log likelihood for d=diffusion->size continuous traits. Supply the
+/*! Evaluate the joint Brownian log likelihood for d continuous traits using a supplied
+   d-by-d diffusion covariance. Only the root mean can be fitted during this call. Supply the
    factor from crpx_covariance_new() for a positive-definite diffusion covariance per
    unit branch length. Complete, finite values[count*d] are row-major in tip_nodes order.
    As for crpx_brownian_fit(), every leaf occurs once, the tree must be logically rooted
@@ -62,9 +63,10 @@ const double *crpx_brownian_result_variances (const crpx_brownian_result *result
    observations, UNSUPPORTED unrooted trees, NOT_FOUND absent lengths, OVERFLOW
    unrepresentable arithmetic and ALLOCATION failed scratch allocation.
    O(nodes*d + count*d^2) work and O(nodes*d) scratch after covariance preparation. */
-crpx_status crpx_brownian_multivariate (const crpx_tree *tree, const crpx_node_id *tip_nodes, const double *values,
-                                        size_t count, const crpx_covariance *diffusion, const double *fixed_root,
-                                        double *log_likelihood, double *means, double *variance_factors);
+crpx_status crpx_brownian_evaluate_multivariate (const crpx_tree *tree, const crpx_node_id *tip_nodes,
+                                                 const double *values, size_t count, const crpx_covariance *diffusion,
+                                                 const double *fixed_root, double *log_likelihood, double *means,
+                                                 double *variance_factors);
 
 /* Standardised phylogenetically independent contrasts on a strictly binary rooted tree. Contrast sign follows first-child minus
    second-child order. Contrasts use trait / sqrt(branch-length) units. Returned variance is the pre-standardisation evolutionary variance
@@ -77,6 +79,12 @@ size_t crpx_pic_result_count (const crpx_pic_result *result);
 const crpx_node_id *crpx_pic_result_nodes (const crpx_pic_result *result);
 const double *crpx_pic_result_contrasts (const crpx_pic_result *result);
 const double *crpx_pic_result_variances (const crpx_pic_result *result);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
+crpx_status crpx_brownian_multivariate (const crpx_tree *tree, const crpx_node_id *tip_nodes, const double *values,
+                                        size_t count, const crpx_covariance *diffusion, const double *fixed_root,
+                                        double *log_likelihood, double *means, double *variance_factors);
+
 #ifdef __cplusplus
 }
 #endif

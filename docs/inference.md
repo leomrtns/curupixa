@@ -2,7 +2,7 @@
 
 [Capability map](README.md) · Include [`<curupixa/inference.h>`](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/inference.h) and link `curupixa::inference`.
 
-Use a prior to draw trees under assumptions about branching or a fitted distribution to draw trees from earlier observations. For a single representative tree see [consensus and representative trees](summaries.md).
+To simulate a tree, choose a prior on the branching process or fit a distribution to sampled trees. To improve an existing tree, supply a scoring function for topology search. For a single representative tree see [consensus and representative trees](summaries.md).
 
 | Topic | Methods |
 | --- | --- |

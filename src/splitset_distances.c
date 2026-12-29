@@ -45,7 +45,7 @@ split_order (const void *left, const void *right)
 }
 
 crpx_status
-crpx_splitset_from_tree (const crpx_tree *tree, const crpx_node_id *tips, size_t taxa, crpx_splitset **out)
+crpx_splitset_new_from_tree (const crpx_tree *tree, const crpx_node_id *tips, size_t taxa, crpx_splitset **out)
 { /* Extract comparable splits once, so later comparisons can reuse their taxon coordinates. */
   crpx_tree_workspace *w = NULL;
   crpx_hashtable_t unique = NULL;
@@ -279,7 +279,7 @@ compare (const crpx_splitset *a, const crpx_splitset *b, size_t *rf, uint64_t *a
       }
     double total;
     /* Jonker–Volgenant was faster on both benchmark sizes. */
-    status = crpx_assignment_jv (costs, n, n, assignment, &total);
+    status = crpx_assignment_solve_jv (costs, n, n, assignment, &total);
     if (status != CRPX_OK) goto done;
     hdist = (uint64_t)total;
   }
@@ -322,3 +322,8 @@ crpx_splitset_assignment_scores (const crpx_splitset *a, const crpx_splitset *b,
   if (capacity < a->taxa) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   return compare (a, b, NULL, cost, NULL, scores);
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_splitset_from_tree (const crpx_tree *tree, const crpx_node_id *tip_nodes, size_t taxa, crpx_splitset **out)
+{ return crpx_splitset_new_from_tree (tree, tip_nodes, taxa, out); }

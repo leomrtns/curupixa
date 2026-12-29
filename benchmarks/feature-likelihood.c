@@ -21,18 +21,18 @@ measure (size_t k, bool dense)
   crpx_likelihood_binding *binding;
   crpx_likelihood_workspace *w;
   crpx_substitution_model *m;
-  OK (crpx_tree_from_newick (newick, &tree, NULL));
+  OK (crpx_tree_new_from_newick (newick, &tree, NULL));
   size_t obs[32];
   /* Local changes on each trait. Across traits cover the range of the alphabet. */
   for (size_t i = 0; i < 32; ++i) obs[i] = (i / 8) * ((k - 4) / 3) + (i + i / 8) % 4;
-  OK (crpx_character_data_from_states (labels, 8, 4, k, obs, NULL, true, &data));
+  OK (crpx_character_data_new_from_states (labels, 8, 4, k, obs, NULL, true, &data));
   OK (crpx_likelihood_binding_new (tree, data, &binding));
   OK (crpx_likelihood_workspace_new (&w));
   double *rates = malloc (k * k * sizeof (*rates));
   assert (rates);
   for (size_t i = 0; i < k * k; ++i) rates[i] = 1;
-  if (dense) OK (crpx_substitution_model_reversible (k, rates, rates, &m));
-  else OK (crpx_substitution_model_ordered (k, rates, rates, rates, &m));
+  if (dense) OK (crpx_substitution_model_new_from_exchangeabilities (k, rates, rates, &m));
+  else OK (crpx_substitution_model_new_ordered (k, rates, rates, rates, &m));
   free (rates);
   crpx_likelihood_options options;
   crpx_likelihood_options_init (&options);
@@ -44,7 +44,7 @@ measure (size_t k, bool dense)
   if (dense) {
     double expected;
     crpx_substitution_model *analytic;
-    OK (crpx_substitution_model_poisson (k, &analytic));
+    OK (crpx_substitution_model_new_poisson (k, &analytic));
     OK (crpx_likelihood_evaluate_prepared (binding, analytic, &options, w, &expected));
     assert (fabs (score - expected) < 1e-9);
     crpx_substitution_model_free (analytic);

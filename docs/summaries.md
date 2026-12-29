@@ -6,11 +6,11 @@ Use one [collection](trees.md#newick-and-nexus) of trees with the same uniquely 
 
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
-| [Consensus, MCC and MAP](#point-estimates) · [HIPSTR](#hipstr-and-mrhipstr) · [Quartets](#quartet-search) | [tree_summary.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_summary.h) | `crpx_tree_summary_new()`, `crpx_tree_summary_estimate()` |
+| [Consensus, MCC and MAP](#point-estimates) · [HIPSTR](#hipstr-and-mrhipstr) · [Quartets](#quartet-search) | [tree_summary.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_summary.h) | `crpx_tree_summary_new()`, `crpx_tree_summary_build_tree()` |
 | [Diversity and support](#topology-frequencies-and-support) | [tree_summary.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_summary.h) | `crpx_tree_summary_diagnose()`, `crpx_tree_summary_feature_support()` |
-| [Medoids](#medoids-and-distance-choice) · [Credible sets](#empirical-credible-sets) | [tree_representatives.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_representatives.h) | `crpx_tree_space_medoids()`, `crpx_tree_space_credible_set()` |
-| [MAST and KAST](#mast-and-kast) · [MAPminer](#mapminer-objective) | [tree_representatives.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_representatives.h) | `crpx_tree_space_mast()`, `crpx_tree_space_kast()`, `crpx_tree_space_mapminer()` |
-| [Shared rooting](#shared-rooting) | [treespace_rooting.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/treespace_rooting.h) | `crpx_tree_space_root_compact()` |
+| [Medoids](#medoids-and-distance-choice) · [Credible sets](#empirical-credible-sets) | [tree_representatives.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_representatives.h) | `crpx_tree_space_find_medoids()`, `crpx_tree_space_select_credible_set()` |
+| [MAST and KAST](#mast-and-kast) · [MAPminer](#mapminer-objective) | [tree_representatives.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_representatives.h) | `crpx_tree_space_find_mast()`, `crpx_tree_space_find_kast()`, `crpx_tree_space_find_mapminer_subtrees()` |
+| [Shared rooting](#shared-rooting) | [treespace_rooting.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/treespace_rooting.h) | `crpx_tree_space_root_at_reference_tip()` |
 
 ## Point estimates
 
@@ -28,11 +28,13 @@ crpx_status extended_consensus (const crpx_tree_space *space, crpx_tree **out, d
   /* NULL uses multiplicities alone. Reuse the model to try other methods. */
   crpx_status status = crpx_tree_summary_new (space, NULL, &model);
   if (status == CRPX_OK)
-    status = crpx_tree_summary_estimate (model, CRPX_SUMMARY_EXTENDED, out, score);
+    status = crpx_tree_summary_build_tree (model, CRPX_SUMMARY_EXTENDED, out, score);
   crpx_tree_summary_free (model);  /* The caller frees *out with crpx_tree_free(). */
   return status;
 }
 ```
+
+Check `crpx_tree_summary_is_rooted()` to choose how to interpret a relationship. `crpx_tree_summary_taxa()` gives the number of tip positions in its bit vector. `crpx_tree_summary_entries()` counts stored trees, including repeated topologies. A summary built only from bipartitions has zero tree entries.
 
 A rooted clade contains all tips descended from a node. Cutting an unrooted edge divides the complete tip set into two groups (a split). Store the group excluding the first taxon in alphabetical order, our [reference tip](#shared-rooting). Both directions of the same edge then give the same group. Assign one bit to each taxon, packed into 64-bit words.
 
@@ -40,7 +42,7 @@ A clade is non-trivial when it contains at least two tips and excludes at least 
 
 To measure support for a clade or split, sum the weights of trees containing it and divide by total tree weight. Count each relationship once per tree, including a split represented by both children of a binary storage root. For example, two occurrences among three equally weighted trees give support $2/3$. For the extended consensus in the example, the score adds these fractions over the retained non-trivial relationships and may exceed one.
 
-| Method passed to `crpx_tree_summary_estimate()` | Objective and output |
+| Method passed to `crpx_tree_summary_build_tree()` | Objective and output |
 | --- | --- |
 | `CRPX_SUMMARY_EXTENDED` | Start with the most strongly supported clades or splits. In decreasing order of positive support, add each relationship that can coexist with all previous choices in one tree. Break ties by bit pattern. Return the sum of retained supports. |
 | `CRPX_SUMMARY_MAP` | Select the most frequent observed topology and report its relative frequency. In a posterior sample this estimates the maximum a posteriori (MAP) topology. |
@@ -53,7 +55,7 @@ To measure support for a clade or split, sum the weights of trees containing it 
 
 With complete trees, each relationship supported by more than half the total weight belongs to the extended consensus. Such relationships are mutually compatible because any two must occur together in at least one tree. For [bipartitions without trees](tree-distributions.md#sampling-from-bipartitions-alone), use `crpx_tree_summary_new_from_bipartitions()` and `CRPX_SUMMARY_EXTENDED`. When different sets of species underlie the supports, even two apparent majorities may conflict. Compatibility is therefore checked throughout.
 
-To select only relationships in a given support range, pass compatible indices to `crpx_tree_summary_from_features()`. To change the order of consideration, pass one priority per relationship to `crpx_tree_summary_greedy_consensus()`. Higher priorities come first. The score still sums the retained supports.
+To select only relationships in a given support range, pass compatible indices to `crpx_tree_summary_build_tree_from_features()`. To change the order of consideration, pass one priority per relationship to `crpx_tree_summary_build_greedy_consensus()`. Higher priorities come first. The score still sums the retained supports.
 
 Each returned tree owns its labels and retains every taxon. MAP, MCC and observed-quartet results preserve the selected sample's lengths and logical rootedness. Consensus may retain multifurcations. Consensus, CCD1 MAP and HIPSTR inherit the model's rootedness and produce topologies with missing lengths. To assign lengths afterwards see [fitting a tree to the sample](rooting.md#assigning-branch-lengths). Compare scores only within the same objective.
 
@@ -73,7 +75,7 @@ If no combination of observed binary divisions resolves the entire tree, the cal
 
 For every subset of four taxa, two trees agree if both resolve the same pair against the other pair. An unresolved quartet contributes zero to the agreement count. Use `CRPX_SUMMARY_QUARTET_OBSERVED` to compare only observed candidates. For a wider search supply binary observations. Each step takes the nearest-neighbour interchange (NNI) with the largest improvement in weighted mean agreement.
 
-With `crpx_tree_summary_quartet_search()`, set a limit on accepted interchanges or pass zero to continue to a local optimum. A false `local_optimum` means the limit was reached before checking optimality. Even a local optimum can have a lower score than a more distant topology.
+With `crpx_tree_summary_optimise_quartets_nni()`, set a limit on accepted interchanges or pass zero to continue to a local optimum. A false `local_optimum` means the limit was reached before checking optimality. Even a local optimum can have a lower score than a more distant topology.
 
 Quartet agreement is invariant to rooting. `CRPX_SUMMARY_QUARTET` returns an unrooted tree and emits an informational message for rooted input. Each branch length stays attached to its original node ID during swaps. Treat those lengths as inherited annotations until you fit the reconstructed topology.
 
@@ -81,7 +83,9 @@ Quartet agreement is invariant to rooting. `CRPX_SUMMARY_QUARTET` returns an unr
 
 In the API, a feature means a non-trivial clade or split. Loop from zero to `crpx_tree_summary_feature_count()` with a strict less-than test. Read each group's tip count with `crpx_tree_summary_feature_size()`, its packed bits with `crpx_tree_summary_feature_words()` and its weighted frequency with `crpx_tree_summary_feature_support()`. `crpx_tree_summary_label()` identifies the taxon at each bit. `crpx_tree_summary_feature_log_support()` retains small positive frequencies that round to zero on the ordinary scale. The masks, labels and original tree views from `crpx_tree_summary_entry()` remain valid until `crpx_tree_summary_free()`. Use `crpx_tree_summary_entry_weight()` to retrieve their weights.
 
-To count distinct topologies, group entries that share all non-trivial clades or splits, irrespective of branch lengths.
+To look up a tip by name, use `crpx_tree_summary_find_label_index()`. An unknown name gives `SIZE_MAX`. To select an entry by cumulative weight in input order, pass a quantile $q$ with $0 \le q < 1$ to `crpx_tree_summary_find_entry_by_quantile()`. The first entry whose cumulative weight exceeds $q$ times the total weight is selected. Its optional log frequency combines the weights of every entry with the same topology.
+
+Entries with identical non-trivial clades or splits form one topology group, irrespective of branch lengths.
 
 `crpx_tree_summary_diagnose(model, requested_coverage, &stats)` counts distinct topologies and reports the relative frequency of the most frequent one (`leading_frequency`). For normalised topology frequencies $p_t$, entropy is $H=-\sum_t p_t\log p_t$ in nats. The effective number of topologies is $\exp(H)$. The [credible set](#empirical-credible-sets) contains `credible_entries` distinct topologies and their combined frequency is `coverage`. Setting `requested_coverage = 1` includes every positive-weight group even if a normalised weight underflows. To estimate the effective sample size of Markov chain Monte Carlo (MCMC) draws, you also need their temporal order.
 
@@ -122,7 +126,7 @@ With default options, allow up to 1,000,000 evaluations of subsets or candidates
 
 ### Medoids and distance choice
 
-A medoid is an observed tree chosen to represent its cluster. `crpx_tree_space_medoids()` minimises the weighted mean distance to the nearest representative. Choose the distance in `options.medoid_distance` independently of the observation weights. Omission or `CRPX_MEDOID_DEFAULT` gives a warning and uses Robinson–Foulds distance (RF). Selecting RF explicitly suppresses this warning. An unavailable distance or invalid input returns an error. For example, missing lengths prevent a patristic comparison.
+A medoid is an observed tree chosen to represent its cluster. `crpx_tree_space_find_medoids()` minimises the weighted mean distance to the nearest representative. Choose the distance in `options.medoid_distance` independently of the observation weights. Omission or `CRPX_MEDOID_DEFAULT` gives a warning and uses Robinson–Foulds distance (RF). Selecting RF explicitly suppresses this warning. An unavailable distance or invalid input returns an error. For example, missing lengths prevent a patristic comparison.
 
 | Suffix after `CRPX_MEDOID_` | Coordinates or cost | Uses branch lengths |
 | --- | --- | --- |
@@ -149,7 +153,7 @@ crpx_status leading_medoid (const crpx_tree_space *space, size_t *entry, double 
   crpx_tree_representatives *result = NULL;
   /* Use counts for observations and edge counts for shared paths. */
   crpx_representative_options options = {.medoid_distance = CRPX_MEDOID_COPHENETIC_TOPOLOGY};
-  crpx_status status = crpx_tree_space_medoids (space, 0, NULL, &options, &result);
+  crpx_status status = crpx_tree_space_find_medoids (space, 0, NULL, &options, &result);
   if (status == CRPX_OK) {
     *entry = result->source_indices[0];  /* Index of the observed tree. */
     *fraction = result->scores[0];       /* Share assigned to the largest cluster. */
@@ -163,9 +167,9 @@ crpx_status leading_medoid (const crpx_tree_space *space, size_t *entry, double 
 
 ### MAST and KAST
 
-A maximum agreement subtree (MAST) retains as many taxa as possible while giving identical relationships in every tree after pruning. Every tree participates regardless of multiplicity. In exhaustive mode, `crpx_tree_space_mast()` tests sets of retained taxa in decreasing order of size. At the first size allowing agreement, it checks all remaining sets of that size. For a completed search `scores[i]` gives the maximum retained taxon count and `coverage` is one. Tied sets are returned separately up to the output limit.
+A maximum agreement subtree (MAST) retains as many taxa as possible while giving identical relationships in every tree after pruning. Every tree participates regardless of multiplicity. In exhaustive mode, `crpx_tree_space_find_mast()` tests sets of retained taxa in decreasing order of size. At the first size allowing agreement, it checks all remaining sets of that size. For a completed search `scores[i]` gives the maximum retained taxon count and `coverage` is one. Tied sets are returned separately up to the output limit.
 
-`crpx_tree_space_kast()` intersects the retained taxa across all maximum agreement subtrees at the largest feasible size, including solutions omitted by the output cap. The output tree is their kernel agreement subtree. The kernel can contain fewer taxa than any MAST and can even be empty. An empty kernel is returned as an empty tree with score zero.
+`crpx_tree_space_find_kast()` intersects the retained taxa across all maximum agreement subtrees at the largest feasible size, including solutions omitted by the output cap. The output tree is their kernel agreement subtree. The kernel can contain fewer taxa than any MAST and can even be empty. An empty kernel is returned as an empty tree with score zero.
 
 Small problems, up to `exhaustive_taxa_limit` taxa (default 16), use retained-subset enumeration to return the complete tied list when the output cap permits. Multifurcating inputs also use this bounded exponential fallback.
 
@@ -179,14 +183,14 @@ For $m$ trees, $n$ taxa, maximum height $h$ and $W=\lceil n/64\rceil$ words per 
 
 The polynomial method returns examples of distinct solutions from the graph of optimal choices. This graph can encode exponentially many subtrees. The result marks `truncated=true` if the list may be incomplete. The kernel includes only taxa retained in every optimal solution.
 
-At the work limit, `crpx_tree_space_mast()` may return candidates with `exact=false` and no proof of maximal size. An incomplete KAST search returns `CRPX_ERROR_CONVERGENCE`.
+At the work limit, `crpx_tree_space_find_mast()` may return candidates with `exact=false` and no proof of maximal size. An incomplete KAST search returns `CRPX_ERROR_CONVERGENCE`.
 
 - Finden and Gordon (1985), *Obtaining common pruned trees*, Journal of Classification 2:255–276. Maximum agreement subtrees.
 - Swenson, Chen, Pattengale and Sankoff (2012), *The Kernel of Maximum Agreement Subtrees*, IEEE/ACM TCBB 9:1023–1030. Kernels across tied MASTs and the ambiguity hidden by choosing one example.
 
 ### MAPminer objective
 
-MAPminer asks how few taxa you can remove before a single topology accounts for a specified fraction of the sample. `crpx_tree_space_mapminer()` tests removal counts from zero to `maximum_removed`. For each retained set, add the normalised weights of trees that become identical after pruning. The largest such sum is the relative frequency of the most common restricted topology.
+MAPminer asks how few taxa you can remove before a single topology accounts for a specified fraction of the sample. `crpx_tree_space_find_mapminer_subtrees()` tests removal counts from zero to `maximum_removed`. For each retained set, add the normalised weights of trees that become identical after pruning. The largest such sum is the relative frequency of the most common restricted topology.
 
 Set `minimum_frequency` in $(0,1]$ for this one topology. The search stops at the first removal count meeting the threshold and returns the best sets at that count, including tied topologies. Because the returned groups can overlap, `coverage` is undefined (`NAN`).
 
@@ -204,7 +208,7 @@ Cranston and Rannala used Metropolis–Hastings and threshold accepting for this
 
 ### Empirical credible sets
 
-For a posterior sample, a credible set collects enough distinct topologies to reach a chosen proportion of the draws. `crpx_tree_space_credible_set()` groups identical observed topologies, sums their normalised weights and orders them by decreasing relative frequency. For ties, the earliest entry comes first. Use `requested_coverage` in $(0,1]$ for the minimum combined frequency. Include topologies in order until their cumulative frequency reaches that threshold.
+For a posterior sample, a credible set collects enough distinct topologies to reach a chosen proportion of the draws. `crpx_tree_space_select_credible_set()` groups identical observed topologies, sums their normalised weights and orders them by decreasing relative frequency. For ties, the earliest entry comes first. Use `requested_coverage` in $(0,1]$ for the minimum combined frequency. Include topologies in order until their cumulative frequency reaches that threshold.
 
 With counts 60, 25 and 15, requesting 0.80 returns two trees. Their `scores` are 0.60 and 0.25. Both `coverage` and `objective` are 0.85. With `max_results = 1`, only the first tree is returned, `coverage` is 0.60 and `truncated` is true. A warning reports the cap. All frequencies refer to observed topologies.
 
@@ -222,12 +226,12 @@ int main (void)
   crpx_status s = crpx_tree_space_new (&space);
   for (size_t i = 0; i < 3 && s == CRPX_OK; ++i) {
     crpx_tree *tree = NULL;
-    s = crpx_tree_from_newick (trees[i], &tree, NULL);
+    s = crpx_tree_new_from_newick (trees[i], &tree, NULL);
     if (s == CRPX_OK) s = crpx_tree_space_add (space, tree, counts[i]);
     crpx_tree_free (tree);  /* The collection stores its own copy. */
   }
   /* Use the counts alone, with the default limit on the number returned. */
-  if (s == CRPX_OK) s = crpx_tree_space_credible_set (space, 0.80, NULL, NULL, &result);
+  if (s == CRPX_OK) s = crpx_tree_space_select_credible_set (space, 0.80, NULL, NULL, &result);
   if (s == CRPX_OK)
     printf ("%zu trees cover %.2f of the sample\n", result->count, result->coverage);
   else
@@ -244,7 +248,7 @@ To run the same rooted calculation on several unrooted trees, choose a reference
 
 `crpx_tree_summary_orient()` returns a rooted copy. For an unrooted sample it uses the first taxon in the fitted order as reference. A rooted sample keeps its supplied root.
 
-`crpx_tree_space_root_compact()` makes a separate copy of every tree and roots each copy on the edge leading to the same reference tip. Use at least two matching, uniquely named tips. The collection preserves labels and weights. Already rooted input generates a warning. Release the returned collection with `crpx_tree_space_free()`.
+`crpx_tree_space_root_at_reference_tip()` makes a separate copy of every tree and roots each copy on the edge leading to the same reference tip. Use at least two matching, uniquely named tips. The collection preserves labels and weights. Already rooted input generates a warning. Release the returned collection with `crpx_tree_space_free()`.
 
 Why do all reference tips give the same number of distinct clades? For any split, exactly one side excludes the chosen tip. With `AB|CD` and reference A, this gives CD. With reference C, it gives AB. In either case the complement recovers the entire split. The only extra non-singleton group below the root contains every tip except the reference and occurs in every tree.
 

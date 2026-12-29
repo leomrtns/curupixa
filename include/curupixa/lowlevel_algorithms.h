@@ -24,10 +24,12 @@ crpx_status crpx_longest_increasing_subsequence (const size_t *keys, size_t n, s
 crpx_status crpx_longest_ordered_intervals (const size_t *lower, const size_t *upper, size_t n, size_t *indices,
                                            size_t *length, size_t *tails, size_t *previous);
 
-/* Rectangular minimum-cost assignment; rows <= columns. Finite, non-negative row-major costs. Outputs one column per row and the total.
-   Input is unchanged; temporary storage O(rows+columns), time O(rows^2*columns). */
-crpx_status crpx_assignment_solve (const double *costs, size_t rows, size_t columns, size_t *row_to_column,
-                                   double *total);
+/* Hungarian minimum-cost assignment for rows <= columns. Supply finite non-negative costs in row-major
+   order. On success read one distinct zero-based column per row in row_to_column[rows] and the sum of
+   matched costs in *total. Failure leaves outputs unchanged. O(rows+columns) scratch, O(rows^2*columns)
+   time. For repeated problems see the Jonker–Volgenant workspace in assignment.h. */
+crpx_status crpx_assignment_solve_hungarian (const double *costs, size_t rows, size_t columns, size_t *row_to_column,
+                                             double *total);
 /* Global edit distance, optionally allowing free trailing sequence ends. Bytes are compared literally. Storage O(min(n,m)); arithmetic is
    checked. */
 crpx_status crpx_levenshtein_distance (const void *a, size_t n, const void *b, size_t m, uint64_t substitution_cost,
@@ -41,6 +43,10 @@ crpx_status crpx_levenshtein_bounded (const void *a, size_t n, const void *b, si
    normal result without an error diagnostic. */
 const char *crpx_string_last_substring (const char *text, const char *needle);
 size_t crpx_string_common_prefix (const char *a, const char *b);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
+crpx_status crpx_assignment_solve (const double *costs, size_t rows, size_t columns, size_t *row_to_column,
+                                   double *total);
 
 #ifdef __cplusplus
 }

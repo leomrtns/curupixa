@@ -10,16 +10,16 @@ For [generating permutations and combinations](generators.md#permutations-and-co
 | --- | --- | --- |
 | [Compare sets and count observations](#set-and-frequency-sketches) | [sketch.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/sketch.h) | `crpx_sketch_new()`, `crpx_minhash_new()`, `crpx_count_min_new()` |
 | [Store and retrieve keys](#hash-tables) | [hashtable.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/hashtable.h) | `crpx_hashtable_new()`, `crpx_hashtable_put_string()`, `crpx_hashtable_find()` |
-| [Estimate cardinality](#distinct-values) | [hll.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/hll.h) | `crpx_hll_new()`, `crpx_hll_add()`, `crpx_hll_estimate()` |
+| [Estimate cardinality](#distinct-values) | [hll.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/hll.h) | `crpx_hll_new()`, `crpx_hll_add()`, `crpx_hll_estimate_cardinality()` |
 | [Store strings and bit sets](#strings-and-bit-sets) | [char_vector.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/char_vector.h), [bipartition.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/bipartition.h) | `crpx_char_vector_new()`, `crpx_bipartition_new()` |
-| [Tabulate and rank](#frequencies-and-quantiles) | [empirical_frequency.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/empirical_frequency.h), [quickselect_quantile.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/quickselect_quantile.h) | `crpx_empfreq_new()`, `crpx_rank_double()`, `crpx_quantile_double()` |
+| [Tabulate and sort](#frequencies-and-quantiles) | [empirical_frequency.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/empirical_frequency.h), [quickselect_quantile.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/quickselect_quantile.h) | `crpx_empfreq_new()`, `crpx_argsort_double()`, `crpx_quantile_double()` |
 | [Byte and integer hashes](#byte-hashes-and-integer-mixers) | [global/hash_functions_generators.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/global/hash_functions_generators.h) | `crpx_fnv_hash64()`, `crpx_hashint_splitmix64()` |
-| [Minimise an objective](#simplex-minimisation) | [minimiser_simplex.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/minimiser_simplex.h) | `crpx_simplex_new()`, `crpx_simplex_initialise()`, `crpx_simplex_run()` |
+| [Minimise an objective](#simplex-minimisation) | [minimiser_simplex.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/minimiser_simplex.h) | `crpx_simplex_new()`, `crpx_simplex_init()`, `crpx_simplex_minimise()` |
 | [Quasi-random points](#low-discrepancy-numbers) | [quasi_sequence.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/quasi_sequence.h) | `crpx_quasi_sequence_new()`, `crpx_quasi_sequence_next()` |
 
 ## Hash tables
 
-Declare `crpx_hashtable_t table = NULL`. The type is a pointer. Pass the expected item count, a hash seed and `&table` to `crpx_hashtable_new()`. The table copies keys and stores one `uint64_t` per key. Use the string calls for C strings or the byte calls with an explicit length for binary data, including embedded zeros. This complete example updates a taxon count and looks it up.
+Declare `crpx_hashtable_t table = NULL`. The type is a pointer. Pass the expected item count, a hash seed and `&table` to `crpx_hashtable_new()`. The table copies keys and stores one `uint64_t` per key. For a C string, `crpx_hashtable_put_string()` copies the bytes before the terminating zero. For a binary key, use `crpx_hashtable_put()` with the exact byte count, including any embedded zeros. This complete example updates a taxon count and looks it up.
 
 ```c
 #include <curupixa/core.h>
@@ -83,19 +83,23 @@ For ordinary table keys use FastHash or MurmurHash3. SipHash-2-4 accepts a 128-b
 
 Use HyperLogLog (HLL) to estimate the number of different keys in a stream. For example, adding the same name a hundred times contributes only one distinct name. A sketch stores a fixed number of small counters called registers. The precision parameter controls their number.
 
-Use `crpx_hll_new()` with precision $p$ from 4 to 18 and a seed. Let each worker build its own sketch. Merge them once all workers finish. Use the same hash, seed and precision in each worker. For small sets `crpx_hll_estimate()` uses the fraction of empty registers to estimate the count (linear counting). `crpx_hll_serialize()` and `crpx_hll_deserialize()` use a little-endian format. Reuse with `crpx_hll_reset()` or release with `crpx_hll_free()`.
+Use `crpx_hll_new()` with precision $p$ from 4 to 18 and a seed. Let each worker build its own sketch. Merge them once all workers finish. Use the same hash, seed and precision in each worker. Pass `crpx_hll_estimate_cardinality()` a pointer for the estimated count and optionally one for the relative standard error. For small sets the estimate uses the fraction of empty registers (linear counting). `crpx_hll_serialize()` and `crpx_hll_deserialize()` use a little-endian format. Reuse with `crpx_hll_reset()` or release with `crpx_hll_free()`.
 
-Use `crpx_hll_add()` for bytes or `crpx_hll_add_hash()` for uniformly distributed 64-bit hashes. Retain a table when you need exact keys or counts. HyperLogLog uses $m=2^p$ registers and has typical relative standard error about $1.04/\sqrt{m}$ in its main range. `crpx_hll_merge()` combines compatible sketches by register maxima. [Flajolet et al. (2007)](https://algo.inria.fr/flajolet/Publications/FlFuGaMe07.pdf) derive the estimator.
+Use `crpx_hll_add()` for bytes or `crpx_hll_add_hash()` for uniformly distributed 64-bit hashes. Retain a table when you need exact keys or counts. The number of registers, `crpx_hll_register_count()`, is $m=2^p$. The typical relative standard error is about $1.04/\sqrt{m}$ in its main range. To estimate a union while preserving both inputs, make an independent copy with `crpx_hll_clone()` and pass it as the destination of `crpx_hll_merge()`. Each register takes the larger of the two values. [Flajolet et al. (2007)](https://algo.inria.fr/flajolet/Publications/FlFuGaMe07.pdf) derive the estimator.
 
 ## Strings and bit sets
 
-Use `crpx_char_vector_new()` to create an array of strings. Both `crpx_char_vector_set()` and `crpx_char_vector_push()` copy the supplied string. Empty slots read as empty strings. Use `crpx_char_vector_get()` to borrow a string and finish reading it before changing or freeing the vector. `crpx_char_vector_select()` copies selected entries and permits repeated indices. `crpx_char_vector_sort()` preserves input order among ties and can return the original indices.
+Create an array of strings with `crpx_char_vector_new()`. To build a list of names, use `crpx_char_vector_push()` for each new entry. To change an existing entry, replace its text with `crpx_char_vector_set()` or add a suffix with `crpx_char_vector_append()`. All three copy the supplied text.
+
+Use `crpx_char_vector_size()` to count slots and `crpx_char_vector_length()` to count bytes in one string, excluding its terminating zero. Growing the vector with `crpx_char_vector_resize()` adds empty strings. Shrinking it discards the final entries. Finish reading any string borrowed through `crpx_char_vector_get()` before changing or freeing the vector.
+
+To preserve the original order, make an independent copy with `crpx_char_vector_clone()` before sorting. `crpx_char_vector_sort()` preserves input order among ties and can return the original indices. `crpx_char_vector_select()` copies selected entries and permits repeated indices. Use `crpx_char_vector_equal()` to compare two vectors entry by entry in their current order.
 
 `crpx_char_vector_find()` looks up a string. `crpx_char_vector_remove_empty()` and `crpx_char_vector_deduplicate()` remove empty and repeated entries. Release the vector with `crpx_char_vector_free()`.
 
 A bit set records membership with one bit per observation. In phylogenetics the same bits can describe a bipartition, the two sets of taxa separated by a tree edge. With taxa in order A, B, C, D, the strings `1100` and `0011` represent different sets but the same unrooted split. `crpx_bipartition_equal()` tests set equality and `crpx_bipartition_same_split()` accepts either orientation of the split.
 
-Create a set with `crpx_bipartition_new()` and change membership with `crpx_bipartition_set()`. Keep the same taxon order for both inputs to `crpx_bipartition_combine()`. Either input can also hold the result. Use `crpx_bipartition_indices()` to export members and `crpx_bipartition_count()` for their number. Operations across all $n$ bits take $O(\lceil n/64\rceil)$ word operations. `crpx_bipartition_words()` gives read-only access to the packed `uint64_t` words, with unused bits set to zero. Resizing or freeing the set invalidates this pointer. Release the set with `crpx_bipartition_free()`.
+Create a set with `crpx_bipartition_new()` and change membership with `crpx_bipartition_set()`. Keep the same taxon order for both inputs to `crpx_bipartition_combine()`. Either input can also hold the result. Use `crpx_bipartition_get_set_indices()` to export members and `crpx_bipartition_count()` for their number. Operations across all $n$ bits take $O(\lceil n/64\rceil)$ word operations. `crpx_bipartition_words()` gives read-only access to the packed `uint64_t` words, with unused bits set to zero. Resizing or freeing the set invalidates this pointer. Release the set with `crpx_bipartition_free()`.
 
 Two splits can coexist on one unrooted tree when at least one of the four intersections between their sides is empty. Test this with `crpx_bipartition_compatible()`. To store one representation for each split, `crpx_bipartition_canonicalise()` keeps the smaller side, choosing the side without bit zero on ties.
 
@@ -103,9 +107,15 @@ When some taxa are absent, supply a separate bit set of the same width with ones
 
 ## Frequencies and quantiles
 
-Use `crpx_empfreq_new()` to count integer observations, optionally supplying an integer weight per observation. The resulting histogram owns its entries, omits zero weights and accepts empty input. Combine two histograms with `crpx_empfreq_merge()`. Count overflow gives an error. `crpx_empfreq_mode()` returns the smallest value among those tied for the highest count. An empty histogram has no mode.
+Use `crpx_empfreq_new()` to count integer observations, optionally supplying an integer weight per observation. The resulting histogram owns its entries, omits zero weights and accepts empty input. Combine two histograms with `crpx_empfreq_merge()`. Count overflow gives an error.
 
-For floating-point observations, `crpx_rank_double()` returns the original indices in value order, breaking ties by original index. To find just one value at a given rank, `crpx_select_double()` rearranges the input in place. `crpx_quantile_double()` preserves the input and returns the observation at zero-based rank $\min(\lfloor np\rfloor,n-1)$ for a probability $p$ in $[0,1]$. Selection and quantiles accept infinities and reject NaNs. For even sample sizes, the median by this convention is the larger of the two middle values.
+For example, the values `{3, 3, 7}` with weights `{1, 2, 4}` give two distinct values from `crpx_empfreq_size()` and total weight seven from `crpx_empfreq_total()`.
+
+Use `crpx_empfreq_range()` for the smallest and largest observed values and `crpx_empfreq_mode()` for the value with the greatest combined weight. Ties favour the smaller value. Both calls return `CRPX_ERROR_NOT_FOUND` for an empty histogram. If you only need the mode, pass the observations and optional weights directly to `crpx_mode_int64()`.
+
+Use `crpx_argsort_double()` or `crpx_argsort_int64()` to obtain the order of observations while preserving the input array. For example, sorting `{7, 1, 5}` in ascending order gives indices `{1, 2, 0}`. The observation of rank $j$ is `values[indices[j]]` with ranks starting at zero. Equal values keep their input order even in a decreasing sort.
+
+To find just one value at a given rank, `crpx_select_double()` rearranges the input in place. `crpx_quantile_double()` preserves the input and returns the observation at zero-based rank $\min(\lfloor np\rfloor,n-1)$ for a probability $p$ in $[0,1]$. Selection and quantiles accept infinities and reject NaNs. For even sample sizes, the median by this convention is the larger of the two middle values.
 
 ```c
 #include <curupixa/core.h>
@@ -124,7 +134,9 @@ Inspect bins with `crpx_empfreq_entries()`, sort them with `crpx_empfreq_sort()`
 
 Use the Nelder–Mead method to search for a local minimum when you can evaluate an objective function but lack derivatives. The simplex is a set of $d+1$ trial points in $d$ dimensions. In two dimensions, for example, it is a triangle.
 
-Pass `crpx_simplex_new()` the dimension, a function that writes a finite objective and returns a status, and a pointer to your parameters. Keep those parameters alive. Initialise with the starting point and one step per coordinate. `crpx_simplex_iterate()` performs one Nelder–Mead update. `crpx_simplex_run()` stops when both the vertex distances and objective differences from the best point meet their absolute tolerances.
+Pass `crpx_simplex_new()` the dimension, a function that writes a finite objective and returns a status, and a pointer to your parameters. Keep those parameters alive. Initialise with the starting point and one non-zero step per coordinate. The other vertices are one step from the starting point along each axis. The search is unconstrained, so the callback must handle trial points outside the initial simplex. `crpx_simplex_iterate()` performs one Nelder–Mead update. `crpx_simplex_minimise()` stops when both the vertex distances and objective differences from the best point meet their absolute tolerances.
+
+To monitor successive updates, use `crpx_simplex_size()` for the greatest Euclidean distance from the best point to another vertex. The number of coordinates in each point is `crpx_simplex_dimensions()`.
 
 This example minimises a sum of two squared deviations. The minimum is zero at $(2,-1)$. The first tolerance applies to distance in the coordinate plane. The second applies to differences in the sum of squares.
 
@@ -149,9 +161,9 @@ int main (void)
   crpx_simplex *fit = NULL;
   crpx_status s = crpx_simplex_new (2, squared_error, target, &fit);
   /* Start at the origin with a unit step along each axis. */
-  if (!s) s = crpx_simplex_initialise (fit, (double[]){0, 0}, (double[]){1, 1});
+  if (!s) s = crpx_simplex_init (fit, (double[]){0, 0}, (double[]){1, 1});
   size_t steps;
-  if (!s) s = crpx_simplex_run (fit, 500, 1e-8, 1e-16, &steps);
+  if (!s) s = crpx_simplex_minimise (fit, 500, 1e-8, 1e-16, &steps);
   if (!s) {
     const double *best = crpx_simplex_best_point (fit);
     printf ("Minimum near (%.5f, %.5f) after %zu steps\n", best[0], best[1], steps);
@@ -161,7 +173,7 @@ int main (void)
 }
 ```
 
-`CRPX_ERROR_CONVERGENCE` signals an exhausted iteration budget. Inspect `crpx_simplex_best_value()` and copy the borrowed `crpx_simplex_best_point()` before `crpx_simplex_free()`. If the callback fails, the simplex retains its previous vertices. The $d+1$ vertices take $O(d^2)$ space and a shrink can require $O(d)$ objective evaluations. This direct search finds a local candidate. [Nelder and Mead (1965)](https://doi.org/10.1093/comjnl/7.4.308) describe the simplex method.
+`CRPX_ERROR_CONVERGENCE` signals an exhausted iteration budget. You can inspect `crpx_simplex_best_value()` and resume the search on the same simplex. Copy the coordinates returned by `crpx_simplex_best_point()` before another update or `crpx_simplex_free()`. If the callback fails, the simplex retains its previous vertices. The $d+1$ vertices take $O(d^2)$ space and a shrink can require $O(d)$ objective evaluations. This direct search finds a local candidate. [Nelder and Mead (1965)](https://doi.org/10.1093/comjnl/7.4.308) describe the simplex method.
 
 ## Low-discrepancy numbers
 

@@ -105,7 +105,7 @@ Clang vectorised the full integer comparison four sites at a time with AVX2. GCC
 
 - DNA cycled through 64 rows against a repeating ACGT reference, with substitution probability 1/16. Mixed rows replace every nineteenth site with one of `RYN-?Ua`. Independent masks check compatibility counts with gaps skipped, including the prefix through difference nine for cutoff eight.
 - XOR cycled through 64 random pairs at each bit length and checked every result against individual bit comparisons.
-- The `crpx_kmeans_run()` test used 512 points in 32 dimensions, eight separated groups and eight fixed initial rows. The driver checked all labels and the within-group sum of squares to relative tolerance 10⁻¹².
+- The `crpx_kmeans_fit()` test used 512 points in 32 dimensions, eight separated groups and eight fixed initial rows. The driver checked all labels and the within-group sum of squares to relative tolerance 10⁻¹².
 - The `crpx_facility_select()` test used full greedy selection of eight rows from a 256 × 256 similarity matrix. The driver checked each choice and cumulative score by scoring the subset again.
 
 All ten builds produced identical checksums on these cases. Input generation preceded timing. Calls included assertions, allocation and disposal. The linked objects requested 10,384 bytes in five allocations per k-means call, 4,096 in two per facility call and zero for DNA and XOR. Linker wrappers count `malloc` and `calloc` requests. Peak resident memory depends on the allocator and input storage.

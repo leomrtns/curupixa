@@ -18,23 +18,23 @@ compare (crpx_tree_space *space, crpx_tree_space *reroot, size_t n)
 {
   crpx_representative_options dp = {.exhaustive_taxa_limit = 1};
   crpx_tree_representatives *a, *b, *ka, *kb, *other;
-  OK (crpx_tree_space_mast (space, NULL, &a));
-  OK (crpx_tree_space_mast (space, &dp, &b));
+  OK (crpx_tree_space_find_mast (space, NULL, &a));
+  OK (crpx_tree_space_find_mast (space, &dp, &b));
   assert (a->exact && b->exact && a->objective == b->objective);
   for (size_t j = 0; j < b->count; j++) {
     int found = 0;
     for (size_t i = 0; i < a->count; i++) found |= !memcmp (a->retained + i * n, b->retained + j * n, n);
     assert (found);
   }
-  OK (crpx_tree_space_kast (space, NULL, &ka));
-  OK (crpx_tree_space_kast (space, &dp, &kb));
+  OK (crpx_tree_space_find_kast (space, NULL, &ka));
+  OK (crpx_tree_space_find_kast (space, &dp, &kb));
   assert (ka->exact && kb->exact && ka->objective == kb->objective);
   assert (!memcmp (ka->retained, kb->retained, n));
   if (reroot) {
-    OK (crpx_tree_space_kast (reroot, &dp, &other));
+    OK (crpx_tree_space_find_kast (reroot, &dp, &other));
     assert (other->objective == kb->objective && !memcmp (other->retained, kb->retained, n));
     crpx_tree_representatives_free (other);
-    OK (crpx_tree_space_mast (reroot, &dp, &other));
+    OK (crpx_tree_space_find_mast (reroot, &dp, &other));
     assert (other->objective == b->objective);
     crpx_tree_representatives_free (other);
   }
@@ -60,7 +60,7 @@ main (void)
         size_t samples = 2 + rep % 3;
         for (size_t i = 0; i < samples; i++) {
           crpx_tree *tree;
-          OK (crpx_tree_random_binary (n, labels, word, &stream, &tree));
+          OK (crpx_tree_new_random_binary (n, labels, word, &stream, &tree));
           OK (crpx_tree_set_rooted (tree, rooted));
           OK (crpx_tree_space_add (space, tree, 1));
           if (!rooted) {

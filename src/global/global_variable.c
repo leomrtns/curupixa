@@ -22,7 +22,7 @@ crpx_global_new (uint64_t seed, const char *level_string)
   atomic_init (&cglob->runtime_state->references, 1);
   cglob->nthreads = 1;
   cglob->loglevel_file = CRPX_LOGLEVEL_ERROR;
-  cglob->loglevel_stderr = crpx_get_logger_level_number (level_string, NULL);
+  cglob->loglevel_stderr = crpx_logger_parse_level (level_string, NULL);
 #if defined(__SSE4_2__) && (defined(__GNUC__) || defined(__clang__))
   cglob->sse = (__builtin_cpu_supports ("sse4.2") > 0);
 #endif

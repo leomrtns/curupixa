@@ -7,7 +7,11 @@
 
 typedef struct {
   size_t column, right;
-  double cut; /* At a leaf this holds the adjusted path length. */
+  /* A leaf (column == SIZE_MAX) needs its path length in place of the cut. */
+  union {
+    double cut;
+    double adjusted_depth;
+  };
 } isolation_node;
 
 struct crpx_isolation_forest {
@@ -24,7 +28,7 @@ typedef struct {
 } training;
 
 static size_t
-draw (crpx_rng_stream *stream, size_t count)
+draw_index (crpx_rng_stream *stream, size_t count)
 {
   uint64_t value;
   crpx_rng_stream_range (stream, count, &value);
@@ -53,7 +57,7 @@ choose_cut (training *t, const size_t *ids, size_t n, isolation_node *node)
       if (x < a) a = x;
       if (x > b) b = x;
     }
-    if (a < b && !draw (t->stream, ++choices)) { node->column = j; low = a; high = b; }
+    if (a < b && !draw_index (t->stream, ++choices)) { node->column = j; low = a; high = b; }
   }
   if (!choices) return false;
   double u = crpx_rng_stream_double (t->stream);
@@ -65,20 +69,20 @@ choose_cut (training *t, const size_t *ids, size_t n, isolation_node *node)
 }
 
 static void
-grow (training *t, size_t *ids, size_t n, size_t depth)
+grow_subtree (training *t, size_t *ids, size_t n, size_t depth)
 {
   isolation_node *node = t->nodes + t->used++;
   if (n == 1 || depth == t->limit || !choose_cut (t, ids, n, node)) {
     node->column = SIZE_MAX;
-    node->cut = depth + t->correction[n];
+    node->adjusted_depth = depth + t->correction[n];
     return;
   }
   size_t left = 0;
   for (size_t i = 0; i < n; ++i) if (t->x[ids[i] * t->p + node->column] <= node->cut) swap_id (ids + i, ids + left++);
   /* Preorder layout implies that the left child immediately follows this node. Recursion depth is bounded by the number of bits in size_t. */
-  grow (t, ids, left, depth + 1);
+  grow_subtree (t, ids, left, depth + 1);
   node->right = t->used;
-  grow (t, ids + left, n - left, depth + 1);
+  grow_subtree (t, ids + left, n - left, depth + 1);
 }
 
 void
@@ -122,9 +126,9 @@ crpx_isolation_forest_new (const double *x, size_t n, size_t p, size_t sample, s
   for (size_t i = 0; i < n; ++i) ids[i] = i;
   for (size_t i = 0; i < trees; ++i) {
     /* A partial shuffle is uniform starting from any previous permutation. */
-    for (size_t j = 0; j < sample; ++j) swap_id (ids + j, ids + j + draw (stream, n - j));
+    for (size_t j = 0; j < sample; ++j) swap_id (ids + j, ids + j + draw_index (stream, n - j));
     f->roots[i] = t.used;
-    grow (&t, ids, sample, 0);
+    grow_subtree (&t, ids, sample, 0);
   }
   free (ids);
   free (correction);
@@ -133,20 +137,26 @@ crpx_isolation_forest_new (const double *x, size_t n, size_t p, size_t sample, s
 }
 
 crpx_status
-crpx_isolation_forest_evaluate (const crpx_isolation_forest *f, const double *query, size_t *leaf_ids, double *score)
+crpx_isolation_forest_score_query (const crpx_isolation_forest *f, const double *query, size_t *leaf_ids, double *score)
 {
   if (!f || !query || !score) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   for (size_t i = 0; i < f->p; ++i) if (!isfinite (query[i])) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  double sum = 0;
+  double depth_sum = 0;
   for (size_t i = 0; i < f->trees; ++i) {
-    size_t j = f->roots[i];
-    while (f->nodes[j].column != SIZE_MAX) {
-      const isolation_node *node = f->nodes + j;
-      j = query[node->column] <= node->cut ? j + 1 : node->right;
+    size_t node_id = f->roots[i];
+    while (f->nodes[node_id].column != SIZE_MAX) {
+      const isolation_node *node = f->nodes + node_id;
+      node_id = query[node->column] <= node->cut ? node_id + 1 : node->right;
     }
-    sum += f->nodes[j].cut;
-    if (leaf_ids) leaf_ids[i] = j;
+    depth_sum += f->nodes[node_id].adjusted_depth;
+    if (leaf_ids) leaf_ids[i] = node_id;
   }
-  *score = exp2 (-(sum / f->trees) / f->normaliser);
+  *score = exp2 (-(depth_sum / f->trees) / f->normaliser);
   return CRPX_OK;
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_isolation_forest_evaluate (const crpx_isolation_forest *forest, const double *query, size_t *leaf_ids,
+                                double *score)
+{ return crpx_isolation_forest_score_query (forest, query, leaf_ids, score); }

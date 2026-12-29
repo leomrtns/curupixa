@@ -31,7 +31,7 @@ check_reading_policy (void)
       "('[&U]',B,C);"};
   for (size_t i = 0; i < sizeof (rooted) / sizeof (*rooted); ++i) {
     unsigned before = warnings;
-    OK (crpx_tree_from_newick (rooted[i], &tree, NULL));
+    OK (crpx_tree_new_from_newick (rooted[i], &tree, NULL));
     assert (crpx_tree_is_rooted (tree));
     OK (crpx_tree_require_rooted (tree));
     if (i < 4) assert (warnings == before + 1);
@@ -52,11 +52,11 @@ check_reading_policy (void)
         assert (crpx_tree_parent (tree, node) == crpx_tree_parent (copy, node));
         assert (crpx_tree_first_child (tree, node) == crpx_tree_first_child (copy, node));
         assert (crpx_tree_next_sibling (tree, node) == crpx_tree_next_sibling (copy, node));
-        const char *label = crpx_tree_label (copy, node);
-        assert (!label || !strcmp (label, crpx_tree_label (tree, node)));
+        const char *label = crpx_tree_get_label (copy, node);
+        assert (!label || !strcmp (label, crpx_tree_get_label (tree, node)));
       }
       double length;
-      OK (crpx_tree_branch_length (tree, 1, &length));
+      OK (crpx_tree_get_branch_length (tree, 1, &length));
       assert (length == 2.5);
       crpx_tree_free (copy);
     }
@@ -65,27 +65,27 @@ check_reading_policy (void)
   const char *unrooted[] = {"[&U] ((A,B),C);", "[U] (A,B,C);", "[ &u ] (A,B,C);", "[note] [&U] (A,B,C);"};
   for (size_t i = 0; i < sizeof (unrooted) / sizeof (*unrooted); ++i) {
     unsigned before = warnings;
-    OK (crpx_tree_from_newick (unrooted[i], &tree, NULL));
+    OK (crpx_tree_new_from_newick (unrooted[i], &tree, NULL));
     assert (!crpx_tree_is_rooted (tree) && warnings == before);
     crpx_tree_free (tree);
   }
   unsigned before = warnings;
-  OK (crpx_tree_from_newick_with_rooting ("(A,B,C);", CRPX_TREE_ROOTING_UNROOTED, &tree, NULL));
+  OK (crpx_tree_new_from_newick_with_rooting ("(A,B,C);", CRPX_TREE_ROOTING_UNROOTED, &tree, NULL));
   assert (!crpx_tree_is_rooted (tree) && warnings == before);
   crpx_tree_free (tree);
-  OK (crpx_tree_from_newick_with_rooting ("(A,B,C);", CRPX_TREE_ROOTING_ROOTED, &tree, NULL));
+  OK (crpx_tree_new_from_newick_with_rooting ("(A,B,C);", CRPX_TREE_ROOTING_ROOTED, &tree, NULL));
   assert (crpx_tree_is_rooted (tree) && warnings == before);
   crpx_tree_free (tree);
   size_t offset = 99;
-  assert (crpx_tree_from_newick ("[&R] [&U] (A,B);", &tree, &offset) == CRPX_ERROR_INVALID_ARGUMENT);
+  assert (crpx_tree_new_from_newick ("[&R] [&U] (A,B);", &tree, &offset) == CRPX_ERROR_INVALID_ARGUMENT);
   assert (!tree && offset == 5);
-  assert (crpx_tree_from_newick_with_rooting ("[&R] (A,B);", CRPX_TREE_ROOTING_UNROOTED, &tree, &offset) ==
+  assert (crpx_tree_new_from_newick_with_rooting ("[&R] (A,B);", CRPX_TREE_ROOTING_UNROOTED, &tree, &offset) ==
               CRPX_ERROR_INVALID_ARGUMENT &&
           !tree && offset == 0);
-  assert (crpx_tree_from_newick_with_rooting ("[&U] (A,B);", CRPX_TREE_ROOTING_ROOTED, &tree, NULL) ==
+  assert (crpx_tree_new_from_newick_with_rooting ("[&U] (A,B);", CRPX_TREE_ROOTING_ROOTED, &tree, NULL) ==
               CRPX_ERROR_INVALID_ARGUMENT &&
           !tree);
-  assert (crpx_tree_from_newick_with_rooting ("(A,B);", (crpx_tree_read_rooting)99, &tree, NULL) ==
+  assert (crpx_tree_new_from_newick_with_rooting ("(A,B);", (crpx_tree_read_rooting)99, &tree, NULL) ==
               CRPX_ERROR_INVALID_ARGUMENT &&
           !tree);
   assert (crpx_tree_unroot (NULL) == CRPX_ERROR_INVALID_ARGUMENT);
@@ -153,7 +153,7 @@ main (void)
 {
   crpx_diagnostic_handler previous = crpx_diagnostic_set_handler (message, NULL);
   crpx_tree *tree = NULL, *copy = NULL;
-  OK (crpx_tree_from_newick ("[&U] ((A:1,B:1):1,(C:1,D:1):1);", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("[&U] ((A:1,B:1):1,(C:1,D:1):1);", &tree, NULL));
   assert (!crpx_tree_is_rooted (tree));
   assert (crpx_tree_require_rooted (tree) == CRPX_ERROR_UNSUPPORTED && errors == 1);
   uint64_t unchanged_root_revision = crpx_tree_revision (tree);
@@ -170,7 +170,7 @@ main (void)
   assert (!strncmp (text, "[&R]", 4));
   crpx_tree_free (copy);
   copy = NULL;
-  OK (crpx_tree_from_newick (text, &copy, NULL));
+  OK (crpx_tree_new_from_newick (text, &copy, NULL));
   assert (crpx_tree_is_rooted (copy));
   free (text);
   crpx_tree_free (copy);
@@ -195,7 +195,7 @@ main (void)
   assert (!crpx_tree_space_is_rooted (space));
   assert (crpx_tree_space_add (space, tree, 1) == CRPX_ERROR_INVALID_ARGUMENT);
   assert (crpx_tree_space_size (space) == 2);
-  OK (crpx_tree_space_root_compact (space, NULL, &rooted));
+  OK (crpx_tree_space_root_at_reference_tip (space, NULL, &rooted));
   assert (crpx_tree_space_is_rooted (rooted) && infos > 0);
   assert (!crpx_tree_space_is_rooted (space));
   OK (crpx_tree_space_set_rooted (rooted, false));

@@ -25,8 +25,8 @@ def main():
     if status:
       raise RuntimeError(core.crpx_status_string(status).decode())
 
-  phylo.crpx_tree_from_newick.argtypes = [c.c_char_p, c.POINTER(c.c_void_p), c.POINTER(c.c_size_t)]
-  phylo.crpx_tree_from_newick.restype = c.c_int
+  phylo.crpx_tree_new_from_newick.argtypes = [c.c_char_p, c.POINTER(c.c_void_p), c.POINTER(c.c_size_t)]
+  phylo.crpx_tree_new_from_newick.restype = c.c_int
   phylo.crpx_tree_free.argtypes = [c.c_void_p]
   phylo.crpx_tree_free.restype = None
   phylo.crpx_tree_node_count.argtypes = [c.c_void_p]
@@ -37,8 +37,8 @@ def main():
   inference.crpx_metropolis_accept.argtypes = [c.c_double, c.c_double, c.c_double, c.POINTER(c.c_bool)]
   inference.crpx_metropolis_accept.restype = c.c_int
 
-  phylo.crpx_tree_label.argtypes = [c.c_void_p, c.c_uint32]
-  phylo.crpx_tree_label.restype = c.c_char_p
+  phylo.crpx_tree_get_label.argtypes = [c.c_void_p, c.c_uint32]
+  phylo.crpx_tree_get_label.restype = c.c_char_p
   phylo.crpx_tree_summary_new_from_mapped_trees.argtypes = [c.POINTER(c.c_void_p), c.POINTER(c.POINTER(c.c_uint32)),
                                              c.c_size_t, c.c_size_t, c.POINTER(c.c_char_p),
                                              c.POINTER(c.c_uint64), c.POINTER(c.c_double), c.POINTER(c.c_void_p)]
@@ -55,8 +55,8 @@ def main():
   gene, species = c.c_void_p(), c.c_void_p()
   model, workspace = c.c_void_p(), c.c_void_p()
   try:
-    check(phylo.crpx_tree_from_newick(b"[&R] ((A|1,A|2),B|1);", c.byref(gene), None))
-    check(phylo.crpx_tree_from_newick(b"[&R] (A,B);", c.byref(species), None))
+    check(phylo.crpx_tree_new_from_newick(b"[&R] ((A|1,A|2),B|1);", c.byref(gene), None))
+    check(phylo.crpx_tree_new_from_newick(b"[&R] (A,B);", c.byref(species), None))
     nodes = phylo.crpx_tree_node_count(gene)
     mapping = (c.c_uint32 * nodes)()
     check(mapped.crpx_gene_species_map_labels(gene, species, b"|", 0, mapping, nodes))
@@ -65,7 +65,7 @@ def main():
     assert accepted.value
     # One sampled topology has conditional-clade probability one.
     labels = (c.c_char_p * 3)(b"A|1", b"A|2", b"B|1")
-    tip_ids = {phylo.crpx_tree_label(gene, node): node for node in range(nodes)}
+    tip_ids = {phylo.crpx_tree_get_label(gene, node): node for node in range(nodes)}
     tips = (c.c_uint32 * 3)(*(tip_ids[label] for label in labels))
     trees = (c.c_void_p * 1)(gene.value)
     tip_arrays = (c.POINTER(c.c_uint32) * 1)(tips)

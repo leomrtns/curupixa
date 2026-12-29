@@ -34,8 +34,13 @@ crpx_status crpx_empfreq_mode (const struct crpx_empfreq_struct *frequencies, in
 crpx_status crpx_empfreq_range (const struct crpx_empfreq_struct *frequencies, int64_t *minimum, int64_t *maximum);
 crpx_status crpx_mode_int64 (const int64_t *values, const uint64_t *weights, size_t size, int64_t *out);
 
-/* Return the original indices in value order, breaking ties by increasing index. The output must have room for size indices and must not
-   overlap the input. */
+/* Write a permutation to indices[size]. The item of zero-based rank j is values[indices[j]].
+   For example, [7, 1, 5] gives indices [1, 2, 0] in ascending order. Equal values retain input
+   order even when decreasing=true. Keep output separate from input. NaNs are invalid. */
+crpx_status crpx_argsort_int64 (const int64_t *values, size_t size, bool decreasing, size_t *indices);
+crpx_status crpx_argsort_double (const double *values, size_t size, bool decreasing, size_t *indices);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
 crpx_status crpx_rank_int64 (const int64_t *values, size_t size, bool decreasing, size_t *indices);
 crpx_status crpx_rank_double (const double *values, size_t size, bool decreasing, size_t *indices);
 

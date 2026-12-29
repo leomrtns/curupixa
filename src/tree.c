@@ -615,7 +615,7 @@ crpx_tree_set_label_impl (crpx_tree *tree, crpx_node_id node, const char *label,
 }
 
 const char *
-crpx_tree_label (const crpx_tree *tree, crpx_node_id node)
+crpx_tree_get_label (const crpx_tree *tree, crpx_node_id node)
 {
   return valid_node (tree, node) && tree->labels ? tree->labels[node] : NULL;
 }
@@ -660,7 +660,7 @@ crpx_tree_clear_branch_length_impl (crpx_tree *tree, crpx_node_id node, crpx_tre
 }
 
 crpx_status
-crpx_tree_branch_length_or (const crpx_tree *tree, crpx_node_id node, double fallback, double *length)
+crpx_tree_get_branch_length_or (const crpx_tree *tree, crpx_node_id node, double fallback, double *length)
 {
   if (!tree || !length || isinf (fallback)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (!valid_node (tree, node)) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
@@ -669,7 +669,7 @@ crpx_tree_branch_length_or (const crpx_tree *tree, crpx_node_id node, double fal
 }
 
 crpx_status
-crpx_tree_branch_length (const crpx_tree *tree, crpx_node_id node, double *length)
+crpx_tree_get_branch_length (const crpx_tree *tree, crpx_node_id node, double *length)
 {
   if (!tree || !length) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (!valid_node (tree, node)) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
@@ -1262,14 +1262,14 @@ read_rooting (const char *text, crpx_tree_read_rooting policy, bool *rooted, boo
 }
 
 crpx_status
-crpx_tree_from_newick (const char *newick, crpx_tree **result, size_t *error_offset)
+crpx_tree_new_from_newick (const char *newick, crpx_tree **result, size_t *error_offset)
 {
-  return crpx_tree_from_newick_with_rooting (newick, CRPX_TREE_ROOTING_FROM_INPUT, result, error_offset);
+  return crpx_tree_new_from_newick_with_rooting (newick, CRPX_TREE_ROOTING_FROM_INPUT, result, error_offset);
 }
 
 crpx_status
-crpx_tree_from_newick_with_rooting (const char *newick, crpx_tree_read_rooting rooting, crpx_tree **result,
-                                    size_t *error_offset)
+crpx_tree_new_from_newick_with_rooting (const char *newick, crpx_tree_read_rooting rooting, crpx_tree **result,
+                                        size_t *error_offset)
 {
   crpx_tree *tree = NULL;
   newick_frame *stack = NULL, *replacement;
@@ -1346,7 +1346,7 @@ crpx_tree_from_newick_with_rooting (const char *newick, crpx_tree_read_rooting r
 static crpx_status
 write_suffix (const crpx_tree *tree, crpx_node_id node, tree_string *string)
 {
-  const char *label = crpx_tree_label (tree, node);
+  const char *label = crpx_tree_get_label (tree, node);
   crpx_status status;
   size_t i;
   bool quote;
@@ -1654,7 +1654,7 @@ crpx_tree_edit_new (bool enabled, crpx_tree_edit **out)
 }
 
 bool
-crpx_tree_edit_enabled (const crpx_tree_edit *edit)
+crpx_tree_edit_is_enabled (const crpx_tree_edit *edit)
 {
   return edit && edit->enabled;
 }
@@ -1664,7 +1664,7 @@ crpx_tree_edit_is_active (const crpx_tree_edit *edit)
   return edit && edit->active;
 }
 crpx_tree *
-crpx_tree_edit_tree (const crpx_tree_edit *edit)
+crpx_tree_edit_get_tree (const crpx_tree_edit *edit)
 {
   return edit ? edit->tree : NULL;
 }
@@ -1781,7 +1781,7 @@ crpx_tree_edit_free (crpx_tree_edit *edit)
 }
 
 crpx_status
-crpx_tree_edit_changes (const crpx_tree_edit *edit, crpx_tree_edit_record *record)
+crpx_tree_edit_get_changes (const crpx_tree_edit *edit, crpx_tree_edit_record *record)
 {
   if (!edit || !record || !edit->has_record || !edit->tree) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (!edit->enabled) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
@@ -1987,3 +1987,37 @@ crpx_tree_edit_replace_topology (crpx_tree_edit *edit, crpx_node_id root, const 
   free (links);
   return status;
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+const char *
+crpx_tree_label (const crpx_tree *tree, crpx_node_id node)
+{ return crpx_tree_get_label (tree, node); }
+
+crpx_status
+crpx_tree_branch_length (const crpx_tree *tree, crpx_node_id node, double *length)
+{ return crpx_tree_get_branch_length (tree, node, length); }
+
+crpx_status
+crpx_tree_branch_length_or (const crpx_tree *tree, crpx_node_id node, double fallback, double *length)
+{ return crpx_tree_get_branch_length_or (tree, node, fallback, length); }
+
+bool
+crpx_tree_edit_enabled (const crpx_tree_edit *edit)
+{ return crpx_tree_edit_is_enabled (edit); }
+
+crpx_tree *
+crpx_tree_edit_tree (const crpx_tree_edit *edit)
+{ return crpx_tree_edit_get_tree (edit); }
+
+crpx_status
+crpx_tree_edit_changes (const crpx_tree_edit *edit, crpx_tree_edit_record *record)
+{ return crpx_tree_edit_get_changes (edit, record); }
+
+crpx_status
+crpx_tree_from_newick (const char *newick, crpx_tree **result, size_t *error_offset)
+{ return crpx_tree_new_from_newick (newick, result, error_offset); }
+
+crpx_status
+crpx_tree_from_newick_with_rooting (const char *newick, crpx_tree_read_rooting rooting, crpx_tree **result,
+                                    size_t *error_offset)
+{ return crpx_tree_new_from_newick_with_rooting (newick, rooting, result, error_offset); }

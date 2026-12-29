@@ -106,8 +106,8 @@ crpx_paralog_quartets_new (const crpx_tree *gene, const size_t *species_of_node,
             if (record.anchor == CRPX_NODE_NONE || depth > deepest) { record.anchor = ancestor; deepest = depth; }
           }
           if (!eligible) continue;
-          status =
-              crpx_quartet_topology (paths, positions[0], positions[1], positions[2], positions[3], &record.topology);
+          status = crpx_quartet_index_get_topology (paths, positions[0], positions[1], positions[2], positions[3],
+                                                    &record.topology);
           if (status != CRPX_OK) goto done;
           if (quartets->count == capacity) {
             size_t next = capacity ? capacity * 2 : 16;
@@ -153,8 +153,8 @@ crpx_paralog_quartets_score (const crpx_paralog_quartets *quartets, const crpx_q
   for (size_t i = 0; i < quartets->count; i++) {
     const crpx_paralog_quartet_class *record = quartets->classes + i;
     unsigned topology;
-    crpx_status status = crpx_quartet_topology (species, record->species[0], record->species[1], record->species[2],
-                                                record->species[3], &topology);
+    crpx_status status = crpx_quartet_index_get_topology (species, record->species[0], record->species[1],
+                                                          record->species[2], record->species[3], &topology);
     if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
     if (result.total == UINT64_MAX) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
     result.total++;

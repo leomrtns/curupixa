@@ -53,7 +53,7 @@ prepare_walk (walk *w, const crpx_tree *tree, bool with_lengths, size_t n)
     v->parent = crpx_tree_parent (tree, id);
     if (id == root) continue;
     if (!with_lengths) { v->length = !w->rooted && degree == 2 && v->parent == root ? 0.5 : 1; continue; }
-    status = crpx_tree_branch_length_or (tree, id, NAN, &v->length);
+    status = crpx_tree_get_branch_length_or (tree, id, NAN, &v->length);
     if (status != CRPX_OK) return status;
     if (!isfinite (v->length) || v->length < 0) {
       crpx_diagnostic_message (

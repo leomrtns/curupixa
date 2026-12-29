@@ -91,8 +91,8 @@ crpx_tree_prior_sample (const crpx_tree_prior *prior, size_t leaves, const char 
       root = node;
     }
   }
-  status = crpx_tree_from_binary_history (leaves, children, root, prior->kind == CRPX_TREE_PRIOR_UNIFORM ? NULL : ages,
-                                          labels, out);
+  status = crpx_tree_new_from_binary_history (leaves, children, root,
+                                              prior->kind == CRPX_TREE_PRIOR_UNIFORM ? NULL : ages, labels, out);
 done:
   if (status == CRPX_OK && out && *out) status = crpx_tree_set_rooted (*out, true);
   free (children);
@@ -132,7 +132,7 @@ crpx_tree_prior_log_density (const crpx_tree_prior *prior, const crpx_tree *tree
     bool first = true;
     for (; child != CRPX_NODE_NONE; child = crpx_tree_next_sibling (tree, child)) {
       double length;
-      status = crpx_tree_branch_length (tree, child, &length);
+      status = crpx_tree_get_branch_length (tree, child, &length);
       if (status != CRPX_OK) goto done;
       if (length <= 0 || !isfinite (length)) { status = CRPX_ERROR_INVALID_ARGUMENT; goto done; }
       double candidate = ages[child] + length;
@@ -188,9 +188,9 @@ crpx_tree_resolution_sample (const crpx_tree *constraint, crpx_uniform_function 
 }
 
 crpx_status
-crpx_tree_resolution_log_density (const crpx_tree *constraint, const crpx_node_id *constraint_tips,
-                                  const crpx_tree *candidate, const crpx_node_id *candidate_tips, size_t taxa,
-                                  double *value)
+crpx_tree_resolution_log_probability (const crpx_tree *constraint, const crpx_node_id *constraint_tips,
+                                      const crpx_tree *candidate, const crpx_node_id *candidate_tips, size_t taxa,
+                                      double *value)
 {
   if (!constraint || !candidate || !constraint_tips || !candidate_tips || !value ||
       taxa != crpx_tree_leaf_count (constraint) || taxa != crpx_tree_leaf_count (candidate))
@@ -216,7 +216,7 @@ crpx_tree_resolution_log_density (const crpx_tree *constraint, const crpx_node_i
     status =
         crpx_tree_comparison_new (candidate, candidate_tips, taxa, crpx_tree_is_rooted (candidate), false, &second);
   crpx_tree_distance_result comparison;
-  if (status == CRPX_OK) status = crpx_tree_comparison_distance (first, second, &comparison);
+  if (status == CRPX_OK) status = crpx_tree_comparison_compute_split_distances (first, second, &comparison);
   crpx_tree_comparison_free (first);
   crpx_tree_comparison_free (second);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
@@ -315,8 +315,8 @@ crpx_tree_prior_split_log_probability (const crpx_tree_prior *prior, size_t leav
 }
 
 crpx_status
-crpx_tree_prior_sample_split (const crpx_tree_prior *prior, size_t leaves, const char *const *labels, const bool *side,
-                              crpx_uniform_function uniform, void *state, crpx_tree **out)
+crpx_tree_prior_sample_given_root_split (const crpx_tree_prior *prior, size_t leaves, const char *const *labels,
+                                         const bool *side, crpx_uniform_function uniform, void *state, crpx_tree **out)
 { /* Sample the conditional topology directly. For ranked histories the Doob transition chooses a side in proportion
      to its number of remaining within-side mergers. Times are independent of the ranked labelled topology. */
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
@@ -326,19 +326,19 @@ crpx_tree_prior_sample_split (const crpx_tree_prior *prior, size_t leaves, const
     return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   size_t counts[2] = {0, 0};
   for (size_t i = 0; i < leaves; i++) counts[side[i]]++;
-  double probability;
-  crpx_status status = crpx_tree_prior_split_log_probability (prior, leaves, counts[0], &probability);
+  double log_split_probability;
+  crpx_status status = crpx_tree_prior_split_log_probability (prior, leaves, counts[0], &log_split_probability);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   crpx_tree *tree = NULL;
   if (prior->kind == CRPX_TREE_PRIOR_UNIFORM) {
     crpx_node_id root, groups[2];
     status = crpx_tree_new (&tree);
     if (status == CRPX_OK) status = crpx_tree_add_node (tree, CRPX_NODE_NONE, &root);
-    for (size_t g = 0; g < 2 && status == CRPX_OK; g++) {
-      status = crpx_tree_add_node (tree, root, groups + g);
-      for (size_t i = 0; i < leaves && status == CRPX_OK; i++) if ((size_t)side[i] == g) {
-        crpx_node_id tip = groups[g];
-        if (counts[g] > 1) status = crpx_tree_add_node (tree, groups[g], &tip);
+    for (size_t group = 0; group < 2 && status == CRPX_OK; group++) {
+      status = crpx_tree_add_node (tree, root, groups + group);
+      for (size_t i = 0; i < leaves && status == CRPX_OK; i++) if ((size_t)side[i] == group) {
+        crpx_node_id tip = groups[group];
+        if (counts[group] > 1) status = crpx_tree_add_node (tree, groups[group], &tip);
         if (status == CRPX_OK && labels) status = crpx_tree_set_label (tree, tip, labels[i]);
         if (status == CRPX_OK && !labels) {
           char name[32];
@@ -352,21 +352,24 @@ crpx_tree_prior_sample_split (const crpx_tree_prior *prior, size_t leaves, const
     crpx_tree_free (tree);
     return CRPX_REPORT_STATUS (status);
   }
+  /* For the dated priors, conditioning on the root split changes only the
+     ranked topology. Keep the ordered merger times from an unconditional draw. */
   status = crpx_tree_prior_sample (prior, leaves, labels, uniform, state, &tree);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   size_t nodes = 2 * leaves - 1;
-  double *original = malloc (nodes * sizeof (*original)), *ages = calloc (nodes, sizeof (*ages));
+  double *original_ages = malloc (nodes * sizeof (*original_ages)), *ages = calloc (nodes, sizeof (*ages));
   double *times = malloc ((leaves - 1) * sizeof (*times));
   size_t *active = malloc (leaves * sizeof (*active)), *children = malloc (2 * (leaves - 1) * sizeof (*children));
-  if (!original || !ages || !times || !active || !children) status = CRPX_ERROR_ALLOCATION;
+  if (!original_ages || !ages || !times || !active || !children) status = CRPX_ERROR_ALLOCATION;
   crpx_tree_workspace *traversal = NULL;
   if (status == CRPX_OK) status = crpx_tree_workspace_new (CRPX_TREE_WORKSPACE_TRAVERSAL, &traversal);
-  if (status == CRPX_OK) status = crpx_tree_ages (tree, NULL, 1e-9, traversal, original, nodes);
+  if (status == CRPX_OK)
+    status = crpx_clock_compute_ages_from_lengths (tree, NULL, 1e-9, traversal, original_ages, nodes);
   crpx_tree_workspace_free (traversal);
   size_t used = 0;
   if (status == CRPX_OK) {
     for (size_t v = 0; v < nodes; v++)
-      if (crpx_tree_first_child (tree, v) != CRPX_NODE_NONE) times[used++] = original[v];
+      if (crpx_tree_first_child (tree, v) != CRPX_NODE_NONE) times[used++] = original_ages[v];
     qsort (times, used, sizeof (*times), compare_double);
     size_t offset[2] = {0, counts[0]}, next[2] = {0, counts[0]};
     for (size_t i = 0; i < leaves; i++) active[next[side[i]]++] = i;
@@ -379,23 +382,23 @@ crpx_tree_prior_sample_split (const crpx_tree_prior *prior, size_t leaves, const
         double draw;
         status = crpx_sample_uniform (uniform, state, &draw);
         if (status != CRPX_OK) break;
-        size_t g = draw * (remaining - 2) < counts[0] - 1 ? 0 : 1, a, b;
-        if (status == CRPX_OK) status = draw_index (counts[g], uniform, state, &a);
+        size_t group = draw * (remaining - 2) < counts[0] - 1 ? 0 : 1, first_index, second_index;
+        if (status == CRPX_OK) status = draw_index (counts[group], uniform, state, &first_index);
         if (status != CRPX_OK) break;
-        size_t left = active[offset[g] + a];
-        active[offset[g] + a] = active[offset[g] + --counts[g]];
-        status = draw_index (counts[g], uniform, state, &b);
+        size_t left = active[offset[group] + first_index];
+        active[offset[group] + first_index] = active[offset[group] + --counts[group]];
+        status = draw_index (counts[group], uniform, state, &second_index);
         if (status != CRPX_OK) break;
         children[2 * (node - leaves)] = left;
-        children[2 * (node - leaves) + 1] = active[offset[g] + b];
-        active[offset[g] + b] = node;
+        children[2 * (node - leaves) + 1] = active[offset[group] + second_index];
+        active[offset[group] + second_index] = node;
       }
       ages[node] = times[leaves - remaining];
     }
-    if (status == CRPX_OK) status = crpx_tree_from_binary_history (leaves, children, nodes - 1, ages, labels, out);
+    if (status == CRPX_OK) status = crpx_tree_new_from_binary_history (leaves, children, nodes - 1, ages, labels, out);
     if (status == CRPX_OK) status = crpx_tree_set_rooted (*out, true);
   }
-  free (original);
+  free (original_ages);
   free (ages);
   free (times);
   free (active);
@@ -403,3 +406,15 @@ crpx_tree_prior_sample_split (const crpx_tree_prior *prior, size_t leaves, const
   crpx_tree_free (tree);
   return CRPX_REPORT_STATUS (status);
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_tree_prior_sample_split (const crpx_tree_prior *prior, size_t leaves, const char *const *labels, const bool *side,
+                              crpx_uniform_function uniform, void *state, crpx_tree **out)
+{ return crpx_tree_prior_sample_given_root_split (prior, leaves, labels, side, uniform, state, out); }
+
+crpx_status
+crpx_tree_resolution_log_density (const crpx_tree *constraint, const crpx_node_id *constraint_tips,
+                                  const crpx_tree *candidate, const crpx_node_id *candidate_tips, size_t taxa,
+                                  double *value)
+{ return crpx_tree_resolution_log_probability (constraint, constraint_tips, candidate, candidate_tips, taxa, value); }

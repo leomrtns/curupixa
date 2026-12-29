@@ -320,7 +320,7 @@ done:
 }
 
 crpx_status
-crpx_subset_logdet (const crpx_geometry *input, size_t k, const size_t *ids, double *value)
+crpx_logdet_score (const crpx_geometry *input, size_t k, const size_t *ids, double *value)
 {
   if (!ids || !value) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   return CRPX_REPORT_STATUS (project (input, k, false, ids, NULL, 0, NULL, NULL, NULL, value));
@@ -394,7 +394,7 @@ spectrum (const crpx_geometry *g, crpx_kdpp *model)
   }
   for (size_t i = 0; i < n * d; ++i) a[i] = g->values[i] / scale;
   double *u = model->vectors, *singular = model->log_lambda;
-  s = crpx_svd_array (a, n, d, u, singular, vt, NULL, NULL);
+  s = crpx_svd_decompose_array (a, n, d, u, singular, vt, NULL, NULL);
   if (s != CRPX_OK) goto done;
   if (g->type == CRPX_KERNEL) {
     /* An SVD loses the signs of negative eigenvalues. Check the reconstructed PSD matrix,
@@ -575,3 +575,8 @@ crpx_kdpp_sample_batch (const crpx_kdpp *model, uint64_t seed, uint64_t first, s
   free (scratch);
   return s;
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_subset_logdet (const crpx_geometry *input, size_t k, const size_t *ids, double *logdet)
+{ return crpx_logdet_score (input, k, ids, logdet); }

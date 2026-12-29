@@ -63,7 +63,7 @@ pca (void)
   OK (crpx_pca_reconstruct (r, z, 2, y));
   for (size_t i = 0; i < 2; ++i) {
     double score, t2, residual;
-    OK (crpx_pca_evaluate (r, query + 2 * i, &score, &t2, &residual));
+    OK (crpx_pca_score_query (r, query + 2 * i, &score, &t2, &residual));
     assert (z[i] == score);
     assert (fabs (y[2 * i] - query[2 * i]) < 1e-12 && fabs (y[2 * i + 1] - 3) < 1e-12);
     assert (fabs (residual - (i ? 25 : 4)) < 1e-12);
@@ -92,7 +92,7 @@ truncated (void)
       double scale = sign < 0 ? 1e-250 : 1e250;
       for (size_t i = 0; i < n; ++i)
         for (size_t j = 0; j < p; ++j) x[i * p + j] = scale * (1 + i * j);
-      OK (crpx_svd_randomised (x, n, p, 2, 3, 2, &rng, u, s, vt));
+      OK (crpx_svd_decompose_randomised (x, n, p, 2, 3, 2, &rng, u, s, vt));
       assert (s[0] > s[1] && s[1] > 0);
       for (size_t i = 0; i < n; ++i)
         for (size_t j = 0; j < p; ++j) {
@@ -104,11 +104,11 @@ truncated (void)
   /* A rank-one approximation to a diagonal matrix should recover the largest
      singular value once power iterations suppress the smaller ones. */
   double diagonal[] = {8, 0, 0, 0, 2, 0, 0, 0, 1};
-  OK (crpx_svd_randomised (diagonal, 3, 3, 1, 2, 5, &rng, u, s, vt));
+  OK (crpx_svd_decompose_randomised (diagonal, 3, 3, 1, 2, 5, &rng, u, s, vt));
   assert (fabs (s[0] - 8) < 1e-10);
   diagonal[8] = diagonal[4] = 0;
-  assert (crpx_svd_randomised (diagonal, 3, 3, 2, 3, 0, &rng, u, s, vt) == CRPX_ERROR_RANK);
-  assert (crpx_svd_randomised (diagonal, 3, 3, 1, 4, 2, &rng, u, s, vt) == CRPX_ERROR_INVALID_ARGUMENT);
+  assert (crpx_svd_decompose_randomised (diagonal, 3, 3, 2, 3, 0, &rng, u, s, vt) == CRPX_ERROR_RANK);
+  assert (crpx_svd_decompose_randomised (diagonal, 3, 3, 1, 4, 2, &rng, u, s, vt) == CRPX_ERROR_INVALID_ARGUMENT);
 }
 
 static void

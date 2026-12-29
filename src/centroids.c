@@ -23,7 +23,7 @@ diagnose (crpx_status s, const char *where)
 }
 
 static bool
-valid (const double *x, size_t n, size_t d, crpx_centroid_metric metric)
+valid_rows (const double *x, size_t n, size_t d, crpx_centroid_metric metric)
 {
   return (metric == CRPX_CENTROID_EUCLIDEAN || metric == CRPX_CENTROID_SPHERICAL) && n <= SIZE_MAX / sizeof (size_t) &&
          crpx_numerics_valid (x, n, d);
@@ -31,7 +31,7 @@ valid (const double *x, size_t n, size_t d, crpx_centroid_metric metric)
 
 /* Scale before squaring to handle very small or large nonzero directions. */
 static bool
-unit (const double *x, size_t d, double *out)
+normalise_vector (const double *x, size_t d, double *out)
 {
   double scale = 0, sum = 0;
   for (size_t j = 0; j < d; j++) scale = fmax (scale, fabs (x[j]));
@@ -59,12 +59,12 @@ crpx_normalise_rows (const double *x, size_t n, size_t d, double *out)
       return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
     }
   }
-  for (size_t i = 0; i < n; ++i) unit (x + i * d, d, out + i * d);
+  for (size_t i = 0; i < n; ++i) normalise_vector (x + i * d, d, out + i * d);
   return CRPX_OK;
 }
 
 static double
-squared (const double *x, const double *y, size_t d)
+squared_distance (const double *x, const double *y, size_t d)
 {
   double sum = 0;
   for (size_t j = 0; j < d; j++) {
@@ -77,14 +77,14 @@ squared (const double *x, const double *y, size_t d)
 /* On the unit sphere half the squared chord length equals one minus cosine.
    Subtracting coordinates retains precision for nearly parallel directions. */
 static size_t
-closest (const double *row, const double *centres, size_t k, size_t d, double factor, const double *prices,
-         double *loss)
+select_centre (const double *row, const double *centres, size_t k, size_t d, double factor, const double *prices,
+               double *loss)
 {
   size_t index = 0;
   double best = INFINITY;
   *loss = INFINITY;
   for (size_t c = 0; c < k; c++) {
-    double raw = factor * squared (row, centres + c * d, d);
+    double raw = factor * squared_distance (row, centres + c * d, d);
     double cost = prices ? raw + prices[c] : raw;
     if (cost < best) {
       *loss = raw;
@@ -99,7 +99,7 @@ crpx_status
 crpx_centroids_assign (const double *x, size_t n, size_t d, const double *centres, size_t k,
                        crpx_centroid_metric metric, const double *prices, size_t *labels, double *losses, double *total)
 {
-  if (!labels || !valid (x, n, d, metric) || !valid (centres, k, d, metric) ||
+  if (!labels || !valid_rows (x, n, d, metric) || !valid_rows (centres, k, d, metric) ||
       (prices && !crpx_numerics_valid (prices, 1, k)))
     return diagnose (CRPX_ERROR_INVALID_ARGUMENT, __func__);
   bool sphere = metric == CRPX_CENTROID_SPHERICAL;
@@ -113,7 +113,7 @@ crpx_centroids_assign (const double *x, size_t n, size_t d, const double *centre
       goto done;
     }
     for (size_t c = 0; c < k; c++)
-      if (!unit (centres + c * d, d, unit_centres + c * d)) {
+      if (!normalise_vector (centres + c * d, d, unit_centres + c * d)) {
         status = CRPX_ERROR_INVALID_ARGUMENT;
         goto done;
       }
@@ -121,11 +121,11 @@ crpx_centroids_assign (const double *x, size_t n, size_t d, const double *centre
   }
   for (size_t i = 0; i < n; i++) {
     double loss;
-    if (sphere && !unit (x + i * d, d, row)) {
+    if (sphere && !normalise_vector (x + i * d, d, row)) {
       status = CRPX_ERROR_INVALID_ARGUMENT;
       goto done;
     }
-    labels[i] = closest (sphere ? row : x + i * d, centres, k, d, sphere ? .5 : 1, prices, &loss);
+    labels[i] = select_centre (sphere ? row : x + i * d, centres, k, d, sphere ? .5 : 1, prices, &loss);
     if (!isfinite (loss)) {
       status = CRPX_ERROR_NUMERIC;
       goto done;
@@ -187,7 +187,7 @@ crpx_centroid_stream_new (const double *centres, size_t k, size_t d, crpx_centro
 {
   if (!out) return diagnose (CRPX_ERROR_INVALID_ARGUMENT, __func__);
   *out = NULL;
-  if (!valid (centres, k, d, metric)) return diagnose (CRPX_ERROR_INVALID_ARGUMENT, __func__);
+  if (!valid_rows (centres, k, d, metric)) return diagnose (CRPX_ERROR_INVALID_ARGUMENT, __func__);
   crpx_centroid_stream *s = calloc (1, sizeof (*s));
   if (!s) return diagnose (CRPX_ERROR_ALLOCATION, __func__);
   s->k = k;
@@ -207,7 +207,7 @@ crpx_centroid_stream_new (const double *centres, size_t k, size_t d, crpx_centro
   memcpy (s->centres, centres, bytes);
   if (s->sphere) {
     for (size_t c = 0; c < k; c++)
-      if (!unit (s->centres + c * d, d, s->centres + c * d)) {
+      if (!normalise_vector (s->centres + c * d, d, s->centres + c * d)) {
         crpx_centroid_stream_free (s);
         return diagnose (CRPX_ERROR_INVALID_ARGUMENT, __func__);
       }
@@ -240,7 +240,7 @@ merge_batch (crpx_centroid_stream *s, double step)
     if (!s->counts[c]) continue;
     memcpy (s->means + c * d, s->batch + c * d, d * sizeof (double));
     /* A zero resultant gives no preferred direction. Keep the previous centre. */
-    if (s->sphere) unit (s->means + c * d, d, s->centres + c * d);
+    if (s->sphere) normalise_vector (s->means + c * d, d, s->centres + c * d);
   }
   return CRPX_OK;
 }
@@ -248,8 +248,8 @@ merge_batch (crpx_centroid_stream *s, double step)
 /* The order array indexes original rows during shuffled passes. The public
    streaming interface consumes a contiguous batch with no permutation. */
 static crpx_status
-batch (crpx_centroid_stream *s, const double *x, size_t n, const size_t *order, bool normalise, const double *prices,
-       size_t *labels, bool *changed, double step)
+update_batch (crpx_centroid_stream *s, const double *x, size_t n, const size_t *order, bool normalise,
+              const double *prices, size_t *labels, bool *changed, double step)
 {
   size_t d = s->d;
   memset (s->counts, 0, s->k * sizeof (size_t));
@@ -257,11 +257,11 @@ batch (crpx_centroid_stream *s, const double *x, size_t n, const size_t *order, 
     size_t i = order ? order[t] : t;
     const double *row = x + i * d;
     if (normalise) {
-      if (!unit (row, d, s->row)) return CRPX_ERROR_INVALID_ARGUMENT;
+      if (!normalise_vector (row, d, s->row)) return CRPX_ERROR_INVALID_ARGUMENT;
       row = s->row;
     }
     double loss;
-    size_t c = closest (row, s->centres, s->k, d, s->sphere ? .5 : 1, prices, &loss);
+    size_t c = select_centre (row, s->centres, s->k, d, s->sphere ? .5 : 1, prices, &loss);
     if (!isfinite (loss)) return CRPX_ERROR_NUMERIC;
     if (labels) {
       if (changed && labels[i] != c) *changed = true;
@@ -281,7 +281,7 @@ crpx_centroid_stream_update (crpx_centroid_stream *s, const double *x, size_t n,
 {
   if (!s || !(step >= 0 && step <= 1) || !crpx_numerics_valid (x, n, s->d))
     return diagnose (CRPX_ERROR_INVALID_ARGUMENT, __func__);
-  return diagnose (batch (s, x, n, NULL, s->sphere, NULL, labels, NULL, step), __func__);
+  return diagnose (update_batch (s, x, n, NULL, s->sphere, NULL, labels, NULL, step), __func__);
 }
 
 void
@@ -320,7 +320,7 @@ row_distance (void *context, size_t i, size_t j, double bound, double *out)
 {
   const centroid_rows *r = context;
   (void)bound;
-  *out = sqrt (squared (r->x + i * r->d, r->x + j * r->d, r->d));
+  *out = sqrt (squared_distance (r->x + i * r->d, r->x + j * r->d, r->d));
   return isfinite (*out) ? CRPX_OK : CRPX_ERROR_NUMERIC;
 }
 
@@ -373,7 +373,7 @@ variation (const double *x, size_t n, size_t d, double *mean)
   memcpy (mean, x, d * sizeof (double));
   double result = 0;
   for (size_t i = 1; i < n; i++) {
-    double delta = squared (mean, x + i * d, d) * ((double)i / (i + 1));
+    double delta = squared_distance (mean, x + i * d, d) * ((double)i / (i + 1));
     result += (delta - result) / (i + 1);
     for (size_t j = 0; j < d; j++) mean[j] += (x[i * d + j] - mean[j]) / (i + 1);
   }
@@ -384,7 +384,7 @@ variation (const double *x, size_t n, size_t d, double *mean)
    A positive excess raises the price. Divide by the full pass target so
    that splitting a pass into finer batches does not multiply the total step. */
 static crpx_status
-balance (double *prices, const size_t *counts, size_t k, size_t rows, size_t n, double rate)
+update_prices (double *prices, const size_t *counts, size_t k, size_t rows, size_t n, double rate)
 {
   double target = (double)rows / k;
   for (size_t c = 0; c < k; c++) {
@@ -410,8 +410,8 @@ finalise (crpx_partition *p, const double *x, double *prices, double rate, const
     p->cost = 0;
     for (size_t i = 0; i < n; i++) {
       double loss;
-      if (o->reassign || limit) p->labels[i] = closest (x + i * d, p->centres, k, d, factor, prices, &loss);
-      else loss = factor * squared (x + i * d, p->centres + p->labels[i] * d, d);
+      if (o->reassign || limit) p->labels[i] = select_centre (x + i * d, p->centres, k, d, factor, prices, &loss);
+      else loss = factor * squared_distance (x + i * d, p->centres + p->labels[i] * d, d);
       p->sizes[p->labels[i]]++;
       p->cost += loss;
     }
@@ -434,7 +434,7 @@ finalise (crpx_partition *p, const double *x, double *prices, double rate, const
       restore = true;
       memcpy (prices, prices + k, k * sizeof (double));
     } else {
-      crpx_status s = balance (prices, p->sizes, k, n, n, rate / sqrt (pass + 1.));
+      crpx_status s = update_prices (prices, p->sizes, k, n, n, rate / sqrt (pass + 1.));
       if (s) return s;
     }
   }
@@ -478,10 +478,10 @@ train (crpx_partition *p, const double *x, crpx_centroid_stream *s, size_t *orde
         double fraction = (double)(p->iterations * batches + begin / b) / (o->passes * batches);
         step = alpha * (.55 + .45 * cos (acos (-1.) * fraction));
       }
-      crpx_status status = batch (s, x, count, order + begin, false, prices, p->labels, &changed, step);
+      crpx_status status = update_batch (s, x, count, order + begin, false, prices, p->labels, &changed, step);
       if (status) return status;
       if (prices) {
-        status = balance (prices, s->counts, k, count, n, rate);
+        status = update_prices (prices, s->counts, k, count, n, rate);
         if (status) return status;
       }
     }
@@ -501,7 +501,7 @@ crpx_centroids_fit (const double *x, size_t n, size_t d, size_t k, const size_t 
 {
   if (!out) return diagnose (CRPX_ERROR_INVALID_ARGUMENT, __func__);
   *out = NULL;
-  if (!o || !valid (x, n, d, o->metric) || !k || k > n || !o->passes || !crpx_rng_stream_valid (rng) ||
+  if (!o || !valid_rows (x, n, d, o->metric) || !k || k > n || !o->passes || !crpx_rng_stream_valid (rng) ||
       (unsigned)o->method > CRPX_CENTROID_LLOYD || !(o->initial_step >= 0 && o->initial_step <= 1) ||
       o->balance_rate < 0 || !isfinite (o->balance_rate) || o->balance_passes == SIZE_MAX)
     return diagnose (CRPX_ERROR_INVALID_ARGUMENT, __func__);
@@ -517,7 +517,7 @@ crpx_centroids_fit (const double *x, size_t n, size_t d, size_t k, const size_t 
     scaled = malloc (n * d * sizeof (double));
     if (!scaled) goto done;
     for (size_t i = 0; i < n; i++)
-      if (!unit (x + i * d, d, scaled + i * d)) {
+      if (!normalise_vector (x + i * d, d, scaled + i * d)) {
         status = CRPX_ERROR_INVALID_ARGUMENT;
         goto done;
       }
@@ -575,7 +575,7 @@ restore_groups (crpx_partition *p, const double *x, const size_t *labels)
     for (size_t i = 0; i < p->n; i++) {
       size_t from = p->labels[i];
       if (p->sizes[from] < 2) continue;
-      double loss = squared (x + i * d, p->centres + from * d, d);
+      double loss = squared_distance (x + i * d, p->centres + from * d, d);
       if (!isfinite (loss)) return CRPX_ERROR_NUMERIC;
       if (loss > high) {
         high = loss;
@@ -594,7 +594,7 @@ crpx_centroids_refine (const double *x, size_t n, size_t d, size_t k, const size
 {
   if (!out) return diagnose (CRPX_ERROR_INVALID_ARGUMENT, __func__);
   *out = NULL;
-  if (!labels || !limit || !k || k > n || !valid (x, n, d, CRPX_CENTROID_EUCLIDEAN))
+  if (!labels || !limit || !k || k > n || !valid_rows (x, n, d, CRPX_CENTROID_EUCLIDEAN))
     return diagnose (CRPX_ERROR_INVALID_ARGUMENT, __func__);
   crpx_partition *p = new_partition (n, k, d);
   if (!p) return diagnose (CRPX_ERROR_ALLOCATION, __func__);
@@ -609,7 +609,7 @@ crpx_centroids_refine (const double *x, size_t n, size_t d, size_t k, const size
       const double *row = x + i * d;
       /* The exact reduction on removal bounds how much we can spend on
          insertion. Ignore changes at rounding precision to avoid cycles. */
-      double least = squared (row, p->centres + from * d, d) * (count / (count - 1));
+      double least = squared_distance (row, p->centres + from * d, d) * (count / (count - 1));
       if (!isfinite (least)) {
         status = CRPX_ERROR_NUMERIC;
         goto done;
@@ -618,7 +618,7 @@ crpx_centroids_refine (const double *x, size_t n, size_t d, size_t k, const size
       for (size_t c = 0; c < k; c++) {
         if (c == from) continue;
         double size = (double)p->sizes[c];
-        double cost = squared (row, p->centres + c * d, d) * (size / (size + 1));
+        double cost = squared_distance (row, p->centres + c * d, d) * (size / (size + 1));
         if (cost < least) {
           least = cost;
           best = c;
@@ -635,7 +635,7 @@ crpx_centroids_refine (const double *x, size_t n, size_t d, size_t k, const size
       break;
     }
   }
-  for (size_t i = 0; i < n; i++) p->cost += squared (x + i * d, p->centres + p->labels[i] * d, d);
+  for (size_t i = 0; i < n; i++) p->cost += squared_distance (x + i * d, p->centres + p->labels[i] * d, d);
   if (!isfinite (p->cost)) status = CRPX_ERROR_NUMERIC;
 done:
   if (status) crpx_partition_free (p);

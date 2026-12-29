@@ -29,7 +29,7 @@ test_hll (void)
   CHECK (crpx_hll_new (14, 10, &even) == CRPX_OK);
   CHECK (crpx_hll_new (14, 10, &odd) == CRPX_OK);
   double estimate = -1, error = -1;
-  CHECK (crpx_hll_estimate (all, &estimate, &error) == CRPX_OK && estimate == 0);
+  CHECK (crpx_hll_estimate_cardinality (all, &estimate, &error) == CRPX_OK && estimate == 0);
   CHECK (error > 0 && error < 0.01);
   for (unsigned i = 0; i < 100000; i++) {
     char key[32];
@@ -37,7 +37,7 @@ test_hll (void)
     CHECK (crpx_hll_add (all, key, (size_t)length) == CRPX_OK);
     CHECK (crpx_hll_add (i & 1 ? odd : even, key, (size_t)length) == CRPX_OK);
   }
-  CHECK (crpx_hll_estimate (all, &estimate, NULL) == CRPX_OK);
+  CHECK (crpx_hll_estimate_cardinality (all, &estimate, NULL) == CRPX_OK);
   CHECK (fabs (estimate - 100000) < 5000);
   CHECK (crpx_hll_merge (even, odd) == CRPX_OK);
   size_t length = 0, merged_length = 0;
@@ -62,7 +62,7 @@ test_hll (void)
   CHECK (crpx_hll_merge (even, copy) == CRPX_ERROR_INVALID_ARGUMENT);
   crpx_hll_free (copy);
   crpx_hll_reset (all);
-  CHECK (crpx_hll_estimate (all, &estimate, NULL) == CRPX_OK && estimate == 0);
+  CHECK (crpx_hll_estimate_cardinality (all, &estimate, NULL) == CRPX_OK && estimate == 0);
   crpx_hll_free (all);
   crpx_hll_free (even);
   crpx_hll_free (odd);

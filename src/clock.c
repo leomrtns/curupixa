@@ -3,8 +3,8 @@
 #include "clock.h"
 #include <math.h>
 crpx_status
-crpx_clock_lengths (const crpx_tree *tree, const double *ages, const double *rates, double mean_rate, double *lengths,
-                    size_t count)
+crpx_clock_compute_lengths_from_ages (const crpx_tree *tree, const double *ages, const double *rates, double mean_rate,
+                                      double *lengths, size_t count)
 { /* Validate before writing, so a failed proposal leaves the previous lengths intact. */
   if (!tree || !ages || !lengths || !count || count != crpx_tree_node_count (tree) ||
       (!rates && (!isfinite (mean_rate) || mean_rate <= 0)) || lengths == ages || lengths == rates)
@@ -28,8 +28,8 @@ crpx_clock_lengths (const crpx_tree *tree, const double *ages, const double *rat
   return CRPX_OK;
 }
 crpx_status
-crpx_tree_ages (const crpx_tree *tree, const double *tip_ages, double tolerance, crpx_tree_workspace *workspace,
-                double *ages, size_t count)
+crpx_clock_compute_ages_from_lengths (const crpx_tree *tree, const double *tip_ages, double tolerance,
+                                      crpx_tree_workspace *workspace, double *ages, size_t count)
 { /* Reconstruct times from descendants, checking every independent path to a tip. */
   if (!tree || !workspace || !ages || !count || count != crpx_tree_node_count (tree) || !isfinite (tolerance) ||
       tolerance < 0)
@@ -37,30 +37,46 @@ crpx_tree_ages (const crpx_tree *tree, const double *tip_ages, double tolerance,
   crpx_status status = crpx_tree_validate_policy (tree, CRPX_TREE_REQUIRE_ROOTED);
   if (status == CRPX_OK) status = crpx_tree_workspace_refresh (workspace, tree);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
-  const crpx_node_id *order = crpx_tree_workspace_postorder (workspace);
-  if (!order) { crpx_tree_workspace_reset (workspace); return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT); }
+  const crpx_node_id *postorder = crpx_tree_workspace_postorder (workspace);
+  if (!postorder) {
+    crpx_tree_workspace_reset (workspace);
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  }
   for (size_t i = 0; i < count && status == CRPX_OK; i++) {
-    crpx_node_id node = order[i], child = crpx_tree_first_child (tree, node);
+    crpx_node_id node = postorder[i], child = crpx_tree_first_child (tree, node);
     if (child == CRPX_NODE_NONE) {
       ages[node] = tip_ages ? tip_ages[node] : 0;
       if (!isfinite (ages[node])) status = CRPX_ERROR_INVALID_ARGUMENT;
       continue;
     }
-    bool first = true;
+    bool first_child = true;
     for (; child != CRPX_NODE_NONE; child = crpx_tree_next_sibling (tree, child)) {
       double length;
-      status = crpx_tree_branch_length (tree, child, &length);
+      status = crpx_tree_get_branch_length (tree, child, &length);
       if (status != CRPX_OK) break;
-      double candidate = ages[child] + length;
-      if (length < 0 || !isfinite (candidate)) { status = CRPX_ERROR_INVALID_ARGUMENT; break; }
-      if (!first && fabs (candidate - ages[node]) > tolerance * fmax (1, fmax (fabs (candidate), fabs (ages[node])))) {
+      double parent_age = ages[child] + length;
+      if (length < 0 || !isfinite (parent_age)) { status = CRPX_ERROR_INVALID_ARGUMENT; break; }
+      /* Each child gives an independent age for this parent. Compare consecutive estimates. */
+      if (!first_child &&
+          fabs (parent_age - ages[node]) > tolerance * fmax (1, fmax (fabs (parent_age), fabs (ages[node])))) {
         status = CRPX_ERROR_INVALID_ARGUMENT;
         break;
       }
-      ages[node] = candidate;
-      first = false;
+      ages[node] = parent_age;
+      first_child = false;
     }
   }
   crpx_tree_workspace_reset (workspace);
   return CRPX_REPORT_STATUS (status);
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_clock_lengths (const crpx_tree *tree, const double *ages, const double *rates, double mean_rate, double *lengths,
+                    size_t count)
+{ return crpx_clock_compute_lengths_from_ages (tree, ages, rates, mean_rate, lengths, count); }
+
+crpx_status
+crpx_tree_ages (const crpx_tree *tree, const double *tip_ages, double tolerance, crpx_tree_workspace *workspace,
+                double *ages, size_t count)
+{ return crpx_clock_compute_ages_from_lengths (tree, tip_ages, tolerance, workspace, ages, count); }

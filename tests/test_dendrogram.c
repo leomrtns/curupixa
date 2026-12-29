@@ -78,7 +78,7 @@ partitions (void)
   crpx_rng_stream rng;
   crpx_rng_stream_init (&rng, 99, 0);
   crpx_partition *p;
-  OK (crpx_kmeans_run (x, 6, 1, 2, NULL, &rng, 100, &p));
+  OK (crpx_kmeans_fit (x, 6, 1, 2, NULL, &rng, 100, &p));
   assert (p->k == 2 && p->cost == 4 && p->converged);
   crpx_partition_free (p);
   crpx_bisection o = {6, 3, 1, SIZE_MAX, 100, 0};
@@ -97,7 +97,7 @@ partitions (void)
   }
   offsets[6] = 18;
   for (int sparse = 0; sparse < 2; sparse++) {
-    OK (crpx_affinity_propagation (m, pref, sparse ? offsets : NULL, sparse ? ids : NULL, 0.6, 15, 200, &p));
+    OK (crpx_affinity_propagation_fit (m, pref, sparse ? offsets : NULL, sparse ? ids : NULL, 0.6, 15, 200, &p));
     assert (p->k == 2 && p->converged && p->exemplars[0] == 1 && p->exemplars[1] == 4 && p->cost == 4);
     crpx_partition_free (p);
   }
@@ -176,7 +176,7 @@ main (void)
     crpx_dendrogram_free (d);
   }
   crpx_spanning_forest *mst = NULL;
-  OK (crpx_prim_dense (4, weight, m, &mst));
+  OK (crpx_graph_find_minimum_spanning_forest_prim_dense (4, weight, m, &mst));
   crpx_distance_matrix_free (m);
   OK (crpx_dendrogram_new_from_mst (mst, &d));
   crpx_spanning_forest_free (mst);

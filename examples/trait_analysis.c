@@ -22,10 +22,10 @@ main (void)
   const char *names[] = {"A", "B"};
   const uint8_t observations[] = {0, 1};
   const double traits[] = {1, 3};
-  crpx_status status = crpx_tree_from_newick ("[&R] (A:0.2,B:0.3);", &tree, NULL);
+  crpx_status status = crpx_tree_new_from_newick ("[&R] (A:0.2,B:0.3);", &tree, NULL);
   if (status != CRPX_OK) goto done;
-  status = crpx_character_data_from_binary (names, 2, 1, observations, NULL, false, &data);
-  if (status == CRPX_OK) status = crpx_substitution_model_poisson (2, &model);
+  status = crpx_character_data_new_from_binary (names, 2, 1, observations, NULL, false, &data);
+  if (status == CRPX_OK) status = crpx_substitution_model_new_poisson (2, &model);
   if (status == CRPX_OK) status = crpx_likelihood_binding_new (tree, data, &binding);
   if (status == CRPX_OK) status = crpx_likelihood_workspace_new (&likelihood);
   if (status == CRPX_OK) {
@@ -40,7 +40,7 @@ main (void)
   }
   /* Reconstruct states conditional on both observations, using the same fitted model. */
   if (status == CRPX_OK) status = crpx_reconstruction_workspace_new (&reconstruction);
-  if (status == CRPX_OK) status = crpx_likelihood_reconstruct (tree, data, model, NULL, reconstruction, &asr);
+  if (status == CRPX_OK) status = crpx_likelihood_reconstruct_marginals (tree, data, model, NULL, reconstruction, &asr);
   if (status == CRPX_OK) {
     const double *p = crpx_likelihood_reconstruction_probabilities (asr, crpx_tree_root (tree), 0);
     printf ("root marginal: %.12g %.12g\n", p[0], p[1]);

@@ -24,13 +24,17 @@ crpx_private_parsimony_metric (const double *costs, size_t states)
     }
   return true;
 }
-/* mode: 0 unordered, 1 ordered absolute difference, 2 custom directed matrix. */
+/* Accumulate in extended precision before testing for overflow of the stored cost. */
 static inline double
 crpx_private_parsimony_add (double first, double second)
 {
   long double sum = (long double)first + second;
   return sum > DBL_MAX ? INFINITY : (double)sum;
 }
+/* For each parent state minimise child cost plus change cost over child states.
+   Mode 0 permits any change for unit cost. Mode 1 charges the absolute state
+   difference, so two passes propagate the cheapest change from either direction.
+   Mode 2 uses a directed matrix. Transpose it when moving from parent to child. */
 static inline void
 crpx_private_parsimony_transform (const double *input, double *output, size_t states, unsigned mode,
                                   const double *costs, bool transpose)

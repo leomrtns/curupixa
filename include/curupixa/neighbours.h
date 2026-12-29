@@ -44,10 +44,10 @@ crpx_status crpx_neighbours_scan (crpx_queue *q, size_t query, size_t first, siz
    The query scan writes count*k entries for independent query IDs first..first+count-1 against all n
    references (k<=n). Both retain zero distances. One queue per call, O(n log(k+1)) work per row.
    On a distance error, completed rows remain available. */
-crpx_status crpx_knn_training_rows (size_t n, size_t k, crpx_bounded_distance distance, void *data,
-                                    crpx_neighbour *rows);
-crpx_status crpx_knn_query_rows (size_t n, size_t k, size_t first, size_t count, crpx_bounded_distance distance,
-                                 void *data, crpx_neighbour *rows);
+crpx_status crpx_knn_find_training_neighbours (size_t n, size_t k, crpx_bounded_distance distance, void *data,
+                                               crpx_neighbour *rows);
+crpx_status crpx_knn_find_query_neighbours (size_t n, size_t k, size_t first, size_t count,
+                                            crpx_bounded_distance distance, void *data, crpx_neighbour *rows);
 
 /* Borrow n sorted training rows, stride entries apart. Use the first k entries of each (0<k<=stride,
    k<n). All distances must be finite and non-negative. Construction checks these prefixes, excluding
@@ -106,6 +106,12 @@ crpx_status crpx_landmark_row (size_t query, const size_t *references, size_t m,
 typedef enum { CRPX_LANDMARK_UNIFORM, CRPX_LANDMARK_FARTHEST, CRPX_LANDMARK_PLUS_PLUS } crpx_landmark_method;
 crpx_status crpx_landmarks_select (size_t n, size_t m, crpx_landmark_method method, crpx_rng_stream *rng,
                                    crpx_bounded_distance distance, void *data, size_t *references);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
+crpx_status crpx_knn_training_rows (size_t n, size_t k, crpx_bounded_distance distance, void *data,
+                                    crpx_neighbour *rows);
+crpx_status crpx_knn_query_rows (size_t n, size_t k, size_t first, size_t count, crpx_bounded_distance distance,
+                                 void *data, crpx_neighbour *rows);
 
 #ifdef __cplusplus
 }

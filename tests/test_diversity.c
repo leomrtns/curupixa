@@ -51,8 +51,8 @@ test_distance (crpx_rng_stream *rng)
     for (int mode = 0; mode < 2; ++mode) {
       size_t ids[8], other[8];
       crpx_distance_scores steps[8];
-      OK (crpx_distance_select (n, n, n - 1, mode, crpx_matrix_distance, m, ids, steps));
-      OK (crpx_distance_select (n, n, n - 1, mode, crpx_matrix_distance, m, other, NULL));
+      OK (crpx_distance_select_subset (n, n, n - 1, mode, crpx_matrix_distance, m, ids, steps));
+      OK (crpx_distance_select_subset (n, n, n - 1, mode, crpx_matrix_distance, m, other, NULL));
       assert (!memcmp (ids, other, n * sizeof (size_t)));
       unsigned used = 0;
       double sum = 0, min = INFINITY;
@@ -220,7 +220,7 @@ test_geometry (crpx_rng_stream *rng)
         OK (crpx_logdet_select (g + type, D, ids, step));
         for (size_t k = 1; k <= D; ++k) {
           double value;
-          OK (crpx_subset_logdet (g + type, k, ids, &value));
+          OK (crpx_logdet_score (g + type, k, ids, &value));
           close_to (value, step[k - 1].objective);
           close_to (value, log (gram (kernel, N, ids, k, false)));
         }
@@ -402,7 +402,7 @@ test_policy (void)
   assert (crpx_kdpp_new (&g, 1, &model) == CRPX_ERROR_INVALID_ARGUMENT && !model);
   const double tiny[] = {1e-200, 0, 0, 1e-200};
   g = (crpx_geometry){CRPX_FEATURES, 2, 2, tiny, NULL};
-  OK (crpx_subset_logdet (&g, 2, ids, &score));
+  OK (crpx_logdet_score (&g, 2, ids, &score));
   close_to (score, 4 * log (1e-200));
   OK (crpx_kdpp_new (&g, 2, &model));
   close_to (crpx_kdpp_log_normaliser (model), score);
@@ -415,7 +415,8 @@ test_policy (void)
   assert (crpx_coverage_score (NULL, 2, 2, NULL, 2, ids, &score) == CRPX_ERROR_INVALID_ARGUMENT);
   crpx_distance_matrix_t m;
   OK (crpx_distance_matrix_new (3, &m));
-  assert (crpx_distance_select (3, 2, 0, CRPX_MAXIMIN, crpx_matrix_distance, m, ids, NULL) == CRPX_ERROR_NOT_FOUND);
+  assert (crpx_distance_select_subset (3, 2, 0, CRPX_MAXIMIN, crpx_matrix_distance, m, ids, NULL) ==
+          CRPX_ERROR_NOT_FOUND);
   assert (crpx_robust_kcenter_select (m, 1, 0, ids, &score, NULL) == CRPX_ERROR_NOT_FOUND);
   crpx_distance_matrix_free (m);
 }

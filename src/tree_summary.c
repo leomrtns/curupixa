@@ -37,7 +37,7 @@ struct crpx_tree_summary {
   size_t topologies, map_entry;
   double topology_entropy;
 };
-static bool entry_prefer (const crpx_tree_summary *model, size_t first, size_t second);
+static bool prefer_entry_on_tie (const crpx_tree_summary *model, size_t first, size_t second);
 static crpx_status prepare_topologies (crpx_tree_summary *model);
 
 static const uint64_t *
@@ -106,7 +106,7 @@ order_weight (const void *first, const void *second)
   return order_lexical (first, second);
 }
 static crpx_status
-sort_ids (const crpx_tree_summary *model, size_t *ids, size_t count, bool by_size)
+sort_component_ids (const crpx_tree_summary *model, size_t *ids, size_t count, bool by_size)
 {
   if (count > SIZE_MAX / sizeof (summary_order)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   summary_order *order = malloc ((count ? count : 1) * sizeof (*order));
@@ -123,7 +123,7 @@ static int
 label_compare (const void *first, const void *second)
 { return strcmp (*(const char *const *)first, *(const char *const *)second); }
 size_t
-crpx_tree_summary_label_index (const crpx_tree_summary *model, const char *label)
+crpx_tree_summary_find_label_index (const crpx_tree_summary *model, const char *label)
 {
   if (!model || !label) return SIZE_MAX;
   size_t low = 0, high = model->taxa;
@@ -149,20 +149,21 @@ crpx_tree_summary_orient (const crpx_tree_summary *model, const crpx_tree *tree,
   if (status != CRPX_OK || model->rooted) return status;
   crpx_diagnostic_message (
       CRPX_DIAGNOSTIC_INFO, __FILE__, __LINE__, __func__,
-      "Using a canonical reference-tip orientation for an unrooted tree; this is a computational convention, not inferred ancestry");
+      "Rooting a copy on the reference tip for calculation only. Biological ancestry remains unknown.");
   if (model->taxa < 2) return crpx_tree_set_rooted (*out, true);
-  crpx_node_id anchor = CRPX_NODE_NONE;
+  crpx_node_id reference_tip = CRPX_NODE_NONE;
   for (size_t n = 0; n < crpx_tree_node_count (*out); n++)
-    if (crpx_tree_first_child (*out, (crpx_node_id)n) == CRPX_NODE_NONE && crpx_tree_label (*out, (crpx_node_id)n) &&
-        !strcmp (crpx_tree_label (*out, (crpx_node_id)n), model->labels[0]))
-      anchor = (crpx_node_id)n;
-  if (anchor == CRPX_NODE_NONE) status = CRPX_ERROR_INVALID_ARGUMENT;
+    if (crpx_tree_first_child (*out, (crpx_node_id)n) == CRPX_NODE_NONE &&
+        crpx_tree_get_label (*out, (crpx_node_id)n) &&
+        !strcmp (crpx_tree_get_label (*out, (crpx_node_id)n), model->labels[0]))
+      reference_tip = (crpx_node_id)n;
+  if (reference_tip == CRPX_NODE_NONE) status = CRPX_ERROR_INVALID_ARGUMENT;
   else {
     crpx_node_id root = crpx_tree_root (*out), child = crpx_tree_first_child (*out, root);
     size_t degree = 0;
     while (child != CRPX_NODE_NONE) { degree++; child = crpx_tree_next_sibling (*out, child); }
     crpx_node_id new_root;
-    status = crpx_tree_reroot_edge (*out, anchor, .5,
+    status = crpx_tree_reroot_edge (*out, reference_tip, .5,
                                     degree == 2 ? CRPX_TREE_REUSE_BINARY_ROOT : CRPX_TREE_KEEP_OLD_ROOT, &new_root);
     if (status == CRPX_OK) status = crpx_tree_set_rooted (*out, true);
   }
@@ -321,7 +322,7 @@ prepare_entry (crpx_tree_summary *model, size_t index)
     uint64_t *mask = bits + (size_t)node * model->words;
     size_t degree = 0;
     if (child == CRPX_NODE_NONE) {
-      size_t taxon = crpx_tree_summary_label_index (model, crpx_tree_label (oriented, node));
+      size_t taxon = crpx_tree_summary_find_label_index (model, crpx_tree_get_label (oriented, node));
       if (taxon == SIZE_MAX) { status = CRPX_ERROR_INVALID_ARGUMENT; goto done; }
       mask[taxon / 64] |= UINT64_C (1) << (taxon % 64);
     }
@@ -343,7 +344,7 @@ prepare_entry (crpx_tree_summary *model, size_t index)
     }
   }
   model->full = ids[crpx_tree_root (oriented)];
-  status = sort_ids (model, entry->features, entry->count, 0);
+  status = sort_component_ids (model, entry->features, entry->count, false);
 done:
   crpx_tree_workspace_free (workspace);
   crpx_tree_free (copy);
@@ -412,7 +413,7 @@ finish_summary (crpx_tree_summary *model, crpx_status status, crpx_tree_summary 
   }
   if (status == CRPX_OK) {
     for (size_t i = 0; i < model->masks; ++i) if (nontrivial (model, i)) model->feature_ids[model->features++] = i;
-    status = sort_ids (model, model->feature_ids, model->features, 0);
+    status = sort_component_ids (model, model->feature_ids, model->features, false);
   }
   if (status == CRPX_OK && model->entries) status = prepare_topologies (model);
   if (status == CRPX_OK) *out = model;
@@ -454,7 +455,7 @@ record_entry (crpx_tree_summary *model, const crpx_tree *tree, const crpx_node_i
     if (status != CRPX_OK) return status;
     for (size_t n = 0; n < crpx_tree_node_count (tree); n++)
       if (crpx_tree_first_child (tree, (crpx_node_id)n) == CRPX_NODE_NONE &&
-          crpx_tree_summary_label_index (model, crpx_tree_label (tree, (crpx_node_id)n)) == SIZE_MAX)
+          crpx_tree_summary_find_label_index (model, crpx_tree_get_label (tree, (crpx_node_id)n)) == SIZE_MAX)
         return CRPX_ERROR_INVALID_ARGUMENT;
   }
   entry->weight = weight;
@@ -483,7 +484,7 @@ crpx_tree_summary_new (const crpx_tree_space *space, const double *likelihoods, 
   size_t used = 0;
   for (size_t i = 0; i < crpx_tree_node_count (first); ++i)
     if (crpx_tree_first_child (first, (crpx_node_id)i) == CRPX_NODE_NONE)
-      labels[used++] = crpx_tree_label (first, (crpx_node_id)i);
+      labels[used++] = crpx_tree_get_label (first, (crpx_node_id)i);
   crpx_status status = prepare_labels (model, taxa, labels, true);
   free (labels);
   if (status != CRPX_OK) return finish_summary (model, status, out);
@@ -491,7 +492,7 @@ crpx_tree_summary_new (const crpx_tree_space *space, const double *likelihoods, 
   if (!model->entry) return finish_summary (model, CRPX_ERROR_ALLOCATION, out);
   for (size_t i = 0; i < entries && status == CRPX_OK; ++i) {
     uint64_t count;
-    status = crpx_tree_space_weight (space, i, &count);
+    status = crpx_tree_space_get_entry_weight (space, i, &count);
     if (status == CRPX_OK && !likelihoods) {
       if (count > UINT64_MAX - model->samples) status = CRPX_ERROR_OVERFLOW;
       else model->samples += count;
@@ -721,7 +722,7 @@ crpx_tree_summary_feature_size (const crpx_tree_summary *model, size_t feature)
 
 /* Reconstruct the inclusion hierarchy once, attaching each singleton/cluster to its smallest strict containing cluster. */
 static crpx_status
-assemble (const crpx_tree_summary *model, const size_t *selected, size_t count, crpx_tree **out)
+build_tree_from_components (const crpx_tree_summary *model, const size_t *selected, size_t count, crpx_tree **out)
 {
   size_t capacity = count + model->taxa + 1;
   if (capacity < count || capacity > SIZE_MAX / sizeof (size_t)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
@@ -769,7 +770,8 @@ assemble (const crpx_tree_summary *model, const size_t *selected, size_t count, 
 }
 
 crpx_status
-crpx_tree_summary_from_features (const crpx_tree_summary *model, const size_t *features, size_t count, crpx_tree **out)
+crpx_tree_summary_build_tree_from_features (const crpx_tree_summary *model, const size_t *features, size_t count,
+                                            crpx_tree **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
@@ -784,13 +786,13 @@ crpx_tree_summary_from_features (const crpx_tree_summary *model, const size_t *f
     for (size_t j = 0; j < i; j++) if (!compatible (model, ids[i], ids[j])) { status = CRPX_ERROR_TOPOLOGY; break; }
     if (status != CRPX_OK) break;
   }
-  if (status == CRPX_OK) status = assemble (model, ids, count, out);
+  if (status == CRPX_OK) status = build_tree_from_components (model, ids, count, out);
   free (ids);
   return CRPX_REPORT_STATUS (status);
 }
 
 static bool
-entry_prefer (const crpx_tree_summary *model, size_t first, size_t second)
+prefer_entry_on_tie (const crpx_tree_summary *model, size_t first, size_t second)
 {
   if (second == SIZE_MAX) return true;
   const summary_entry *a = model->entry + first, *b = model->entry + second;
@@ -876,14 +878,16 @@ prepare_topologies (crpx_tree_summary *model)
     if (probability > 0) model->topology_entropy -= probability * (log (group->weight) - log (model->total));
     cumulative += probability;
     group->cumulative = fmin (1, cumulative);
-    if (group->weight == model->topology[0].weight && entry_prefer (model, group->representative, model->map_entry))
+    if (group->weight == model->topology[0].weight &&
+        prefer_entry_on_tie (model, group->representative, model->map_entry))
       model->map_entry = group->representative;
   }
   return CRPX_OK;
 }
 
 crpx_status
-crpx_tree_summary_entry_quantile (const crpx_tree_summary *model, double quantile, size_t *entry, double *log_frequency)
+crpx_tree_summary_find_entry_by_quantile (const crpx_tree_summary *model, double quantile, size_t *entry,
+                                          double *log_frequency)
 {
   if (!model || !entry || !(quantile >= 0 && quantile < 1)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (!model->entries) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
@@ -902,7 +906,7 @@ crpx_tree_summary_entry_quantile (const crpx_tree_summary *model, double quantil
 }
 
 static double
-credibility (const crpx_tree_summary *model, const summary_entry *entry)
+entry_log_credibility (const crpx_tree_summary *model, const summary_entry *entry)
 {
   double value = 0;
   for (size_t i = 0; i < entry->count; i++) value += (log (model->weights[entry->features[i]]) - log (model->total));
@@ -915,13 +919,13 @@ quartet_candidate_score (const crpx_tree_summary *model, const crpx_tree *tree, 
 {
   for (size_t n = 0; n < crpx_tree_node_count (tree); n++)
     if (crpx_tree_first_child (tree, (crpx_node_id)n) == CRPX_NODE_NONE)
-      tips[crpx_tree_summary_label_index (model, crpx_tree_label (tree, (crpx_node_id)n))] = (crpx_node_id)n;
+      tips[crpx_tree_summary_find_label_index (model, crpx_tree_get_label (tree, (crpx_node_id)n))] = (crpx_node_id)n;
   crpx_quartet_index *candidate = NULL;
   crpx_status status = crpx_quartet_index_new (tree, tips, model->taxa, &candidate);
   double value = 0;
   for (size_t j = 0; j < model->entries && status == CRPX_OK; j++) if (indices[j]) {
     crpx_quartet_counts result;
-    status = crpx_quartet_compare (candidate, indices[j], &result);
+    status = crpx_quartet_index_compare (candidate, indices[j], &result);
     if (status == CRPX_OK) value += model->entry[j].weight / model->total * (double)result.resolved_agreement;
   }
   crpx_quartet_index_free (candidate);
@@ -929,8 +933,8 @@ quartet_candidate_score (const crpx_tree_summary *model, const crpx_tree *tree, 
   return CRPX_REPORT_STATUS (status);
 }
 static crpx_status
-quartet_estimate (const crpx_tree_summary *model, bool search, size_t max_moves, bool *local_optimum, crpx_tree **out,
-                  double *score)
+select_quartet_tree (const crpx_tree_summary *model, bool search, size_t max_moves, bool *local_optimum,
+                     crpx_tree **out, double *score)
 {
   if (search && !model->binary) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
   crpx_quartet_index **indices = calloc (model->entries, sizeof (*indices));
@@ -943,7 +947,7 @@ quartet_estimate (const crpx_tree_summary *model, bool search, size_t max_moves,
     const crpx_tree *tree = model->entry[i].tree;
     for (size_t n = 0; n < crpx_tree_node_count (tree); n++)
       if (crpx_tree_first_child (tree, (crpx_node_id)n) == CRPX_NODE_NONE)
-        tips[crpx_tree_summary_label_index (model, crpx_tree_label (tree, (crpx_node_id)n))] = (crpx_node_id)n;
+        tips[crpx_tree_summary_find_label_index (model, crpx_tree_get_label (tree, (crpx_node_id)n))] = (crpx_node_id)n;
     status = crpx_quartet_index_new (tree, tips, model->taxa, indices + i);
   }
   for (size_t i = 0; i < model->entries && status == CRPX_OK; i++) if (indices[i]) {
@@ -951,10 +955,10 @@ quartet_estimate (const crpx_tree_summary *model, bool search, size_t max_moves,
     for (size_t j = 0; j < model->entries && status == CRPX_OK; j++)
       if (indices[j]) {
         crpx_quartet_counts result;
-        status = crpx_quartet_compare (indices[i], indices[j], &result);
+        status = crpx_quartet_index_compare (indices[i], indices[j], &result);
         if (status == CRPX_OK) value += model->entry[j].weight / model->total * (double)result.resolved_agreement;
       }
-    if (value > best_score || (value == best_score && entry_prefer (model, i, best))) {
+    if (value > best_score || (value == best_score && prefer_entry_on_tie (model, i, best))) {
       best = i;
       best_score = value;
     }
@@ -1028,8 +1032,8 @@ quartet_estimate (const crpx_tree_summary *model, bool search, size_t max_moves,
 
 /* Extended consensus and stochastic draws differ only in their priorities. */
 crpx_status
-crpx_tree_summary_greedy_consensus (const crpx_tree_summary *model, const double *priorities, crpx_tree **out,
-                                    double *score)
+crpx_tree_summary_build_greedy_consensus (const crpx_tree_summary *model, const double *priorities, crpx_tree **out,
+                                          double *score)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
@@ -1059,7 +1063,7 @@ crpx_tree_summary_greedy_consensus (const crpx_tree_summary *model, const double
     /* A nested or disjoint family has at most taxa-2 nontrivial proper subsets. */
     if (allowed) { selected[count++] = feature; value += model->weights[feature] / model->total; }
   }
-  crpx_status status = assemble (model, selected, count, out);
+  crpx_status status = build_tree_from_components (model, selected, count, out);
   if (status == CRPX_OK && score) *score = value;
   free (order);
   free (selected);
@@ -1067,8 +1071,8 @@ crpx_tree_summary_greedy_consensus (const crpx_tree_summary *model, const double
 }
 
 crpx_status
-crpx_tree_summary_estimate (const crpx_tree_summary *model, crpx_tree_summary_method method, crpx_tree **out,
-                            double *score)
+crpx_tree_summary_build_tree (const crpx_tree_summary *model, crpx_tree_summary_method method, crpx_tree **out,
+                              double *score)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
@@ -1078,7 +1082,7 @@ crpx_tree_summary_estimate (const crpx_tree_summary *model, crpx_tree_summary_me
       (method == CRPX_SUMMARY_CCP_MAP && !crpx_tree_summary_has_ccp (model)))
     return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
   if (method == CRPX_SUMMARY_QUARTET || method == CRPX_SUMMARY_QUARTET_OBSERVED)
-    return quartet_estimate (model, method == CRPX_SUMMARY_QUARTET, 0, NULL, out, score);
+    return select_quartet_tree (model, method == CRPX_SUMMARY_QUARTET, 0, NULL, out, score);
   if (method == CRPX_SUMMARY_MAP) {
     crpx_status status = crpx_tree_clone (model->entry[model->map_entry].tree, out);
     if (status == CRPX_OK && score) *score = model->topology[0].weight / model->total;
@@ -1089,68 +1093,80 @@ crpx_tree_summary_estimate (const crpx_tree_summary *model, crpx_tree_summary_me
     size_t best = SIZE_MAX;
     double value = -INFINITY;
     for (size_t i = 0; i < model->entries; i++) if (model->entry[i].weight) {
-      double candidate = credibility (model, model->entry + i);
-      bool prefer = candidate > value || (candidate == value && entry_prefer (model, i, best));
+      double candidate = entry_log_credibility (model, model->entry + i);
+      bool prefer = candidate > value || (candidate == value && prefer_entry_on_tie (model, i, best));
       if (prefer) { best = i; value = candidate; }
     }
     crpx_status status = crpx_tree_clone (model->entry[best].tree, out);
     if (status == CRPX_OK && score) *score = value;
     return CRPX_REPORT_STATUS (status);
   }
-  if (method == CRPX_SUMMARY_EXTENDED) return crpx_tree_summary_greedy_consensus (model, NULL, out, score);
+  if (method == CRPX_SUMMARY_EXTENDED) return crpx_tree_summary_build_greedy_consensus (model, NULL, out, score);
   size_t *selected = malloc (model->taxa * sizeof (*selected));
   if (!selected) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   size_t count = 0;
   double value = 0;
   crpx_status status = CRPX_OK;
-  /* Each child component is smaller than its parent. The DAG therefore admits a size-ordered exact dynamic programme. */
-  size_t n = model->masks;
-  size_t *order = malloc (n * sizeof (*order)), *choice = malloc (n * sizeof (*choice));
-  size_t *majority = calloc (n, sizeof (*majority)), *stack = malloc (n * sizeof (*stack));
-  double *best = malloc (n * sizeof (*best));
-  if (!order || !choice || !majority || !stack || !best) {
+  /* Visit components in increasing size so each candidate division can reuse both optimal
+     child scores. Store its index for reconstruction, along with the count needed for MrHIPSTR. */
+  size_t components = model->masks;
+  size_t *order = malloc (components * sizeof (*order)), *best_division = malloc (components * sizeof (*best_division));
+  size_t *majority_count = calloc (components, sizeof (*majority_count)),
+         *stack = malloc (components * sizeof (*stack));
+  double *best = malloc (components * sizeof (*best));
+  if (!order || !best_division || !majority_count || !stack || !best) {
     free (order);
-    free (choice);
-    free (majority);
+    free (best_division);
+    free (majority_count);
     free (stack);
     free (best);
     free (selected);
     return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   }
-  for (size_t i = 0; i < n; i++) { order[i] = i; choice[i] = SIZE_MAX; best[i] = model->sizes[i] == 1 ? 0 : -INFINITY; }
-  status = sort_ids (model, order, n, 1);
+  for (size_t i = 0; i < components; i++) {
+    order[i] = i;
+    best_division[i] = SIZE_MAX;
+    best[i] = model->sizes[i] == 1 ? 0 : -INFINITY;
+  }
+  status = sort_component_ids (model, order, components, true);
   if (status != CRPX_OK) {
     free (order);
-    free (choice);
-    free (majority);
+    free (best_division);
+    free (majority_count);
     free (stack);
     free (best);
     free (selected);
     return status;
   }
-  for (size_t i = 0; i < n; i++) {
+  for (size_t i = 0; i < components; i++) {
     size_t parent = order[i];
     if (model->sizes[parent] == 1) continue;
-    bool meaningful = nontrivial (model, parent);
-    double contribution = meaningful ? (log (model->weights[parent]) - log (model->total)) : 0;
-    size_t reward = meaningful && model->weights[parent] > .5 * model->total;
+    bool is_feature = nontrivial (model, parent);
+    double log_support = is_feature ? (log (model->weights[parent]) - log (model->total)) : 0;
+    size_t has_majority = is_feature && model->weights[parent] > .5 * model->total;
     for (size_t j = model->heads[parent]; j != SIZE_MAX; j = model->division[j].next) {
       const summary_division *division = model->division + j;
       if (division->parent != parent || !isfinite (best[division->left]) || !isfinite (best[division->right])) continue;
-      /* HIPSTR rewards a component. CCD1 rewards the specific division given that component. */
-      double local =
-          method == CRPX_SUMMARY_CCP_MAP ? log (division->weight) - log (model->weights[parent]) : contribution;
-      double candidate = local + best[division->left] + best[division->right];
-      size_t supporters = reward + majority[division->left] + majority[division->right];
-      bool better = choice[parent] == SIZE_MAX;
-      if (method == CRPX_SUMMARY_MRHIPSTR && supporters != majority[parent]) better = supporters > majority[parent];
+      /* HIPSTR adds log support for the parent clade or split. CCD1 adds the log probability
+         of this pair of children conditional on the parent. */
+      double local_score =
+          method == CRPX_SUMMARY_CCP_MAP ? log (division->weight) - log (model->weights[parent]) : log_support;
+      double candidate = local_score + best[division->left] + best[division->right];
+      size_t majority_features = has_majority + majority_count[division->left] + majority_count[division->right];
+      bool better = best_division[parent] == SIZE_MAX;
+      if (method == CRPX_SUMMARY_MRHIPSTR && majority_features != majority_count[parent])
+        better = majority_features > majority_count[parent];
       else if (candidate != best[parent]) better = candidate > best[parent];
-      else if (choice[parent] != SIZE_MAX) {
-        const summary_division *old = model->division + choice[parent];
+      else if (best_division[parent] != SIZE_MAX) {
+        const summary_division *old = model->division + best_division[parent];
         int comparison = mask_compare (model, division->left, old->left);
         better = comparison < 0 || (!comparison && mask_compare (model, division->right, old->right) < 0);
       }
-      if (better) { choice[parent] = j; best[parent] = candidate; majority[parent] = supporters; }
+      if (better) {
+        best_division[parent] = j;
+        best[parent] = candidate;
+        majority_count[parent] = majority_features;
+      }
     }
   }
   if (!isfinite (best[model->full])) status = CRPX_ERROR_UNSUPPORTED;
@@ -1161,33 +1177,33 @@ crpx_tree_summary_estimate (const crpx_tree_summary *model, crpx_tree_summary_me
     while (pending) {
       size_t parent = stack[--pending];
       if (nontrivial (model, parent)) selected[count++] = parent;
-      if (choice[parent] != SIZE_MAX) {
-        const summary_division *division = model->division + choice[parent];
+      if (best_division[parent] != SIZE_MAX) {
+        const summary_division *division = model->division + best_division[parent];
         stack[pending++] = division->right;
         stack[pending++] = division->left;
       }
     }
   }
   free (order);
-  free (choice);
-  free (majority);
+  free (best_division);
+  free (majority_count);
   free (stack);
   free (best);
-  if (status == CRPX_OK) status = assemble (model, selected, count, out);
+  if (status == CRPX_OK) status = build_tree_from_components (model, selected, count, out);
   if (status == CRPX_OK && score) *score = value;
   free (selected);
   return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
-crpx_tree_summary_quartet_search (const crpx_tree_summary *model, size_t max_moves, bool *local_optimum,
-                                  crpx_tree **out, double *score)
+crpx_tree_summary_optimise_quartets_nni (const crpx_tree_summary *model, size_t max_moves, bool *local_optimum,
+                                         crpx_tree **out, double *score)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   if (!model) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (!model->entries) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
-  return quartet_estimate (model, true, max_moves, local_optimum, out, score);
+  return select_quartet_tree (model, true, max_moves, local_optimum, out, score);
 }
 
 crpx_status
@@ -1218,3 +1234,31 @@ crpx_tree_summary_diagnose (const crpx_tree_summary *model, double requested_cov
   *out = result;
   return CRPX_OK;
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+size_t
+crpx_tree_summary_label_index (const crpx_tree_summary *model, const char *label)
+{ return crpx_tree_summary_find_label_index (model, label); }
+
+crpx_status
+crpx_tree_summary_from_features (const crpx_tree_summary *model, const size_t *features, size_t count, crpx_tree **out)
+{ return crpx_tree_summary_build_tree_from_features (model, features, count, out); }
+
+crpx_status
+crpx_tree_summary_entry_quantile (const crpx_tree_summary *model, double quantile, size_t *entry, double *log_frequency)
+{ return crpx_tree_summary_find_entry_by_quantile (model, quantile, entry, log_frequency); }
+
+crpx_status
+crpx_tree_summary_greedy_consensus (const crpx_tree_summary *model, const double *priorities, crpx_tree **out,
+                                    double *score)
+{ return crpx_tree_summary_build_greedy_consensus (model, priorities, out, score); }
+
+crpx_status
+crpx_tree_summary_estimate (const crpx_tree_summary *model, crpx_tree_summary_method method, crpx_tree **out,
+                            double *score)
+{ return crpx_tree_summary_build_tree (model, method, out, score); }
+
+crpx_status
+crpx_tree_summary_quartet_search (const crpx_tree_summary *model, size_t max_moves, bool *local_optimum,
+                                  crpx_tree **out, double *score)
+{ return crpx_tree_summary_optimise_quartets_nni (model, max_moves, local_optimum, out, score); }

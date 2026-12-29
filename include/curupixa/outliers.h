@@ -38,11 +38,12 @@ typedef struct {
 crpx_status crpx_projection_reference_new (const double *x, size_t n, size_t p, const double *directions, size_t count,
                                            crpx_projection_reference **out);
 void crpx_projection_reference_free (crpx_projection_reference *reference);
-/* Query length p. Optional details[count] and required summary. No allocation. For a zero scale the signed ratio is zero at zero deviation
+/* Score one query[p] against the fixed reference. Supply summary and optional details[count].
+   For a zero scale the signed ratio is zero at zero deviation
    and signed infinity elsewhere. Empty empirical tails cost +infinity. ECOD uses the more extreme tail on numerically zero skew. Outputs
    may be partial on error. */
-crpx_status crpx_projection_evaluate (const crpx_projection_reference *reference, const double *query,
-                                      crpx_projection_score *details, crpx_projection_summary *summary);
+crpx_status crpx_projection_score_query (const crpx_projection_reference *reference, const double *query,
+                                         crpx_projection_score *details, crpx_projection_summary *summary);
 /* Fit a single unprojected column of held-out calibration scores first. Upper-tail probability (1 + count >= score)/(n+1), including ties.
    Requires exchangeability for split conformal validity. Infinite scores representing empty tails or zero scales are allowed here and in
    calibration via crpx_conformal_reference_new(). O(log n) per query. */
@@ -75,10 +76,11 @@ crpx_status crpx_sample_covariance_new (const double *x, size_t n, size_t p, dou
 crpx_status crpx_mahalanobis_squared (const crpx_covariance *covariance, const double *mean, const double *query,
                                       double *work, double *squared, double *log_density);
 
-/* Project a p-vector, storing the r coordinates. T squared is the sum of squared standardised coordinates using n-1 sample variances.
+/* Score one query[p] on the r retained axes of a fixed PCA reference. Supply coordinates[r].
+   T squared is the sum of squared standardised coordinates using n-1 sample variances.
    Residual is squared Euclidean reconstruction error. O(p*r), no allocation. Coordinates may be partial on error. */
-crpx_status crpx_pca_evaluate (const crpx_pca_reference *reference, const double *query, double *coordinates,
-                               double *t_squared, double *residual);
+crpx_status crpx_pca_score_query (const crpx_pca_reference *reference, const double *query, double *coordinates,
+                                  double *t_squared, double *residual);
 
 /* Independent random axis splits on samples drawn without replacement. Require 2<=sample<=n, trees>=1, an initialised caller-owned random
    stream and n*p observations. Depth limited to ceil(log2(sample)). Liu et al. (2008), doi:10.1109/ICDM.2008.17. */
@@ -87,9 +89,9 @@ crpx_status crpx_isolation_forest_new (const double *x, size_t n, size_t p, size
                                        crpx_rng_stream *stream, crpx_isolation_forest **out);
 void crpx_isolation_forest_free (crpx_isolation_forest *forest);
 /* Query length p. Return 2^(-mean adjusted path length/c(sample)). Optional leaf_ids[trees] give partition labels for co-association or
-   proximity. O(trees*log(sample)), no allocation or random draws. */
-crpx_status crpx_isolation_forest_evaluate (const crpx_isolation_forest *forest, const double *query, size_t *leaf_ids,
-                                            double *score);
+   proximity. O(p + trees*log(sample)) including input checks, no allocation or random draws. */
+crpx_status crpx_isolation_forest_score_query (const crpx_isolation_forest *forest, const double *query,
+                                               size_t *leaf_ids, double *score);
 
 /* Compare two univariate samples. Return the two-sided Kolmogorov-Smirnov distance, Wasserstein-1 and energy distance (twice the integral
    of the squared empirical CDF difference). O((n+m) log(n+m)) time. */
@@ -101,6 +103,15 @@ crpx_status crpx_empirical_distances (const double *x, size_t n, const double *y
 typedef enum { CRPX_ENERGY_DISTANCE, CRPX_MMD_SQUARED } crpx_sample_contrast;
 crpx_status crpx_two_sample_score (size_t n, size_t m, crpx_graph_weight_callback pair, void *data,
                                    crpx_sample_contrast method, bool unbiased, double *out);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
+crpx_status crpx_projection_evaluate (const crpx_projection_reference *reference, const double *query,
+                                      crpx_projection_score *details, crpx_projection_summary *summary);
+crpx_status crpx_pca_evaluate (const crpx_pca_reference *reference, const double *query, double *coordinates,
+                               double *t_squared, double *residual);
+crpx_status crpx_isolation_forest_evaluate (const crpx_isolation_forest *forest, const double *query, size_t *leaf_ids,
+                                            double *score);
+
 #ifdef __cplusplus
 }
 #endif

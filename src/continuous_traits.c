@@ -28,15 +28,15 @@ struct crpx_pic_result {
   double *contrast, *variance;
 };
 static void
-tree_clear (continuous_tree *index)
+clear_trait_tree (continuous_tree *index)
 {
   crpx_tree_workspace_free (index->workspace);
   free (index->length);
   free (index->values);
 }
 static crpx_status
-tree_prepare (const crpx_tree *tree, const crpx_node_id *tips, const double *values, size_t count, size_t d,
-              continuous_tree *index)
+prepare_trait_tree (const crpx_tree *tree, const crpx_node_id *tips, const double *values, size_t count, size_t d,
+                    continuous_tree *index)
 {
   if (!tree || !tips || !values) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   /* Brownian root estimation and PIC direction require a declared biological root. */
@@ -54,7 +54,7 @@ tree_prepare (const crpx_tree *tree, const crpx_node_id *tips, const double *val
   for (size_t node = 0; node < index->nodes; ++node) {
     index->values[node * d] = NAN;
     if (node != index->root) {
-      status = crpx_tree_branch_length (tree, (crpx_node_id)node, index->length + node);
+      status = crpx_tree_get_branch_length (tree, (crpx_node_id)node, index->length + node);
       if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
       if (!isfinite (index->length[node]) || index->length[node] <= 0)
         return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
@@ -162,15 +162,17 @@ brownian_prune (const crpx_tree *tree, const continuous_tree *index, const crpx_
     if (!isfinite (v[node])) return CRPX_ERROR_OVERFLOW;
     while ((child = crpx_tree_next_sibling (tree, child)) != CRPX_NODE_NONE) {
       const double *other = index->values + child * d;
-      double a = v[node], b = v[child] + index->length[child], sum = a + b;
+      double accumulated = v[node], incoming = v[child] + index->length[child], sum = accumulated + incoming;
       if (!isfinite (sum)) return CRPX_ERROR_OVERFLOW;
       *energy += contrast_energy (mean, other, sum, diffusion, z);
       *logdet += log (sum);
-      double wa = b / sum, wb = a / sum;
+      /* The precision-weighted mean uses the opposite variance in each numerator. */
+      double old_weight = incoming / sum, child_weight = accumulated / sum;
       /* Preserve constant columns exactly, including boundary fits. */
       for (size_t j = 0; j < d; ++j)
-        if (mean[j] != other[j]) mean[j] = wa * mean[j] + wb * other[j];
-      v[node] = a <= b ? a * wa : b * wb;
+        if (mean[j] != other[j]) mean[j] = old_weight * mean[j] + child_weight * other[j];
+      /* Multiply the smaller variance by the larger weight to limit underflow. */
+      v[node] = accumulated <= incoming ? accumulated * old_weight : incoming * child_weight;
       if (!(v[node] > 0)) return CRPX_ERROR_OVERFLOW;
     }
   }
@@ -222,7 +224,7 @@ crpx_brownian_fit (const crpx_tree *tree, const crpx_node_id *tip_nodes, const d
   continuous_tree index = {0};
   crpx_brownian_result *r = NULL;
   double *v = NULL;
-  crpx_status status = tree_prepare (tree, tip_nodes, values, count, 1, &index);
+  crpx_status status = prepare_trait_tree (tree, tip_nodes, values, count, 1, &index);
   if (status != CRPX_OK) goto done;
   r = calloc (1, sizeof (*r));
   v = calloc (index.nodes, sizeof (*v));
@@ -271,14 +273,14 @@ crpx_brownian_fit (const crpx_tree *tree, const crpx_node_id *tip_nodes, const d
 done:
   crpx_brownian_result_free (r);
   free (v);
-  tree_clear (&index);
+  clear_trait_tree (&index);
   return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
-crpx_brownian_multivariate (const crpx_tree *tree, const crpx_node_id *tip_nodes, const double *values, size_t count,
-                            const crpx_covariance *diffusion, const double *fixed_root, double *log_likelihood,
-                            double *means, double *variance_factors)
+crpx_brownian_evaluate_multivariate (const crpx_tree *tree, const crpx_node_id *tip_nodes, const double *values,
+                                     size_t count, const crpx_covariance *diffusion, const double *fixed_root,
+                                     double *log_likelihood, double *means, double *variance_factors)
 {
   if (!log_likelihood || !diffusion || !diffusion->size || !diffusion->lower || !isfinite (diffusion->log_determinant))
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
@@ -291,7 +293,7 @@ crpx_brownian_multivariate (const crpx_tree *tree, const crpx_node_id *tip_nodes
   continuous_tree index = {0};
   double *v = NULL;
   long double *z = NULL;
-  crpx_status status = tree_prepare (tree, tip_nodes, values, count, d, &index);
+  crpx_status status = prepare_trait_tree (tree, tip_nodes, values, count, d, &index);
   if (status != CRPX_OK) goto done;
   v = calloc (index.nodes, sizeof (*v));
   z = malloc (d * sizeof (*z));
@@ -319,7 +321,7 @@ crpx_brownian_multivariate (const crpx_tree *tree, const crpx_node_id *tip_nodes
 done:
   free (v);
   free (z);
-  tree_clear (&index);
+  clear_trait_tree (&index);
   return CRPX_REPORT_STATUS (status);
 }
 void
@@ -356,7 +358,7 @@ crpx_pic_calculate (const crpx_tree *tree, const crpx_node_id *tip_nodes, const 
   continuous_tree index = {0};
   crpx_pic_result *r = NULL;
   double *variance = NULL;
-  crpx_status status = tree_prepare (tree, tip_nodes, values, count, 1, &index);
+  crpx_status status = prepare_trait_tree (tree, tip_nodes, values, count, 1, &index);
   if (status != CRPX_OK) goto done;
   if (index.tips - 1 > SIZE_MAX / sizeof (crpx_node_id)) { status = CRPX_ERROR_OVERFLOW; goto done; }
   r = calloc (1, sizeof (*r));
@@ -393,6 +395,16 @@ crpx_pic_calculate (const crpx_tree *tree, const crpx_node_id *tip_nodes, const 
 done:
   crpx_pic_result_free (r);
   free (variance);
-  tree_clear (&index);
+  clear_trait_tree (&index);
   return CRPX_REPORT_STATUS (status);
+}
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_brownian_multivariate (const crpx_tree *tree, const crpx_node_id *tip_nodes, const double *values, size_t count,
+                            const crpx_covariance *diffusion, const double *fixed_root, double *log_likelihood,
+                            double *means, double *variance_factors)
+{
+  return crpx_brownian_evaluate_multivariate (tree, tip_nodes, values, count, diffusion, fixed_root, log_likelihood,
+                                              means, variance_factors);
 }

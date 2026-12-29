@@ -18,9 +18,9 @@ struct crpx_affine_workspace {
 };
 
 void
-crpx_affine_options_init (crpx_affine_options *o)
+crpx_affine_options_init (crpx_affine_options *options)
 {
-  if (o) *o = (crpx_affine_options){CRPX_AFFINE_GLOBAL, 1, .1, 0, SIZE_MAX};
+  if (options) *options = (crpx_affine_options){CRPX_AFFINE_GLOBAL, 1, .1, 0, SIZE_MAX};
 }
 
 crpx_status
@@ -32,18 +32,18 @@ crpx_affine_workspace_new (crpx_affine_workspace **out)
 }
 
 static void
-release (crpx_affine_workspace *w)
+release_buffers (crpx_affine_workspace *workspace)
 {
-  free (w->rows);
-  free (w->trace);
-  free (w->scratch);
+  free (workspace->rows);
+  free (workspace->trace);
+  free (workspace->scratch);
 }
 
 void
-crpx_affine_workspace_free (crpx_affine_workspace *w)
+crpx_affine_workspace_free (crpx_affine_workspace *workspace)
 {
-  if (w) release (w);
-  free (w);
+  if (workspace) release_buffers (workspace);
+  free (workspace);
 }
 
 void
@@ -54,73 +54,74 @@ crpx_affine_result_free (crpx_affine_result *r)
 }
 
 static crpx_status
-fail (crpx_status status, const char *reason)
+alignment_error (crpx_status status, const char *reason)
 {
   crpx_diagnostic_message (CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__, reason);
   return CRPX_REPORT_STATUS (status);
 }
 
 static crpx_status
-validate (const crpx_affine_input *in, const crpx_affine_options *o)
+validate_alignment (const crpx_affine_input *in, const crpx_affine_options *options)
 {
-  if (!in || (unsigned)o->mode > CRPX_AFFINE_LOCAL || !(o->open >= 0) || !isfinite (o->open) || !(o->extend >= 0) ||
-      !isfinite (o->extend) || !isfinite (in->offset))
-    return fail (CRPX_ERROR_INVALID_ARGUMENT,
+  if (!in || (unsigned)options->mode > CRPX_AFFINE_LOCAL || !(options->open >= 0) || !isfinite (options->open) ||
+      !(options->extend >= 0) || !isfinite (options->extend) || !isfinite (in->offset))
+    return alignment_error (CRPX_ERROR_INVALID_ARGUMENT,
                  "Supply ordered inputs, a finite score offset and finite non-negative gap costs.");
   size_t n = in->n, m = in->m, d = in->width;
   if (n > PTRDIFF_MAX || m > PTRDIFF_MAX) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
-  if (o->radius != SIZE_MAX && (o->diagonal < -(ptrdiff_t)n || o->diagonal > (ptrdiff_t)m))
-    return fail (CRPX_ERROR_OUT_OF_RANGE, "The requested diagonal lies outside the alignment grid.");
+  if (options->radius != SIZE_MAX && (options->diagonal < -(ptrdiff_t)n || options->diagonal > (ptrdiff_t)m))
+    return alignment_error (CRPX_ERROR_OUT_OF_RANGE, "The requested diagonal lies outside the alignment grid.");
   if (in->metric == CRPX_AFFINE_CALLBACK)
-    return in->pair ? CRPX_OK : fail (CRPX_ERROR_INVALID_ARGUMENT, "Supply a pair scoring function.");
+    return in->pair ? CRPX_OK : alignment_error (CRPX_ERROR_INVALID_ARGUMENT, "Supply a pair scoring function.");
   if (in->metric == CRPX_AFFINE_SPAN)
-    return in->span ? CRPX_OK : fail (CRPX_ERROR_INVALID_ARGUMENT, "Supply a row scoring function.");
+    return in->span ? CRPX_OK : alignment_error (CRPX_ERROR_INVALID_ARGUMENT, "Supply a row scoring function.");
   if (in->metric == CRPX_AFFINE_TABLE || in->metric == CRPX_AFFINE_BYTE_TABLE) {
     int bytes = in->metric == CRPX_AFFINE_BYTE_TABLE;
     int missing = bytes ? (n && !in->first_bytes) || (m && !in->second_bytes) : (n && !in->first) || (m && !in->second);
     if (missing || (bytes && d > 256) || !crpx_numerics_valid (in->table, d, d))
-      return fail (CRPX_ERROR_INVALID_ARGUMENT, "Supply two label arrays and a finite square score table.");
+      return alignment_error (CRPX_ERROR_INVALID_ARGUMENT, "Supply two label arrays and a finite square score table.");
     if (!bytes && (n > SIZE_MAX / sizeof (size_t) || m > SIZE_MAX / sizeof (size_t)))
       return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
     for (size_t i = 0; i < n; i++)
       if ((bytes ? in->first_bytes[i] : in->first[i]) >= d)
-        return fail (CRPX_ERROR_OUT_OF_RANGE, "First input has a label outside the score table.");
+        return alignment_error (CRPX_ERROR_OUT_OF_RANGE, "First input has a label outside the score table.");
     for (size_t j = 0; j < m; j++)
       if ((bytes ? in->second_bytes[j] : in->second[j]) >= d)
-        return fail (CRPX_ERROR_OUT_OF_RANGE, "Second input has a label outside the score table.");
+        return alignment_error (CRPX_ERROR_OUT_OF_RANGE, "Second input has a label outside the score table.");
   } else if ((unsigned)in->metric > CRPX_AFFINE_PACKED_DOT || !d || (n && !crpx_numerics_valid (in->x, n, d)) ||
              (m && !crpx_numerics_valid (in->y, m, d)))
-    return fail (CRPX_ERROR_INVALID_ARGUMENT, "Check the alignment metric, row dimensions and finite vector entries.");
+    return alignment_error (CRPX_ERROR_INVALID_ARGUMENT,
+                            "Check the alignment metric, row dimensions and finite vector entries.");
   return CRPX_OK;
 }
 
 static crpx_status
-reserve (crpx_affine_workspace *w, const crpx_affine_input *in, size_t width, int trace)
+reserve_alignment_buffers (crpx_affine_workspace *workspace, const crpx_affine_input *in, size_t width, int trace)
 {
   if (width > SIZE_MAX / 2 / sizeof (scores) || (trace && width > SIZE_MAX / (in->n + 1)))
     return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
-  if (width > w->columns) {
-    scores *p = realloc (w->rows, 2 * width * sizeof (*p));
+  if (width > workspace->columns) {
+    scores *p = realloc (workspace->rows, 2 * width * sizeof (*p));
     if (!p) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
-    w->rows = p;
-    w->columns = width;
+    workspace->rows = p;
+    workspace->columns = width;
   }
-  if (trace && (in->n + 1) * width > w->cells) {
-    unsigned char *p = realloc (w->trace, (in->n + 1) * width);
+  if (trace && (in->n + 1) * width > workspace->cells) {
+    unsigned char *p = realloc (workspace->trace, (in->n + 1) * width);
     if (!p) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
-    w->trace = p;
-    w->cells = (in->n + 1) * width;
+    workspace->trace = p;
+    workspace->cells = (in->n + 1) * width;
   }
   /* Row scores and cosine norms never need storage at the same time. */
   int by_row = in->metric == CRPX_AFFINE_SPAN || in->metric == CRPX_AFFINE_PACKED_DOT;
   if (!by_row && in->metric != CRPX_AFFINE_COSINE) return CRPX_OK;
   size_t count = by_row ? width : in->n + in->m;
   if (count > SIZE_MAX / sizeof (double)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
-  if (count > w->capacity) {
-    double *p = realloc (w->scratch, count * sizeof (*p));
+  if (count > workspace->capacity) {
+    double *p = realloc (workspace->scratch, count * sizeof (*p));
     if (!p) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
-    w->scratch = p;
-    w->capacity = count;
+    workspace->scratch = p;
+    workspace->capacity = count;
   }
   if (by_row) return CRPX_OK;
   /* Compute lengths once. Divide components before multiplication to avoid overflowing the dot product. */
@@ -129,8 +130,8 @@ reserve (crpx_affine_workspace *w, const crpx_affine_input *in, size_t width, in
     double norm = 0;
     for (size_t k = 0; k < in->width; k++) norm = hypot (norm, row[k]);
     if (norm == 0 || !isfinite (norm))
-      return fail (CRPX_ERROR_NUMERIC, "Cosine scoring requires finite, non-zero row norms.");
-    w->scratch[i] = norm;
+      return alignment_error (CRPX_ERROR_NUMERIC, "Cosine scoring requires finite, non-zero row norms.");
+    workspace->scratch[i] = norm;
   }
   return CRPX_OK;
 }
@@ -141,7 +142,7 @@ crpx_status
 crpx_affine_pack_target (const double *y, size_t m, size_t d, double *packed)
 {
   if (!packed || packed == y || !crpx_numerics_valid (y, m, d))
-    return fail (CRPX_ERROR_INVALID_ARGUMENT, "Supply finite target rows and a separate packing buffer.");
+    return alignment_error (CRPX_ERROR_INVALID_ARGUMENT, "Supply finite target rows and a separate packing buffer.");
   size_t j = 0;
   for (; j + LANES <= m; j += LANES)
     for (size_t k = 0; k < d; ++k)
@@ -210,21 +211,21 @@ typedef struct {
   size_t lo, hi;
 } interval;
 static inline interval
-band (size_t i, size_t m, const crpx_affine_options *o)
+row_band (size_t i, size_t m, const crpx_affine_options *options)
 {
-  if (o->radius == SIZE_MAX) return (interval){0, m + 1};
-  size_t r = o->radius, shift = o->diagonal < 0 ? (size_t)-o->diagonal : 0;
+  if (options->radius == SIZE_MAX) return (interval){0, m + 1};
+  size_t r = options->radius, shift = options->diagonal < 0 ? (size_t)-options->diagonal : 0;
   if (i < shift) {
     size_t left = shift - i;
     if (r < left) return (interval){0, 0};
     return (interval){0, r - left >= m ? m + 1 : r - left + 1};
   }
-  size_t j = i - shift + (o->diagonal > 0 ? (size_t)o->diagonal : 0);
+  size_t j = i - shift + (options->diagonal > 0 ? (size_t)options->diagonal : 0);
   return (interval){j > r ? j - r : 0, j >= m || r >= m - j ? m + 1 : j + r + 1};
 }
 
 static inline unsigned
-best (scores v)
+best_state (scores v)
 {
   unsigned k = v.value[1] > v.value[0] ? 1 : 0;
   return v.value[2] > v.value[k] ? 2 : k;
@@ -233,12 +234,12 @@ best (scores v)
 /* Open from a pair or, if allowed, the opposite gap. Opening from the same state would
    silently replace the extension cost when opening a gap is cheaper. */
 static inline unsigned
-gap (scores v, unsigned state, const crpx_affine_options *o, int separated, double *value)
+extend_or_open_gap (scores v, unsigned state, const crpx_affine_options *options, int separated, double *value)
 {
   unsigned other = 3 - state;
   unsigned prev = !separated && v.value[other] > v.value[MATCH] ? other : MATCH;
-  *value = v.value[prev] - o->open;
-  double extend = v.value[state] - o->extend;
+  *value = v.value[prev] - options->open;
+  double extend = v.value[state] - options->extend;
   if (extend > *value) {
     *value = extend;
     return state;
@@ -254,23 +255,23 @@ typedef struct {
   double value;
 } endpoint;
 static crpx_status
-scan (const crpx_affine_input *in, const crpx_affine_options *o, crpx_affine_workspace *w, size_t width, int trace,
-      int separated, endpoint *end)
+fill_alignment_rows (const crpx_affine_input *in, const crpx_affine_options *options, crpx_affine_workspace *workspace,
+                     size_t width, int trace, int separated, endpoint *end)
 {
   int by_row = in->metric == CRPX_AFFINE_SPAN || in->metric == CRPX_AFFINE_PACKED_DOT;
   interval prev = {0, 0};
-  scores *above = w->rows, *row = above + width;
+  scores *above = workspace->rows, *row = above + width;
   for (size_t i = 0; i <= in->n; i++) {
-    interval now = band (i, in->m, o);
+    interval now = row_band (i, in->m, options);
     /* Intersect this row with the preceding row shifted by one paired column. */
     size_t begin = now.lo > prev.lo + 1 ? now.lo : prev.lo + 1;
     size_t stop = now.hi < prev.hi + 1 ? now.hi : prev.hi + 1;
     if (i && in->metric == CRPX_AFFINE_PACKED_DOT && begin < stop) {
-      packed_dots (in, i - 1, begin - 1, stop - 1, w->scratch);
+      packed_dots (in, i - 1, begin - 1, stop - 1, workspace->scratch);
     } else if (i && in->metric == CRPX_AFFINE_SPAN && begin < stop) {
-      for (size_t k = 0; k < stop - begin; ++k) w->scratch[k] = NAN;
-      crpx_status status = in->span (in->context, i - 1, begin - 1, stop - begin, w->scratch);
-      if (status) return fail (status, "The alignment row scoring function failed.");
+      for (size_t k = 0; k < stop - begin; ++k) workspace->scratch[k] = NAN;
+      crpx_status status = in->span (in->context, i - 1, begin - 1, stop - begin, workspace->scratch);
+      if (status) return alignment_error (status, "The alignment row scoring function failed.");
     }
     for (size_t j = now.lo; j < now.hi; j++) {
       size_t col = j - now.lo;
@@ -278,35 +279,36 @@ scan (const crpx_affine_input *in, const crpx_affine_options *o, crpx_affine_wor
       unsigned pm = STOP, pd = STOP, pi = STOP;
       if (i && j >= begin && j < stop) {
         scores diagonal = above[j - 1 - prev.lo];
-        pm = best (diagonal);
+        pm = best_state (diagonal);
         double s;
         if (by_row) {
-          s = w->scratch[j - begin] + in->offset;
-          if (!isfinite (s)) return fail (CRPX_ERROR_NUMERIC, "Expected a finite score for every pair in the row.");
+          s = workspace->scratch[j - begin] + in->offset;
+          if (!isfinite (s))
+            return alignment_error (CRPX_ERROR_NUMERIC, "Expected a finite score for every pair in the row.");
         } else {
-          crpx_status status = pair_score (in, w->scratch, i - 1, j - 1, &s);
-          if (status) return fail (status, "A pair score failed or exceeded the numerical range.");
+          crpx_status status = pair_score (in, workspace->scratch, i - 1, j - 1, &s);
+          if (status) return alignment_error (status, "A pair score failed or exceeded the numerical range.");
         }
         if (diagonal.value[pm] != -INFINITY) {
           here.value[MATCH] = diagonal.value[pm] + s;
-          if (!isfinite (here.value[MATCH])) return fail (CRPX_ERROR_NUMERIC, "Alignment score overflow.");
+          if (!isfinite (here.value[MATCH])) return alignment_error (CRPX_ERROR_NUMERIC, "Alignment score overflow.");
         }
       }
-      if ((i == 0 && (j == 0 || o->mode == CRPX_AFFINE_FIT)) ||
-          (o->mode == CRPX_AFFINE_LOCAL && here.value[MATCH] <= 0)) {
+      if ((i == 0 && (j == 0 || options->mode == CRPX_AFFINE_FIT)) ||
+          (options->mode == CRPX_AFFINE_LOCAL && here.value[MATCH] <= 0)) {
         here.value[MATCH] = 0;
         pm = STOP;
       }
       if (i && j >= prev.lo && j < prev.hi)
-        pd = gap (above[j - prev.lo], DELETE_FIRST, o, separated, &here.value[DELETE_FIRST]);
-      if (col) pi = gap (row[col - 1], INSERT_SECOND, o, separated, &here.value[INSERT_SECOND]);
+        pd = extend_or_open_gap (above[j - prev.lo], DELETE_FIRST, options, separated, &here.value[DELETE_FIRST]);
+      if (col) pi = extend_or_open_gap (row[col - 1], INSERT_SECOND, options, separated, &here.value[INSERT_SECOND]);
       if ((col && pi == STOP) || (i && j >= prev.lo && j < prev.hi && pd == STOP))
-        return fail (CRPX_ERROR_NUMERIC, "Cumulative gap cost exceeds the numerical range.");
+        return alignment_error (CRPX_ERROR_NUMERIC, "Cumulative gap cost exceeds the numerical range.");
       row[col] = here;
       /* Two bits per state select one of three predecessors or the start. */
-      if (trace) w->trace[i * width + col] = (unsigned char)(pm | (pd << 2) | (pi << 4));
-      if (o->mode == CRPX_AFFINE_LOCAL || (i == in->n && (o->mode == CRPX_AFFINE_FIT || j == in->m))) {
-        unsigned state = best (here);
+      if (trace) workspace->trace[i * width + col] = (unsigned char)(pm | (pd << 2) | (pi << 4));
+      if (options->mode == CRPX_AFFINE_LOCAL || (i == in->n && (options->mode == CRPX_AFFINE_FIT || j == in->m))) {
+        unsigned state = best_state (here);
         if (here.value[state] > end->value) *end = (endpoint){i, j, state, here.value[state]};
       }
     }
@@ -316,13 +318,13 @@ scan (const crpx_affine_input *in, const crpx_affine_options *o, crpx_affine_wor
     row = swap;
   }
   if (end->value == -INFINITY)
-    return fail (CRPX_ERROR_NOT_FOUND, "No complete path in this band. Widen it or use full alignment.");
+    return alignment_error (CRPX_ERROR_NOT_FOUND, "No complete path in this band. Widen it or use full alignment.");
   return CRPX_OK;
 }
 
 static crpx_status
-recover (const crpx_affine_input *in, const crpx_affine_options *o, const unsigned char *trace, size_t width,
-         endpoint end, crpx_affine_result **out)
+trace_alignment (const crpx_affine_input *in, const crpx_affine_options *options, const unsigned char *trace,
+                 size_t width, endpoint end, crpx_affine_result **out)
 {
   crpx_affine_result *r = calloc (1, sizeof (*r));
   if (!r) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
@@ -335,7 +337,7 @@ recover (const crpx_affine_input *in, const crpx_affine_options *o, const unsign
     return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   }
   while (1) {
-    interval row = band (end.i, in->m, o);
+    interval row = row_band (end.i, in->m, options);
     unsigned code = trace[end.i * width + (end.j - row.lo)];
     unsigned prev = (code >> (2 * end.state)) & 3;
     if (prev == STOP) break;
@@ -357,55 +359,57 @@ recover (const crpx_affine_input *in, const crpx_affine_options *o, const unsign
 }
 
 static crpx_status
-run (const crpx_affine_input *in, const crpx_affine_options *o, crpx_affine_workspace *w, crpx_affine_result **out,
-     double *score)
+compute_alignment (const crpx_affine_input *in, const crpx_affine_options *options, crpx_affine_workspace *workspace,
+                   crpx_affine_result **out, double *score)
 {
   crpx_affine_options defaults;
-  if (!o) {
+  if (!options) {
     crpx_affine_options_init (&defaults);
-    o = &defaults;
+    options = &defaults;
   }
   /* The three extra modes preserve the public options layout and the original defaults. */
-  int separated = o->mode >= CRPX_AFFINE_GLOBAL_SEPARATED && o->mode <= CRPX_AFFINE_LOCAL_SEPARATED;
+  int separated = options->mode >= CRPX_AFFINE_GLOBAL_SEPARATED && options->mode <= CRPX_AFFINE_LOCAL_SEPARATED;
   if (separated) {
-    defaults = *o;
-    defaults.mode = (crpx_affine_mode)(o->mode - CRPX_AFFINE_GLOBAL_SEPARATED);
-    o = &defaults;
+    defaults = *options;
+    defaults.mode = (crpx_affine_mode)(options->mode - CRPX_AFFINE_GLOBAL_SEPARATED);
+    options = &defaults;
   }
-  crpx_status status = validate (in, o);
+  crpx_status status = validate_alignment (in, options);
   if (status) return status;
   /* Reject impossible endpoints before allocating traceback storage. */
-  if (o->mode != CRPX_AFFINE_LOCAL && o->radius != SIZE_MAX) {
-    interval start = band (0, in->m, o), finish = band (in->n, in->m, o);
+  if (options->mode != CRPX_AFFINE_LOCAL && options->radius != SIZE_MAX) {
+    interval start = row_band (0, in->m, options), finish = row_band (in->n, in->m, options);
     if (start.lo >= start.hi || finish.lo >= finish.hi ||
-        (o->mode == CRPX_AFFINE_GLOBAL && (start.lo || finish.hi <= in->m)))
-      return fail (CRPX_ERROR_NOT_FOUND, "The band excludes a required endpoint. Widen it or use full alignment.");
+        (options->mode == CRPX_AFFINE_GLOBAL && (start.lo || finish.hi <= in->m)))
+      return alignment_error (CRPX_ERROR_NOT_FOUND,
+                              "The band excludes a required endpoint. Widen it or use full alignment.");
   }
   size_t width = in->m + 1;
-  if (o->radius < width / 2) width = 2 * o->radius + 1;
+  if (options->radius < width / 2) width = 2 * options->radius + 1;
   crpx_affine_workspace temporary = {0};
-  if (!w) w = &temporary;
+  if (!workspace) workspace = &temporary;
   endpoint end = {0, 0, STOP, -INFINITY};
-  status = reserve (w, in, width, out != NULL);
-  if (!status) status = scan (in, o, w, width, out != NULL, separated, &end);
-  if (!status && out) status = recover (in, o, w->trace, width, end, out);
+  status = reserve_alignment_buffers (workspace, in, width, out != NULL);
+  if (!status) status = fill_alignment_rows (in, options, workspace, width, out != NULL, separated, &end);
+  if (!status && out) status = trace_alignment (in, options, workspace->trace, width, end, out);
   if (!status && score) *score = end.value;
-  release (&temporary);
+  release_buffers (&temporary);
   return status;
 }
 
 crpx_status
-crpx_affine_score (const crpx_affine_input *in, const crpx_affine_options *o, crpx_affine_workspace *w, double *score)
+crpx_affine_score (const crpx_affine_input *in, const crpx_affine_options *options, crpx_affine_workspace *workspace,
+                   double *score)
 {
   if (!score) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  return run (in, o, w, NULL, score);
+  return compute_alignment (in, options, workspace, NULL, score);
 }
 
 crpx_status
-crpx_affine_align (const crpx_affine_input *in, const crpx_affine_options *o, crpx_affine_workspace *w,
+crpx_affine_align (const crpx_affine_input *in, const crpx_affine_options *options, crpx_affine_workspace *workspace,
                    crpx_affine_result **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  return run (in, o, w, out, NULL);
+  return compute_alignment (in, options, workspace, out, NULL);
 }

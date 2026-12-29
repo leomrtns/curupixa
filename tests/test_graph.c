@@ -60,7 +60,7 @@ main (void)
     for (size_t source = 0; source < N; source++) {
       double distances[N];
       size_t previous[N];
-      CHECK (crpx_dijkstra (graph, source, distances, previous, N) == CRPX_OK);
+      CHECK (crpx_graph_find_shortest_paths_dijkstra (graph, source, distances, previous, N) == CRPX_OK);
       for (size_t i = 0; i < N; i++) {
         CHECK (distances[i] == floyd[source * N + i]);
         if (i == source || isinf (distances[i])) CHECK (previous[i] == SIZE_MAX);
@@ -78,16 +78,17 @@ main (void)
     }
     crpx_spanning_forest *prim = NULL, *kruskal = NULL, *dense = NULL;
     if (!directed) {
-      CHECK (crpx_prim (graph, &prim) == CRPX_OK && crpx_kruskal (graph, &kruskal) == CRPX_OK);
+      CHECK (crpx_graph_find_minimum_spanning_forest_prim (graph, &prim) == CRPX_OK &&
+             crpx_graph_find_minimum_spanning_forest_kruskal (graph, &kruskal) == CRPX_OK);
       struct matrix matrix = {N, weights};
-      CHECK (crpx_prim_dense (N, weight, &matrix, &dense) == CRPX_OK);
+      CHECK (crpx_graph_find_minimum_spanning_forest_prim_dense (N, weight, &matrix, &dense) == CRPX_OK);
       CHECK (prim->total == kruskal->total && prim->total == dense->total);
       CHECK (prim->components == kruskal->components && prim->components == dense->components);
       CHECK (prim->edge_count + prim->components == N);
       crpx_spanning_forest_free (prim);
       crpx_spanning_forest_free (kruskal);
       crpx_spanning_forest_free (dense);
-    } else CHECK (crpx_prim (graph, &prim) == CRPX_ERROR_INVALID_ARGUMENT && !prim);
+    } else CHECK (crpx_graph_find_minimum_spanning_forest_prim (graph, &prim) == CRPX_ERROR_INVALID_ARGUMENT && !prim);
     crpx_graph_free (graph);
   }
   const crpx_graph_edge edges[] = {{0, 1, 5}, {0, 1, -2}, {1, 2, 1}, {0, 2, 9}, {3, 3, -5}};
@@ -95,24 +96,29 @@ main (void)
   crpx_spanning_forest *forest = NULL;
   CHECK (crpx_graph_new (5, edges, SIZE_MAX, false, &graph) == CRPX_ERROR_OVERFLOW && !graph);
   CHECK (crpx_graph_new (5, edges, 5, false, &graph) == CRPX_OK);
-  CHECK (crpx_prim (graph, &forest) == CRPX_OK && forest->total == -1 && forest->components == 3);
+  CHECK (crpx_graph_find_minimum_spanning_forest_prim (graph, &forest) == CRPX_OK && forest->total == -1 &&
+         forest->components == 3);
   crpx_spanning_forest_free (forest);
-  CHECK (crpx_kruskal (graph, &forest) == CRPX_OK && forest->total == -1 && forest->components == 3);
+  CHECK (crpx_graph_find_minimum_spanning_forest_kruskal (graph, &forest) == CRPX_OK && forest->total == -1 &&
+         forest->components == 3);
   crpx_spanning_forest_free (forest);
   double distance[5] = {-1};
   size_t previous[5] = {99};
-  CHECK (crpx_dijkstra (graph, 0, distance, previous, 5) == CRPX_ERROR_INVALID_ARGUMENT && distance[0] == -1);
+  CHECK (crpx_graph_find_shortest_paths_dijkstra (graph, 0, distance, previous, 5) == CRPX_ERROR_INVALID_ARGUMENT &&
+         distance[0] == -1);
   crpx_graph_free (graph);
   const crpx_graph_edge huge[] = {{0, 1, DBL_MAX}, {1, 2, DBL_MAX}};
   CHECK (crpx_graph_new (3, huge, 2, false, &graph) == CRPX_OK);
-  CHECK (crpx_dijkstra (graph, 0, distance, previous, 5) == CRPX_ERROR_OVERFLOW && previous[0] == 99);
-  CHECK (crpx_prim (graph, &forest) == CRPX_ERROR_OVERFLOW && !forest);
+  CHECK (crpx_graph_find_shortest_paths_dijkstra (graph, 0, distance, previous, 5) == CRPX_ERROR_OVERFLOW &&
+         previous[0] == 99);
+  CHECK (crpx_graph_find_minimum_spanning_forest_prim (graph, &forest) == CRPX_ERROR_OVERFLOW && !forest);
   crpx_graph_free (graph);
   CHECK (crpx_graph_new (0, NULL, 0, false, &graph) == CRPX_OK);
-  CHECK (crpx_prim (graph, &forest) == CRPX_OK && !forest->edge_count && !forest->components);
+  CHECK (crpx_graph_find_minimum_spanning_forest_prim (graph, &forest) == CRPX_OK && !forest->edge_count &&
+         !forest->components);
   crpx_spanning_forest_free (forest);
   crpx_graph_free (graph);
-  CHECK (crpx_prim_dense (0, NULL, NULL, &forest) == CRPX_OK && !forest->vertices);
+  CHECK (crpx_graph_find_minimum_spanning_forest_prim_dense (0, NULL, NULL, &forest) == CRPX_OK && !forest->vertices);
   crpx_spanning_forest_free (forest);
   return 0;
 }

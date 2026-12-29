@@ -19,8 +19,8 @@ typedef struct crpx_splitset crpx_splitset;
 /* Bit i represents tip_nodes[i]. Repeated node IDs expand a species leaf into multiple gene copies. Unrepresented leaves contribute no
    bits. Extract unique unrooted nontrivial splits, including expanded multi-copy terminal groups. Taxon bit order must match between
    splitsets being compared. */
-crpx_status crpx_splitset_from_tree (const crpx_tree *tree, const crpx_node_id *tip_nodes, size_t taxa,
-                                     crpx_splitset **out);
+crpx_status crpx_splitset_new_from_tree (const crpx_tree *tree, const crpx_node_id *tip_nodes, size_t taxa,
+                                         crpx_splitset **out);
 void crpx_splitset_free (crpx_splitset *splits);
 size_t crpx_splitset_taxa (const crpx_splitset *splits);
 size_t crpx_splitset_count (const crpx_splitset *splits);
@@ -40,6 +40,11 @@ crpx_status crpx_splitset_rf_removal_scores (const crpx_splitset *a, const crpx_
    equally. Tied assignments can give different vectors. O(s^3 + s^2 ceil(taxa/64) + taxa) time and O(s^2) scratch. */
 crpx_status crpx_splitset_assignment_scores (const crpx_splitset *a, const crpx_splitset *b, double *scores,
                                               size_t capacity, uint64_t *cost);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
+crpx_status crpx_splitset_from_tree (const crpx_tree *tree, const crpx_node_id *tip_nodes, size_t taxa,
+                                     crpx_splitset **out);
+
 #ifdef __cplusplus
 }
 #endif

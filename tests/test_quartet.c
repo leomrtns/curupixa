@@ -11,7 +11,7 @@ map_tips (const crpx_tree *tree, const char *names, size_t taxa, crpx_node_id *t
   for (size_t i = 0; i < taxa; i++) {
     tips[i] = CRPX_NODE_NONE;
     for (size_t j = 0; j < crpx_tree_node_count (tree); j++) {
-      const char *label = crpx_tree_label (tree, (crpx_node_id)j);
+      const char *label = crpx_tree_get_label (tree, (crpx_node_id)j);
       if (label && label[0] == names[i] && !label[1]) tips[i] = (crpx_node_id)j;
     }
     assert (tips[i] != CRPX_NODE_NONE);
@@ -24,10 +24,10 @@ main (void)
   crpx_tree *first, *second, *star, *unary;
   crpx_node_id a[5], b[5], c[5], d[5];
   crpx_quartet_counts counts;
-  OK (crpx_tree_from_newick ("((A:1,B:2),(C:3,D:4));", &first, NULL));
-  OK (crpx_tree_from_newick ("((A,C),(B,D));", &second, NULL));
-  OK (crpx_tree_from_newick ("(D,C,B,A);", &star, NULL));
-  OK (crpx_tree_from_newick ("(((A)),B,(C,D));", &unary, NULL));
+  OK (crpx_tree_new_from_newick ("((A:1,B:2),(C:3,D:4));", &first, NULL));
+  OK (crpx_tree_new_from_newick ("((A,C),(B,D));", &second, NULL));
+  OK (crpx_tree_new_from_newick ("(D,C,B,A);", &star, NULL));
+  OK (crpx_tree_new_from_newick ("(((A)),B,(C,D));", &unary, NULL));
   map_tips (first, "ABCD", 4, a);
   map_tips (second, "ABCD", 4, b);
   map_tips (star, "ABCD", 4, c);
@@ -51,11 +51,11 @@ main (void)
   crpx_tree_free (second);
   crpx_tree_free (star);
   crpx_tree_free (unary);
-  OK (crpx_tree_from_newick ("(((A,B),C),(D,E));", &first, NULL));
+  OK (crpx_tree_new_from_newick ("(((A,B),C),(D,E));", &first, NULL));
   map_tips (first, "ABCDE", 5, a);
   OK (crpx_quartet_index_new (first, a, 5, &index));
   crpx_tree_free (first);
-  OK (crpx_quartet_compare (index, index, &counts));
+  OK (crpx_quartet_index_compare (index, index, &counts));
   assert (counts.total == 5 && counts.resolved_agreement == 5);
   crpx_quartet_index_free (index);
   puts ("quartet tests passed");

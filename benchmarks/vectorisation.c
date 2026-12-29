@@ -143,7 +143,7 @@ run (enum method method, size_t row)
   }
   if (method == KMEANS) {
     crpx_partition *p;
-    OK (crpx_kmeans_run (points, N, D, K, first, NULL, 20, &p));
+    OK (crpx_kmeans_fit (points, N, D, K, first, NULL, 20, &p));
     assert (p->converged && fabs (p->cost - sse) <= 1e-12 * sse);
     for (size_t i = 0; i < N; ++i) assert (p->labels[i] == i % K);
     double cost = p->cost;

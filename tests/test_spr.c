@@ -25,8 +25,8 @@ static void
 pair (crpx_spr_workspace *w, const char *first, const char *second, size_t spr, size_t rf)
 {
   crpx_tree *a, *b;
-  OK (crpx_tree_from_newick (first, &a, NULL));
-  OK (crpx_tree_from_newick (second, &b, NULL));
+  OK (crpx_tree_new_from_newick (first, &a, NULL));
+  OK (crpx_tree_new_from_newick (second, &b, NULL));
   crpx_spr_result r;
   uint64_t revision = crpx_tree_revision (a);
   OK (crpx_tree_spr_distance (a, b, w, &r));
@@ -118,12 +118,12 @@ static void
 check_tree_trace (crpx_spr_workspace *w)
 {
   crpx_tree *a, *b;
-  OK (crpx_tree_from_newick ("((A,B),(C,D));", &a, NULL));
+  OK (crpx_tree_new_from_newick ("((A,B),(C,D));", &a, NULL));
   const char *variants[] = {"((A,C),(B,D));", "((D,B),(C,A));"};
   unsigned first_mask = 0;
   crpx_spr_workspace_set_record_pruned_taxa (w, true);
   for (size_t i = 0; i < 2; ++i) {
-    OK (crpx_tree_from_newick (variants[i], &b, NULL));
+    OK (crpx_tree_new_from_newick (variants[i], &b, NULL));
     crpx_spr_result result;
     OK (crpx_tree_spr_distance (a, b, w, &result));
     assert (result.spr == 1 && result.rf == 2 && crpx_spr_workspace_prune_count (w) == 1);
@@ -135,7 +135,7 @@ check_tree_trace (crpx_spr_workspace *w)
     else assert (mask == first_mask);
     crpx_tree_free (b);
   }
-  OK (crpx_tree_from_newick ("(A,B,C,D);", &b, NULL));
+  OK (crpx_tree_new_from_newick ("(A,B,C,D);", &b, NULL));
   crpx_spr_result result;
   OK (crpx_tree_spr_distance (a, b, w, &result));
   assert (!result.spr && result.rf == 1 && !crpx_spr_workspace_prune_count (w));
@@ -174,15 +174,15 @@ static void
 test_copies (void)
 {
   crpx_tree *gene, *species;
-  OK (crpx_tree_from_newick ("((A1:1,B:2):1,(A2:1,(C:1,D:1):1):1);", &gene, NULL));
-  OK (crpx_tree_from_newick ("((A:2,B:1):2,C:2,D:2,E:5);", &species, NULL));
+  OK (crpx_tree_new_from_newick ("((A1:1,B:2):1,(A2:1,(C:1,D:1):1):1);", &gene, NULL));
+  OK (crpx_tree_new_from_newick ("((A:2,B:1):2,C:2,D:2,E:5);", &species, NULL));
   crpx_node_id map[16];
   size_t at = 0;
   for (crpx_node_id i = 0; i < crpx_tree_node_count (gene); ++i)
     if (crpx_tree_first_child (gene, i) == CRPX_NODE_NONE)
       for (crpx_node_id j = 0; j < crpx_tree_node_count (species); ++j)
         if (crpx_tree_first_child (species, j) == CRPX_NODE_NONE &&
-            crpx_tree_label (gene, i)[0] == crpx_tree_label (species, j)[0]) {
+            crpx_tree_get_label (gene, i)[0] == crpx_tree_get_label (species, j)[0]) {
           map[i] = j;
           ++at;
         }
@@ -195,7 +195,7 @@ test_copies (void)
   assert (total == expected && total > 0);
   crpx_gene_species_comparison_free (pair);
   crpx_splitset *a, *b;
-  OK (crpx_gene_species_splitsets (gene, species, map, &a, &b));
+  OK (crpx_gene_species_splitsets_new (gene, species, map, &a, &b));
   crpx_spr_workspace *w;
   OK (crpx_spr_workspace_new (&w));
   OK (crpx_splitset_spr_pruning_scores (a, b, w, scores, 5));
@@ -221,11 +221,11 @@ static void
 check_spr_batch (crpx_spr_workspace *w)
 {
   crpx_tree *a, *b, *star, *wrong, *duplicate;
-  OK (crpx_tree_from_newick ("(((A,B),C),(D,(E,F)));", &a, NULL));
-  OK (crpx_tree_from_newick ("[&U] ((F,A),(B,D),(C,E));", &b, NULL));
-  OK (crpx_tree_from_newick ("(A,B,C,D,E,F);", &star, NULL));
-  OK (crpx_tree_from_newick ("(A,B,C,D,E,G);", &wrong, NULL));
-  OK (crpx_tree_from_newick ("(A,B,C,D,E,E);", &duplicate, NULL));
+  OK (crpx_tree_new_from_newick ("(((A,B),C),(D,(E,F)));", &a, NULL));
+  OK (crpx_tree_new_from_newick ("[&U] ((F,A),(B,D),(C,E));", &b, NULL));
+  OK (crpx_tree_new_from_newick ("(A,B,C,D,E,F);", &star, NULL));
+  OK (crpx_tree_new_from_newick ("(A,B,C,D,E,G);", &wrong, NULL));
+  OK (crpx_tree_new_from_newick ("(A,B,C,D,E,E);", &duplicate, NULL));
   const crpx_tree *queries[] = {a, wrong, duplicate, NULL, star, b, b};
   crpx_spr_workspace *workers[] = {w, NULL};
   crpx_spr_workspace_set_record_pruned_taxa (w, true);
@@ -287,7 +287,7 @@ main (void)
   uint64_t state = 19;
   for (size_t size = 4; size <= 130; size = size < 10 ? size + 1 : 130) {
     crpx_tree *a, *b;
-    OK (crpx_tree_random_binary (size, NULL, rng, &state, &a));
+    OK (crpx_tree_new_random_binary (size, NULL, rng, &state, &a));
     OK (crpx_tree_clone (a, &b));
     crpx_spr_result result;
     OK (crpx_tree_spr_distance (a, a, w, &result));
@@ -329,8 +329,8 @@ main (void)
     if (size == 130) break;
   }
   crpx_tree *gene, *species;
-  OK (crpx_tree_from_newick ("(((A|1,A|2),B|1),(C|1,D|1));", &gene, NULL));
-  OK (crpx_tree_from_newick ("((A,B),(C,D));", &species, NULL));
+  OK (crpx_tree_new_from_newick ("(((A|1,A|2),B|1),(C|1,D|1));", &gene, NULL));
+  OK (crpx_tree_new_from_newick ("((A,B),(C,D));", &species, NULL));
   crpx_node_id map[9];
   OK (crpx_gene_species_map_labels (gene, species, '|', 0, map, 9));
   crpx_spr_result r;
@@ -338,12 +338,12 @@ main (void)
   assert (!r.rf && !r.spr);
   crpx_tree_free (gene);
   crpx_tree_free (species);
-  OK (crpx_tree_from_newick ("((A,B),(C,D));", &gene, NULL));
-  OK (crpx_tree_from_newick ("((A,C),(B,D));", &species, NULL));
+  OK (crpx_tree_new_from_newick ("((A,B),(C,D));", &gene, NULL));
+  OK (crpx_tree_new_from_newick ("((A,C),(B,D));", &species, NULL));
   OK (crpx_tree_spr_distance (gene, species, w, &r));
   assert (r.hdist == 2 && r.reduced_hdist == 2); /* legacy skipped the one-pair assignment */
   crpx_tree_free (species);
-  OK (crpx_tree_from_newick ("((A,C),(B,E));", &species, NULL));
+  OK (crpx_tree_new_from_newick ("((A,C),(B,E));", &species, NULL));
   crpx_spr_result before = r;
   assert (crpx_tree_spr_distance (gene, species, w, &r) == CRPX_ERROR_INVALID_ARGUMENT);
   assert (!memcmp (&r, &before, sizeof (r)));

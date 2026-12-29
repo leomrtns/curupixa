@@ -36,7 +36,7 @@ static crpx_tree *
 parse (const char *newick)
 {
   crpx_tree *tree = NULL;
-  assert (crpx_tree_from_newick_with_rooting (newick, CRPX_TREE_ROOTING_UNROOTED, &tree, NULL) == CRPX_OK);
+  assert (crpx_tree_new_from_newick_with_rooting (newick, CRPX_TREE_ROOTING_UNROOTED, &tree, NULL) == CRPX_OK);
   return tree;
 }
 
@@ -45,7 +45,7 @@ static crpx_node_id
 labelled (const crpx_tree *tree, const char *label)
 {
   for (size_t i = 0; i < crpx_tree_node_count (tree); ++i) {
-    const char *value = crpx_tree_label (tree, (crpx_node_id)i);
+    const char *value = crpx_tree_get_label (tree, (crpx_node_id)i);
     if (value && !strcmp (value, label)) return (crpx_node_id)i;
   }
   assert (0);
@@ -90,7 +90,7 @@ node_key (const crpx_tree *tree, crpx_node_id node, char result[KEY_SIZE])
   char children[3][KEY_SIZE], swap[KEY_SIZE];
   crpx_node_id child = crpx_tree_first_child (tree, node);
   size_t count = 0, used;
-  if (child == CRPX_NODE_NONE) { snprintf (result, KEY_SIZE, "%s", crpx_tree_label (tree, node)); return; }
+  if (child == CRPX_NODE_NONE) { snprintf (result, KEY_SIZE, "%s", crpx_tree_get_label (tree, node)); return; }
   for (; child != CRPX_NODE_NONE; child = crpx_tree_next_sibling (tree, child)) {
     assert (count < 3);
     node_key (tree, child, children[count++]);
@@ -115,7 +115,7 @@ choices (const crpx_tree *tree, crpx_tree_proposal_kind kind, crpx_node_id ancho
 {
   const crpx_node_id *ids;
   size_t count;
-  assert (crpx_tree_proposal_candidates (tree, kind, anchor, first, workspace, &ids, &count) == CRPX_OK);
+  assert (crpx_tree_proposal_list_candidates (tree, kind, anchor, first, workspace, &ids, &count) == CRPX_OK);
   assert (count <= LIMIT);
   memcpy (result, ids, count * sizeof (*ids));
   return count;
@@ -158,7 +158,7 @@ exhaustive_balance (const char *newick, crpx_tree_proposal_kind kind, size_t exp
         nrt = choices (trees[x], kind, anchor, info.inverse_first, workspace, reverse);
         assert (nrs == info.reverse_source_count && nrt == info.reverse_target_count);
         assert (fabs (exp (info.log_reverse) - 1.0 / ((double)nrs * (double)nrt)) < 1e-14);
-        assert (crpx_tree_edit_changes (edit, &changes) == CRPX_OK);
+        assert (crpx_tree_edit_get_changes (edit, &changes) == CRPX_OK);
         assert (changes.count && (changes.categories & CRPX_TREE_CHANGE_TOPOLOGY));
         node_key (trees[x], crpx_tree_root (trees[x]), key);
         for (y = 0; y < states && strcmp (key, keys[y]); ++y) {}
@@ -384,10 +384,10 @@ random_and_failures (void)
   for (size_t i = 0; i < 100; ++i) {
     assert (crpx_tree_edit_begin (a, first) == CRPX_OK);
     assert (crpx_tree_edit_begin (b, second) == CRPX_OK);
-    assert (crpx_tree_proposal_random (a, CRPX_TREE_PROPOSAL_UNROOTED_SPR, labelled (first, "a"), next_word, &one,
-                                       workspace, &info) == CRPX_OK);
-    assert (crpx_tree_proposal_random (b, CRPX_TREE_PROPOSAL_UNROOTED_SPR, labelled (second, "a"), next_word, &two,
-                                       workspace, &other) == CRPX_OK);
+    assert (crpx_tree_proposal_apply_random (a, CRPX_TREE_PROPOSAL_UNROOTED_SPR, labelled (first, "a"), next_word, &one,
+                                             workspace, &info) == CRPX_OK);
+    assert (crpx_tree_proposal_apply_random (b, CRPX_TREE_PROPOSAL_UNROOTED_SPR, labelled (second, "a"), next_word,
+                                             &two, workspace, &other) == CRPX_OK);
     assert (info.first == other.first && info.second == other.second && one.calls == two.calls);
     node_key (first, crpx_tree_root (first), key_one);
     node_key (second, crpx_tree_root (second), key_two);
@@ -400,14 +400,14 @@ random_and_failures (void)
   count = one.calls;
   memset (&info, 0x4a, sizeof (info));
   untouched = info;
-  assert (crpx_tree_proposal_random (a, CRPX_TREE_PROPOSAL_UNROOTED_NNI, labelled (empty, "a"), next_word, &one,
-                                     workspace, &info) == CRPX_ERROR_NOT_FOUND);
+  assert (crpx_tree_proposal_apply_random (a, CRPX_TREE_PROPOSAL_UNROOTED_NNI, labelled (empty, "a"), next_word, &one,
+                                           workspace, &info) == CRPX_ERROR_NOT_FOUND);
   assert (one.calls == count && !memcmp (&info, &untouched, sizeof (info)));
   assert (crpx_tree_edit_rollback (a) == CRPX_OK);
   assert (crpx_tree_set_branch_length (first, labelled (first, "b"), .1) == CRPX_OK);
   count = 123;
-  assert (crpx_tree_proposal_candidates (first, CRPX_TREE_PROPOSAL_UNROOTED_SPR, labelled (first, "a"), CRPX_NODE_NONE,
-                                         workspace, &ids, &count) == CRPX_ERROR_UNSUPPORTED);
+  assert (crpx_tree_proposal_list_candidates (first, CRPX_TREE_PROPOSAL_UNROOTED_SPR, labelled (first, "a"),
+                                              CRPX_NODE_NONE, workspace, &ids, &count) == CRPX_ERROR_UNSUPPORTED);
   assert (count == 123 && ids == (const crpx_node_id *)1);
   crpx_tree_edit_free (a);
   crpx_tree_edit_free (b);
@@ -427,8 +427,8 @@ unrooted_moves (void)
   const crpx_node_id *ids;
   size_t count;
   assert (!crpx_tree_is_rooted (tree));
-  assert (crpx_tree_proposal_candidates (tree, CRPX_TREE_PROPOSAL_ROOTED_NNI, 0, CRPX_NODE_NONE, workspace, &ids,
-                                         &count) == CRPX_ERROR_UNSUPPORTED);
+  assert (crpx_tree_proposal_list_candidates (tree, CRPX_TREE_PROPOSAL_ROOTED_NNI, 0, CRPX_NODE_NONE, workspace, &ids,
+                                              &count) == CRPX_ERROR_UNSUPPORTED);
   stream state = {42, 0};
   for (size_t i = 0; i < 20; i++) {
     assert (crpx_tree_random_nni (tree, next_word, &state) == CRPX_OK);

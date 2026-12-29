@@ -65,7 +65,7 @@ main (void)
   CHECK (crpx_distance_generator_get (generator, 0, 1, 0, values) == CRPX_OK);
   CHECK (state.calls == 23);
   crpx_optics_t optics;
-  CHECK (crpx_optics_run (generator, 0, 3, 0.25, &optics) == CRPX_OK);
+  CHECK (crpx_optics_order_from_distances (generator, 0, 3, 0.25, &optics) == CRPX_OK);
   CHECK (crpx_optics_size (optics) == 7);
   const size_t *order = crpx_optics_order (optics);
   bool seen[7] = {false};
@@ -79,10 +79,10 @@ main (void)
   CHECK (isinf (crpx_optics_core_distances (optics)[6]));
   CHECK (crpx_optics_extract_clusters (optics, 0.3, labels, 7, &clusters) == CRPX_ERROR_INVALID_ARGUMENT);
   crpx_optics_free (optics);
-  CHECK (crpx_optics_run (generator, 0, 1, 0, &optics) == CRPX_OK);
+  CHECK (crpx_optics_order_from_distances (generator, 0, 1, 0, &optics) == CRPX_OK);
   CHECK (crpx_optics_extract_clusters (optics, 0, labels, 7, &clusters) == CRPX_OK && clusters == 7);
   crpx_optics_free (optics);
-  CHECK (crpx_optics_run (generator, 0, 8, 1, &optics) == CRPX_ERROR_INVALID_ARGUMENT && !optics);
+  CHECK (crpx_optics_order_from_distances (generator, 0, 8, 1, &optics) == CRPX_ERROR_INVALID_ARGUMENT && !optics);
   crpx_distance_generator_free (generator);
   CHECK (crpx_distance_generator_new (7, 1, distances, &state, false, &generator) == CRPX_OK);
   state.calls = 0;
@@ -93,7 +93,7 @@ main (void)
   const double border_points[] = {0, 1, 2};
   callback_state border_state = {border_points, 0, false};
   CHECK (crpx_distance_generator_new (3, 1, distances, &border_state, true, &generator) == CRPX_OK);
-  CHECK (crpx_optics_run (generator, 0, 3, 1, &optics) == CRPX_OK);
+  CHECK (crpx_optics_order_from_distances (generator, 0, 3, 1, &optics) == CRPX_OK);
   CHECK (isinf (crpx_optics_reachability_distances (optics)[0]));
   CHECK (crpx_optics_extract_clusters (optics, 1, labels, 3, &clusters) == CRPX_OK && clusters == 1);
   CHECK (labels[0] == 0 && labels[1] == 0 && labels[2] == 0);

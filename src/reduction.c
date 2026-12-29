@@ -151,8 +151,8 @@ orthogonalise (double *q, size_t rows, size_t l)
 }
 
 crpx_status
-crpx_svd_randomised (const double *a, size_t n, size_t p, size_t rank, size_t l, size_t power_steps,
-                     crpx_rng_stream *rng, double *u, double *s, double *vt)
+crpx_svd_decompose_randomised (const double *a, size_t n, size_t p, size_t rank, size_t l, size_t power_steps,
+                               crpx_rng_stream *rng, double *u, double *s, double *vt)
 {
   if (!rank || rank > l || l > n || l > p || !u || !s || !vt || !crpx_rng_stream_valid (rng) ||
       !crpx_numerics_valid (a, n, p))
@@ -175,7 +175,7 @@ crpx_svd_randomised (const double *a, size_t n, size_t p, size_t rank, size_t l,
     orthogonalise (z, p, l);
   }
   /* Z=A'Q. If Z=L S R', the approximation Q Z' has factors (Q R) S L'. */
-  status = crpx_svd_array (z, p, l, left, values, right, NULL, NULL);
+  status = crpx_svd_decompose_array (z, p, l, left, values, right, NULL, NULL);
   if (status != CRPX_OK) goto done;
   if (values[rank - 1] <= 16 * DBL_EPSILON * values[0]) {
     status = CRPX_ERROR_RANK;
@@ -427,3 +427,9 @@ crpx_mds_transform (const crpx_mds_reference *ref, const double *distances, size
   }
   return CRPX_OK;
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_svd_randomised (const double *a, size_t n, size_t p, size_t rank, size_t l, size_t power_steps,
+                     crpx_rng_stream *rng, double *u, double *s, double *vt)
+{ return crpx_svd_decompose_randomised (a, n, p, rank, l, power_steps, rng, u, s, vt); }

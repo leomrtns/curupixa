@@ -14,14 +14,19 @@ typedef struct crpx_likelihood_session crpx_likelihood_session;
 typedef struct { bool enable_incremental; } crpx_likelihood_session_options;
 /* Initialise full recomputation mode. NULL constructor options select this default. */
 void crpx_likelihood_session_options_init (crpx_likelihood_session_options *options);
-/* Borrow the canonical tree and retain immutable data. Models/options are borrowed only during
-   evaluation. Incremental sessions retain partials regardless of retain_partials. Keep the tree and any pending edit alive until its trial is closed. */
+/* A session borrows a live tree until session destruction and retains a reference to the
+   immutable observations. Model and option arguments are needed only during evaluation.
+   Keep a pending edit alive until commit or rejection. Incremental sessions keep partials
+   regardless of retain_partials. */
 crpx_status crpx_likelihood_session_new (crpx_tree *tree, const crpx_character_data *data,
                                          const crpx_likelihood_session_options *options,
                                          crpx_likelihood_session **out);
 void crpx_likelihood_session_free (crpx_likelihood_session *session);
+/* Storage in bytes includes the session, traversal and numerical workspaces.
+   The input tree, observations and shared transition tables are accounted for separately. */
 size_t crpx_likelihood_session_storage_size (const crpx_likelihood_session *session);
-bool crpx_likelihood_session_pending (const crpx_likelihood_session *session);
+/* True while a successful or failed trial awaits a decision. */
+bool crpx_likelihood_session_has_pending_trial (const crpx_likelihood_session *session);
 /* First evaluation without an edit establishes an accepted baseline. Later calls prepare one pending trial.
    edit=NULL supports scalar/model/edge-array trials on the same tree. Incremental mode requires
    tracked tree revisions and rejects node-count/label edits. Rebuild after untracked mutation. Failed evaluations preserve output; incremental mode also preserves
@@ -42,6 +47,10 @@ crpx_status crpx_likelihood_session_commit (crpx_likelihood_session *session);
 crpx_status crpx_likelihood_session_reject (crpx_likelihood_session *session);
 /* Node partials recomputed per pattern in the last successful evaluation. */
 size_t crpx_likelihood_session_recomputed_nodes (const crpx_likelihood_session *session);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
+bool crpx_likelihood_session_pending (const crpx_likelihood_session *session);
+
 #ifdef __cplusplus
 }
 #endif

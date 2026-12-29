@@ -6,12 +6,12 @@ If the stored root is already correct, [declare the interpretation](trees.md#log
 
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
-| [Tip diversity loss](#tip-diversity-loss) · [Transform edges](#edge-transformations) · [Fit observed pairs](#incomplete-pair-observations) | [tree_lengths.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_lengths.h) | `crpx_tree_lengths_transform()`, `crpx_tree_length_model_new_from_observations()` |
+| [Tip diversity loss](#tip-diversity-loss) · [Transform edges](#edge-transformations) · [Fit observed pairs](#incomplete-pair-observations) | [tree_lengths.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_lengths.h) | `crpx_tree_lengths_transform()`, `crpx_tree_length_model_new_from_incomplete_distances()` |
 | [Select an edge](#root-selection-from-branch-lengths) | [rooting.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/rooting.h) | `crpx_tree_root_midpoint()`, `crpx_tree_root_minvar()`, `crpx_tree_root_mad()` |
 | [Move the root](#rooting-inside-an-edge) | [tree.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree.h) | `crpx_tree_reroot()`, `crpx_tree_reroot_edge()` |
 | [Scale edges](#assigning-branch-lengths) · [OLS and NNLS](#fitting-a-fixed-topology) | [tree_lengths.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_lengths.h) | `crpx_tree_lengths_normalise()`, `crpx_tree_length_model_assign()` |
 
-The [consensus chapter](summaries.md#shared-rooting) describes `crpx_tree_space_root_compact()` in `treespace_rooting.h` for a common reference across trees.
+The [consensus chapter](summaries.md#shared-rooting) describes `crpx_tree_space_root_at_reference_tip()` in `treespace_rooting.h` for a common reference across trees.
 
 ## Rooting inside an edge
 
@@ -182,13 +182,13 @@ int main (void)
 {
   crpx_tree *tree = NULL, *copy = NULL;
   double original;
-  crpx_status s = crpx_tree_from_newick ("[&R] (A:2,B:3,C:5);", &tree, NULL);
+  crpx_status s = crpx_tree_new_from_newick ("[&R] (A:2,B:3,C:5);", &tree, NULL);
   if (!s) s = crpx_tree_lengths_normalise (tree, &copy, &original);
   if (!s) {
     /* The first child is A. Its length is now 2/10 of the original total. */
     crpx_node_id a = crpx_tree_first_child (copy, crpx_tree_root (copy));
     double length;
-    s = crpx_tree_branch_length (copy, a, &length);
+    s = crpx_tree_get_branch_length (copy, a, &length);
     if (!s) printf ("Original total %.1f, scaled A %.1f\n", original, length);
   }
   crpx_tree_free (copy);
@@ -197,7 +197,7 @@ int main (void)
 }
 ```
 
-`crpx_tree_lengths_uniform(tree,1,&copy)` sets every non-root length to one in a copy, including previously measured edges. It preserves the stem and other annotations. To supply a fallback for individual missing lengths, use `crpx_tree_branch_length_or()` with a finite default or NaN.
+`crpx_tree_lengths_uniform(tree,1,&copy)` sets every non-root length to one in a copy, including previously measured edges. It preserves the stem and other annotations. To supply a fallback for individual missing lengths, use `crpx_tree_get_branch_length_or()` with a finite default or NaN.
 
 `crpx_tree_length_options_init()` enables normalisation and requires complete lengths. Set `missing=CRPX_LENGTHS_UNIT_IF_ABSENT` to use one per stored edge when all lengths are absent. This choice emits an INFO diagnostic. Partial annotations return an error. Subdividing an edge with a degree-two vertex increases the unit path length by one.
 
@@ -209,7 +209,7 @@ From a tree sample, `crpx_tree_length_model_new()` can estimate the mean length 
 
 Each observation's weight is its multiplicity times an optional non-negative likelihood factor. Entries of weight zero are excluded. A posterior sample ordinarily incorporates likelihood through sampling frequency. Adding a likelihood factor changes the distribution. Normalisation divides each observation by its own total before averaging. Disable it only when raw input scales are comparable.
 
-Share the resulting immutable model across workers. It owns copies of names and statistics and each assignment uses separate temporary storage.
+Share the resulting immutable model across workers. It owns copies of names and statistics, so you may release the observations after construction. Each assignment uses separate temporary storage. Release the model with `crpx_tree_length_model_free()` after the last assignment.
 
 `crpx_tree_length_model_assign(model,target,&copy)` clones the target, retaining its labels, logical rootedness and root stem. Use this after calculating scores for a [consensus or representative tree](summaries.md) or to give a sampled topology branch lengths.
 
@@ -227,7 +227,7 @@ Supply a complete matrix in its original units with `crpx_tree_length_model_new_
 
 For a fixed topology, let $P(i,j)$ contain the edges on the path between tips $i,j$, and let $\bar d_{ij}$ denote their observed or mean distance. Fit lengths $l_e$ by minimising $\sum_{i<j}(\bar d_{ij}-\sum_{e\in P(i,j)}l_e)^2$. Each row in the design matrix marks the edges on one path, using unrooted splits even on rooted trees. Multifurcations are allowed.
 
-Distances identify only the combined length along a unary path or across a degree-two root. Group identical columns and share the fitted total equally among those edges. An edge with all taxa below it lies on no tip-to-tip path and receives zero. The root stem retains its original annotation. The solver uses a pivoted Householder QR factorisation (`crpx_lstsq()`) to avoid forming normal equations and to detect numerical rank failure.
+Distances identify only the combined length along a unary path or across a degree-two root. Group identical columns and share the fitted total equally among those edges. An edge with all taxa below it lies on no tip-to-tip path and receives zero. The root stem retains its original annotation. The solver uses a pivoted Householder QR factorisation (`crpx_least_squares_solve()`) to avoid forming normal equations and to detect numerical rank failure.
 
 Ordinary least squares retains negative estimates and logs a warning. [NNLS](numerics.md#non-negative-least-squares) constrains all lengths to be non-negative and refits the remaining edges when a constraint binds. Zero-length edges remain present. Check for strict positivity separately if a time model requires it.
 
@@ -308,6 +308,6 @@ To count unrooted internodes, unroot a copy first. On a path where each edge con
 
 ## Incomplete pair observations
 
-To fit lengths despite missing distances, mark each unobserved pair with `NAN`. Pass the labelled matrix to `crpx_tree_length_model_new_from_observations()` with `CRPX_LENGTHS_OLS` or `CRPX_LENGTHS_NNLS`, then call `crpx_tree_length_model_assign()`. Only observed pairs contribute to the sum of squared errors. Assignment requires at least as many observed pairs as distinct fitted edges. Even then a rank-deficient design can leave lengths undetermined.
+To fit lengths despite missing distances, mark each unobserved pair with `NAN`. Pass the labelled matrix to `crpx_tree_length_model_new_from_incomplete_distances()` with `CRPX_LENGTHS_OLS` or `CRPX_LENGTHS_NNLS`, then call `crpx_tree_length_model_assign()`. Only observed pairs contribute to the sum of squared errors. Assignment requires at least as many observed pairs as distinct fitted edges. Even then a rank-deficient design can leave lengths undetermined.
 
-With non-negative fitted lengths, use `crpx_tree_patristic_matrix()` to predict missing pairs in the returned leaf order. Keep measured values when filling the original matrix.
+With non-negative fitted lengths, use `crpx_tree_patristic_matrix()` to predict missing pairs in the returned leaf order. Match the returned leaf IDs to matrix rows by name with `crpx_tree_get_label()`. Fill only missing entries in the original matrix and keep measured values.

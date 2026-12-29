@@ -110,12 +110,12 @@ done:
 }
 
 crpx_status
-crpx_parsimony_score_alignment (const crpx_tree *tree, const crpx_alignment *a, crpx_parsimony_workspace *w,
-                                uint64_t *score)
+crpx_parsimony_score_dna_alignment (const crpx_tree *tree, const crpx_alignment *alignment, crpx_parsimony_workspace *w,
+                                    uint64_t *score)
 {
-  if (!tree || !a || !w || !score || !crpx_alignment_is_aligned (a))
+  if (!tree || !alignment || !w || !score || !crpx_alignment_is_aligned (alignment))
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  size_t taxa = crpx_alignment_taxa (a), patterns = crpx_alignment_patterns (a);
+  size_t taxa = crpx_alignment_taxa (alignment), patterns = crpx_alignment_patterns (alignment);
   if (taxa != crpx_tree_leaf_count (tree)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (taxa > SIZE_MAX / sizeof (crpx_node_id) || patterns > SIZE_MAX / taxa ||
       patterns * taxa > SIZE_MAX / sizeof (uint64_t))
@@ -132,22 +132,28 @@ crpx_parsimony_score_alignment (const crpx_tree *tree, const crpx_alignment *a, 
   crpx_status status = CRPX_OK;
   for (size_t node = 0; node < crpx_tree_node_count (tree); ++node) {
     if (crpx_tree_first_child (tree, (crpx_node_id)node) != CRPX_NODE_NONE) continue;
-    const char *label = crpx_tree_label (tree, (crpx_node_id)node);
+    const char *label = crpx_tree_get_label (tree, (crpx_node_id)node);
     size_t taxon;
-    if (!label || crpx_alignment_find_taxon (a, label, &taxon) != CRPX_OK || seen[taxon]) {
+    if (!label || crpx_alignment_find_taxon (alignment, label, &taxon) != CRPX_OK || seen[taxon]) {
       status = CRPX_ERROR_INVALID_ARGUMENT;
       goto done;
     }
     seen[taxon] = true;
     tips[taxon] = (crpx_node_id)node;
   }
-  const unsigned char *data = crpx_alignment_pattern_data (a);
+  const unsigned char *data = crpx_alignment_get_pattern_symbols (alignment);
   for (size_t i = 0; i < patterns * taxa; ++i) masks[i] = crpx_dna_state_mask (data[i]);
-  status =
-      crpx_parsimony_score (tree, tips, taxa, 4, patterns, masks, crpx_alignment_pattern_weights (a), w, score, NULL);
+  status = crpx_parsimony_score (tree, tips, taxa, 4, patterns, masks, crpx_alignment_pattern_weights (alignment), w,
+                                 score, NULL);
 done:
   free (tips);
   free (masks);
   free (seen);
   return CRPX_REPORT_STATUS (status);
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_parsimony_score_alignment (const crpx_tree *tree, const crpx_alignment *alignment,
+                                crpx_parsimony_workspace *workspace, uint64_t *score)
+{ return crpx_parsimony_score_dna_alignment (tree, alignment, workspace, score); }

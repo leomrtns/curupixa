@@ -16,7 +16,7 @@ static crpx_node_id
 named (const crpx_tree *tree, const char *name)
 {
   for (crpx_node_id n = 0; n < crpx_tree_node_count (tree); ++n)
-    if (crpx_tree_label (tree, n) && !strcmp (crpx_tree_label (tree, n), name)) return n;
+    if (crpx_tree_get_label (tree, n) && !strcmp (crpx_tree_get_label (tree, n), name)) return n;
   assert (0);
   return CRPX_NODE_NONE;
 }
@@ -44,10 +44,11 @@ main (void)
   crpx_likelihood_session *session, *off;
   crpx_tree_edit *edit;
   double pi[] = {.1, .2, .3, .4}, score, original;
-  OK (crpx_character_data_from_states (names, 8, 17, 4, states, NULL, true, &data));
-  OK (crpx_tree_from_newick ("(((a:.1,b:.2):.3,(c:.2,d:.3):.4):.2,((e:.2,f:.1):.2,(g:.4,h:.2):.1):.3);", &tree, NULL));
+  OK (crpx_character_data_new_from_states (names, 8, 17, 4, states, NULL, true, &data));
+  OK (crpx_tree_new_from_newick ("(((a:.1,b:.2):.3,(c:.2,d:.3):.4):.2,((e:.2,f:.1):.2,(g:.4,h:.2):.1):.3);", &tree,
+                                 NULL));
   OK (crpx_tree_set_rooted (tree, true));
-  OK (crpx_substitution_model_hky (pi, 2.7, &model));
+  OK (crpx_substitution_model_new_hky (pi, 2.7, &model));
   OK (crpx_likelihood_workspace_new (&full));
   crpx_likelihood_session_options settings;
   crpx_likelihood_session_options_init (&settings);
@@ -61,7 +62,7 @@ main (void)
   options.retain_partials = false;
   OK (crpx_likelihood_session_evaluate (session, model, &options, NULL, &original));
   same_score (tree, data, model, &options, full, original);
-  assert (!crpx_likelihood_session_pending (session));
+  assert (!crpx_likelihood_session_has_pending_trial (session));
   OK (crpx_likelihood_session_evaluate (off, model, &options, NULL, &score));
   same_score (tree, data, model, &options, full, score);
   assert (crpx_likelihood_session_recomputed_nodes (off) == crpx_tree_node_count (tree));
@@ -109,12 +110,12 @@ main (void)
   OK (crpx_likelihood_session_commit (session));
   crpx_substitution_model_free (model);
   double exchanges[] = {.2, 1.7, .4, .9, 2.1, .6};
-  OK (crpx_substitution_model_gtr (pi, exchanges, &model));
+  OK (crpx_substitution_model_new_gtr (pi, exchanges, &model));
   OK (crpx_likelihood_session_evaluate (session, model, &options, NULL, &score));
   same_score (tree, data, model, &options, full, score);
   crpx_substitution_model_free (model); /* No model pointer retained by the session. */
   OK (crpx_likelihood_session_commit (session));
-  OK (crpx_substitution_model_gtr (pi, exchanges, &model));
+  OK (crpx_substitution_model_new_gtr (pi, exchanges, &model));
   OK (crpx_likelihood_session_evaluate (session, model, &options, NULL, &score));
   assert (!crpx_likelihood_session_recomputed_nodes (session));
   OK (crpx_likelihood_session_reject (session));
@@ -192,7 +193,7 @@ main (void)
   /* Nonreversible four-state kernels, fixed lengths and integrated lengths. */
   crpx_substitution_model_free (model);
   double generator[] = {-1.2, .2, .3, .7, .8, -1.1, .1, .2, .2, .4, -.9, .3, .7, .4, .2, -1.3};
-  OK (crpx_substitution_model_rates4 (generator, pi, &model));
+  OK (crpx_substitution_model_new_from_four_state_rates (generator, pi, &model));
   options.edge_values = edges;
   options.edge_count = 15;
   for (size_t mode = 0; mode < 2; ++mode) {

@@ -11,7 +11,7 @@ static crpx_node_id
 leaf (const crpx_tree *tree, const char *name)
 {
   for (size_t i = 0; i < crpx_tree_node_count (tree); i++) {
-    const char *label = crpx_tree_label (tree, (crpx_node_id)i);
+    const char *label = crpx_tree_get_label (tree, (crpx_node_id)i);
     if (label && !strcmp (label, name)) return (crpx_node_id)i;
   }
   return CRPX_NODE_NONE;
@@ -39,9 +39,9 @@ main (void)
   assert (crpx_metropolis_accept (NAN, 0, -1, &accepted) == CRPX_ERROR_INVALID_ARGUMENT);
 
   crpx_tree *gene, *species;
-  OK (crpx_tree_from_newick ("(A,B);", &gene, NULL));
+  OK (crpx_tree_new_from_newick ("(A,B);", &gene, NULL));
   OK (crpx_tree_set_rooted (gene, true));
-  OK (crpx_tree_from_newick ("(A,B);", &species, NULL));
+  OK (crpx_tree_new_from_newick ("(A,B);", &species, NULL));
   OK (crpx_tree_set_rooted (species, true));
   size_t nodes = crpx_tree_node_count (gene);
   crpx_node_id *map = malloc (nodes * sizeof (*map));

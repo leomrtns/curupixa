@@ -366,11 +366,11 @@ test_shared_tree (void)
   crpx_tree *tree;
   shared_indices shared;
   const crpx_node_id tips[] = {2, 3, 5, 6};
-  OK (crpx_tree_from_newick ("[&R]((A:1,B:1):1,(C:1,D:1):1);", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("[&R]((A:1,B:1):1,(C:1,D:1):1);", &tree, NULL));
   OK (crpx_tanglegram_tree_new (tree, &shared.drawing));
   OK (crpx_tree_diversity_new (tree, CRPX_LENGTHS_REQUIRE, &shared.diversity));
   OK (crpx_cophenetic_index_new (tree, tips, 4, false, true, &shared.paths));
-  OK (crpx_splitset_from_tree (tree, tips, 4, &shared.splits));
+  OK (crpx_splitset_new_from_tree (tree, tips, 4, &shared.splits));
   crpx_tree_free (tree);
   pthread_t threads[WORKERS];
   for (size_t i = 0; i < WORKERS; ++i) assert (!pthread_create (threads + i, NULL, compare_orders, &shared));
@@ -395,13 +395,13 @@ main (void)
   const char *names[] = {"A", "B", "C"};
   const size_t observations[] = {0, 1, 2, 2, 2, 1, 3, 0, 3};
   const double rates[] = {1, 2, 3, 1, .5, 1.5, 2, 1}, root[] = {.1, .2, .3, .4};
-  OK (crpx_tree_from_newick ("((A:.2,B:.3):.1,C:.5);", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("((A:.2,B:.3):.1,C:.5);", &tree, NULL));
   OK (crpx_tree_set_rooted (tree, true));
-  OK (crpx_character_data_from_states (names, 3, 3, 4, observations, NULL, false, &data));
-  OK (crpx_substitution_model_binary_pair (rates, root, &model));
+  OK (crpx_character_data_new_from_states (names, 3, 3, 4, observations, NULL, false, &data));
+  OK (crpx_substitution_model_new_binary_pair (rates, root, &model));
   crpx_substitution_model *grid;
-  OK (crpx_substitution_model_gamma_grid (model, (double[]){.1, .25, .5}, 3, .7, CRPX_LENGTH_INTERPOLATE,
-                                           CRPX_LENGTH_FLOOR, &grid));
+  OK (crpx_substitution_model_new_gamma_grid (model, (double[]){.1, .25, .5}, 3, .7, CRPX_LENGTH_INTERPOLATE,
+                                              CRPX_LENGTH_FLOOR, &grid));
   OK (crpx_likelihood_binding_new (tree, data, &binding));
   const double xy[] = {1, 0, 0, 1, 1, 1, 1, 2};
   const crpx_geometry points = {CRPX_FEATURES, 4, 2, xy, NULL};

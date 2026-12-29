@@ -23,7 +23,7 @@ crpx_kmedoids_free (crpx_kmedoids *result)
 }
 
 crpx_status
-crpx_kmedoids_run (crpx_distance_generator_t generator, size_t component, size_t k, const size_t *initial,
+crpx_kmedoids_fit (crpx_distance_generator_t generator, size_t component, size_t k, const size_t *initial,
                    size_t max_swaps, crpx_kmedoids **out)
 { // Cache each point's nearest two representatives; evaluate all removals together for each new candidate.
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
@@ -165,3 +165,9 @@ medoid_assign (crpx_distance_generator_t generator, size_t component, crpx_kmedo
   }
   return CRPX_OK;
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_kmedoids_run (crpx_distance_generator_t generator, size_t component, size_t k, const size_t *initial,
+                   size_t max_swaps, crpx_kmedoids **out)
+{ return crpx_kmedoids_fit (generator, component, k, initial, max_swaps, out); }

@@ -43,8 +43,8 @@ main (void)
       for (size_t repeat = 0; repeat < 40; repeat++) {
         for (size_t i = 0; i < rows * columns; i++) costs[i] = (double)(crpx_rng_stream_next (&stream) % 13);
         memcpy (copy, costs, sizeof (costs));
-        CHECK (crpx_assignment_jv_with_workspace (work, costs, rows, columns, assignment, &total) == CRPX_OK);
-        CHECK (crpx_assignment_solve (costs, rows, columns, old_assignment, &old_total) == CRPX_OK);
+        CHECK (crpx_assignment_solve_jv_with_workspace (work, costs, rows, columns, assignment, &total) == CRPX_OK);
+        CHECK (crpx_assignment_solve_hungarian (costs, rows, columns, old_assignment, &old_total) == CRPX_OK);
         CHECK (total == old_total && total == brute (costs, rows, columns, 0, 0));
         CHECK (!memcmp (copy, costs, sizeof (costs)));
         unsigned used = 0;
@@ -57,21 +57,22 @@ main (void)
         CHECK (actual == total);
       }
   memset (costs, 0, sizeof (costs));
-  CHECK (crpx_assignment_jv (costs, 4, 6, assignment, &total) == CRPX_OK && total == 0);
+  CHECK (crpx_assignment_solve_jv (costs, 4, 6, assignment, &total) == CRPX_OK && total == 0);
   for (size_t i = 0; i < 4; i++) CHECK (assignment[i] == i);
   total = -1;
   assignment[0] = 99;
   costs[0] = NAN;
-  CHECK (crpx_assignment_jv_with_workspace (work, costs, 2, 2, assignment, &total) == CRPX_ERROR_INVALID_ARGUMENT);
+  CHECK (crpx_assignment_solve_jv_with_workspace (work, costs, 2, 2, assignment, &total) ==
+         CRPX_ERROR_INVALID_ARGUMENT);
   CHECK (assignment[0] == 99 && total == -1);
   for (size_t i = 0; i < 4; i++) costs[i] = DBL_MAX;
-  CHECK (crpx_assignment_jv (costs, 2, 2, assignment, &total) == CRPX_ERROR_OVERFLOW);
+  CHECK (crpx_assignment_solve_jv (costs, 2, 2, assignment, &total) == CRPX_ERROR_OVERFLOW);
   CHECK (assignment[0] == 99 && total == -1);
   costs[0] = costs[3] = 0;
-  CHECK (crpx_assignment_jv (costs, 2, 2, assignment, &total) == CRPX_OK && total == 0);
-  CHECK (crpx_assignment_jv_with_workspace (work, costs, 5, 5, assignment, &total) == CRPX_ERROR_OUT_OF_RANGE);
-  CHECK (crpx_assignment_jv (NULL, 0, 0, NULL, &total) == CRPX_OK && total == 0);
-  CHECK (crpx_assignment_jv (costs, 3, 2, assignment, &total) == CRPX_ERROR_INVALID_ARGUMENT);
+  CHECK (crpx_assignment_solve_jv (costs, 2, 2, assignment, &total) == CRPX_OK && total == 0);
+  CHECK (crpx_assignment_solve_jv_with_workspace (work, costs, 5, 5, assignment, &total) == CRPX_ERROR_OUT_OF_RANGE);
+  CHECK (crpx_assignment_solve_jv (NULL, 0, 0, NULL, &total) == CRPX_OK && total == 0);
+  CHECK (crpx_assignment_solve_jv (costs, 3, 2, assignment, &total) == CRPX_ERROR_INVALID_ARGUMENT);
   crpx_assignment_workspace_free (work);
   return 0;
 }

@@ -10,7 +10,7 @@
 #include <string.h>
 
 static bool
-valid_range (double *minimum, double *maximum, double zero)
+replace_zero_endpoints (double *minimum, double *maximum, double zero)
 {
   if (!isfinite (zero) || zero <= 0 || !isfinite (*minimum) || !isfinite (*maximum) ||
       *minimum < 0 || *maximum < *minimum) return false;
@@ -20,9 +20,9 @@ valid_range (double *minimum, double *maximum, double zero)
 }
 
 static crpx_status
-regular (double minimum, double maximum, double zero, size_t count, double *points, bool logarithmic)
+fill_regular_grid (double minimum, double maximum, double zero, size_t count, double *points, bool logarithmic)
 {
-  if (!points || !count || !valid_range (&minimum, &maximum, zero) || (count == 1) != (minimum == maximum))
+  if (!points || !count || !replace_zero_endpoints (&minimum, &maximum, zero) || (count == 1) != (minimum == maximum))
     return CRPX_ERROR_INVALID_ARGUMENT;
   if (count > SIZE_MAX / sizeof (*points)) return CRPX_ERROR_OVERFLOW;
   points[0] = minimum;
@@ -39,26 +39,26 @@ regular (double minimum, double maximum, double zero, size_t count, double *poin
 }
 
 crpx_status
-crpx_length_grid_linear (double minimum, double maximum, double zero, size_t count, double *points)
+crpx_length_grid_init_linear (double minimum, double maximum, double zero, size_t count, double *points)
 {
-  return CRPX_REPORT_STATUS (regular (minimum, maximum, zero, count, points, false));
+  return CRPX_REPORT_STATUS (fill_regular_grid (minimum, maximum, zero, count, points, false));
 }
 
 crpx_status
-crpx_length_grid_log (double minimum, double maximum, double zero, size_t count, double *points)
+crpx_length_grid_init_logarithmic (double minimum, double maximum, double zero, size_t count, double *points)
 {
-  return CRPX_REPORT_STATUS (regular (minimum, maximum, zero, count, points, true));
+  return CRPX_REPORT_STATUS (fill_regular_grid (minimum, maximum, zero, count, points, true));
 }
 
 crpx_status
-crpx_length_grid_gamma (double mean, double shape, double zero, size_t count, double *points)
+crpx_length_grid_init_gamma (double mean, double shape, double zero, size_t count, double *points)
 {
   if (!isfinite (mean) || mean < 0 || !isfinite (zero) || zero <= 0)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (!mean) mean = zero;
   /* Using a unit-mean variate avoids overflow in the rate shape/mean. */
-  crpx_status s = crpx_discrete_gamma (shape, shape, points, count);
-  if (s) return s;
+  crpx_status status = crpx_discrete_gamma (shape, shape, points, count);
+  if (status) return status;
   for (size_t i = 0; i < count; ++i) {
     points[i] *= mean;
     if (!isfinite (points[i]) || !(points[i] > (i ? points[i - 1] : 0))) return CRPX_REPORT_STATUS (CRPX_ERROR_NUMERIC);
@@ -74,7 +74,7 @@ compare_lengths (const void *a, const void *b)
 }
 
 static crpx_status
-observed (const double *values, size_t n, double zero, size_t count, double *points, size_t *used)
+select_observed_lengths (const double *values, size_t n, double zero, size_t count, double *points, size_t *used)
 {
   if (!values || !n || !isfinite (zero) || zero <= 0 || !count || !points || !used)
     return CRPX_ERROR_INVALID_ARGUMENT;
@@ -109,23 +109,24 @@ observed (const double *values, size_t n, double zero, size_t count, double *poi
 }
 
 crpx_status
-crpx_length_grid_distinct (const double *values, size_t n, double zero, double *points, size_t *used)
+crpx_length_grid_init_distinct (const double *values, size_t n, double zero, double *points, size_t *used)
 {
-  return CRPX_REPORT_STATUS (observed (values, n, zero, n, points, used));
+  return CRPX_REPORT_STATUS (select_observed_lengths (values, n, zero, n, points, used));
 }
 
 crpx_status
-crpx_length_grid_empirical (const double *values, size_t n, double zero, size_t count, double *points, size_t *used)
+crpx_length_grid_init_empirical (const double *values, size_t n, double zero, size_t count, double *points,
+                                 size_t *used)
 {
-  return CRPX_REPORT_STATUS (observed (values, n, zero, count, points, used));
+  return CRPX_REPORT_STATUS (select_observed_lengths (values, n, zero, count, points, used));
 }
 
 crpx_status
-crpx_length_grid_adaptive (double minimum, double maximum, double zero, double max_exit_rate, double tolerance,
-                           double *points, size_t capacity, size_t *used)
+crpx_length_grid_init_adaptive (double minimum, double maximum, double zero, double max_exit_rate, double tolerance,
+                                double *points, size_t capacity, size_t *used)
 {
-  if (!used || (!points && capacity) || !valid_range (&minimum, &maximum, zero) || !isfinite (max_exit_rate) ||
-      max_exit_rate < 0 || !(tolerance > 0 && tolerance < 1))
+  if (!used || (!points && capacity) || !replace_zero_endpoints (&minimum, &maximum, zero) ||
+      !isfinite (max_exit_rate) || max_exit_rate < 0 || !(tolerance > 0 && tolerance < 1))
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
 
   /* With nu >= max exit rate, uniformisation bounds each |P''(t)| by
@@ -146,15 +147,41 @@ crpx_length_grid_adaptive (double minimum, double maximum, double zero, double m
   for (size_t i = 1; i < count; ++i) {
     /* Recover t from y without subtracting 1/2 from a nearly equal square.
        This also covers a zero generator, whose transition is constant. */
-    long double f = (long double)i / (count - 1);
-    long double fraction = f * (2 * start + f * (end - start)) / (start + end);
+    long double axis_fraction = (long double)i / (count - 1);
+    long double fraction = axis_fraction * (2 * start + axis_fraction * (end - start)) / (start + end);
     points[i] = i + 1 == count ? maximum : (double)(minimum + fraction * span);
     /* Check the actual interval after rounding to double. A very small tolerance
        can require steps finer than the local spacing of representable lengths. */
     long double width = (long double)points[i] - points[i - 1];
-    long double x = nu * points[i - 1];
-    if (!(width > 0) || nu * width > sqrtl (8 * (long double)tolerance * fmaxl (0.5L, x)))
+    long double scaled_lower = nu * points[i - 1];
+    if (!(width > 0) || nu * width > sqrtl (8 * (long double)tolerance * fmaxl (0.5L, scaled_lower)))
       return CRPX_REPORT_STATUS (CRPX_ERROR_NUMERIC);
   }
   return CRPX_OK;
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_length_grid_log (double minimum, double maximum, double zero, size_t count, double *points)
+{ return crpx_length_grid_init_logarithmic (minimum, maximum, zero, count, points); }
+
+crpx_status
+crpx_length_grid_adaptive (double minimum, double maximum, double zero, double max_exit_rate, double tolerance,
+                           double *points, size_t capacity, size_t *used)
+{ return crpx_length_grid_init_adaptive (minimum, maximum, zero, max_exit_rate, tolerance, points, capacity, used); }
+
+crpx_status
+crpx_length_grid_linear (double minimum, double maximum, double zero, size_t count, double *points)
+{ return crpx_length_grid_init_linear (minimum, maximum, zero, count, points); }
+
+crpx_status
+crpx_length_grid_gamma (double mean, double shape, double zero, size_t count, double *points)
+{ return crpx_length_grid_init_gamma (mean, shape, zero, count, points); }
+
+crpx_status
+crpx_length_grid_distinct (const double *values, size_t n, double zero, double *points, size_t *used)
+{ return crpx_length_grid_init_distinct (values, n, zero, points, used); }
+
+crpx_status
+crpx_length_grid_empirical (const double *values, size_t n, double zero, size_t count, double *points, size_t *used)
+{ return crpx_length_grid_init_empirical (values, n, zero, count, points, used); }

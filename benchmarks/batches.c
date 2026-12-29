@@ -100,7 +100,7 @@ prepare (size_t n)
     history[2 * (n - left) + 1] = ids[j];
     ids[j] = 2 * n - left;
   }
-  OK (crpx_tree_from_binary_history (n, history, 2 * n - 2, NULL, NULL, &ref));
+  OK (crpx_tree_new_from_binary_history (n, history, 2 * n - 2, NULL, NULL, &ref));
   OK (crpx_tree_set_rooted (ref, true));
   crpx_node_id tips[MAX];
   const char *names[MAX];
@@ -111,15 +111,15 @@ prepare (size_t n)
     char name[32];
     snprintf (name, sizeof name, "leaf%zu", t);
     OK (crpx_tree_set_label (ref, i, name));
-    names[t] = crpx_tree_label (ref, i);
+    names[t] = crpx_tree_get_label (ref, i);
     tips[t++] = i;
   }
   assert (t == n);
   OK (crpx_dli_species_new (ref, &species));
   OK (crpx_tree_comparison_new (ref, tips, n, false, false, &index_ref));
   for (size_t i = 0; i < n * PATTERNS; ++i) states[i] = draw (4);
-  OK (crpx_character_data_from_states (names, n, PATTERNS, 4, states, NULL, true, &data));
-  OK (crpx_substitution_model_poisson (4, &model));
+  OK (crpx_character_data_new_from_states (names, n, PATTERNS, 4, states, NULL, true, &data));
+  OK (crpx_substitution_model_new_poisson (4, &model));
   for (size_t j = 0; j < POOL; ++j) {
     OK (crpx_tree_clone (ref, &queries[j]));
     size_t a = j, b = n - 1 - j;
@@ -193,15 +193,15 @@ execute (enum method method, size_t n, size_t count, unsigned threads, size_t gr
       OK (crpx_tree_spr_distance_batch (ref, trees, count, spr, WORKERS, distances, &plan, NULL));
       break;
     case RF:
-      OK (crpx_tree_comparison_distance_batch (index_ref, comparisons, count, rf, &plan, NULL));
+      OK (crpx_tree_comparison_compute_split_distances_batch (index_ref, comparisons, count, rf, &plan, NULL));
       break;
     case LIKELIHOOD:
-      OK (crpx_character_analysis_likelihood_batch (trees, count, data, model, NULL, analysis, WORKERS, scores, &plan,
-                                                    NULL));
+      OK (crpx_character_analysis_evaluate_likelihood_batch (trees, count, data, model, NULL, analysis, WORKERS, scores,
+                                                             &plan, NULL));
       break;
     case PARSIMONY:
-      OK (crpx_character_analysis_parsimony_batch (trees, count, data, NULL, 0, analysis, WORKERS, scores, &plan,
-                                                   NULL));
+      OK (crpx_character_analysis_score_parsimony_batch (trees, count, data, NULL, 0, analysis, WORKERS, scores, &plan,
+                                                         NULL));
       break;
     case HOST:
       /* An outer parallel loop owns the cores. Each iteration passes a disjoint slice. */
@@ -216,7 +216,7 @@ execute (enum method method, size_t n, size_t count, unsigned threads, size_t gr
       OK (crpx_dna_compare_batch (rows[0], rows, count, n, CRPX_DNA_COMPATIBLE, false, INFINITY, dna, &plan, NULL));
       break;
     case KMEANS:
-      OK (crpx_kmeans_run_batch (features, n, 12, 8, 12, 11, 17, count, part, &plan, NULL));
+      OK (crpx_kmeans_fit_batch (features, n, 12, 8, 12, 11, 17, count, part, &plan, NULL));
       break;
     case DPP:
       OK (crpx_kdpp_sample_batch (dpp, 11, 17, count, sample, &plan, NULL));
@@ -234,13 +234,13 @@ execute (enum method method, size_t n, size_t count, unsigned threads, size_t gr
         OK (crpx_tree_spr_distance (ref, trees[i], spr[0], distances + i));
         break;
       case RF:
-        OK (crpx_tree_comparison_distance (index_ref, comparisons[i], rf + i));
+        OK (crpx_tree_comparison_compute_split_distances (index_ref, comparisons[i], rf + i));
         break;
       case LIKELIHOOD:
-        OK (crpx_character_analysis_likelihood (trees[i], data, model, NULL, analysis[0], scores + i));
+        OK (crpx_character_analysis_evaluate_likelihood (trees[i], data, model, NULL, analysis[0], scores + i));
         break;
       case PARSIMONY:
-        OK (crpx_character_analysis_parsimony (trees[i], data, NULL, 0, analysis[0], scores + i));
+        OK (crpx_character_analysis_score_parsimony (trees[i], data, NULL, 0, analysis[0], scores + i));
         break;
       case HOST:
       case DNA:
@@ -248,7 +248,7 @@ execute (enum method method, size_t n, size_t count, unsigned threads, size_t gr
         break;
       case KMEANS:
         crpx_rng_stream_init (&stream, 11, 17 + i);
-        OK (crpx_kmeans_run (features, n, 12, 8, NULL, &stream, 12, part + i));
+        OK (crpx_kmeans_fit (features, n, 12, 8, NULL, &stream, 12, part + i));
         break;
       case DPP:
         crpx_rng_stream_init (&stream, 11, 17 + i);

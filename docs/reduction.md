@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Feature vectors arriving individually, with no reference sample | [Random projection](#random-projection) | `crpx_random_projection_new()` |
 | Preserve the largest variations around a common mean | [Principal components](#principal-components) | `crpx_pca_reference_new()` |
-| Approximate a large matrix using a few factors | [Truncated singular value decomposition](#truncated-singular-value-decomposition) | `crpx_svd_randomised()` |
+| Approximate a large matrix using a few factors | [Truncated singular value decomposition](#truncated-singular-value-decomposition) | `crpx_svd_decompose_randomised()` |
 | Convert distances to coordinates, using all or some observations as references | [Multidimensional scaling](#multidimensional-scaling) | `crpx_mds_reference_new()` |
 
 For comparable coordinates, use one projection or fitted reference for every group being compared. For example, when comparing two series of vectors, a projection drawn independently for each series changes the meaning of their dot products. Use the same feature order and units for both. Check how the reduction affects the final calculation, such as the identity of the nearest neighbour or the path of an alignment.
@@ -46,14 +46,14 @@ For each input feature choose $s$ distinct output positions uniformly and indepe
 
 Each column of the resulting $r\times p$ matrix $R$ has unit norm, so the example gives exactly 1 up to round-off. For general differences the cross terms have expectation zero over random signs, giving $E\|R(x-y)\|^2=\|x-y\|^2$. By the same reasoning $E[(Rx)^\top Ry]=x^\top y$ when both vectors use the same map. This makes a shared map useful for comparing sequences by cross-correlation. An unbiased dot product at each offset still leaves uncertainty about which offset maximises the correlation.
 
-For a fixed sample of $n$ vectors, the Johnson–Lindenstrauss result for dense random signs gives a sufficient dimension on the order of $\epsilon^{-2}\log(n/\delta)$ dimensions for simultaneous relative squared-distance error at most $\epsilon$ with failure probability at most $\delta$. Very sparse choices require additional care. With $s=1$ two features can map to the same coordinate and cancel completely. Compare several seeds and a sample of original distances when choosing $r$ and $s$.
+For a fixed sample of $n$ vectors, the Johnson–Lindenstrauss result for dense random signs gives a sufficient dimension of order $\epsilon^{-2}\log(n/\delta)$ for simultaneous relative squared-distance error at most $\epsilon$ with failure probability at most $\delta$. Very sparse choices require additional care. With $s=1$ two features can map to the same coordinate and cancel completely. Compare several seeds and a sample of original distances when choosing $r$ and $s$.
 
 - [Achlioptas (2003)](https://doi.org/10.1016/S0022-0000(03)00025-4) gives distance concentration bounds for random signs.
 - [Kane and Nelson (2014)](https://doi.org/10.1145/2559902) analyse sparse projections with a fixed number of nonzeros per column.
 
 ## Principal components
 
-Use principal component analysis (PCA) to retain the largest sample variances in $r$ orthogonal directions. Fit on the reference rows and centre future observations using the same means. The example keeps the first direction and reconstructs a new point.
+Use principal component analysis (PCA) to retain the largest sample variances in $r$ orthogonal directions. Fit on the reference rows with `crpx_pca_reference_new()`. Each call to `crpx_pca_transform()` then centres observations using the means stored in that reference. The example keeps the first direction and reconstructs a new point.
 
 ```c
 #include <curupixa/core.h>
@@ -76,7 +76,7 @@ int main(void)
 
 The fitted mean is $(4,3)$ and the reconstruction is $(7,3)$. Rescale the columns before fitting if the units would otherwise dominate variation. Apply the same rescaling to queries. For a reference matrix $X$ with mean row $\mu$, write the centred matrix as $U\Sigma V^\top$. The coordinates of a row are $(x-\mu)V_r$, and the reconstruction is $\mu+zV_r^\top$. The first $r$ axes minimise the sum of squared reconstruction errors among affine subspaces of dimension $r$.
 
-`crpx_pca_axes()` returns $V_r^\top$ as $r$ rows. `crpx_pca_standard_deviations()` gives the retained singular values divided by $\sqrt{n-1}$. Both arrays belong to the reference. To obtain squared reconstruction errors and standardised distances use [`crpx_pca_evaluate()`](outliers.md#covariance-and-principal-components). A requested direction with zero numerical variance gives `CRPX_ERROR_RANK`. Choose $1\le r\le\min(n-1,p)$. Signs can change across fits, and any orthonormal basis of a tied subspace is valid.
+`crpx_pca_axes()` returns $V_r^\top$ as $r$ rows. `crpx_pca_standard_deviations()` gives the retained singular values divided by $\sqrt{n-1}$. Both arrays belong to the reference. To obtain squared reconstruction errors and standardised distances use [`crpx_pca_score_query()`](outliers.md#covariance-and-principal-components). A requested direction with zero numerical variance gives `CRPX_ERROR_RANK`. Choose $1\le r\le\min(n-1,p)$. Signs can change across fits, and any orthonormal basis of a tied subspace is valid.
 
 Fitting uses the full thin decomposition, with $O(np\min(n,p))$ work per Jacobi sweep and $O(np)$ scratch. The reference occupies $O(pr)$ space. Projection and reconstruction each cost $O(npr)$ for $n$ new rows.
 
@@ -84,7 +84,7 @@ Fitting uses the full thin decomposition, with $O(np\min(n,p))$ work per Jacobi 
 
 ## Truncated singular value decomposition
 
-Given a matrix $A$, a rank-$r$ singular value decomposition (SVD) approximates it by $U_r\Sigma_rV_r^\top$. For the best rank-$r$ approximation in squared error up to numerical precision, use [`crpx_svd_decompose()`](numerics.md#linear-algebra). When $r$ is much smaller than both matrix dimensions, `crpx_svd_randomised()` can reduce work and storage. Both functions operate on the supplied matrix. Centre its columns first if you want principal components.
+Given a matrix $A$, a rank-$r$ singular value decomposition (SVD) approximates it by $U_r\Sigma_rV_r^\top$. For the best rank-$r$ approximation in squared error up to numerical precision, use [`crpx_svd_decompose()`](numerics.md#linear-algebra). When $r$ is much smaller than both matrix dimensions, `crpx_svd_decompose_randomised()` can reduce work and storage. Both functions operate on the supplied matrix. Centre its columns first if you want principal components.
 
 ```c
 #include <curupixa/core.h>
@@ -96,7 +96,7 @@ int main(void)
   crpx_rng_stream rng;
   crpx_rng_stream_init(&rng, 7, 0);
   /* Retain one factor, sample two directions and refine five times. */
-  if (crpx_svd_randomised(x, 3, 3, 1, 2, 5, &rng, u, s, vt) != CRPX_OK) return 1;
+  if (crpx_svd_decompose_randomised(x, 3, 3, 1, 2, 5, &rng, u, s, vt) != CRPX_OK) return 1;
   printf("Approximate leading singular value %.4f\n", s[0]);
   return 0;
 }

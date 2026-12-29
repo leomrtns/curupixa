@@ -79,7 +79,7 @@ void crpx_tree_length_model_free (crpx_tree_length_model *model);
    unrooted splits regardless of biological rootedness: minimise sum_{i<j}(d_mean(i,j)-sum_{e on path(i,j)}l_e)^2 using pivoted Householder
    QR, grouping identical columns before fitting. Root/unary subdivisions cannot be separately identified by tip distances; equal sharing is
    an explicit convention. OLS is unconstrained: negative fitted lengths are permitted, reported with WARNING and never silently clipped.
-   NNLS refits the other edges whenever an edge reaches zero (crpx_nnls).
+   NNLS refits the other edges whenever an edge reaches zero (crpx_least_squares_solve_nonnegative).
    Multifurcations supported; rank-deficient/empty designs return recoverable errors. OLS work O(taxa^2*edges^2), storage O(taxa^2*edges),
    with O(edges^2) per additional NNLS step. Root stem is retained, never fitted. No likelihood/significance test is
    implied. References: Cavalli-Sforza & Edwards (1967), doi:10.1111/j.1558-5646.1967.tb03411.x; QR solver contract in numerics.h. Failure
@@ -104,6 +104,12 @@ crpx_status crpx_tree_lengths_transform (const crpx_tree *tree, crpx_tree_scale 
                                          crpx_tree_length_policy missing, crpx_tree **out, double *divisor);
 /* Like new_from_distances but drop NaN pairs from the least-squares design.
    OLS requires enough independent rows. NNLS solutions can be nonunique. */
+crpx_status crpx_tree_length_model_new_from_incomplete_distances (const struct crpx_distance_matrix_struct *distances,
+                                                                  const char *const *labels,
+                                                                  crpx_tree_length_method method,
+                                                                  crpx_tree_length_model **out);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
 crpx_status crpx_tree_length_model_new_from_observations (const struct crpx_distance_matrix_struct *distances,
                                                           const char *const *labels, crpx_tree_length_method method,
                                                           crpx_tree_length_model **out);

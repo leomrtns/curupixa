@@ -72,12 +72,12 @@ test_score_locale (void)
   if (!setlocale (LC_NUMERIC, "en_DK.UTF-8")) setlocale (LC_NUMERIC, "en_DK.utf8");
   const char *text = "##gff-version 3\nseq\t.\tgene\t1\t2\t1.25\t+\t.\t.\n";
   crpx_gff3 *document = NULL, *copy = NULL;
-  CHECK (crpx_gff3_from_text (text, &document) == CRPX_OK);
+  CHECK (crpx_gff3_new_from_text (text, &document) == CRPX_OK);
   CHECK (crpx_gff3_feature_at (document, 0)->score == 1.25);
   char *written = NULL;
   CHECK (crpx_gff3_to_text (document, &written) == CRPX_OK);
   CHECK (strstr (written, "\t1.25\t"));
-  CHECK (crpx_gff3_from_text (written, &copy) == CRPX_OK);
+  CHECK (crpx_gff3_new_from_text (written, &copy) == CRPX_OK);
   CHECK (crpx_gff3_feature_at (copy, 0)->score == 1.25);
   free (written);
   crpx_gff3_free (copy);
@@ -87,10 +87,10 @@ test_score_locale (void)
   for (size_t i = 0; i < sizeof (scores) / sizeof (*scores); i++) {
     char record[200];
     snprintf (record, sizeof (record), "##gff-version 3\nseq\t.\tgene\t1\t2\t%s\t+\t.\t.\n", scores[i]);
-    CHECK (crpx_gff3_from_text (record, &document) == CRPX_OK);
+    CHECK (crpx_gff3_new_from_text (record, &document) == CRPX_OK);
     CHECK (crpx_gff3_feature_at (document, 0)->score == expected[i]);
     CHECK (crpx_gff3_to_text (document, &written) == CRPX_OK);
-    CHECK (crpx_gff3_from_text (written, &copy) == CRPX_OK);
+    CHECK (crpx_gff3_new_from_text (written, &copy) == CRPX_OK);
     CHECK (crpx_gff3_feature_at (copy, 0)->score == expected[i]);
     free (written);
     crpx_gff3_free (copy);
@@ -100,7 +100,7 @@ test_score_locale (void)
   for (size_t i = 0; i < sizeof (invalid) / sizeof (*invalid); i++) {
     char record[200];
     snprintf (record, sizeof (record), "##gff-version 3\nseq\t.\tgene\t1\t2\t%s\t+\t.\t.\n", invalid[i]);
-    CHECK (crpx_gff3_from_text (record, &document) == CRPX_ERROR_PARSE && !document);
+    CHECK (crpx_gff3_new_from_text (record, &document) == CRPX_ERROR_PARSE && !document);
   }
   CHECK (setlocale (LC_NUMERIC, saved));
   free (saved);
@@ -113,9 +113,9 @@ main (void)
   CHECK (test_score_locale () == 0);
   unsigned char sentinel;
   crpx_gff3 *invalid_output = (crpx_gff3 *)&sentinel;
-  CHECK (crpx_gff3_from_text (NULL, &invalid_output) == CRPX_ERROR_INVALID_ARGUMENT && !invalid_output);
+  CHECK (crpx_gff3_new_from_text (NULL, &invalid_output) == CRPX_ERROR_INVALID_ARGUMENT && !invalid_output);
   invalid_output = (crpx_gff3 *)&sentinel;
-  CHECK (crpx_gff3_from_text ("invalid", &invalid_output) == CRPX_ERROR_PARSE && !invalid_output);
+  CHECK (crpx_gff3_new_from_text ("invalid", &invalid_output) == CRPX_ERROR_PARSE && !invalid_output);
   const char text[] =
       "##gff-version 3\r\n"
       "# annotation comment\n"
@@ -130,7 +130,7 @@ main (void)
       ">ctg%201 description retained\n"
       "acgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgt\n";
   crpx_gff3 *document = NULL;
-  CHECK (crpx_gff3_from_text (text, &document) == CRPX_OK);
+  CHECK (crpx_gff3_new_from_text (text, &document) == CRPX_OK);
   CHECK (check_document (document) == 0);
   char *written;
   CHECK (crpx_gff3_to_text (document, &written) == CRPX_OK);
@@ -138,7 +138,7 @@ main (void)
   CHECK (strstr (written, "Note=one%2Ctwo,three%3Bfour%3Dfive%26six"));
   CHECK (strstr (written, "###\nctg%201"));
   crpx_gff3 *roundtrip;
-  CHECK (crpx_gff3_from_text (written, &roundtrip) == CRPX_OK && check_document (roundtrip) == 0);
+  CHECK (crpx_gff3_new_from_text (written, &roundtrip) == CRPX_OK && check_document (roundtrip) == 0);
   free (written);
   crpx_gff3_free (roundtrip);
   const char *path = "curupixa-test-gff3.gff3";
@@ -168,9 +168,9 @@ main (void)
                            "##gff-version 3\n##sequence-region seq 2 1\n"};
   for (size_t i = 0; i < sizeof (invalid) / sizeof (invalid[0]); i++) {
     document = NULL;
-    CHECK (crpx_gff3_from_text (invalid[i], &document) != CRPX_OK && !document);
+    CHECK (crpx_gff3_new_from_text (invalid[i], &document) != CRPX_OK && !document);
   }
-  CHECK (crpx_gff3_from_text ("##gff-version 3\nseq\t.\tgene\t1\t2\t.\t+\t.\tID=%00\n", &document) ==
+  CHECK (crpx_gff3_new_from_text ("##gff-version 3\nseq\t.\tgene\t1\t2\t.\t+\t.\tID=%00\n", &document) ==
          CRPX_ERROR_UNSUPPORTED);
   return 0;
 }

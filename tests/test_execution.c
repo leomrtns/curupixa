@@ -95,7 +95,7 @@ test_seeded_batches (void)
   crpx_rng_stream rng = {{0}};
   assert (crpx_kdpp_sample (model, &rng, other) == CRPX_ERROR_INVALID_ARGUMENT);
   crpx_partition *results[N];
-  assert (!crpx_kmeans_run_batch (x, 6, 2, K, 20, 57, 22, N, results, &plan, NULL));
+  assert (!crpx_kmeans_fit_batch (x, 6, 2, K, 20, 57, 22, N, results, &plan, NULL));
   for (size_t i = 0; i < N; ++i) {
     assert (!statuses[i]);
     crpx_rng_stream_init (&rng, 57, 22 + i);
@@ -103,7 +103,7 @@ test_seeded_batches (void)
     assert (!memcmp (ids + i * K, other, K * sizeof (*ids)));
     crpx_rng_stream_init (&rng, 57, 22 + i);
     crpx_partition *p;
-    assert (!crpx_kmeans_run (x, 6, 2, K, NULL, &rng, 20, &p));
+    assert (!crpx_kmeans_fit (x, 6, 2, K, NULL, &rng, 20, &p));
     assert (p->cost == results[i]->cost && p->iterations == results[i]->iterations);
     assert (!memcmp (p->labels, results[i]->labels, 6 * sizeof (size_t)));
     crpx_partition_free (p);

@@ -408,8 +408,8 @@ assign (crpx_spr_workspace *w, bool find_prunes, bool use_jv, uint64_t *score)
     }
   double total;
   crpx_status status =
-      use_jv ? crpx_assignment_jv_with_workspace (w->packed_assignment, w->costs, n, n, w->assignment, &total)
-             : crpx_assignment_solve (w->costs, n, n, w->assignment, &total);
+      use_jv ? crpx_assignment_solve_jv_with_workspace (w->packed_assignment, w->costs, n, n, w->assignment, &total)
+             : crpx_assignment_solve_hungarian (w->costs, n, n, w->assignment, &total);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   *score = (uint64_t)total;
   if (!find_prunes) return CRPX_OK;
@@ -607,8 +607,9 @@ crpx_tree_spr_distance (const crpx_tree *a, const crpx_tree *b, crpx_spr_workspa
   crpx_tip_correspondence *correspondence = NULL;
   crpx_splitset *first = NULL, *second = NULL;
   crpx_status status = crpx_tip_correspondence_new (a, b, &correspondence);
-  if (status == CRPX_OK) status = crpx_splitset_from_tree (a, correspondence->first, correspondence->taxa, &first);
-  if (status == CRPX_OK) status = crpx_splitset_from_tree (b, correspondence->second, correspondence->taxa, &second);
+  if (status == CRPX_OK) status = crpx_splitset_new_from_tree (a, correspondence->first, correspondence->taxa, &first);
+  if (status == CRPX_OK)
+    status = crpx_splitset_new_from_tree (b, correspondence->second, correspondence->taxa, &second);
   if (status == CRPX_OK) status = crpx_splitset_spr_distance (first, second, w, result);
   crpx_tip_correspondence_free (correspondence);
   crpx_splitset_free (first);
@@ -638,7 +639,7 @@ spr_ordered_splits (const crpx_tree *tree, crpx_hashtable_t labels, size_t taxa,
   for (size_t node = 0; node < nodes; ++node) {
     crpx_node_id tip = (crpx_node_id)node;
     if (crpx_tree_first_child (tree, tip) != CRPX_NODE_NONE) continue;
-    const char *name = crpx_tree_label (tree, tip);
+    const char *name = crpx_tree_get_label (tree, tip);
     if (!name || !*name || used == taxa) return CRPX_ERROR_INVALID_ARGUMENT;
     bool found;
     if (reference) {
@@ -656,7 +657,7 @@ spr_ordered_splits (const crpx_tree *tree, crpx_hashtable_t labels, size_t taxa,
     ++used;
   }
   if (used != taxa) return CRPX_ERROR_INVALID_ARGUMENT;
-  return crpx_splitset_from_tree (tree, tips, taxa, out);
+  return crpx_splitset_new_from_tree (tree, tips, taxa, out);
 }
 
 static crpx_status

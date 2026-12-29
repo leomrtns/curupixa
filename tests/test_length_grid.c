@@ -19,22 +19,22 @@ static void
 regular (void)
 {
   double points[7];
-  OK (crpx_length_grid_linear (0, 4, 1, 7, points));
+  OK (crpx_length_grid_init_linear (0, 4, 1, 7, points));
   for (size_t i = 0; i < 7; ++i) assert (points[i] == 1 + .5 * (double)i);
-  OK (crpx_length_grid_log (0, 1, 1e-6, 7, points));
+  OK (crpx_length_grid_init_logarithmic (0, 1, 1e-6, 7, points));
   for (size_t i = 0; i < 7; ++i) assert (fabs (log10 (points[i]) - ((double)i - 6)) < 1e-12);
-  OK (crpx_length_grid_log (0, 0, CRPX_LENGTH_FLOOR, 1, points));
+  OK (crpx_length_grid_init_logarithmic (0, 0, CRPX_LENGTH_FLOOR, 1, points));
   assert (points[0] == CRPX_LENGTH_FLOOR);
-  OK (crpx_length_grid_log (DBL_MIN, DBL_MAX, CRPX_LENGTH_FLOOR, 3, points));
+  OK (crpx_length_grid_init_logarithmic (DBL_MIN, DBL_MAX, CRPX_LENGTH_FLOOR, 3, points));
   assert (points[0] == DBL_MIN && points[1] > 1.99 && points[1] < 2.01 && points[2] == DBL_MAX);
-  assert (crpx_length_grid_linear (1, nextafter (1, 2), 1, 3, points) == CRPX_ERROR_NUMERIC);
-  INVALID (crpx_length_grid_log (0, .1, .2, 3, points));
-  INVALID (crpx_length_grid_linear (1, 2, 0, 3, points));
-  INVALID (crpx_length_grid_linear (0, 2, 1, 1, points));
-  INVALID (crpx_length_grid_linear (2, 1, 1, 3, points));
-  INVALID (crpx_length_grid_linear (1, 2, 1, 0, points));
-  INVALID (crpx_length_grid_log (1, 2, 1, 3, NULL));
-  assert (crpx_length_grid_log (1, 2, 1, SIZE_MAX, points) == CRPX_ERROR_OVERFLOW);
+  assert (crpx_length_grid_init_linear (1, nextafter (1, 2), 1, 3, points) == CRPX_ERROR_NUMERIC);
+  INVALID (crpx_length_grid_init_logarithmic (0, .1, .2, 3, points));
+  INVALID (crpx_length_grid_init_linear (1, 2, 0, 3, points));
+  INVALID (crpx_length_grid_init_linear (0, 2, 1, 1, points));
+  INVALID (crpx_length_grid_init_linear (2, 1, 1, 3, points));
+  INVALID (crpx_length_grid_init_linear (1, 2, 1, 0, points));
+  INVALID (crpx_length_grid_init_logarithmic (1, 2, 1, 3, NULL));
+  assert (crpx_length_grid_init_logarithmic (1, 2, 1, SIZE_MAX, points) == CRPX_ERROR_OVERFLOW);
 }
 
 static void
@@ -42,61 +42,62 @@ quantiles (void)
 {
   double points[10];
   /* For an exponential variable X with mean m, E[X|X>median] = m(1+log 2). */
-  OK (crpx_length_grid_gamma (.3, 1, CRPX_LENGTH_FLOOR, 2, points));
+  OK (crpx_length_grid_init_gamma (.3, 1, CRPX_LENGTH_FLOOR, 2, points));
   assert (fabs (points[0] - .3 * (1 - log (2))) < 1e-12);
   assert (fabs (points[1] - .3 * (1 + log (2))) < 1e-12);
-  OK (crpx_length_grid_gamma (0, 2, CRPX_LENGTH_FLOOR, 1, points));
+  OK (crpx_length_grid_init_gamma (0, 2, CRPX_LENGTH_FLOOR, 1, points));
   assert (points[0] == CRPX_LENGTH_FLOOR);
-  OK (crpx_length_grid_gamma (2, .75, CRPX_LENGTH_FLOOR, 10, points));
+  OK (crpx_length_grid_init_gamma (2, .75, CRPX_LENGTH_FLOOR, 10, points));
   double sum = 0;
   for (size_t i = 0; i < 10; ++i) {
     assert (points[i] > (i ? points[i - 1] : 0));
     sum += points[i];
   }
   assert (fabs (sum - 20) < 1e-11);
-  INVALID (crpx_length_grid_gamma (-1, 1, 1, 1, points));
-  INVALID (crpx_length_grid_gamma (1, 0, 1, 1, points));
-  INVALID (crpx_length_grid_gamma (1, 1, 1, 0, points));
+  INVALID (crpx_length_grid_init_gamma (-1, 1, 1, 1, points));
+  INVALID (crpx_length_grid_init_gamma (1, 0, 1, 1, points));
+  INVALID (crpx_length_grid_init_gamma (1, 1, 1, 0, points));
 
   const double values[] = {.1, 0, 2, .1, .1, .1, 1, 3};
   size_t n = sizeof values / sizeof *values, used;
-  OK (crpx_length_grid_distinct (values, n, .2, points, &used));
+  OK (crpx_length_grid_init_distinct (values, n, .2, points, &used));
   assert (used == 5 && points[0] == .1 && points[1] == .2 && points[4] == 3);
   assert (values[1] == 0);
-  OK (crpx_length_grid_empirical (values, n, .2, 3, points, &used));
+  OK (crpx_length_grid_init_empirical (values, n, .2, 3, points, &used));
   assert (used == 3 && points[1] == .2);
-  OK (crpx_length_grid_empirical (values, n, .2, 1, points, &used));
+  OK (crpx_length_grid_init_empirical (values, n, .2, 1, points, &used));
   assert (used == 1 && points[0] == .2);
-  OK (crpx_length_grid_empirical (values, n, .1, 4, points, &used));
+  OK (crpx_length_grid_init_empirical (values, n, .1, 4, points, &used));
   assert (used == 3 && points[0] == .1 && points[1] == 1 && points[2] == 3);
-  OK (crpx_length_grid_empirical (values, n, .1, 10, points, &used));
+  OK (crpx_length_grid_init_empirical (values, n, .1, 10, points, &used));
   assert (used == 4);
   double in_place[] = {3, 2, 2, 0, 1};
-  OK (crpx_length_grid_distinct (in_place, 5, CRPX_LENGTH_FLOOR, in_place, &used));
+  OK (crpx_length_grid_init_distinct (in_place, 5, CRPX_LENGTH_FLOOR, in_place, &used));
   assert (used == 4 && in_place[0] == CRPX_LENGTH_FLOOR && in_place[2] == 2);
-  INVALID (crpx_length_grid_distinct (NULL, n, .1, points, &used));
-  INVALID (crpx_length_grid_distinct (values, n, 0, points, &used));
-  INVALID (crpx_length_grid_empirical (values, n, 1, 0, points, &used));
-  assert (crpx_length_grid_distinct (values, SIZE_MAX, .1, points, &used) == CRPX_ERROR_OVERFLOW);
+  INVALID (crpx_length_grid_init_distinct (NULL, n, .1, points, &used));
+  INVALID (crpx_length_grid_init_distinct (values, n, 0, points, &used));
+  INVALID (crpx_length_grid_init_empirical (values, n, 1, 0, points, &used));
+  assert (crpx_length_grid_init_distinct (values, SIZE_MAX, .1, points, &used) == CRPX_ERROR_OVERFLOW);
   in_place[0] = NAN;
-  INVALID (crpx_length_grid_distinct (in_place, 5, .1, points, &used));
+  INVALID (crpx_length_grid_init_distinct (in_place, 5, .1, points, &used));
 }
 
 static void
 adaptive (void)
 {
   const double q[] = {-2, 2, 0, 0, -1, 1, 3, 0, -3};
-  crpx_ctmc *chain;
-  OK (crpx_ctmc_new (3, q, &chain));
+  crpx_markov *chain;
+  OK (crpx_markov_new (3, q, &chain));
   size_t n, used;
   double tol = 1e-4;
-  OK (crpx_length_grid_adaptive (0, 5, CRPX_LENGTH_FLOOR, 3, tol, NULL, 0, &n));
+  OK (crpx_length_grid_init_adaptive (0, 5, CRPX_LENGTH_FLOOR, 3, tol, NULL, 0, &n));
   assert (n > 2 && n < 500);
   double *points = malloc (n * sizeof (*points));
   assert (points);
-  assert (crpx_length_grid_adaptive (0, 5, CRPX_LENGTH_FLOOR, 3, tol, points, n - 1, &used) == CRPX_ERROR_OUT_OF_RANGE);
+  assert (crpx_length_grid_init_adaptive (0, 5, CRPX_LENGTH_FLOOR, 3, tol, points, n - 1, &used) ==
+          CRPX_ERROR_OUT_OF_RANGE);
   assert (used == n);
-  OK (crpx_length_grid_adaptive (0, 5, CRPX_LENGTH_FLOOR, 3, tol, points, n, &used));
+  OK (crpx_length_grid_init_adaptive (0, 5, CRPX_LENGTH_FLOOR, 3, tol, points, n, &used));
   assert (used == n && points[0] == CRPX_LENGTH_FLOOR && points[n - 1] == 5);
   double previous = 0;
   for (size_t i = 1; i < n; ++i) {
@@ -104,28 +105,28 @@ adaptive (void)
     assert (h > previous);
     previous = h;
     assert (h * h * fmin (18, 3 / a) / 8 <= tol);
-    OK (crpx_ctmc_transition (chain, a, false, p, 9));
-    OK (crpx_ctmc_transition (chain, b, false, r, 9));
+    OK (crpx_markov_compute_transition_matrix (chain, a, false, p, 9));
+    OK (crpx_markov_compute_transition_matrix (chain, b, false, r, 9));
     for (size_t j = 1; j < 4; ++j) {
       double f = (double)j / 4;
-      OK (crpx_ctmc_transition (chain, a + f * h, false, exact, 9));
+      OK (crpx_markov_compute_transition_matrix (chain, a + f * h, false, exact, 9));
       for (size_t s = 0; s < 9; ++s) assert (fabs (p[s] + f * (r[s] - p[s]) - exact[s]) <= tol);
     }
   }
-  crpx_ctmc_free (chain);
-  OK (crpx_length_grid_adaptive (0, 1, .1, 0, tol, points, n, &used));
+  crpx_markov_free (chain);
+  OK (crpx_length_grid_init_adaptive (0, 1, .1, 0, tol, points, n, &used));
   assert (used == 2 && points[0] == .1 && points[1] == 1);
-  OK (crpx_length_grid_adaptive (1, 1, .1, 1, tol, points, n, &used));
+  OK (crpx_length_grid_init_adaptive (1, 1, .1, 1, tol, points, n, &used));
   assert (used == 1 && points[0] == 1);
   /* A positive sub-grid spacing can still be smaller than a double ULP. */
   double adjacent = nextafter (1, 2);
-  assert (crpx_length_grid_adaptive (1, adjacent, .1, 1, DBL_EPSILON * DBL_EPSILON / 16, points, n, &used) ==
+  assert (crpx_length_grid_init_adaptive (1, adjacent, .1, 1, DBL_EPSILON * DBL_EPSILON / 16, points, n, &used) ==
           CRPX_ERROR_NUMERIC);
-  INVALID (crpx_length_grid_adaptive (0, 1, 0, 1, tol, points, n, &used));
-  INVALID (crpx_length_grid_adaptive (0, 1, .1, 1, 0, points, n, &used));
-  INVALID (crpx_length_grid_adaptive (0, 1, .1, -1, tol, points, n, &used));
-  INVALID (crpx_length_grid_adaptive (0, 1, .1, 1, tol, NULL, n, &used));
-  assert (crpx_length_grid_adaptive (0, DBL_MAX, .1, DBL_MAX, tol, NULL, 0, &used) == CRPX_ERROR_OVERFLOW);
+  INVALID (crpx_length_grid_init_adaptive (0, 1, 0, 1, tol, points, n, &used));
+  INVALID (crpx_length_grid_init_adaptive (0, 1, .1, 1, 0, points, n, &used));
+  INVALID (crpx_length_grid_init_adaptive (0, 1, .1, -1, tol, points, n, &used));
+  INVALID (crpx_length_grid_init_adaptive (0, 1, .1, 1, tol, NULL, n, &used));
+  assert (crpx_length_grid_init_adaptive (0, DBL_MAX, .1, DBL_MAX, tol, NULL, 0, &used) == CRPX_ERROR_OVERFLOW);
   free (points);
 }
 
@@ -151,9 +152,10 @@ check_scores (const crpx_tree *t, const crpx_character_data *data, const crpx_su
   crpx_reconstruction_workspace *rw;
   crpx_likelihood_reconstruction *r, *s;
   OK (crpx_reconstruction_workspace_new (&rw));
-  OK (crpx_likelihood_reconstruct (t, data, base, options, rw, &r));
-  OK (crpx_likelihood_reconstruct (t, data, grid, table_options, rw, &s));
-  close_value (crpx_likelihood_reconstruction_score (r), crpx_likelihood_reconstruction_score (s));
+  OK (crpx_likelihood_reconstruct_marginals (t, data, base, options, rw, &r));
+  OK (crpx_likelihood_reconstruct_marginals (t, data, grid, table_options, rw, &s));
+  close_value (crpx_likelihood_reconstruction_get_log_likelihood (r),
+               crpx_likelihood_reconstruction_get_log_likelihood (s));
   for (size_t i = 0; i < crpx_character_data_patterns (data); ++i)
     for (crpx_node_id j = 0; j < crpx_tree_node_count (t); ++j) {
       const double *a = crpx_likelihood_reconstruction_probabilities (r, j, i);
@@ -164,8 +166,8 @@ check_scores (const crpx_tree *t, const crpx_character_data *data, const crpx_su
   crpx_likelihood_reconstruction_free (s);
   for (int sample = !crpx_tree_is_rooted (t); sample <= 1; ++sample) {
     crpx_joint_reconstruction *x, *y;
-    OK (crpx_likelihood_joint_states (t, data, base, options, sample, draw, NULL, rw, &x));
-    OK (crpx_likelihood_joint_states (t, data, grid, table_options, sample, draw, NULL, rw, &y));
+    OK (crpx_likelihood_reconstruct_joint_states (t, data, base, options, sample, draw, NULL, rw, &x));
+    OK (crpx_likelihood_reconstruct_joint_states (t, data, grid, table_options, sample, draw, NULL, rw, &y));
     for (size_t i = 0; i < crpx_character_data_patterns (data); ++i)
       close_value (x->pattern_log_joint[i], y->pattern_log_joint[i]);
     crpx_joint_reconstruction_free (x);
@@ -179,17 +181,17 @@ grid_models (void)
 {
   crpx_substitution_model *base, *exact, *nearest, *linear, *bad, *gamma;
   double q[] = {-1, 1, 0, 0, -2, 2, .5, 0, -.5}, pi[] = {0, 1, 2};
-  OK (crpx_substitution_model_rates (3, q, pi, &base));
+  OK (crpx_substitution_model_new_from_rate_matrix (3, q, pi, &base));
   close_value (crpx_substitution_model_max_exit_rate (base), 2);
   double points[] = {0, .125, .375};
-  INVALID (crpx_substitution_model_grid (base, points, 3, CRPX_LENGTH_EXACT, .25, &bad));
+  INVALID (crpx_substitution_model_new_length_grid (base, points, 3, CRPX_LENGTH_EXACT, .25, &bad));
   assert (!bad);
-  INVALID (crpx_substitution_model_gamma (base, 1, 0, &bad));
-  INVALID (crpx_substitution_model_gamma_grid (base, points, 3, NAN, CRPX_LENGTH_EXACT, .01, &bad));
-  OK (crpx_substitution_model_grid (base, points, 3, CRPX_LENGTH_EXACT, .0625, &exact));
-  OK (crpx_substitution_model_grid (base, points, 3, CRPX_LENGTH_NEAREST, .0625, &nearest));
-  OK (crpx_substitution_model_grid (base, points, 3, CRPX_LENGTH_INTERPOLATE, .0625, &linear));
-  OK (crpx_substitution_model_gamma_grid (base, points, 3, 1, CRPX_LENGTH_EXACT, .0625, &gamma));
+  INVALID (crpx_substitution_model_new_gamma_lengths (base, 1, 0, &bad));
+  INVALID (crpx_substitution_model_new_gamma_grid (base, points, 3, NAN, CRPX_LENGTH_EXACT, .01, &bad));
+  OK (crpx_substitution_model_new_length_grid (base, points, 3, CRPX_LENGTH_EXACT, .0625, &exact));
+  OK (crpx_substitution_model_new_length_grid (base, points, 3, CRPX_LENGTH_NEAREST, .0625, &nearest));
+  OK (crpx_substitution_model_new_length_grid (base, points, 3, CRPX_LENGTH_INTERPOLATE, .0625, &linear));
+  OK (crpx_substitution_model_new_gamma_grid (base, points, 3, 1, CRPX_LENGTH_EXACT, .0625, &gamma));
   points[1] = -2;
   size_t n;
   const double *keys = crpx_substitution_model_grid_points (exact, &n);
@@ -198,17 +200,21 @@ grid_models (void)
   assert (crpx_substitution_model_grid_storage_size (linear) >= 27 * sizeof (double));
   assert (crpx_substitution_model_grid_matrix (exact, 3) == NULL);
   double matrix[9] = {9}, v[] = {1, .25, 0}, product[3];
-  assert (crpx_substitution_model_transition (exact, .15, CRPX_BRANCH_FIXED, matrix, 9) == CRPX_ERROR_OUT_OF_RANGE);
-  assert (crpx_substitution_model_transition (linear, 5, CRPX_BRANCH_FIXED, matrix, 9) == CRPX_ERROR_OUT_OF_RANGE);
-  assert (crpx_substitution_model_generator (exact, matrix, 9) == CRPX_ERROR_UNSUPPORTED && matrix[0] == 9);
-  assert (crpx_substitution_model_transition (exact, 0, CRPX_BRANCH_SITEWISE_EXPONENTIAL, matrix, 9) ==
+  assert (crpx_substitution_model_compute_transition_matrix (exact, .15, CRPX_BRANCH_FIXED, matrix, 9) ==
+          CRPX_ERROR_OUT_OF_RANGE);
+  assert (crpx_substitution_model_compute_transition_matrix (linear, 5, CRPX_BRANCH_FIXED, matrix, 9) ==
+          CRPX_ERROR_OUT_OF_RANGE);
+  assert (crpx_substitution_model_copy_rate_matrix (exact, matrix, 9) == CRPX_ERROR_UNSUPPORTED && matrix[0] == 9);
+  assert (crpx_substitution_model_compute_transition_matrix (exact, 0, CRPX_BRANCH_SITEWISE_EXPONENTIAL, matrix, 9) ==
           CRPX_ERROR_UNSUPPORTED);
-  assert (crpx_substitution_model_transition (exact, 0, CRPX_BRANCH_FIXED_LOG, matrix, 9) == CRPX_ERROR_UNSUPPORTED);
-  assert (crpx_substitution_model_apply (exact, 0, CRPX_BRANCH_FIXED_LOG, v, product, 3) == CRPX_ERROR_UNSUPPORTED);
-  OK (crpx_substitution_model_transition (nearest, .25, CRPX_BRANCH_FIXED, matrix, 9));
+  assert (crpx_substitution_model_compute_transition_matrix (exact, 0, CRPX_BRANCH_FIXED_LOG, matrix, 9) ==
+          CRPX_ERROR_UNSUPPORTED);
+  assert (crpx_substitution_model_apply_transition (exact, 0, CRPX_BRANCH_FIXED_LOG, v, product, 3) ==
+          CRPX_ERROR_UNSUPPORTED);
+  OK (crpx_substitution_model_compute_transition_matrix (nearest, .25, CRPX_BRANCH_FIXED, matrix, 9));
   for (size_t i = 0; i < 9; ++i) close_value (matrix[i], crpx_substitution_model_grid_matrix (exact, 1)[i]);
-  OK (crpx_substitution_model_transition (linear, .25, CRPX_BRANCH_FIXED, matrix, 9));
-  OK (crpx_substitution_model_apply (linear, .25, CRPX_BRANCH_FIXED, v, product, 3));
+  OK (crpx_substitution_model_compute_transition_matrix (linear, .25, CRPX_BRANCH_FIXED, matrix, 9));
+  OK (crpx_substitution_model_apply_transition (linear, .25, CRPX_BRANCH_FIXED, v, product, 3));
   for (size_t i = 0; i < 9; ++i)
     close_value (matrix[i], .5 * (crpx_substitution_model_grid_matrix (exact, 1)[i] +
                                   crpx_substitution_model_grid_matrix (exact, 2)[i]));
@@ -218,14 +224,14 @@ grid_models (void)
   crpx_character_data *data;
   const char *labels[] = {"A", "B", "C", "D"};
   double values[] = {1, 0, 0, 0, .75, .25, 0, 1, 0, 1, 1, 1, 1, 0, 0, 0, .75, .25, 0, 1, 0, 1, 1, 1};
-  OK (crpx_character_data_from_tip_likelihoods (labels, 4, 2, 3, values, NULL, true, &data));
-  OK (crpx_tree_from_newick ("((A:0,B:0.125):0.125,C:0.375,D:0.125);", &tree, NULL));
+  OK (crpx_character_data_new_from_tip_likelihoods (labels, 4, 2, 3, values, NULL, true, &data));
+  OK (crpx_tree_new_from_newick ("((A:0,B:0.125):0.125,C:0.375,D:0.125);", &tree, NULL));
   crpx_likelihood_options o;
   crpx_likelihood_options_init (&o);
   double lengths[6] = {0};
   for (crpx_node_id i = 0; i < 6; ++i)
     if (i != crpx_tree_root (tree)) {
-      OK (crpx_tree_branch_length (tree, i, lengths + i));
+      OK (crpx_tree_get_branch_length (tree, i, lengths + i));
       if (!lengths[i]) lengths[i] = .0625;
     }
   o.edge_values = lengths;
@@ -253,16 +259,16 @@ independent_lengths (void)
 {
   const double means[] = {.001, .01, .1}, weights[] = {1, 2, 3};
   crpx_substitution_model *base, *grid, *mix, *gamma, *bad;
-  OK (crpx_substitution_model_poisson (2, &base));
-  OK (crpx_substitution_model_grid (base, means, 3, CRPX_LENGTH_EXACT, CRPX_LENGTH_FLOOR, &grid));
-  INVALID (crpx_substitution_model_length_mixture (grid, (double[]){0, 0, 0}, 3, &bad));
-  OK (crpx_substitution_model_length_mixture (grid, weights, 3, &mix));
-  OK (crpx_substitution_model_gamma (base, .5, .4, &gamma));
+  OK (crpx_substitution_model_new_poisson (2, &base));
+  OK (crpx_substitution_model_new_length_grid (base, means, 3, CRPX_LENGTH_EXACT, CRPX_LENGTH_FLOOR, &grid));
+  INVALID (crpx_substitution_model_new_length_mixture (grid, (double[]){0, 0, 0}, 3, &bad));
+  OK (crpx_substitution_model_new_length_mixture (grid, weights, 3, &mix));
+  OK (crpx_substitution_model_new_gamma_lengths (base, .5, .4, &gamma));
   crpx_tree *tree;
   crpx_character_data *data;
-  OK (crpx_tree_from_newick ("(A,B);", &tree, NULL));
-  OK (crpx_character_data_from_states ((const char *[]){"A", "B"}, 2, 3, 2, (size_t[]){0, 0, 1, 0, 0, 0}, NULL, true,
-                                       &data));
+  OK (crpx_tree_new_from_newick ("(A,B);", &tree, NULL));
+  OK (crpx_character_data_new_from_states ((const char *[]){"A", "B"}, 2, 3, 2, (size_t[]){0, 0, 1, 0, 0, 0}, NULL,
+                                           true, &data));
   crpx_likelihood_workspace *w;
   OK (crpx_likelihood_workspace_new (&w));
   double score;
@@ -302,7 +308,7 @@ independent_lengths (void)
   o.edge_count = 3;
   for (size_t i = 0; i < 3; ++i) {
     lengths[a] = means[i];
-    OK (crpx_likelihood_evaluate_branches (tree, data, &(crpx_branch_models){mix, edge, 3}, &o, w, &score));
+    OK (crpx_likelihood_evaluate_branch_models (tree, data, &(crpx_branch_models){mix, edge, 3}, &o, w, &score));
     close_value (logs[i], score);
   }
   crpx_branch_score result;
@@ -344,16 +350,16 @@ static void
 interpolated_models (void)
 {
   crpx_substitution_model *base, *linear, *mix, *gamma;
-  OK (crpx_substitution_model_hky ((double[]){.4, .1, .3, .2}, 2.5, &base));
+  OK (crpx_substitution_model_new_hky ((double[]){.4, .1, .3, .2}, 2.5, &base));
   const double p[] = {.125, .375};
-  OK (crpx_substitution_model_grid (base, p, 2, CRPX_LENGTH_INTERPOLATE, .125, &linear));
-  OK (crpx_substitution_model_length_mixture (linear, (double[]){1, 1}, 2, &mix));
-  OK (crpx_substitution_model_gamma (base, .25, 1, &gamma));
+  OK (crpx_substitution_model_new_length_grid (base, p, 2, CRPX_LENGTH_INTERPOLATE, .125, &linear));
+  OK (crpx_substitution_model_new_length_mixture (linear, (double[]){1, 1}, 2, &mix));
+  OK (crpx_substitution_model_new_gamma_lengths (base, .25, 1, &gamma));
   crpx_tree *tree;
   crpx_character_data *data;
-  OK (crpx_tree_from_newick ("((A:0,B:0):0,C:0);", &tree, NULL));
-  OK (crpx_character_data_from_states ((const char *[]){"A", "B", "C"}, 3, 2, 4, (size_t[]){0, 1, 2, 3, 3, 0}, NULL,
-                                       true, &data));
+  OK (crpx_tree_new_from_newick ("((A:0,B:0):0,C:0);", &tree, NULL));
+  OK (crpx_character_data_new_from_states ((const char *[]){"A", "B", "C"}, 3, 2, 4, (size_t[]){0, 1, 2, 3, 3, 0}, NULL,
+                                           true, &data));
   crpx_likelihood_options o;
   crpx_likelihood_options_init (&o);
   o.branch_mode = CRPX_BRANCH_SITEWISE_EXPONENTIAL;

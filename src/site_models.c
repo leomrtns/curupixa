@@ -11,8 +11,8 @@
 #include <string.h>
 
 crpx_status
-crpx_site_categories_gamma (const crpx_substitution_model *model, double shape, size_t count,
-                            crpx_site_category *categories)
+crpx_site_categories_init_gamma (const crpx_substitution_model *model, double shape, size_t count,
+                                 crpx_site_category *categories)
 {
   if (!model || !categories || !count) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (count > SIZE_MAX / sizeof (*categories)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
@@ -71,7 +71,8 @@ crpx_site_likelihood_log_retention (const crpx_site_likelihood_workspace *w)
 /* Felsenstein correction. The original retained pattern weights have already been
    included. An unknown constant state is summed out independently per omitted site. */
 crpx_status
-crpx_site_likelihood_with_omitted_count (const crpx_site_likelihood_workspace *w, size_t omitted_count, double *out)
+crpx_site_likelihood_evaluate_with_omitted_count (const crpx_site_likelihood_workspace *w, size_t omitted_count,
+                                                  double *out)
 {
   if (!w || !w->valid || !out || (omitted_count && !w->filtered))
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
@@ -84,7 +85,7 @@ crpx_site_likelihood_with_omitted_count (const crpx_site_likelihood_workspace *w
 }
 
 const double *
-crpx_site_likelihood_pattern_logs (const crpx_site_likelihood_workspace *w, size_t *patterns)
+crpx_site_likelihood_get_pattern_log_likelihoods (const crpx_site_likelihood_workspace *w, size_t *patterns)
 {
   if (patterns) *patterns = w && w->valid ? w->patterns : 0;
   return w && w->valid && w->patterns ? w->logs : NULL;
@@ -103,8 +104,8 @@ crpx_site_likelihood_node_probabilities (const crpx_site_likelihood_workspace *w
 }
 
 static crpx_status
-reserve (crpx_site_likelihood_workspace *w, bool reconstruct, size_t nodes, size_t states, size_t patterns,
-         size_t count)
+reserve_site_buffers (crpx_site_likelihood_workspace *w, bool reconstruct, size_t nodes, size_t states, size_t patterns,
+                      size_t count)
 {
   size_t max = SIZE_MAX / sizeof (double);
   if (nodes > max / states || count > SIZE_MAX / sizeof (crpx_site_category) || states > max - nodes || count > max - 3)
@@ -187,7 +188,7 @@ scale_edges (calculation *a, const crpx_likelihood_options *base, double rate)
     double v;
     if (base->edge_values) v = base->edge_values[i];
     else {
-      crpx_status s = crpx_tree_branch_length (a->tree, (crpx_node_id)i, &v);
+      crpx_status s = crpx_tree_get_branch_length (a->tree, (crpx_node_id)i, &v);
       if (s != CRPX_OK) return s;
     }
     crpx_status s = scale_parameter (v, rate, zero, &w->edges[i]);
@@ -199,7 +200,8 @@ scale_edges (calculation *a, const crpx_likelihood_options *base, double rate)
 }
 
 static crpx_status
-score (const calculation *a, const crpx_character_data *data, double *logs, crpx_likelihood_reconstruction **r)
+evaluate_patterns (const calculation *a, const crpx_character_data *data, double *logs,
+                   crpx_likelihood_reconstruction **r)
 {
   if (r) return crpx_private_reconstruct_component (a->tree, data, a->model, &a->options, a->w->asr, r, logs);
   double total;
@@ -214,7 +216,7 @@ score (const calculation *a, const crpx_character_data *data, double *logs, crpx
 /* Add a disjoint outcome to a running log probability and conditional mean.
    No posterior is read for impossible outcomes, including impossible components. */
 static void
-combine (double *total, double *mean, double term, const double *values, size_t width)
+add_weighted_outcome (double *total, double *mean, double term, const double *values, size_t width)
 {
   if (term == -INFINITY) return;
   if (*total == -INFINITY) {
@@ -234,12 +236,13 @@ add_outcome (const calculation *a, const double *observations, double *total, do
   crpx_character_data *one = NULL;
   crpx_likelihood_reconstruction *r = NULL;
   size_t k = a->w->states;
-  crpx_status s = crpx_character_data_from_tip_likelihoods (a->names, a->taxa, 1, k, observations, NULL, false, &one);
+  crpx_status s =
+      crpx_character_data_new_from_tip_likelihoods (a->names, a->taxa, 1, k, observations, NULL, false, &one);
   double term;
-  if (s == CRPX_OK) s = score (a, one, &term, marginals ? &r : NULL);
+  if (s == CRPX_OK) s = evaluate_patterns (a, one, &term, marginals ? &r : NULL);
   if (s == CRPX_OK && term != -INFINITY) {
     const double *values = r ? crpx_likelihood_reconstruction_probabilities (r, 0, 0) : NULL;
-    combine (total, marginals, term, values, r ? a->w->nodes * k : 0);
+    add_weighted_outcome (total, marginals, term, values, r ? a->w->nodes * k : 0);
   }
   crpx_likelihood_reconstruction_free (r);
   crpx_character_data_free (one);
@@ -293,7 +296,7 @@ subtract_constant (const calculation *a, size_t x, double log_probability, const
 {
   crpx_site_likelihood_workspace *w = a->w;
   size_t k = w->states, width = a->taxa * k;
-  const double *input = crpx_character_data_pattern_data (a->data);
+  const double *input = crpx_character_data_get_tip_likelihoods (a->data);
   for (size_t p = 0; p < w->patterns; ++p) {
     if (w->observed[p] == -INFINITY) continue;
     const double *column = input + p * width;
@@ -339,8 +342,8 @@ excluded_columns (const calculation *a, double *excluded)
     if (!n) break;
     crpx_character_data *constants = NULL;
     crpx_likelihood_reconstruction *r = NULL;
-    s = crpx_character_data_from_states (a->names, a->taxa, n, k, codes, NULL, false, &constants);
-    if (s == CRPX_OK) s = score (a, constants, w->constants, w->reconstruct ? &r : NULL);
+    s = crpx_character_data_new_from_states (a->names, a->taxa, n, k, codes, NULL, false, &constants);
+    if (s == CRPX_OK) s = evaluate_patterns (a, constants, w->constants, w->reconstruct ? &r : NULL);
     for (size_t i = 0; s == CRPX_OK && i < n; ++i) {
       double term = w->constants[i];
       if (term == -INFINITY) continue;
@@ -358,10 +361,11 @@ excluded_columns (const calculation *a, double *excluded)
 /* Re-evaluate disjoint outcomes if subtraction would lose about half the
    significant digits. The threshold controls arithmetic only, never inclusion. */
 static crpx_status
-condition (const calculation *a, double omitted, const double *input, double *log_value, double *marginals)
+subtract_excluded_probability (const calculation *a, double log_excluded, const double *input, double *log_value,
+                               double *marginals)
 {
-  if (omitted == -INFINITY) return CRPX_OK;
-  if (omitted - *log_value > -64 * sqrt (DBL_EPSILON)) return sum_retained (a, input, log_value, marginals);
+  if (log_excluded == -INFINITY) return CRPX_OK;
+  if (log_excluded - *log_value > -64 * sqrt (DBL_EPSILON)) return sum_retained (a, input, log_value, marginals);
   if (marginals) {
     /* Subtractions left joint probabilities relative to the unfiltered likelihood.
        Remove round-off at zero and restore a unit sum separately for each node. */
@@ -376,18 +380,18 @@ condition (const calculation *a, double omitted, const double *input, double *lo
       for (size_t j = 0; j < k; ++j) row[j] /= sum;
     }
   }
-  double ratio = omitted - *log_value;
-  *log_value += ratio < -log (2.0) ? log1p (-exp (ratio)) : log (-expm1 (ratio));
+  double log_ratio = log_excluded - *log_value;
+  *log_value += log_ratio < -log (2.0) ? log1p (-exp (log_ratio)) : log (-expm1 (log_ratio));
   return CRPX_OK;
 }
 
 static crpx_status
-category (calculation *a, size_t c, double log_weight)
+accumulate_category (calculation *a, size_t c, double log_weight)
 {
   crpx_site_likelihood_workspace *w = a->w;
   size_t width = w->reconstruct ? w->nodes * w->states : 0;
   crpx_likelihood_reconstruction *r = NULL;
-  crpx_status s = score (a, a->data, w->observed, w->reconstruct ? &r : NULL);
+  crpx_status s = evaluate_patterns (a, a->data, w->observed, w->reconstruct ? &r : NULL);
   if (s != CRPX_OK) return s;
   /* The internal reconstruction stores a contiguous [pattern][node][state] bank. */
   if (r && w->patterns)
@@ -396,17 +400,17 @@ category (calculation *a, size_t c, double log_weight)
 
   if (a->exclude) {
     for (size_t p = 0; p < w->patterns; ++p) w->omitted[p] = -INFINITY;
-    double excluded = -INFINITY, retained = 0;
-    s = excluded_columns (a, &excluded);
-    if (s == CRPX_OK) s = condition (a, excluded, NULL, &retained, NULL);
+    double log_excluded = -INFINITY, log_retained = 0;
+    s = excluded_columns (a, &log_excluded);
+    if (s == CRPX_OK) s = subtract_excluded_probability (a, log_excluded, NULL, &log_retained, NULL);
     if (s != CRPX_OK) return s;
-    w->log_retention = crpx_private_likelihood_log_add (w->log_retention, log_weight + retained);
-    w->log_exclusion = crpx_private_likelihood_log_add (w->log_exclusion, log_weight + excluded);
-    const double *input = crpx_character_data_pattern_data (a->data);
+    w->log_retention = crpx_private_likelihood_log_add (w->log_retention, log_weight + log_retained);
+    w->log_exclusion = crpx_private_likelihood_log_add (w->log_exclusion, log_weight + log_excluded);
+    const double *input = crpx_character_data_get_tip_likelihoods (a->data);
     for (size_t p = 0; p < w->patterns; ++p) {
-      if (retained == -INFINITY) w->observed[p] = -INFINITY;
+      if (log_retained == -INFINITY) w->observed[p] = -INFINITY;
       else {
-        s = condition (a, w->omitted[p], input + p * a->taxa * w->states, w->observed + p,
+        s = subtract_excluded_probability (a, w->omitted[p], input + p * a->taxa * w->states, w->observed + p,
                        width ? w->partial + p * width : NULL);
         if (s != CRPX_OK) return s;
       }
@@ -417,13 +421,13 @@ category (calculation *a, size_t c, double log_weight)
   for (size_t p = 0; p < w->patterns; ++p) {
     double term = log_weight + w->observed[p];
     w->posterior[p * w->categories + c] = term;
-    combine (&w->logs[p], w->marginals + p * width, term, w->partial + p * width, width);
+    add_weighted_outcome (&w->logs[p], w->marginals + p * width, term, w->partial + p * width, width);
   }
   return CRPX_OK;
 }
 
 static crpx_status
-finish (crpx_site_likelihood_workspace *w, const size_t *weights, double *out)
+normalise_mixture (crpx_site_likelihood_workspace *w, const size_t *weights, double *out)
 {
   if (w->log_retention == -INFINITY) {
     crpx_diagnostic_message (CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__,
@@ -454,9 +458,9 @@ finish (crpx_site_likelihood_workspace *w, const size_t *weights, double *out)
 }
 
 static crpx_status
-run (const crpx_tree *tree, const crpx_character_data *data, const crpx_site_category *categories, size_t count,
-     const unsigned char *exclude, const crpx_likelihood_options *options, crpx_site_likelihood_workspace *w,
-     bool reconstruct, double *out)
+evaluate_site_mixture (const crpx_tree *tree, const crpx_character_data *data, const crpx_site_category *categories,
+                       size_t count, const unsigned char *exclude, const crpx_likelihood_options *options,
+                       crpx_site_likelihood_workspace *w, bool reconstruct, double *out)
 {
   if (w) w->valid = false;
   size_t nodes = crpx_tree_node_count (tree), k = crpx_character_data_states (data);
@@ -469,16 +473,17 @@ run (const crpx_tree *tree, const crpx_character_data *data, const crpx_site_cat
        options->branch_mode != CRPX_BRANCH_SITEWISE_EXPONENTIAL))
     return CRPX_ERROR_INVALID_ARGUMENT;
   if (count > SIZE_MAX / sizeof (*categories)) return CRPX_ERROR_OVERFLOW;
-  double log_sum = -INFINITY;
+  double log_weight_sum = -INFINITY;
   for (size_t c = 0; c < count; ++c) {
-    const crpx_site_category *q = categories + c;
+    const crpx_site_category *category = categories + c;
     /* A common law already determines every edge, so scaling the tree
        would silently discard the requested category rate. */
-    if (q->model && crpx_private_grid_constant (q->model) && q->rate != 1) return CRPX_ERROR_UNSUPPORTED;
-    if (!q->model || crpx_substitution_model_states (q->model) != k || !(q->rate > 0) || !isfinite (q->rate) ||
-        !(q->weight > 0) || !isfinite (q->weight))
+    if (category->model && crpx_private_grid_constant (category->model) && category->rate != 1)
+      return CRPX_ERROR_UNSUPPORTED;
+    if (!category->model || crpx_substitution_model_states (category->model) != k || !(category->rate > 0) ||
+        !isfinite (category->rate) || !(category->weight > 0) || !isfinite (category->weight))
       return CRPX_ERROR_INVALID_ARGUMENT;
-    log_sum = crpx_private_likelihood_log_add (log_sum, log (q->weight));
+    log_weight_sum = crpx_private_likelihood_log_add (log_weight_sum, log (category->weight));
   }
   bool filtered = false;
   if (exclude)
@@ -486,7 +491,7 @@ run (const crpx_tree *tree, const crpx_character_data *data, const crpx_site_cat
       if (exclude[i] > 1) return CRPX_ERROR_INVALID_ARGUMENT;
       if (exclude[i]) filtered = true;
     }
-  crpx_status s = reserve (w, reconstruct, nodes, k, crpx_character_data_patterns (data), count);
+  crpx_status s = reserve_site_buffers (w, reconstruct, nodes, k, crpx_character_data_patterns (data), count);
   if (s != CRPX_OK) return s;
   calculation a = {.w = w, .tree = tree, .data = data, .taxa = crpx_character_data_taxa (data)};
   if (filtered) {
@@ -494,7 +499,7 @@ run (const crpx_tree *tree, const crpx_character_data *data, const crpx_site_cat
     if (a.taxa > SIZE_MAX / sizeof (*a.names)) return CRPX_ERROR_OVERFLOW;
     a.names = malloc (a.taxa * sizeof (*a.names));
     if (!a.names) return CRPX_ERROR_ALLOCATION;
-    for (size_t i = 0; i < a.taxa; ++i) a.names[i] = crpx_character_data_name (data, i);
+    for (size_t i = 0; i < a.taxa; ++i) a.names[i] = crpx_character_data_get_taxon_name (data, i);
   }
   w->filtered = filtered;
   w->log_retention = filtered ? -INFINITY : 0;
@@ -503,10 +508,10 @@ run (const crpx_tree *tree, const crpx_character_data *data, const crpx_site_cat
   for (size_t c = 0; c < count && s == CRPX_OK; ++c) {
     a.model = categories[c].model;
     s = scale_edges (&a, options, categories[c].rate);
-    if (s == CRPX_OK) s = category (&a, c, log (categories[c].weight) - log_sum);
+    if (s == CRPX_OK) s = accumulate_category (&a, c, log (categories[c].weight) - log_weight_sum);
   }
   free (a.names);
-  if (s == CRPX_OK) s = finish (w, crpx_character_data_pattern_weights (data), out);
+  if (s == CRPX_OK) s = normalise_mixture (w, crpx_character_data_pattern_weights (data), out);
   return s;
 }
 
@@ -514,11 +519,36 @@ crpx_status
 crpx_site_likelihood_evaluate (const crpx_tree *tree, const crpx_character_data *data,
                                const crpx_site_category *categories, size_t count, const unsigned char *exclude,
                                const crpx_likelihood_options *options, crpx_site_likelihood_workspace *w, double *out)
-{ return CRPX_REPORT_STATUS (run (tree, data, categories, count, exclude, options, w, false, out)); }
+{ return CRPX_REPORT_STATUS (evaluate_site_mixture (tree, data, categories, count, exclude, options, w, false, out)); }
+
+crpx_status
+crpx_site_likelihood_reconstruct_marginals (const crpx_tree *tree, const crpx_character_data *data,
+                                            const crpx_site_category *categories, size_t count,
+                                            const unsigned char *exclude, const crpx_likelihood_options *options,
+                                            crpx_site_likelihood_workspace *w, double *out)
+{ return CRPX_REPORT_STATUS (evaluate_site_mixture (tree, data, categories, count, exclude, options, w, true, out)); }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_site_categories_gamma (const crpx_substitution_model *model, double shape, size_t count,
+                            crpx_site_category *categories)
+{ return crpx_site_categories_init_gamma (model, shape, count, categories); }
 
 crpx_status
 crpx_site_likelihood_reconstruct (const crpx_tree *tree, const crpx_character_data *data,
-                                  const crpx_site_category *categories, size_t count, const unsigned char *exclude,
-                                  const crpx_likelihood_options *options, crpx_site_likelihood_workspace *w,
-                                  double *out)
-{ return CRPX_REPORT_STATUS (run (tree, data, categories, count, exclude, options, w, true, out)); }
+                                  const crpx_site_category *categories, size_t count,
+                                  const unsigned char *exclude_constant, const crpx_likelihood_options *options,
+                                  crpx_site_likelihood_workspace *workspace, double *log_likelihood)
+{
+  return crpx_site_likelihood_reconstruct_marginals (tree, data, categories, count, exclude_constant, options,
+                                                     workspace, log_likelihood);
+}
+
+const double *
+crpx_site_likelihood_pattern_logs (const crpx_site_likelihood_workspace *workspace, size_t *patterns)
+{ return crpx_site_likelihood_get_pattern_log_likelihoods (workspace, patterns); }
+
+crpx_status
+crpx_site_likelihood_with_omitted_count (const crpx_site_likelihood_workspace *workspace, size_t omitted_count,
+                                         double *log_likelihood)
+{ return crpx_site_likelihood_evaluate_with_omitted_count (workspace, omitted_count, log_likelihood); }

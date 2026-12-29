@@ -60,75 +60,79 @@ crpx_dna_compare (const char *a, const char *b, size_t n, crpx_dna_policy policy
   return CRPX_OK;
 }
 struct crpx_dna_queries {
-  size_t n, m, common;
-  size_t *index;
+  size_t taxa, sites, shared_sites;
+  size_t *site_order;
   unsigned char *states;
 };
 void
-crpx_dna_queries_free (crpx_dna_queries *q)
+crpx_dna_queries_free (crpx_dna_queries *queries)
 {
-  if (q) {
-    free (q->index);
-    free (q->states);
-    free (q);
+  if (queries) {
+    free (queries->site_order);
+    free (queries->states);
+    free (queries);
   }
 }
 crpx_status
-crpx_dna_queries_new (const crpx_alignment *a, crpx_dna_queries **out)
+crpx_dna_queries_new (const crpx_alignment *alignment, crpx_dna_queries **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!a || !crpx_alignment_is_aligned (a)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  size_t n = crpx_alignment_taxa (a), m = crpx_alignment_sites (a);
-  if (!n || !m || m > SIZE_MAX / n || m > SIZE_MAX / sizeof (size_t))
+  if (!alignment || !crpx_alignment_is_aligned (alignment)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  size_t taxa = crpx_alignment_taxa (alignment), sites = crpx_alignment_sites (alignment);
+  if (!taxa || !sites || sites > SIZE_MAX / taxa || sites > SIZE_MAX / sizeof (size_t))
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  crpx_dna_queries *q = calloc (1, sizeof *q);
-  if (!q || !(q->states = malloc (n * m)) || !(q->index = malloc (m * sizeof (size_t)))) {
-    crpx_dna_queries_free (q);
+  crpx_dna_queries *queries = calloc (1, sizeof *queries);
+  if (!queries || !(queries->states = malloc (taxa * sites)) ||
+      !(queries->site_order = malloc (sites * sizeof (size_t)))) {
+    crpx_dna_queries_free (queries);
     return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   }
-  q->n = n;
-  q->m = m;
-  for (size_t i = 0; i < n; i++) {
-    const char *p = crpx_alignment_sequence (a, i);
-    for (size_t j = 0; j < m; j++) {
-      unsigned x = crpx_dna_symbol (p[j]);
+  queries->taxa = taxa;
+  queries->sites = sites;
+  for (size_t i = 0; i < taxa; i++) {
+    const char *sequence = crpx_alignment_sequence (alignment, i);
+    for (size_t j = 0; j < sites; j++) {
+      unsigned x = crpx_dna_symbol (sequence[j]);
       if (!x) {
-        crpx_dna_queries_free (q);
+        crpx_dna_queries_free (queries);
         return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
       }
-      q->states[i * m + j] = (unsigned char)x;
+      queries->states[i * sites + j] = (unsigned char)x;
     }
   }
   /* Only identical masks (including missingness) allow sharing under every policy. */
-  size_t end = m;
-  for (size_t j = 0; j < m; j++) {
+  size_t end = sites;
+  for (size_t j = 0; j < sites; j++) {
     size_t i = 1;
-    while (i < n && q->states[i * m + j] == q->states[j]) i++;
-    if (i == n) q->index[q->common++] = j;
-    else q->index[--end] = j;
+    while (i < taxa && queries->states[i * sites + j] == queries->states[j]) i++;
+    if (i == taxa) queries->site_order[queries->shared_sites++] = j;
+    else queries->site_order[--end] = j;
   }
-  *out = q;
+  *out = queries;
   return CRPX_OK;
 }
 crpx_status
-crpx_dna_queries_compare (const crpx_dna_queries *q, const char *p, size_t m, crpx_dna_policy policy, bool gaps,
-                          double bound, crpx_dna_score *out)
+crpx_dna_queries_compare (const crpx_dna_queries *queries, const char *reference, size_t sites, crpx_dna_policy policy,
+                          bool gaps, double bound, crpx_dna_score *out)
 {
-  if (!q || !p || m != q->m || !out || (unsigned)policy > CRPX_DNA_FRACTIONAL || !(bound >= 0))
+  if (!queries || !reference || sites != queries->sites || !out || (unsigned)policy > CRPX_DNA_FRACTIONAL ||
+      !(bound >= 0))
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  /* Pass zero scores invariant sites once. Each query starts with that score
+     and visits only the sites at which the query masks differ. */
   crpx_dna_score shared = {0};
-  for (size_t i = 0; i <= q->n; i++) {
-    crpx_dna_score s = shared;
-    size_t end = i ? m : q->common;
-    for (size_t t = i ? q->common : 0; t < end && !s.exceeded; t++) {
-      size_t j = q->index[t];
-      unsigned x = crpx_dna_symbol (p[j]);
+  for (size_t i = 0; i <= queries->taxa; i++) {
+    crpx_dna_score score = shared;
+    size_t end = i ? sites : queries->shared_sites;
+    for (size_t t = i ? queries->shared_sites : 0; t < end && !score.exceeded; t++) {
+      size_t j = queries->site_order[t];
+      unsigned x = crpx_dna_symbol (reference[j]);
       if (!x) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
-      score_site (&s, q->states[(i ? i - 1 : 0) * m + j], x, policy, gaps, bound);
+      score_site (&score, queries->states[(i ? i - 1 : 0) * sites + j], x, policy, gaps, bound);
     }
-    if (i) out[i - 1] = s;
-    else shared = s;
+    if (i) out[i - 1] = score;
+    else shared = score;
   }
   return CRPX_OK;
 }
@@ -226,7 +230,7 @@ static char
 translate_codon (const unsigned *x, const char *code)
 {
   static const unsigned mask[] = {8, 2, 1, 4};
-  char aa = 0;
+  char residue = 0;
   for (unsigned i = 0; i < 4; i++)
     if (x[0] & mask[i])
       for (unsigned j = 0; j < 4; j++)
@@ -234,36 +238,36 @@ translate_codon (const unsigned *x, const char *code)
           for (unsigned k = 0; k < 4; k++)
             if (x[2] & mask[k]) {
               char c = code[16 * i + 4 * j + k];
-              if (aa && aa != c) return 'X';
-              aa = c;
+              if (residue && residue != c) return 'X';
+              residue = c;
             }
-  return aa;
+  return residue;
 }
 static crpx_status
-translate (const char *dna, size_t n, unsigned frame, bool reverse, const char *code, const crpx_genetic_code *cds,
-           char *out)
+translate_reading_frame (const char *dna, size_t length, unsigned frame, bool reverse, const char *code,
+                         const crpx_genetic_code *cds, char *out)
 {
   if (!dna || !out || frame > 2) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  if (cds && (n < frame + 6 || (n - frame) % 3)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (cds && (length < frame + 6 || (length - frame) % 3)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   unsigned codon[3];
   size_t count = 0;
-  for (size_t i = 0; i < n; i++) {
-    unsigned x = crpx_dna_symbol (dna[reverse ? n - 1 - i : i]);
+  for (size_t i = 0; i < length; i++) {
+    unsigned x = crpx_dna_symbol (dna[reverse ? length - 1 - i : i]);
     if (!x || x > 15) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
     if (i < frame) continue;
-    size_t t = (i - frame) % 3;
-    codon[t] = reverse ? complement (x) : x;
-    if (t != 2) continue;
-    char aa = translate_codon (codon, code);
-    if (cds && (!count || i == n - 1)) {
+    size_t codon_position = (i - frame) % 3;
+    codon[codon_position] = reverse ? complement (x) : x;
+    if (codon_position != 2) continue;
+    char residue = translate_codon (codon, code);
+    if (cds && (!count || i == length - 1)) {
       /* Resolve an ambiguous boundary only if all expansions qualify. */
       uint64_t mask = !count ? cds->starts : cds->stops;
       char boundary[64];
       for (unsigned j = 0; j < 64; ++j) boundary[j] = (mask >> j) & 1 ? 'Y' : 'N';
       if (translate_codon (codon, boundary) != 'Y') goto invalid_cds;
-      aa = !count ? 'M' : '*';
-    } else if (cds && aa == '*') goto invalid_cds;
-    out[count++] = aa;
+      residue = !count ? 'M' : '*';
+    } else if (cds && residue == '*') goto invalid_cds;
+    out[count++] = residue;
   }
   out[count] = 0;
   return CRPX_OK;
@@ -274,17 +278,17 @@ invalid_cds:
 }
 
 crpx_status
-crpx_dna_translate (const char *dna, size_t n, unsigned frame, bool reverse, const char *code, char *out)
-{ return translate (dna, n, frame, reverse, code ? code : standard_code, NULL, out); }
+crpx_dna_translate (const char *dna, size_t length, unsigned frame, bool reverse, const char *code, char *out)
+{ return translate_reading_frame (dna, length, frame, reverse, code ? code : standard_code, NULL, out); }
 
 crpx_status
-crpx_dna_translate_code (const char *dna, size_t n, unsigned frame, bool reverse, unsigned table, bool complete_cds,
-                         char *out)
+crpx_dna_translate_with_ncbi_code (const char *dna, size_t length, unsigned frame, bool reverse, unsigned table,
+                                   bool complete_cds, char *out)
 {
   crpx_genetic_code code;
   crpx_status status = crpx_genetic_code_get (table, &code);
   if (status) return status;
-  return translate (dna, n, frame, reverse, code.residues, complete_cds ? &code : NULL, out);
+  return translate_reading_frame (dna, length, frame, reverse, code.residues, complete_cds ? &code : NULL, out);
 }
 
 crpx_status
@@ -374,3 +378,9 @@ crpx_dna_compare_batch (const char *reference, const char *const *rows, size_t c
   dna_batch b = {reference, rows, length, policy, gaps, bound, results};
   return crpx_batch_run (count, compare_row, &b, &plan, statuses);
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_dna_translate_code (const char *dna, size_t length, unsigned frame, bool reverse, unsigned table,
+                         bool complete_cds, char *protein)
+{ return crpx_dna_translate_with_ncbi_code (dna, length, frame, reverse, table, complete_cds, protein); }

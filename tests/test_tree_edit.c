@@ -29,7 +29,7 @@ static crpx_node_id
 node_named (const crpx_tree *tree, const char *name)
 {
   for (size_t i = 0; i < crpx_tree_node_count (tree); i++) {
-    const char *label = crpx_tree_label (tree, (crpx_node_id)i);
+    const char *label = crpx_tree_get_label (tree, (crpx_node_id)i);
     if (label && !strcmp (label, name)) return (crpx_node_id)i;
   }
   abort ();
@@ -46,10 +46,11 @@ same_state (const crpx_tree *tree, const crpx_tree *original)
     CHECK (crpx_tree_parent (tree, node) == crpx_tree_parent (original, node));
     CHECK (crpx_tree_first_child (tree, node) == crpx_tree_first_child (original, node));
     CHECK (crpx_tree_next_sibling (tree, node) == crpx_tree_next_sibling (original, node));
-    const char *a = crpx_tree_label (tree, node), *b = crpx_tree_label (original, node);
+    const char *a = crpx_tree_get_label (tree, node), *b = crpx_tree_get_label (original, node);
     CHECK ((!a && !b) || (a && b && !strcmp (a, b)));
     double x, y;
-    crpx_status sx = crpx_tree_branch_length (tree, node, &x), sy = crpx_tree_branch_length (original, node, &y);
+    crpx_status sx = crpx_tree_get_branch_length (tree, node, &x),
+                sy = crpx_tree_get_branch_length (original, node, &y);
     CHECK (sx == sy);
     if (sx == CRPX_OK) CHECK (!memcmp (&x, &y, sizeof x));
   }
@@ -64,7 +65,7 @@ same_state (const crpx_tree *tree, const crpx_tree *original)
 static void
 exercise_edit (crpx_tree_edit *edit, int operation)
 {
-  crpx_tree *tree = crpx_tree_edit_tree (edit);
+  crpx_tree *tree = crpx_tree_edit_get_tree (edit);
   crpx_node_id a = node_named (tree, "a"), b = node_named (tree, "b"), c = node_named (tree, "c");
   crpx_node_id d = node_named (tree, "d"), q = node_named (tree, "q"), root = crpx_tree_root (tree), added;
   switch (operation) {
@@ -97,7 +98,7 @@ check_roundtrips (void)
   for (int operation = 0; operation < 12; operation++) {
     crpx_tree *tree, *original;
     crpx_tree_edit *edit;
-    OK (crpx_tree_from_newick (example, &tree, NULL));
+    OK (crpx_tree_new_from_newick (example, &tree, NULL));
     OK (crpx_tree_clone (tree, &original));
     OK (crpx_tree_edit_new (true, &edit));
     size_t empty_storage = crpx_tree_edit_storage_size (edit);
@@ -108,7 +109,7 @@ check_roundtrips (void)
     uint64_t proposed = crpx_tree_revision (tree);
     CHECK (proposed > before);
     crpx_tree_edit_record record;
-    OK (crpx_tree_edit_changes (edit, &record));
+    OK (crpx_tree_edit_get_changes (edit, &record));
     CHECK (record.tree == tree && record.old_revision == before && record.new_revision == proposed && record.count);
     for (size_t i = 0; i < record.count; i++)
       for (size_t j = 0; j < i; j++) CHECK (record.nodes[i].node != record.nodes[j].node);
@@ -121,7 +122,7 @@ check_roundtrips (void)
 #endif
     CHECK (crpx_tree_revision (tree) > proposed);
     same_state (tree, original);
-    OK (crpx_tree_edit_changes (edit, &record));
+    OK (crpx_tree_edit_get_changes (edit, &record));
     CHECK (record.rolled_back && record.new_revision == crpx_tree_revision (tree));
     OK (crpx_tree_edit_begin (edit, tree));
     exercise_edit (edit, operation);
@@ -142,7 +143,7 @@ check_bulk_and_guards (void)
 {
   crpx_tree *tree, *original, *proposed;
   crpx_tree_edit *edit, *other;
-  OK (crpx_tree_from_newick (example, &tree, NULL));
+  OK (crpx_tree_new_from_newick (example, &tree, NULL));
   OK (crpx_tree_clone (tree, &original));
   OK (crpx_tree_clone (tree, &proposed));
   OK (crpx_tree_reroot (proposed, node_named (proposed, "q")));
@@ -184,7 +185,7 @@ check_bulk_and_guards (void)
   OK (crpx_tree_edit_replace_topology (edit, crpx_tree_root (proposed), parents, children, siblings, count));
   OK (crpx_tree_validate (tree));
   crpx_tree_edit_record record;
-  OK (crpx_tree_edit_changes (edit, &record));
+  OK (crpx_tree_edit_get_changes (edit, &record));
   CHECK (record.categories & CRPX_TREE_CHANGE_ROOT);
   CHECK (record.count < count); /* Only genuinely differing triples are recorded. */
   OK (crpx_tree_edit_rollback (edit));
@@ -193,7 +194,7 @@ check_bulk_and_guards (void)
   OK (crpx_tree_edit_set_label (edit, 0, "committed"));
   OK (crpx_tree_edit_commit (edit));
   OK (crpx_tree_set_label (tree, 0, "later"));
-  CHECK (crpx_tree_edit_changes (edit, &record) == CRPX_ERROR_INVALID_ARGUMENT);
+  CHECK (crpx_tree_edit_get_changes (edit, &record) == CRPX_ERROR_INVALID_ARGUMENT);
   crpx_tree_edit_free (edit); crpx_tree_edit_free (other);
   crpx_tree_free (tree); crpx_tree_free (original); crpx_tree_free (proposed);
   free (links); free (parents); free (children); free (siblings);
@@ -204,7 +205,7 @@ check_opt_in_and_sidecars (void)
 {
   crpx_tree *tree;
   crpx_tree_edit *edit;
-  OK (crpx_tree_from_newick ("((,),);", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("((,),);", &tree, NULL));
   CHECK (!crpx_tree_has_branch_lengths (tree));
   OK (crpx_tree_edit_new (true, &edit));
   size_t before = crpx_tree_storage_size (tree);
@@ -213,11 +214,11 @@ check_opt_in_and_sidecars (void)
   OK (crpx_tree_edit_set_branch_length (edit, 0, -0.));
   CHECK (crpx_tree_has_branch_lengths (tree));
   crpx_tree_edit_free (edit); /* Active handle destruction rolls back. */
-  CHECK (!crpx_tree_label (tree, 0));
+  CHECK (!crpx_tree_get_label (tree, 0));
   CHECK (!crpx_tree_has_branch_lengths (tree));
   CHECK (crpx_tree_storage_size (tree) == before);
   OK (crpx_tree_edit_new (false, &edit));
-  CHECK (!crpx_tree_edit_enabled (edit));
+  CHECK (!crpx_tree_edit_is_enabled (edit));
   size_t storage = crpx_tree_edit_storage_size (edit);
   OK (crpx_tree_edit_begin (edit, tree));
   OK (crpx_tree_edit_set_label (edit, 0, "retained"));
@@ -225,10 +226,10 @@ check_opt_in_and_sidecars (void)
   CHECK (crpx_tree_edit_rollback (edit) == CRPX_ERROR_UNSUPPORTED);
   CHECK (crpx_tree_edit_is_active (edit));
   crpx_tree_edit_record record;
-  CHECK (crpx_tree_edit_changes (edit, &record) == CRPX_ERROR_UNSUPPORTED);
+  CHECK (crpx_tree_edit_get_changes (edit, &record) == CRPX_ERROR_UNSUPPORTED);
   CHECK (crpx_tree_edit_reserve (edit, 100) == CRPX_ERROR_UNSUPPORTED);
   crpx_tree_edit_free (edit); /* No-journal forward changes are committed. */
-  CHECK (!strcmp (crpx_tree_label (tree, 0), "retained"));
+  CHECK (!strcmp (crpx_tree_get_label (tree, 0), "retained"));
   crpx_tree_free (tree);
   OK (crpx_tree_new (&tree));
   OK (crpx_tree_edit_new (true, &edit));
@@ -248,7 +249,7 @@ check_all_local_moves (void)
 {
   crpx_tree *tree, *original;
   crpx_tree_edit *edit;
-  OK (crpx_tree_from_newick (example, &tree, NULL));
+  OK (crpx_tree_new_from_newick (example, &tree, NULL));
   OK (crpx_tree_clone (tree, &original));
   OK (crpx_tree_edit_new (true, &edit));
   size_t nodes = crpx_tree_node_count (tree);
@@ -278,7 +279,7 @@ check_composed_edits (void)
 {
   crpx_tree *tree, *original;
   crpx_tree_edit *edit;
-  OK (crpx_tree_from_newick (example, &tree, NULL));
+  OK (crpx_tree_new_from_newick (example, &tree, NULL));
   OK (crpx_tree_clone (tree, &original));
   OK (crpx_tree_edit_new (true, &edit));
   OK (crpx_tree_edit_begin (edit, tree));
@@ -294,7 +295,7 @@ check_composed_edits (void)
   }
   OK (crpx_tree_validate (tree));
   crpx_tree_edit_record record;
-  OK (crpx_tree_edit_changes (edit, &record));
+  OK (crpx_tree_edit_get_changes (edit, &record));
   CHECK (record.count > 40 && record.count <= crpx_tree_node_count (tree));
   for (size_t i = 0; i < record.count; i++)
     for (size_t j = 0; j < i; j++) CHECK (record.nodes[i].node != record.nodes[j].node);
@@ -324,7 +325,7 @@ check_allocation_failures (void)
   for (size_t fail = 1; fail <= 9; fail++) {
     crpx_tree *tree, *original;
     crpx_tree_edit *edit;
-    OK (crpx_tree_from_newick (example, &tree, NULL));
+    OK (crpx_tree_new_from_newick (example, &tree, NULL));
     OK (crpx_tree_clone (tree, &original));
     OK (crpx_tree_edit_new (true, &edit));
     OK (crpx_tree_edit_begin (edit, tree));
@@ -344,7 +345,7 @@ check_allocation_failures (void)
   for (size_t fail = 1; fail <= 6; fail++) {
     crpx_tree *tree, *original;
     crpx_tree_edit *edit;
-    OK (crpx_tree_from_newick ("((,),);", &tree, NULL));
+    OK (crpx_tree_new_from_newick ("((,),);", &tree, NULL));
     OK (crpx_tree_clone (tree, &original));
     OK (crpx_tree_edit_new (true, &edit));
     OK (crpx_tree_edit_begin (edit, tree));

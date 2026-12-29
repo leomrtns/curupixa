@@ -41,20 +41,22 @@ crpx_character_analysis_free (crpx_character_analysis *analysis)
   free (analysis);
 }
 crpx_status
-crpx_character_analysis_likelihood (const crpx_tree *tree, const crpx_character_data *data,
-                                    const crpx_substitution_model *model, const crpx_likelihood_options *options,
-                                    crpx_character_analysis *analysis, double *score)
+crpx_character_analysis_evaluate_likelihood (const crpx_tree *tree, const crpx_character_data *data,
+                                             const crpx_substitution_model *model,
+                                             const crpx_likelihood_options *options, crpx_character_analysis *analysis,
+                                             double *score)
 {
   if (!analysis) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   return CRPX_REPORT_STATUS (crpx_likelihood_evaluate (tree, data, model, options, analysis->likelihood, score));
 }
 
 static crpx_status
-reserve_work (crpx_character_analysis *analysis, size_t nodes, size_t states, size_t patterns, size_t taxa)
+reserve_parsimony_buffers (crpx_character_analysis *analysis, size_t nodes, size_t states, size_t patterns, size_t taxa)
 {
   if (nodes >= SIZE_MAX / states || (nodes + 1) * states > SIZE_MAX / sizeof (double) ||
       patterns > SIZE_MAX / sizeof (double) || taxa > SIZE_MAX / sizeof (crpx_node_id))
     return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  /* Reserve one extra row to hold the minimum costs contributed by a child. */
   size_t costs = nodes * states + states;
   if (costs > analysis->cost_capacity) {
     double *memory = realloc (analysis->node_costs, costs * sizeof (double));
@@ -78,8 +80,8 @@ reserve_work (crpx_character_analysis *analysis, size_t nodes, size_t states, si
 }
 
 crpx_status
-crpx_character_analysis_parsimony (const crpx_tree *tree, const crpx_character_data *data, const double *costs,
-                                   size_t cost_count, crpx_character_analysis *analysis, double *score)
+crpx_character_analysis_score_parsimony (const crpx_tree *tree, const crpx_character_data *data, const double *costs,
+                                         size_t cost_count, crpx_character_analysis *analysis, double *score)
 {
   if (analysis) analysis->valid_patterns = 0;
   if (!tree || !data || !analysis || !score) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
@@ -95,12 +97,12 @@ crpx_character_analysis_parsimony (const crpx_tree *tree, const crpx_character_d
   }
   if (!crpx_tree_is_rooted (tree) && costs && !crpx_private_parsimony_metric (costs, states))
     return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
-  crpx_status status = reserve_work (analysis, nodes, states, patterns, taxa);
+  crpx_status status = reserve_parsimony_buffers (analysis, nodes, states, patterns, taxa);
   if (status == CRPX_OK) status = crpx_character_data_map_tips (data, tree, analysis->tips, taxa);
   if (status == CRPX_OK) status = crpx_tree_workspace_refresh (analysis->traversal, tree);
   if (status != CRPX_OK) { crpx_tree_workspace_reset (analysis->traversal); return CRPX_REPORT_STATUS (status); }
   const crpx_node_id *order = crpx_tree_workspace_postorder (analysis->traversal);
-  const double *values = crpx_character_data_pattern_data (data);
+  const double *values = crpx_character_data_get_tip_likelihoods (data);
   const size_t *weights = crpx_character_data_pattern_weights (data);
   long double total = 0;
   uint64_t integer_total = 0;
@@ -128,6 +130,7 @@ crpx_character_analysis_parsimony (const crpx_tree *tree, const crpx_character_d
     for (size_t state = 0; state < states; ++state) if (root[state] < minimum) minimum = root[state];
     if (!isfinite (minimum)) { status = CRPX_ERROR_OVERFLOW; goto done; }
     if (!costs) {
+      /* Check the integer sum before conversion to double loses single changes. */
       const uint64_t limit = UINT64_C (9007199254740992);
       uint64_t unit_score = (uint64_t)minimum;
       if (unit_score &&
@@ -151,13 +154,13 @@ done:
 }
 
 const double *
-crpx_character_analysis_pattern_scores (const crpx_character_analysis *analysis, size_t *count)
+crpx_character_analysis_get_pattern_parsimony_scores (const crpx_character_analysis *analysis, size_t *count)
 {
   if (count) *count = analysis ? analysis->valid_patterns : 0;
   return analysis && analysis->valid_patterns ? analysis->scores : NULL;
 }
 const double *
-crpx_character_analysis_pattern_log_likelihoods (const crpx_character_analysis *analysis, size_t *count)
+crpx_character_analysis_get_pattern_log_likelihoods (const crpx_character_analysis *analysis, size_t *count)
 {
   if (!analysis) {
     if (count) *count = 0;
@@ -186,38 +189,38 @@ typedef struct {
 static crpx_status
 score_tree (void *data, size_t i, unsigned worker)
 {
-  const character_batch *b = data;
-  if (b->model)
-    return crpx_character_analysis_likelihood (b->trees[i], b->data, b->model, b->likelihood, b->workspaces[worker],
-                                               b->scores + i);
-  return crpx_character_analysis_parsimony (b->trees[i], b->data, b->costs, b->cost_count, b->workspaces[worker],
-                                            b->scores + i);
+  const character_batch *batch = data;
+  crpx_character_analysis *workspace = batch->workspaces[worker];
+  if (batch->model)
+    return crpx_character_analysis_evaluate_likelihood (batch->trees[i], batch->data, batch->model, batch->likelihood,
+                                                        workspace, batch->scores + i);
+  return crpx_character_analysis_score_parsimony (batch->trees[i], batch->data, batch->costs, batch->cost_count,
+                                                  workspace, batch->scores + i);
 }
 
 static crpx_status
-score_trees (character_batch *b, size_t count, size_t slots, const crpx_execution_options *options,
+score_trees (character_batch *batch, size_t count, size_t slots, const crpx_execution_options *options,
              crpx_status *statuses)
 {
   if (!count) return CRPX_OK;
-  if (count > SIZE_MAX / sizeof (*b->trees) || count > SIZE_MAX / sizeof (*b->scores))
+  if (count > SIZE_MAX / sizeof (*batch->trees) || count > SIZE_MAX / sizeof (*batch->scores))
     return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   unsigned workers = crpx_batch_workers (count, options);
-  if (!b->trees || !b->scores || !b->data || !b->workspaces || slots < workers)
+  if (!batch->trees || !batch->scores || !batch->data || !batch->workspaces || slots < workers)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   for (unsigned i = 0; i < workers; ++i) {
-    if (!b->workspaces[i]) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+    if (!batch->workspaces[i]) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
     for (unsigned j = 0; j < i; ++j)
-      if (b->workspaces[i] == b->workspaces[j]) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+      if (batch->workspaces[i] == batch->workspaces[j]) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   }
-  return crpx_batch_run (count, score_tree, b, options, statuses);
+  return crpx_batch_run (count, score_tree, batch, options, statuses);
 }
 
 crpx_status
-crpx_character_analysis_likelihood_batch (const crpx_tree *const *trees, size_t count, const crpx_character_data *data,
-                                          const crpx_substitution_model *model,
-                                          const crpx_likelihood_options *likelihood,
-                                          crpx_character_analysis *const *workspaces, size_t slots, double *results,
-                                          const crpx_execution_options *options, crpx_status *statuses)
+crpx_character_analysis_evaluate_likelihood_batch (
+    const crpx_tree *const *trees, size_t count, const crpx_character_data *data, const crpx_substitution_model *model,
+    const crpx_likelihood_options *likelihood, crpx_character_analysis *const *workspaces, size_t slots,
+    double *results, const crpx_execution_options *options, crpx_status *statuses)
 {
   if (!count) return CRPX_OK;
   if (!model) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
@@ -226,9 +229,43 @@ crpx_character_analysis_likelihood_batch (const crpx_tree *const *trees, size_t 
   if (likelihood) scoring = *likelihood;
   else crpx_likelihood_options_init (&scoring);
   scoring.retain_partials = false;
-  character_batch b = {trees, data, workspaces, results, model, &scoring, NULL, 0};
-  return score_trees (&b, count, slots, options, statuses);
+  character_batch batch = {trees, data, workspaces, results, model, &scoring, NULL, 0};
+  return score_trees (&batch, count, slots, options, statuses);
 }
+
+crpx_status
+crpx_character_analysis_score_parsimony_batch (const crpx_tree *const *trees, size_t count,
+                                               const crpx_character_data *data, const double *costs, size_t cost_count,
+                                               crpx_character_analysis *const *workspaces, size_t slots,
+                                               double *results, const crpx_execution_options *options,
+                                               crpx_status *statuses)
+{
+  character_batch batch = {trees, data, workspaces, results, NULL, NULL, costs, cost_count};
+  return score_trees (&batch, count, slots, options, statuses);
+}
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_character_analysis_likelihood (const crpx_tree *tree, const crpx_character_data *data,
+                                    const crpx_substitution_model *model, const crpx_likelihood_options *options,
+                                    crpx_character_analysis *analysis, double *log_likelihood)
+{ return crpx_character_analysis_evaluate_likelihood (tree, data, model, options, analysis, log_likelihood); }
+
+crpx_status
+crpx_character_analysis_likelihood_batch (const crpx_tree *const *trees, size_t count, const crpx_character_data *data,
+                                          const crpx_substitution_model *model,
+                                          const crpx_likelihood_options *likelihood,
+                                          crpx_character_analysis *const *workspaces, size_t slots, double *results,
+                                          const crpx_execution_options *options, crpx_status *statuses)
+{
+  return crpx_character_analysis_evaluate_likelihood_batch (trees, count, data, model, likelihood, workspaces, slots,
+                                                            results, options, statuses);
+}
+
+crpx_status
+crpx_character_analysis_parsimony (const crpx_tree *tree, const crpx_character_data *data, const double *costs,
+                                   size_t cost_count, crpx_character_analysis *analysis, double *score)
+{ return crpx_character_analysis_score_parsimony (tree, data, costs, cost_count, analysis, score); }
 
 crpx_status
 crpx_character_analysis_parsimony_batch (const crpx_tree *const *trees, size_t count, const crpx_character_data *data,
@@ -236,6 +273,14 @@ crpx_character_analysis_parsimony_batch (const crpx_tree *const *trees, size_t c
                                          crpx_character_analysis *const *workspaces, size_t slots, double *results,
                                          const crpx_execution_options *options, crpx_status *statuses)
 {
-  character_batch b = {trees, data, workspaces, results, NULL, NULL, costs, cost_count};
-  return score_trees (&b, count, slots, options, statuses);
+  return crpx_character_analysis_score_parsimony_batch (trees, count, data, costs, cost_count, workspaces, slots,
+                                                        results, options, statuses);
 }
+
+const double *
+crpx_character_analysis_pattern_scores (const crpx_character_analysis *analysis, size_t *count)
+{ return crpx_character_analysis_get_pattern_parsimony_scores (analysis, count); }
+
+const double *
+crpx_character_analysis_pattern_log_likelihoods (const crpx_character_analysis *analysis, size_t *count)
+{ return crpx_character_analysis_get_pattern_log_likelihoods (analysis, count); }

@@ -35,7 +35,7 @@ int main (void)
   size_t offset = 0;
 
   /* Declare the root explicitly. The parser copies the labels and lengths. */
-  crpx_status status = crpx_tree_from_newick ("[&R]((A:1,B:1):2,C:3);", &tree, &offset);
+  crpx_status status = crpx_tree_new_from_newick ("[&R]((A:1,B:1):2,C:3);", &tree, &offset);
   if (status != CRPX_OK) {
     fprintf (stderr, "%s", crpx_status_string (status));
     if (status == CRPX_ERROR_PARSE) fprintf (stderr, " at byte %zu", offset);
@@ -98,11 +98,14 @@ You can read a tree, create a hash table or fit a regression without any global 
 | --- | --- |
 | `crpx_status` | Check for `CRPX_OK` before reading a result. Scalar and pointer functions have individual failure values. [Diagnostics](context.md#recoverable-errors-and-logging) can explain a warning even on success. |
 | `_new`, `_init`, `_free` | A constructor usually fills a pointer passed by address. Release each owned result with its documented destructor. An initialiser fills caller storage, often an options structure. Initialise options before overriding individual fields. |
+| `_fit`, `_score`, `_evaluate` | Fit parameters to observations, or score supplied inputs. Check the method description for the quantities held fixed. For example, the [two Markov fits](numerics.md#estimating-markov-matrices) use different observations. |
 | Borrowed pointer | Keep its owner alive. Check the header for invalidation on edit, resize or the next evaluation. Copy values you need to retain. |
 | Index or binding | Prepare a fixed input once, for example the correspondence between tips and rows of a matrix. Rebuild it when that correspondence changes. |
 | Workspace | Allocate temporary arrays once and reuse them for later calls. Give each concurrent job its own workspace and random stream. Share read-only inputs where the header permits it. |
 | `_batch` | Pass several independent jobs together. Set a thread limit in the [execution options](parallelism.md) to run jobs in parallel. The default is serial. Check the status of each job before using its result. |
 | Tree and node IDs | Node identifiers (IDs) index arrays for one tree. Find tips by label or an explicit map when comparing trees. Check [rooting, degree and length policies](trees.md#logical-rootedness-and-downstream-migration) separately. |
+
+If a previous example uses a different function name, consult the [migration table](developer.md#public-api-naming-and-migration).
 
 ## Reference material
 

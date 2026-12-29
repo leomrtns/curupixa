@@ -224,8 +224,8 @@ run (size_t n, enum method m)
     break;
   case MAXIMIN:
   case SUM:
-    OK (crpx_distance_select (n, K, 0, m == SUM ? CRPX_MAX_SUM : CRPX_MAXIMIN, crpx_matrix_distance, matrix, ids,
-                              NULL));
+    OK (crpx_distance_select_subset (n, K, 0, m == SUM ? CRPX_MAX_SUM : CRPX_MAXIMIN, crpx_matrix_distance, matrix, ids,
+                                     NULL));
     break;
   case ROBUST:
     OK (crpx_robust_kcenter_select (matrix, K, n / 32, ids, &score, NULL));

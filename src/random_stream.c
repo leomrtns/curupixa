@@ -39,7 +39,7 @@ next_word (uint64_t v[4])
 }
 
 uint64_t
-crpx_xoroshiro_pp_seed256 (void *vstate)
+crpx_rng_xoshiro256_plusplus (void *vstate)
 { return next_word (vstate); }
 
 /* Apply either Blackman–Vigna polynomial to the same linear state transition. */
@@ -243,3 +243,8 @@ crpx_splitmix_trunc_normal (uint64_t *state, double mean, double sd)
   }
   return (CRPX_REPORT_STATUS (CRPX_ERROR_CONVERGENCE), NAN);
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+uint64_t
+crpx_xoroshiro_pp_seed256 (void *vstate)
+{ return crpx_rng_xoshiro256_plusplus (vstate); }

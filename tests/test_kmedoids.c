@@ -50,7 +50,7 @@ main (void)
     CHECK (crpx_distance_generator_new (12, 1, distance, &data, false, &generator) == CRPX_OK);
     size_t initial[3] = {0, 4, 8}, brute_medoids[3] = {0, 4, 8};
     crpx_kmedoids *result = NULL;
-    CHECK (crpx_kmedoids_run (generator, 0, 3, initial, 100, &result) == CRPX_OK && result->converged);
+    CHECK (crpx_kmedoids_fit (generator, 0, 3, initial, 100, &result) == CRPX_OK && result->converged);
     /* Independently enumerate every candidate/removal at every PAM step from the same initial medoids. */
     for (;;) {
       double current = cost (points, 12, brute_medoids, 3), best = current;
@@ -74,13 +74,13 @@ main (void)
     CHECK (result->cost == cost (points, 12, result->medoids, 3));
     for (size_t i = 0; i < 3; i++) CHECK (result->labels[result->medoids[i]] == i);
     crpx_kmedoids_free (result);
-    CHECK (crpx_kmedoids_run (generator, 0, 1, NULL, 100, &result) == CRPX_OK && result->converged);
+    CHECK (crpx_kmedoids_fit (generator, 0, 1, NULL, 100, &result) == CRPX_OK && result->converged);
     for (size_t i = 0; i < 12; i++) CHECK (result->cost <= cost (points, 12, &i, 1));
     crpx_kmedoids_free (result);
-    CHECK (crpx_kmedoids_run (generator, 0, 12, NULL, 100, &result) == CRPX_OK && result->cost == 0);
+    CHECK (crpx_kmedoids_fit (generator, 0, 12, NULL, 100, &result) == CRPX_OK && result->cost == 0);
     crpx_kmedoids_free (result);
     data.fail = true;
-    CHECK (crpx_kmedoids_run (generator, 0, 3, NULL, 100, &result) == CRPX_ERROR_IO && !result);
+    CHECK (crpx_kmedoids_fit (generator, 0, 3, NULL, 100, &result) == CRPX_ERROR_IO && !result);
     crpx_distance_generator_free (generator);
   }
   return 0;

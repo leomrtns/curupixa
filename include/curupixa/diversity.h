@@ -24,10 +24,12 @@ crpx_status crpx_matrix_distance (void *data, size_t i, size_t j, double bound, 
 /*! Greedy farthest-first or largest sum of distances to selected observations. Start at first. Ties prefer
    the lowest ID. Optional curve[k] scores each prefix. Symmetric finite nonnegative distances, zero diagonal.
    O(nk) calls, O(n) scratch. For metric input farthest-first gives a 2-approximation to k-centre. */
-crpx_status crpx_distance_select (size_t n, size_t k, size_t first, crpx_distance_objective objective,
-                                  crpx_bounded_distance distance, void *data, size_t *ids, crpx_distance_scores *curve);
+crpx_status crpx_distance_select_subset (size_t n, size_t k, size_t first, crpx_distance_objective objective,
+                                         crpx_bounded_distance distance, void *data, size_t *ids,
+                                         crpx_distance_scores *curve);
 /*! Score a fixed selection. Ignore up to outliers farthest observations only in radius, outliers <= n-k.
-   Optional nearest[n] receives all untrimmed distances to the closest selected point. */
+   Supply one scores object for the full set. Optional nearest[n] receives all untrimmed distances to
+   the closest selected point, indexed by original row ID. */
 crpx_status crpx_distance_subset_score (size_t n, size_t k, const size_t *ids, size_t outliers,
                                         crpx_bounded_distance distance, void *data, crpx_distance_scores *scores,
                                         double *nearest);
@@ -85,9 +87,10 @@ typedef struct {
    supplies one seed for a local SplitMix64 stream. O(n * columns * directions) time and O(columns) scratch. */
 crpx_status crpx_projection_extreme_counts (const crpx_geometry *input, size_t directions, crpx_rng_stream *rng,
                                             size_t *counts);
-/*! Natural log determinant of the selected principal Gram matrix. Greedy selection uses pivoted Cholesky.
-   Optional curve[k] records log pivots and prefix log determinants. Gains can be negative. O(nk) scratch. */
-crpx_status crpx_subset_logdet (const crpx_geometry *input, size_t k, const size_t *ids, double *logdet);
+/*! For a fixed set of k distinct IDs return the natural log determinant of its principal Gram matrix. */
+crpx_status crpx_logdet_score (const crpx_geometry *input, size_t k, const size_t *ids, double *logdet);
+/*! Choose k IDs greedily by pivoted Cholesky. Optional curve[k] records log pivots and prefix log
+   determinants. Gains can be negative. O(nk) scratch. */
 crpx_status crpx_logdet_select (const crpx_geometry *input, size_t k, size_t *ids, crpx_selection_step *curve);
 /*! Natural log of (k-1)-dimensional simplex volume, k >= 2, including the factorial divisor.
    Selection starts from initial[k] or greedily extends point zero. Each pass takes the best improving vertex
@@ -112,6 +115,11 @@ crpx_status crpx_kdpp_sample (const crpx_kdpp *model, crpx_rng_stream *rng, size
    See execution.h for thread budgets and optional per-item statuses. */
 crpx_status crpx_kdpp_sample_batch (const crpx_kdpp *model, uint64_t seed, uint64_t first_id,
                                     size_t count, size_t *ids, const crpx_execution_options *options, crpx_status *statuses);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
+crpx_status crpx_distance_select (size_t n, size_t k, size_t first, crpx_distance_objective objective,
+                                  crpx_bounded_distance distance, void *data, size_t *ids, crpx_distance_scores *curve);
+crpx_status crpx_subset_logdet (const crpx_geometry *input, size_t k, const size_t *ids, double *logdet);
 
 #ifdef __cplusplus
 }

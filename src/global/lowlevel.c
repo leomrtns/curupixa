@@ -142,7 +142,7 @@ crpx_logger_set_file_checked (crpx_global_t context, const char *filename, const
   crpx_runtime_lock (&context->runtime_state->logger_lock);
   FILE *previous = context->logfile;
   context->logfile = replacement;
-  context->loglevel_file = crpx_get_logger_level_number (level_string, NULL);
+  context->loglevel_file = crpx_logger_parse_level (level_string, NULL);
   if (previous) fclose (previous);
   crpx_runtime_unlock (&context->runtime_state->logger_lock);
   return CRPX_OK;
@@ -187,7 +187,7 @@ crpx_logger_clear_error (crpx_global_t context)
 }
 
 uint8_t
-crpx_get_logger_level_number (const char *level_string, char *level_output)
+crpx_logger_parse_level (const char *level_string, char *level_output)
 {
   uint8_t level = CRPX_LOGLEVEL_ERROR;
   if (level_string) switch (level_string[0]) {
@@ -217,3 +217,8 @@ crpx_get_logger_level_number (const char *level_string, char *level_output)
   if (level_output) strcpy (level_output, level_names[level]);
   return level;
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+uint8_t
+crpx_get_logger_level_number (const char *level_string, char *level_output)
+{ return crpx_logger_parse_level (level_string, level_output); }

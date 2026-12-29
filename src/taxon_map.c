@@ -20,7 +20,7 @@ crpx_gene_species_map_labels (const crpx_tree *gene, const crpx_tree *species, c
   crpx_status status = crpx_hashtable_new (crpx_tree_leaf_count (species), 0, &labels);
   for (size_t i = 0; i < crpx_tree_node_count (species) && status == CRPX_OK; ++i)
     if (crpx_tree_first_child (species, (crpx_node_id)i) == CRPX_NODE_NONE) {
-      const char *label = crpx_tree_label (species, (crpx_node_id)i);
+      const char *label = crpx_tree_get_label (species, (crpx_node_id)i);
       bool replaced;
       if (!label || !*label) { status = CRPX_ERROR_INVALID_ARGUMENT; break; }
       status = crpx_hashtable_put_string (labels, label, i, &replaced);
@@ -29,7 +29,7 @@ crpx_gene_species_map_labels (const crpx_tree *gene, const crpx_tree *species, c
   for (size_t i = 0; i < n && status == CRPX_OK; ++i) {
     map[i] = CRPX_NODE_NONE;
     if (crpx_tree_first_child (gene, (crpx_node_id)i) != CRPX_NODE_NONE) continue;
-    const char *name = crpx_tree_label (gene, (crpx_node_id)i);
+    const char *name = crpx_tree_get_label (gene, (crpx_node_id)i);
     if (!name) { status = CRPX_ERROR_INVALID_ARGUMENT; break; }
     for (size_t f = 0; f < field; ++f) {
       name = strchr (name, delimiter);

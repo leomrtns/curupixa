@@ -21,7 +21,7 @@ find_label (const crpx_tree *tree, const char *label)
 {
   size_t i;
   for (i = 0; i < crpx_tree_node_count (tree); ++i) {
-    const char *name = crpx_tree_label (tree, (crpx_node_id)i);
+    const char *name = crpx_tree_get_label (tree, (crpx_node_id)i);
     if (name && !strcmp (name, label)) return (crpx_node_id)i;
   }
   return CRPX_NODE_NONE;
@@ -31,7 +31,7 @@ static void
 check_length (const crpx_tree *tree, crpx_node_id node, double expected)
 {
   double length;
-  OK (crpx_tree_branch_length (tree, node, &length));
+  OK (crpx_tree_get_branch_length (tree, node, &length));
   CHECK (fabs (length - expected) <= 4.0 * DBL_EPSILON * fabs (expected));
 }
 
@@ -60,7 +60,7 @@ test_construction (void)
   CHECK (crpx_tree_parent (tree, child) == left);
   CHECK (crpx_tree_leaf_count (tree) == 2);
   CHECK (crpx_tree_parent (tree, 100) == CRPX_NODE_NONE);
-  CHECK (crpx_tree_branch_length (tree, left, &length) == CRPX_ERROR_NOT_FOUND && length == 19.0);
+  CHECK (crpx_tree_get_branch_length (tree, left, &length) == CRPX_ERROR_NOT_FOUND && length == 19.0);
   OK (crpx_tree_set_label (tree, child, "A label"));
   OK (crpx_tree_set_branch_length (tree, child, 0.125));
   OK (crpx_tree_set_label (tree, right, ""));
@@ -77,12 +77,12 @@ test_construction (void)
   crpx_tree_string_free (text);
   OK (crpx_tree_clone (tree, &clone));
   OK (crpx_tree_set_label (tree, child, "changed"));
-  CHECK (!strcmp (crpx_tree_label (clone, child), "A label"));
+  CHECK (!strcmp (crpx_tree_get_label (clone, child), "A label"));
   OK (crpx_tree_clear_branch_length (tree, child));
-  CHECK (crpx_tree_branch_length (tree, child, &length) == CRPX_ERROR_NOT_FOUND);
+  CHECK (crpx_tree_get_branch_length (tree, child, &length) == CRPX_ERROR_NOT_FOUND);
   check_length (clone, child, 0.125);
   OK (crpx_tree_set_label (tree, child, NULL));
-  CHECK (!crpx_tree_label (tree, child));
+  CHECK (!crpx_tree_get_label (tree, child));
   crpx_tree_free (tree);
   OK (crpx_tree_validate (clone));
   crpx_tree_free (clone);
@@ -110,19 +110,19 @@ test_newick (void)
   crpx_tree *tree, *roundtrip;
   char *text, *again;
   for (i = 0; i < sizeof (examples) / sizeof (*examples); ++i) {
-    OK (crpx_tree_from_newick (examples[i], &tree, &offset));
+    OK (crpx_tree_new_from_newick (examples[i], &tree, &offset));
     CHECK (offset == strlen (examples[i]));
     OK (crpx_tree_validate (tree));
     OK (crpx_tree_to_newick (tree, &text));
-    OK (crpx_tree_from_newick (text, &roundtrip, &offset));
+    OK (crpx_tree_new_from_newick (text, &roundtrip, &offset));
     CHECK (crpx_tree_node_count (tree) == crpx_tree_node_count (roundtrip));
     CHECK (crpx_tree_leaf_count (tree) == crpx_tree_leaf_count (roundtrip));
     for (j = 0; j < crpx_tree_node_count (tree); ++j) {
-      const char *a = crpx_tree_label (tree, (crpx_node_id)j);
-      const char *b = crpx_tree_label (roundtrip, (crpx_node_id)j);
+      const char *a = crpx_tree_get_label (tree, (crpx_node_id)j);
+      const char *b = crpx_tree_get_label (roundtrip, (crpx_node_id)j);
       double x = 0, y = 0;
-      crpx_status sx = crpx_tree_branch_length (tree, (crpx_node_id)j, &x);
-      crpx_status sy = crpx_tree_branch_length (roundtrip, (crpx_node_id)j, &y);
+      crpx_status sx = crpx_tree_get_branch_length (tree, (crpx_node_id)j, &x);
+      crpx_status sy = crpx_tree_get_branch_length (roundtrip, (crpx_node_id)j, &y);
       CHECK ((!a && !b) || (a && b && !strcmp (a, b)));
       CHECK (sx == sy);
       if (sx == CRPX_OK) CHECK (x == y || fabs (x - y) <= 4 * DBL_EPSILON * fabs (x));
@@ -137,12 +137,12 @@ test_newick (void)
   }
   for (i = 0; i < sizeof (bad) / sizeof (*bad); ++i) {
     tree = (crpx_tree *)1;
-    CHECK (crpx_tree_from_newick (bad[i], &tree, &offset) == CRPX_ERROR_PARSE);
+    CHECK (crpx_tree_new_from_newick (bad[i], &tree, &offset) == CRPX_ERROR_PARSE);
     CHECK (!tree && offset <= strlen (bad[i]));
   }
-  CHECK (crpx_tree_from_newick (NULL, &tree, NULL) == CRPX_ERROR_INVALID_ARGUMENT && !tree);
+  CHECK (crpx_tree_new_from_newick (NULL, &tree, NULL) == CRPX_ERROR_INVALID_ARGUMENT && !tree);
   CHECK (crpx_tree_new (NULL) == CRPX_ERROR_INVALID_ARGUMENT);
-  OK (crpx_tree_from_newick (examples[1], &tree, NULL));
+  OK (crpx_tree_new_from_newick (examples[1], &tree, NULL));
   CHECK (find_label (tree, "a b") != CRPX_NODE_NONE);
   CHECK (find_label (tree, "O'Brien") != CRPX_NODE_NONE);
   CHECK (find_label (tree, "C_d") != CRPX_NODE_NONE);
@@ -156,7 +156,7 @@ test_mutation (void)
   crpx_tree *tree;
   crpx_node_id x, a, b, c, old_root;
   uint64_t revision;
-  OK (crpx_tree_from_newick ("((A:1,B:2)X:3,C:4)R:5;", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("((A:1,B:2)X:3,C:4)R:5;", &tree, NULL));
   x = find_label (tree, "X");
   a = find_label (tree, "A");
   b = find_label (tree, "B");
@@ -188,7 +188,7 @@ test_mutation (void)
   check_length (tree, a, 1);
   OK (crpx_tree_validate (tree));
   crpx_tree_free (tree);
-  OK (crpx_tree_from_newick ("((A,B)X)R;", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("((A,B)X)R;", &tree, NULL));
   revision = crpx_tree_revision (tree);
   CHECK (crpx_tree_reroot (tree, find_label (tree, "X")) == CRPX_ERROR_TOPOLOGY);
   CHECK (crpx_tree_revision (tree) == revision && crpx_tree_leaf_count (tree) == 2);
@@ -207,7 +207,7 @@ test_workspace (void)
   crpx_node_id a, b, x, root;
   uint8_t flags;
   OK (crpx_tree_workspace_new (CRPX_TREE_WORKSPACE_ALL, &workspace));
-  OK (crpx_tree_from_newick ("((A,B)X,C,D)R;", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("((A,B)X,C,D)R;", &tree, NULL));
   OK (crpx_tree_workspace_refresh (workspace, tree));
   CHECK (crpx_tree_workspace_is_current (workspace, tree));
   n = crpx_tree_node_count (tree);
@@ -280,7 +280,7 @@ test_large_trees (void)
   for (i = 0; i < depth; ++i) input[depth + 1 + i] = ')';
   input[depth * 2 + 1] = ';';
   input[depth * 2 + 2] = '\0';
-  OK (crpx_tree_from_newick (input, &tree, NULL));
+  OK (crpx_tree_new_from_newick (input, &tree, NULL));
   CHECK (crpx_tree_node_count (tree) == depth + 1);
   OK (crpx_tree_workspace_new (CRPX_TREE_WORKSPACE_ALL, &workspace));
   OK (crpx_tree_workspace_refresh (workspace, tree));
@@ -298,7 +298,7 @@ test_large_trees (void)
   for (i = 0; i < leaves; ++i) { input[1 + i * 2] = 'A'; input[2 + i * 2] = i + 1 == leaves ? ')' : ','; }
   input[leaves * 2 + 1] = ';';
   input[leaves * 2 + 2] = '\0';
-  OK (crpx_tree_from_newick (input, &tree, NULL));
+  OK (crpx_tree_new_from_newick (input, &tree, NULL));
   CHECK (crpx_tree_leaf_count (tree) == leaves);
   OK (crpx_tree_to_newick (tree, &text));
   CHECK (!strncmp (text, crpx_tree_is_rooted (tree) ? "[&R] " : "[&U] ", 5));

@@ -37,14 +37,15 @@ data_for (const crpx_tree *t, size_t k)
   size_t weights[2] = {2, 3};
   assert (taxa <= 8 && k <= 4);
   for (size_t i = 0; i < crpx_tree_node_count (t); ++i)
-    if (crpx_tree_first_child (t, (crpx_node_id)i) == CRPX_NODE_NONE) names[j++] = crpx_tree_label (t, (crpx_node_id)i);
+    if (crpx_tree_first_child (t, (crpx_node_id)i) == CRPX_NODE_NONE)
+      names[j++] = crpx_tree_get_label (t, (crpx_node_id)i);
   for (size_t p = 0; p < 2; ++p)
     for (size_t taxon = 0; taxon < taxa; ++taxon)
       for (size_t s = 0; s < k; ++s)
         values[(p * taxa + taxon) * k + s] =
             taxon + 1 == taxa ? (p ? (double)(s + 1) / 4 : 1) : ((taxon + p) % k == s ? 1 : 0);
   crpx_character_data *data;
-  OK (crpx_character_data_from_tip_likelihoods (names, taxa, 2, k, values, weights, false, &data));
+  OK (crpx_character_data_new_from_tip_likelihoods (names, taxa, 2, k, values, weights, false, &data));
   return data;
 }
 static void
@@ -52,7 +53,7 @@ likelihood_case (crpx_reconstruction_workspace *w, const char *newick, const crp
                  bool exponential, bool collapse)
 {
   crpx_tree *t;
-  OK (crpx_tree_from_newick (newick, &t, NULL));
+  OK (crpx_tree_new_from_newick (newick, &t, NULL));
   OK (crpx_tree_set_rooted (t, true));
   size_t n = crpx_tree_node_count (t), k = crpx_substitution_model_states (model), taxa = crpx_tree_leaf_count (t);
   assert (n <= 8 && k <= 4);
@@ -65,7 +66,7 @@ likelihood_case (crpx_reconstruction_workspace *w, const char *newick, const crp
   o.collapse_binary_root = collapse;
   o.retain_partials = false;
   crpx_likelihood_reconstruction *r;
-  OK (crpx_likelihood_reconstruct (t, data, model, &o, w, &r));
+  OK (crpx_likelihood_reconstruct_marginals (t, data, model, &o, w, &r));
   assert (crpx_likelihood_reconstruction_nodes (r) == n && crpx_likelihood_reconstruction_states (r) == k &&
           crpx_likelihood_reconstruction_patterns (r) == 2);
   double kernels[8 * 16];
@@ -79,11 +80,11 @@ likelihood_case (crpx_reconstruction_workspace *w, const char *newick, const crp
     if (node == first) edge = o.root_edge_value;
     else if (node == second) edge = 0;
     else if (exponential) edge = o.mean_branch_length;
-    else OK (crpx_tree_branch_length (t, (crpx_node_id)node, &edge));
-    OK (crpx_substitution_model_transition (model, edge, o.branch_mode, kernels + node * k * k, k * k));
+    else OK (crpx_tree_get_branch_length (t, (crpx_node_id)node, &edge));
+    OK (crpx_substitution_model_compute_transition_matrix (model, edge, o.branch_mode, kernels + node * k * k, k * k));
   }
   long double expected_score = 0;
-  const double *obs = crpx_character_data_pattern_data (data), *pi = crpx_substitution_model_frequencies (model);
+  const double *obs = crpx_character_data_get_tip_likelihoods (data), *pi = crpx_substitution_model_frequencies (model);
   const size_t *weights = crpx_character_data_pattern_weights (data);
   for (size_t p = 0; p < 2; ++p) {
     long double sum = 0, marginal[8 * 4] = {0};
@@ -111,12 +112,12 @@ likelihood_case (crpx_reconstruction_workspace *w, const char *newick, const crp
       assert (close_to (total, 1));
     }
   }
-  assert (close_to (crpx_likelihood_reconstruction_score (r), (double)expected_score));
+  assert (close_to (crpx_likelihood_reconstruction_get_log_likelihood (r), (double)expected_score));
   crpx_likelihood_workspace *score_workspace;
   double score;
   OK (crpx_likelihood_workspace_new (&score_workspace));
   OK (crpx_likelihood_evaluate (t, data, model, &o, score_workspace, &score));
-  assert (close_to (score, crpx_likelihood_reconstruction_score (r)));
+  assert (close_to (score, crpx_likelihood_reconstruction_get_log_likelihood (r)));
   crpx_likelihood_workspace_free (score_workspace);
   crpx_character_data_free (data);
   crpx_tree_free (t);
@@ -136,7 +137,7 @@ parsimony_case (crpx_reconstruction_workspace *w, const char *newick, size_t k, 
                 const double *matrix)
 {
   crpx_tree *t;
-  OK (crpx_tree_from_newick (newick, &t, NULL));
+  OK (crpx_tree_new_from_newick (newick, &t, NULL));
   OK (crpx_tree_set_rooted (t, true));
   size_t n = crpx_tree_node_count (t), taxa = crpx_tree_leaf_count (t), assignment[8];
   assert (n <= 8);
@@ -145,7 +146,7 @@ parsimony_case (crpx_reconstruction_workspace *w, const char *newick, size_t k, 
   OK (crpx_character_data_map_tips (data, t, tips, taxa));
   crpx_parsimony_reconstruction *r;
   OK (crpx_parsimony_reconstruct (t, data, mode, matrix, matrix ? k * k : 0, 0, w, &r));
-  const double *obs = crpx_character_data_pattern_data (data);
+  const double *obs = crpx_character_data_get_tip_likelihoods (data);
   const size_t *weights = crpx_character_data_pattern_weights (data);
   double total = 0;
   for (size_t p = 0; p < 2; ++p) {
@@ -171,7 +172,7 @@ parsimony_case (crpx_reconstruction_workspace *w, const char *newick, size_t k, 
     for (size_t node = 0; node < n; ++node) {
       const unsigned char *actual = crpx_parsimony_reconstruction_optimal_states (r, (crpx_node_id)node, p);
       assert (!memcmp (actual, admissible + node * k, k));
-      assignment[node] = crpx_parsimony_reconstruction_assignment (r, (crpx_node_id)node, p);
+      assignment[node] = crpx_parsimony_reconstruction_get_assigned_state (r, (crpx_node_id)node, p);
       assert (assignment[node] < k && actual[assignment[node]]);
     }
     for (size_t node = 0; node < n; ++node)
@@ -186,36 +187,36 @@ parsimony_case (crpx_reconstruction_workspace *w, const char *newick, size_t k, 
   double explicit_cost[16], score;
   for (size_t a = 0; a < k; ++a)
     for (size_t b = 0; b < k; ++b) explicit_cost[a * k + b] = cost (a, b, mode, matrix, k);
-  OK (crpx_character_analysis_parsimony (t, data, mode == CRPX_PARSIMONY_UNORDERED ? NULL : explicit_cost,
-                                         mode == CRPX_PARSIMONY_UNORDERED ? 0 : k * k, analysis, &score));
+  OK (crpx_character_analysis_score_parsimony (t, data, mode == CRPX_PARSIMONY_UNORDERED ? NULL : explicit_cost,
+                                               mode == CRPX_PARSIMONY_UNORDERED ? 0 : k * k, analysis, &score));
   assert (score == total);
   crpx_character_analysis_free (analysis);
   crpx_character_data_free (data);
   crpx_tree_free (t);
   crpx_reconstruction_workspace_clear (w);
-  assert (crpx_parsimony_reconstruction_assignment (r, 0, 0) < k);
+  assert (crpx_parsimony_reconstruction_get_assigned_state (r, 0, 0) < k);
   crpx_parsimony_reconstruction_free (r);
 }
 static void
 test_errors_and_tiny (crpx_reconstruction_workspace *w)
 {
   crpx_tree *t;
-  OK (crpx_tree_from_newick ("(A:0,B:5e-324);", &t, NULL));
+  OK (crpx_tree_new_from_newick ("(A:0,B:5e-324);", &t, NULL));
   OK (crpx_tree_set_rooted (t, true));
   const char *names[] = {"A", "B"};
   size_t observations[] = {0, 1};
   crpx_character_data *data;
-  OK (crpx_character_data_from_states (names, 2, 1, 2, observations, NULL, false, &data));
+  OK (crpx_character_data_new_from_states (names, 2, 1, 2, observations, NULL, false, &data));
   crpx_substitution_model *m;
-  OK (crpx_substitution_model_poisson (2, &m));
+  OK (crpx_substitution_model_new_poisson (2, &m));
   crpx_likelihood_reconstruction *r;
-  OK (crpx_likelihood_reconstruct (t, data, m, NULL, w, &r));
-  assert (isfinite (crpx_likelihood_reconstruction_score (r)));
+  OK (crpx_likelihood_reconstruct_marginals (t, data, m, NULL, w, &r));
+  assert (isfinite (crpx_likelihood_reconstruction_get_log_likelihood (r)));
   assert (crpx_likelihood_reconstruction_probabilities (r, crpx_tree_root (t), 0)[0] == 1);
   crpx_likelihood_reconstruction_free (r);
   OK (crpx_tree_set_branch_length (t, 2, 0));
   r = (void *)1;
-  assert (crpx_likelihood_reconstruct (t, data, m, NULL, w, &r) == CRPX_ERROR_INVALID_ARGUMENT && !r);
+  assert (crpx_likelihood_reconstruct_marginals (t, data, m, NULL, w, &r) == CRPX_ERROR_INVALID_ARGUMENT && !r);
   crpx_parsimony_reconstruction *pr = (void *)1;
   double bad[] = {0, -1, 1, 0};
   assert (crpx_parsimony_reconstruct (t, data, CRPX_PARSIMONY_CUSTOM, bad, 4, 0, w, &pr) ==
@@ -229,16 +230,16 @@ static void
 test_arbitrary_states (crpx_reconstruction_workspace *w, size_t k)
 {
   crpx_tree *t;
-  OK (crpx_tree_from_newick ("(A:.2,B:.8);", &t, NULL));
+  OK (crpx_tree_new_from_newick ("(A:.2,B:.8);", &t, NULL));
   OK (crpx_tree_set_rooted (t, true));
   const char *names[] = {"A", "B"};
   size_t observations[] = {0, k - 1};
   crpx_character_data *data;
   crpx_substitution_model *model;
-  OK (crpx_character_data_from_states (names, 2, 1, k, observations, NULL, false, &data));
-  OK (crpx_substitution_model_poisson (k, &model));
+  OK (crpx_character_data_new_from_states (names, 2, 1, k, observations, NULL, false, &data));
+  OK (crpx_substitution_model_new_poisson (k, &model));
   crpx_likelihood_reconstruction *r;
-  OK (crpx_likelihood_reconstruct (t, data, model, NULL, w, &r));
+  OK (crpx_likelihood_reconstruct_marginals (t, data, model, NULL, w, &r));
   const double *prob = crpx_likelihood_reconstruction_probabilities (r, crpx_tree_root (t), 0);
   double sum = 0;
   for (size_t s = 0; s < k; ++s) { assert (isfinite (prob[s]) && prob[s] >= 0); sum += prob[s]; }
@@ -261,9 +262,9 @@ main (void)
   OK (crpx_reconstruction_workspace_new (&w));
   crpx_substitution_model *er, *f81, *hky;
   double frequencies[] = {.1, .2, .3, .4};
-  OK (crpx_substitution_model_poisson (3, &er));
-  OK (crpx_substitution_model_f81 (3, frequencies, &f81));
-  OK (crpx_substitution_model_hky (frequencies, 2.7, &hky));
+  OK (crpx_substitution_model_new_poisson (3, &er));
+  OK (crpx_substitution_model_new_f81 (3, frequencies, &f81));
+  OK (crpx_substitution_model_new_hky (frequencies, 2.7, &hky));
   const char *trees[] = {"((A:0,B:.3):.2,C:.7);", "(A:0,B:.3,C:.7);", "((A:.2):.1,B:.8);", "A;"};
   const crpx_substitution_model *models[] = {er, f81, hky};
   for (size_t i = 0; i < 4; ++i)

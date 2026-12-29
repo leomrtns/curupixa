@@ -23,8 +23,9 @@ size_t crpx_tree_space_size (const crpx_tree_space *space);
 bool crpx_tree_space_is_rooted (const crpx_tree_space *space);
 crpx_status crpx_tree_space_set_rooted (crpx_tree_space *space, bool rooted);
 uint64_t crpx_tree_space_total_weight (const crpx_tree_space *space);
+/* Borrow one entry until mutation or destruction. Invalid indices give NULL. */
 const crpx_tree *crpx_tree_space_get (const crpx_tree_space *space, size_t index);
-crpx_status crpx_tree_space_weight (const crpx_tree_space *space, size_t index, uint64_t *weight);
+crpx_status crpx_tree_space_get_entry_weight (const crpx_tree_space *space, size_t index, uint64_t *weight);
 crpx_status crpx_tree_space_add (crpx_tree_space *space, const crpx_tree *tree, uint64_t weight);
 /* Appending a list is transactional: errors preserve the original collection. Empty input/trailing whitespace/comments are allowed; each
    tree requires a semicolon. */
@@ -49,13 +50,22 @@ crpx_status crpx_tree_space_write_file (const crpx_tree_space *space, const char
 /* Merge topologically identical entries, retaining the first tree's labels/lengths and summing weights. Requires unique, matching
    leaf-label sets. Rooted/unrooted comparison uses exact RF distance. Transactional and O(entries^2) RF comparisons; use for modest
    collections, not an index for huge samples. */
-crpx_status crpx_tree_space_compact (crpx_tree_space *space, bool rooted);
+crpx_status crpx_tree_space_merge_identical_topologies (crpx_tree_space *space, bool rooted);
 /* Select original entry indices burnin, burnin+thin, ... before compaction. thin must be positive. Entry weights are retained; selection
    counts entries rather than expanding weighted repetitions. */
-crpx_status crpx_tree_space_select (const crpx_tree_space *space, size_t burnin, size_t thin, crpx_tree_space **result);
+crpx_status crpx_tree_space_select_by_burnin_and_thinning (const crpx_tree_space *space, size_t burnin, size_t thin,
+                                                           crpx_tree_space **result);
 /* Transactionally append independent copies, multiplying integer weights. Self-merge is supported. */
 crpx_status crpx_tree_space_merge (crpx_tree_space *space, const crpx_tree_space *from, uint64_t multiplier);
+/* Weight of this entry divided by total collection weight. Repeated topologies count separately
+   until their entries have been merged. Out-of-range indices leave frequency unchanged. */
+crpx_status crpx_tree_space_get_entry_frequency (const crpx_tree_space *space, size_t index, double *frequency);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
+crpx_status crpx_tree_space_weight (const crpx_tree_space *space, size_t index, uint64_t *weight);
 crpx_status crpx_tree_space_frequency (const crpx_tree_space *space, size_t index, double *frequency);
+crpx_status crpx_tree_space_select (const crpx_tree_space *space, size_t burnin, size_t thin, crpx_tree_space **result);
+crpx_status crpx_tree_space_compact (crpx_tree_space *space, bool rooted);
 
 #ifdef __cplusplus
 }

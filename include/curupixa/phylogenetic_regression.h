@@ -21,14 +21,15 @@ typedef struct {
 /* Default Brownian, lambda=1, no measurement error. OU uses a stationary root: Cij=exp(-alpha*path_distance)/(2alpha), alpha>0. Brownian
    Cij=root-to-MRCA length. lambda in [0,1] scales off-diagonals only. Optional errors add to the diagonal in units relative to the overall
    fitted diffusion variance. Tips are explicitly ordered, distinct leaves; subsets allow omission of missing observations without changing
-   the tree. Errors and lengths must be finite and nonnegative. Reuse the returned factor in crpx_gaussian_regression() across
+   the tree. Errors and lengths must be finite and nonnegative. Reuse the returned factor in crpx_gaussian_regression_fit() across
    markers/responses. OU uses dimensionless alpha-scaled path sums, never subtraction of root heights; large shared ancestral lengths
    therefore do not erase short local paths. Variance and correlation are combined in log space to retain representable extreme covariances.
    OU observed covariance uses the same postorder pair accumulator as tree distances; prediction uses positive observation-to-node walks. OU
    path preparation costs O(nodes*count + count^2) work and O(nodes + count^2) storage before the Gaussian factorisation. */
 void crpx_trait_covariance_options_init (crpx_trait_covariance_options *options);
-crpx_status crpx_phylogenetic_covariance (const crpx_tree *tree, const crpx_node_id *tips, size_t count,
-                                          const crpx_trait_covariance_options *options, crpx_covariance **out);
+/* Release the returned factor with crpx_covariance_free(). */
+crpx_status crpx_phylogenetic_covariance_new (const crpx_tree *tree, const crpx_node_id *tips, size_t count,
+                                              const crpx_trait_covariance_options *options, crpx_covariance **out);
 /* Prepare a phylogenetic random intercept followed by zero or more independent or crossed terms.
    tips[observations] may repeat or omit species. The first scale multiplies the tree process.
    Brownian requires a biological root. Stationary OU also accepts unrooted trees. Finite non-negative
@@ -44,9 +45,17 @@ crpx_status crpx_phylogenetic_mixed_plan_new (const crpx_tree *tree, const crpx_
 
 /* Prepare conditional ancestral moments for every node (including tips) using the same Brownian/OU covariance definition. Call
    crpx_gaussian_predict() with the chosen mean vectors. Brownian root mean is fixed by that vector; this is different from brownian_fit()'s
-   flat-root, fitted-rate reconstruction. Observed error variances affect conditioning, but not the latent target variances. */
+   flat-root, fitted-rate reconstruction. Observed errors affect conditioning. Release the result with crpx_gaussian_prediction_free(). */
+crpx_status crpx_phylogenetic_prediction_new (const crpx_tree *tree, const crpx_node_id *tips, size_t count,
+                                              const crpx_trait_covariance_options *options,
+                                              crpx_gaussian_prediction **out);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
+crpx_status crpx_phylogenetic_covariance (const crpx_tree *tree, const crpx_node_id *tips, size_t count,
+                                          const crpx_trait_covariance_options *options, crpx_covariance **out);
 crpx_status crpx_phylogenetic_prediction (const crpx_tree *tree, const crpx_node_id *tips, size_t count,
                                           const crpx_trait_covariance_options *options, crpx_gaussian_prediction **out);
+
 #ifdef __cplusplus
 }
 #endif

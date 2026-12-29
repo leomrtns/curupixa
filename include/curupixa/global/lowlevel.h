@@ -118,20 +118,15 @@ struct crpx_global_struct {
   struct crpx_runtime_state *runtime_state;
 };
 
-/*! \brief Memory-safe malloc() function, with default error message in case of failure. Variadic args start at cglobal */
-void *crpx_malloc_with_errmsg (const char *c_file, const int c_line, crpx_global_t cglobal, size_t size);
-/*! \brief Memory-safe calloc() function, with default error message in case of failure. Variadic args start at cglobal */
-void *crpx_calloc_with_errmsg (const char *c_file, const int c_line, crpx_global_t cglobal, size_t nmemb, size_t size);
-
-/* ! \brief Memory-safe realloc() function, with default error message in case of failure. Variadic args start at cglobal. In case of error,
-   it does _not_ touch/free *ptr, but returns NULL; thus DO NOT "ptr = realloc (ptr)" but use a pivot/tmp pointer instead */
-void *crpx_realloc_with_errmsg (const char *c_file, const int c_line, crpx_global_t cglobal, void *ptr, size_t size);
-/* ! \brief Memory-safe reallocarray() function, with default error message in case of failure. Variadic args start at cglobal. In case of
-   error, it does _not_ touch/free *ptr, but returns NULL; thus DO NOT ptr = reallocarray (ptr) but use a pivot/tmp instead */
-void *crpx_reallocarray_with_errmsg (const char *c_file, const int c_line, crpx_global_t cglobal, void *ptr,
-                                     size_t nmemb, size_t size);
-/*! \brief Memory-safe free() function, with default error message in case of failure. Variadic args start at cglobal. If cglobal==NULL no message is print */
-void crpx_free_with_errmsg (const char *c_file, const int c_line, crpx_global_t cglobal, void *ptr);
+/* The allocation macros supply file and line. An empty request returns NULL.
+   Reallocating to zero releases the original block. For a nonzero request, failure
+   leaves it intact and reports CRPX_ERROR_ALLOCATION or CRPX_ERROR_OVERFLOW. */
+void *crpx_malloc_with_errmsg (const char *file, int line, crpx_global_t context, size_t size);
+void *crpx_calloc_with_errmsg (const char *file, int line, crpx_global_t context, size_t count, size_t size);
+void *crpx_realloc_with_errmsg (const char *file, int line, crpx_global_t context, void *pointer, size_t size);
+void *crpx_reallocarray_with_errmsg (const char *file, int line, crpx_global_t context, void *pointer,
+                                    size_t count, size_t size);
+void crpx_free_with_errmsg (const char *file, int line, crpx_global_t context, void *pointer);
 
 /*! Retain one ownership reference while holding a live reference. Returns NULL for NULL input or on reference-count overflow
    (CRPX_ERROR_OVERFLOW). Only successful retains require a matching crpx_global_free(). */
@@ -139,6 +134,7 @@ crpx_global_t crpx_global_retain (crpx_global_t original);
 /* Legacy source-compatible assignment helper; prefer explicit crpx_global_retain(). */
 #define crpx_link_add_global_pointer(original, destination) ((destination) = crpx_global_retain (original))
 
+/* Print message as an ANSI-coloured prefix, then format normaltext and the remaining arguments. */
 void crpx_fprintf_colour (FILE *stream, int regular, int colour, const char *message, const char *normaltext, ...);
 
 /* Print to stderr and the optional log file at the context's configured levels. Calls sharing a context are serialised. Independent
@@ -159,7 +155,12 @@ void crpx_logger_diagnostic_callback (void *context, crpx_diagnostic_level level
 /*! Synchronised access to the legacy sticky error flag (0 none, 1 error, 2 fatal). Direct field access requires exclusive ownership. */
 uint8_t crpx_logger_get_error (crpx_global_t context);
 void crpx_logger_clear_error (crpx_global_t context);
-uint8_t crpx_get_logger_level_number (const char *level_string, char *level_stdout);
+/* Parse the first letter without regard to case. NULL and unknown names select ERROR.
+   Supply NULL or at least eight bytes for the canonical name, including its terminator. */
+uint8_t crpx_logger_parse_level (const char *level_string, char *level_output);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
+uint8_t crpx_get_logger_level_number (const char *level_string, char *level_output);
 
 #ifdef __cplusplus
 }

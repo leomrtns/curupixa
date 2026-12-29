@@ -26,8 +26,8 @@ crpx_gene_species_tanglegram_new (const crpx_tree *gene, const crpx_tree *specie
 }
 
 crpx_status
-crpx_gene_species_splitsets (const crpx_tree *gene, const crpx_tree *species, const crpx_node_id *mapping,
-                             crpx_splitset **gene_splits, crpx_splitset **species_splits)
+crpx_gene_species_splitsets_new (const crpx_tree *gene, const crpx_tree *species, const crpx_node_id *mapping,
+                                 crpx_splitset **gene_splits, crpx_splitset **species_splits)
 { /* Expand the supplied copy map into common split coordinates; the distance algorithms are shared. */
   size_t taxa = crpx_tree_leaf_count (gene), count = 0;
   crpx_node_id *gene_tips, *species_tips;
@@ -51,8 +51,8 @@ crpx_gene_species_splitsets (const crpx_tree *gene, const crpx_tree *species, co
       gene_tips[count] = (crpx_node_id)node;
       species_tips[count++] = mapping[node];
     }
-  status = crpx_splitset_from_tree (gene, gene_tips, taxa, &first);
-  if (status == CRPX_OK) status = crpx_splitset_from_tree (species, species_tips, taxa, &second);
+  status = crpx_splitset_new_from_tree (gene, gene_tips, taxa, &first);
+  if (status == CRPX_OK) status = crpx_splitset_new_from_tree (species, species_tips, taxa, &second);
   free (gene_tips);
   free (species_tips);
   if (status != CRPX_OK) {
@@ -72,7 +72,7 @@ crpx_gene_species_split_distances (const crpx_tree *gene, const crpx_tree *speci
   crpx_splitset *first = NULL, *second = NULL;
   crpx_status status;
   if (!rf && !assignment_cost) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  status = crpx_gene_species_splitsets (gene, species, mapping, &first, &second);
+  status = crpx_gene_species_splitsets_new (gene, species, mapping, &first, &second);
   if (status == CRPX_OK) status = crpx_splitset_compare (first, second, rf, assignment_cost);
   crpx_splitset_free (first);
   crpx_splitset_free (second);
@@ -86,7 +86,7 @@ crpx_gene_species_spr_distance (const crpx_tree *gene, const crpx_tree *species,
   crpx_splitset *first = NULL, *second = NULL;
   crpx_status status;
   if (!workspace || !result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  status = crpx_gene_species_splitsets (gene, species, mapping, &first, &second);
+  status = crpx_gene_species_splitsets_new (gene, species, mapping, &first, &second);
   if (status == CRPX_OK) status = crpx_splitset_spr_distance (first, second, workspace, result);
   crpx_splitset_free (first);
   crpx_splitset_free (second);
@@ -156,3 +156,9 @@ done:
   free (second);
   return CRPX_REPORT_STATUS (status);
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_gene_species_splitsets (const crpx_tree *gene, const crpx_tree *species, const crpx_node_id *mapping,
+                             crpx_splitset **gene_splits, crpx_splitset **species_splits)
+{ return crpx_gene_species_splitsets_new (gene, species, mapping, gene_splits, species_splits); }

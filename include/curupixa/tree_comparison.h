@@ -32,16 +32,18 @@ void crpx_tree_comparison_free (crpx_tree_comparison *comparison);
    representations; branch_scale is the square root of the sum of squared lengths in both, for an optional branch-score denominator. No
    default normalisation: rf/(first_splits+second_splits) and weighted_rf/length_scale are available when denominators are positive. Length
    scores are NAN if lengths were not prepared. */
-crpx_status crpx_tree_comparison_distance (const crpx_tree_comparison *first, const crpx_tree_comparison *second,
-                                           crpx_tree_distance_result *result);
+crpx_status crpx_tree_comparison_compute_split_distances (const crpx_tree_comparison *first,
+                                                          const crpx_tree_comparison *second,
+                                                          crpx_tree_distance_result *result);
 /* Compare one reference against trees[count] prepared in the same taxon order and rooting
    convention. Preparations are immutable and may repeat. Each result uses the scalar length policy.
    Write results[count] and optional statuses[count] in input order. Failed items leave their result
    unchanged. See crpx_batch_run() for dispatch, empty batches and error reporting. */
-crpx_status crpx_tree_comparison_distance_batch (const crpx_tree_comparison *reference,
-                                                 const crpx_tree_comparison *const *trees, size_t count,
-                                                 crpx_tree_distance_result *results,
-                                                 const crpx_execution_options *options, crpx_status *statuses);
+crpx_status crpx_tree_comparison_compute_split_distances_batch (const crpx_tree_comparison *reference,
+                                                                const crpx_tree_comparison *const *trees, size_t count,
+                                                                crpx_tree_distance_result *results,
+                                                                const crpx_execution_options *options,
+                                                                crpx_status *statuses);
 /* Cophenetic vectors, topology and length endpoints separately. Rooted comparisons give the Kendall-Colijn endpoints (MRCA depth plus
    terminal coordinates). Unrooted comparisons use the shared path from each possible reference tip k towards i and j, i<j, k distinct. The
    distance is the root mean square over k of the Euclidean vector distances. This Curupixa extension needs at least three selected tips.
@@ -85,12 +87,23 @@ crpx_status crpx_tree_comparison_path_removal_scores (const crpx_tree_comparison
                                                        double *scores, size_t capacity, double *distance);
 /* One-off counterparts using the same complete-label policy as ordinary RF. Use prepared comparisons above for repeated scoring. No tip
    intersection. */
-crpx_status crpx_tree_weighted_distances (const crpx_tree *first, const crpx_tree *second, bool rooted,
-                                          crpx_tree_distance_result *result);
+crpx_status crpx_tree_compute_weighted_split_distances (const crpx_tree *first, const crpx_tree *second, bool rooted,
+                                                        crpx_tree_distance_result *result);
 crpx_status crpx_tree_kendall_colijn_distance (const crpx_tree *first, const crpx_tree *second, double lambda,
                                                double *distance);
 crpx_status crpx_tree_path_difference (const crpx_tree *first, const crpx_tree *second, bool weighted,
                                        double *distance);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
+crpx_status crpx_tree_comparison_distance (const crpx_tree_comparison *first, const crpx_tree_comparison *second,
+                                           crpx_tree_distance_result *result);
+crpx_status crpx_tree_comparison_distance_batch (const crpx_tree_comparison *reference,
+                                                 const crpx_tree_comparison *const *trees, size_t count,
+                                                 crpx_tree_distance_result *results,
+                                                 const crpx_execution_options *options, crpx_status *statuses);
+crpx_status crpx_tree_weighted_distances (const crpx_tree *first, const crpx_tree *second, bool rooted,
+                                          crpx_tree_distance_result *result);
+
 #ifdef __cplusplus
 }
 #endif

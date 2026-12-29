@@ -19,7 +19,7 @@ pd (const crpx_tree *tree, const crpx_node_id *tips, size_t n, unsigned mask)
   for (size_t v = 0; v < crpx_tree_node_count (tree); ++v)
     if (v != crpx_tree_root (tree) && below[v] && (crpx_tree_is_rooted (tree) || below[v] != mask)) {
       double length;
-      OK (crpx_tree_branch_length (tree, v, &length));
+      OK (crpx_tree_get_branch_length (tree, v, &length));
       sum += length;
     }
   return sum;
@@ -29,7 +29,7 @@ static void
 check_diversity (const char *text)
 {
   crpx_tree *tree;
-  OK (crpx_tree_from_newick (text, &tree, NULL));
+  OK (crpx_tree_new_from_newick (text, &tree, NULL));
   crpx_node_id tips[10];
   size_t n = 0;
   for (crpx_node_id i = 0; i < crpx_tree_node_count (tree); ++i)
@@ -102,8 +102,8 @@ static void
 check_rf (const crpx_tree *a, const crpx_tree *b, const crpx_node_id *x, const crpx_node_id *y, size_t n)
 {
   crpx_splitset *left, *right;
-  OK (crpx_splitset_from_tree (a, x, n, &left));
-  OK (crpx_splitset_from_tree (b, y, n, &right));
+  OK (crpx_splitset_new_from_tree (a, x, n, &left));
+  OK (crpx_splitset_new_from_tree (b, y, n, &right));
   double scores[132];
   size_t rf, expected;
   uint64_t cost, value;
@@ -123,8 +123,8 @@ check_rf (const crpx_tree *a, const crpx_tree *b, const crpx_node_id *x, const c
         u[j - (j > i)] = x[j];
         v[j - (j > i)] = y[j];
       }
-    OK (crpx_splitset_from_tree (a, u, n - 1, &left));
-    OK (crpx_splitset_from_tree (b, v, n - 1, &right));
+    OK (crpx_splitset_new_from_tree (a, u, n - 1, &left));
+    OK (crpx_splitset_new_from_tree (b, v, n - 1, &right));
     OK (crpx_splitset_compare (left, right, &expected, NULL));
     assert (scores[i] + expected == rf);
     crpx_splitset_free (left);
@@ -152,7 +152,7 @@ test_pairs (void)
       ids[pick] = 2 * n - k;
     }
     crpx_tree *a;
-    OK (crpx_tree_from_binary_history (n, history, 2 * n - 2, NULL, NULL, &a));
+    OK (crpx_tree_new_from_binary_history (n, history, 2 * n - 2, NULL, NULL, &a));
     size_t t = 0;
     for (crpx_node_id i = 0; i < crpx_tree_node_count (a); ++i)
       if (crpx_tree_first_child (a, i) == CRPX_NODE_NONE) x[t++] = i;
@@ -171,8 +171,8 @@ static void
 test_space (void)
 {
   crpx_tree *a, *b;
-  OK (crpx_tree_from_newick ("[&U]((A:1,B:2):2,(C:3,D:1):4);", &a, NULL));
-  OK (crpx_tree_from_newick ("[&U]((C:1,A:1):1,(D:2,B:3):2);", &b, NULL));
+  OK (crpx_tree_new_from_newick ("[&U]((A:1,B:2):2,(C:3,D:1):4);", &a, NULL));
+  OK (crpx_tree_new_from_newick ("[&U]((C:1,A:1):1,(D:2,B:3):2);", &b, NULL));
   crpx_tree_space *space;
   OK (crpx_tree_space_new (&space));
   OK (crpx_tree_space_add (space, a, 2));
@@ -189,14 +189,14 @@ test_space (void)
     }
   }
   crpx_tree_representatives *result;
-  OK (crpx_tree_space_mast (space, NULL, &result));
+  OK (crpx_tree_space_find_mast (space, NULL, &result));
   bool complete;
   OK (crpx_mast_exclusion_scores (result, scores, 4, &complete));
   assert (complete && result->count == 4);
   for (size_t i = 0; i < 4; ++i) assert (scores[i] == 0.25);
   crpx_tree_representatives_free (result);
   crpx_representative_options opt = {.max_results = 1};
-  OK (crpx_tree_space_mast (space, &opt, &result));
+  OK (crpx_tree_space_find_mast (space, &opt, &result));
   OK (crpx_mast_exclusion_scores (result, scores, 4, &complete));
   assert (!complete);
   crpx_tree_representatives_free (result);
@@ -212,7 +212,7 @@ test_policies (void)
 {
   crpx_tree *tree;
   crpx_tree_diversity *p;
-  OK (crpx_tree_from_newick ("[&U]((A,B),C);", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("[&U]((A,B),C);", &tree, NULL));
   assert (crpx_tree_diversity_new (tree, CRPX_LENGTHS_REQUIRE, &p) == CRPX_ERROR_NOT_FOUND && !p);
   OK (crpx_tree_diversity_new (tree, CRPX_LENGTHS_UNIT_IF_ABSENT, &p));
   crpx_tree_free (tree);
@@ -224,7 +224,7 @@ test_policies (void)
   crpx_diversity_membership flags[5];
   assert (crpx_tree_diversity_membership (p, NULL, 4, 0, flags, 5) == CRPX_ERROR_OUT_OF_RANGE);
   crpx_tree_diversity_free (p);
-  OK (crpx_tree_from_newick ("(A:1,B,C);", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("(A:1,B,C);", &tree, NULL));
   assert (crpx_tree_diversity_new (tree, CRPX_LENGTHS_UNIT_IF_ABSENT, &p) == CRPX_ERROR_NOT_FOUND);
   crpx_tree_space *space;
   OK (crpx_tree_space_new (&space));

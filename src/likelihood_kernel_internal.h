@@ -32,12 +32,17 @@ void crpx_private_likelihood_project_max (const crpx_substitution_model *model, 
 static inline const crpx_substitution_model *
 crpx_branch_model_at (const crpx_branch_models *models, size_t node)
 { return models->by_node && models->by_node[node] ? models->by_node[node] : models->baseline; }
-/* Joint maxima use a dense kernel. Sampling can project from the selected parent alone. */
-crpx_status crpx_private_likelihood_evaluate_joint (const crpx_tree *, const crpx_character_data *,
-                                                    const crpx_branch_models *, const crpx_likelihood_options *,
-                                                    crpx_likelihood_workspace *, bool, double *);
-crpx_status crpx_private_reconstruct_component (const crpx_tree *, const crpx_character_data *,
-                                                const crpx_substitution_model *, const crpx_likelihood_options *,
-                                                crpx_reconstruction_workspace *, crpx_likelihood_reconstruction **,
-                                                double *);
+/* With sample=true, sum over child states and draw them conditional on the chosen
+   parent. Otherwise retain the largest contribution for joint reconstruction. */
+crpx_status crpx_private_likelihood_evaluate_joint (const crpx_tree *tree, const crpx_character_data *data,
+                                                    const crpx_branch_models *models,
+                                                    const crpx_likelihood_options *options,
+                                                    crpx_likelihood_workspace *workspace, bool sample, double *score);
+/* A mixture needs the marginal probabilities and a log likelihood per pattern to
+   weight them. A single model uses the same traversal with component_logs=NULL. */
+crpx_status crpx_private_reconstruct_component (const crpx_tree *tree, const crpx_character_data *data,
+                                                const crpx_substitution_model *model,
+                                                const crpx_likelihood_options *options,
+                                                crpx_reconstruction_workspace *workspace,
+                                                crpx_likelihood_reconstruction **out, double *component_logs);
 #endif

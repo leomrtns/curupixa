@@ -18,8 +18,8 @@ typedef uint64_t (*crpx_tree_random_function) (void *state);
 /* Randomly coalesce pairs of active lineages. Uniform pair choices give unequal probabilities to labelled rooted trees. Leaves receive
    supplied labels or zero-based decimal names. The result is logically rooted; use crpx_tree_unroot() to discard that interpretation.
    Branch lengths remain absent. Construction costs O(leaves). */
-crpx_status crpx_tree_random_binary (size_t leaves, const char *const *labels, crpx_tree_random_function random_word,
-                                     void *state, crpx_tree **result);
+crpx_status crpx_tree_new_random_binary (size_t leaves, const char *const *labels,
+                                         crpx_tree_random_function random_word, void *state, crpx_tree **result);
 /* Storage-local binary NNI exchanges the selected child (0=first, 1=second) with its parent's other child. The selected node and its parent
    must both have exactly two children. This explicit local exchange preserves logical rootedness; default random moves select their kernel
    from that flag. */
@@ -34,12 +34,18 @@ crpx_status crpx_tree_random_nni (crpx_tree *tree, crpx_tree_random_function ran
 crpx_status crpx_tree_random_spr (crpx_tree *tree, double graft_fraction, crpx_tree_random_function random_word,
                                   void *state);
 
-/*! Topology-only Metropolis proposals. These additive interfaces require absent branch lengths (including the root stem); the older random_*
-   interfaces and their rooted sampling laws are unchanged. A kernel whose rootedness differs from the tree flag returns UNSUPPORTED. Rooted
-   NNI first IDs are eligible internal nodes and second IDs are their two children. Rooted SPR uses prune/regraft IDs. Unrooted first/second
-   IDs denote edges by their endpoint farther from anchor; the anchor's neighbour denotes the anchor's pendant edge. A degree-three root may
-   be anywhere; edits orient the result at the anchor's neighbour. An artificial binary root is also supported anywhere; it is suppressed
-   for edge selection and reinserted on the anchor edge after editing. */
+/*! Propose a binary topology for a Metropolis–Hastings step. Both unrooted and rooted proposals
+   require an active edit for application, matching logical rootedness and absent branch lengths,
+   including the root stem. Incompatible rooting or supplied lengths give CRPX_ERROR_UNSUPPORTED.
+
+   For rooted nearest-neighbour interchange (NNI), first identifies an eligible internal node and
+   second one of its children. For rooted subtree pruning and regrafting (SPR), first identifies
+   the pruned node and second the regraft destination. Rooted proposals ignore reference_tip.
+
+   For an unrooted tree, choose any leaf as reference_tip and use it for both directions of a move.
+   Identify each edge by its endpoint farther from that leaf. The leaf's neighbour identifies its
+   own terminal edge. A degree-three storage root moves to the neighbour after editing. A degree-two
+   storage root is suppressed for edge selection and reinserted on the reference tip's edge. */
 typedef enum {
   CRPX_TREE_PROPOSAL_ROOTED_SPR,
   CRPX_TREE_PROPOSAL_ROOTED_NNI,
@@ -56,27 +62,43 @@ crpx_status crpx_tree_proposal_workspace_new (crpx_tree_proposal_workspace **out
 void crpx_tree_proposal_workspace_free (crpx_tree_proposal_workspace *workspace);
 size_t crpx_tree_proposal_workspace_storage_size (const crpx_tree_proposal_workspace *workspace);
 /*! Enumerate eligible first IDs when first=CRPX_NODE_NONE, otherwise its legal second IDs. The borrowed, ascending-ID array lasts until the
-   next workspace call. Rooted proposals ignore anchor; unrooted proposals require a leaf ID. Empty neighbourhoods return OK with count=0.
+   next workspace call. Empty neighbourhoods return OK with count=0.
    O(nodes) retained storage; enumeration is O(nodes), including topology validation. Outputs change only on success. Use one workspace per
    concurrent worker. */
-crpx_status crpx_tree_proposal_candidates (const crpx_tree *tree, crpx_tree_proposal_kind kind, crpx_node_id anchor,
-                                           crpx_node_id first, crpx_tree_proposal_workspace *workspace,
-                                           const crpx_node_id **candidates, size_t *count);
-/*! Apply one eligible representation through an active tree-edit transaction. On failure neither tree nor info changes. The caller commits
-   or rolls back the edit; its record supplies conservative dirty nodes and exact undo. log_forward/log_reverse are log probabilities of the
-   selected auxiliary representation: choose first uniformly, then second uniformly. They are NOT marginal probabilities of the resulting
-   topology, since descriptions can coincide. The reported inverse gives a bijection on unordered node-labelled topologies and their
-   representations. Consequently acceptance proportional to target(new)/target(old)*exp(log_reverse-log_forward) satisfies detailed balance
-   after summing representations, without counting coincident neighbours. Child order is ancillary; an unrooted target must also ignore the
-   stored root position. Root-dependent models should use rooted kernels. Rollback restores the exact root and ordering as well. Labels
-   remain attached to stable node IDs. Internal labels must be reassessed after rearrangement. References: Hastings (1970),
-   doi:10.1093/biomet/57.1.97; Green (1995), doi:10.1093/biomet/82.4.711; Semple and Steel (2003), Phylogenetics. */
-crpx_status crpx_tree_proposal_apply (crpx_tree_edit *edit, crpx_tree_proposal_kind kind, crpx_node_id anchor,
+crpx_status crpx_tree_proposal_list_candidates (const crpx_tree *tree, crpx_tree_proposal_kind kind,
+                                                crpx_node_id reference_tip, crpx_node_id first,
+                                                crpx_tree_proposal_workspace *workspace,
+                                                const crpx_node_id **candidates, size_t *count);
+/*! Apply the pair (first, second) within an active edit. On failure the tree and info stay unchanged.
+   Commit or roll back the edit after evaluating the proposed tree. Rollback restores the exact root and child order.
+   Internal labels stay attached to node IDs and may need reinterpretation after a change of topology.
+
+   Each pair of choices has one inverse pair. log_forward and log_reverse give their log probabilities
+   when choosing first uniformly and then second uniformly among its legal partners. Several pairs can
+   produce the same topology. For this sampling rule, accept with probability
+   min(1, target(new)/target(old) * exp(log_reverse - log_forward)). Pairing each move with its inverse
+   gives detailed balance even after summing over pairs. The target must ignore child order and, for
+   unrooted proposals, storage root position. Supply your own probabilities if you use another selection rule.
+   See Hastings (1970), doi:10.1093/biomet/57.1.97, Green (1995), doi:10.1093/biomet/82.4.711,
+   and Semple and Steel (2003), Phylogenetics. */
+crpx_status crpx_tree_proposal_apply (crpx_tree_edit *edit, crpx_tree_proposal_kind kind, crpx_node_id reference_tip,
                                       crpx_node_id first, crpx_node_id second, crpx_tree_proposal_workspace *workspace,
                                       crpx_tree_proposal_info *info);
-/*! Draw and apply one representation with an explicit uniform-word stream. Uses bounded rejection draws for first and second. An empty
+/*! Draw and apply a pair of IDs using bounded rejection sampling of uniform 64-bit words. An empty
    neighbourhood returns NOT_FOUND before consuming a word or changing the tree. */
-crpx_status crpx_tree_proposal_random (crpx_tree_edit *edit, crpx_tree_proposal_kind kind, crpx_node_id anchor,
+crpx_status crpx_tree_proposal_apply_random (crpx_tree_edit *edit, crpx_tree_proposal_kind kind,
+                                             crpx_node_id reference_tip, crpx_tree_random_function random_word,
+                                             void *state, crpx_tree_proposal_workspace *workspace,
+                                             crpx_tree_proposal_info *info);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
+crpx_status crpx_tree_random_binary (size_t leaves, const char *const *labels, crpx_tree_random_function random_word,
+                                     void *state, crpx_tree **result);
+crpx_status crpx_tree_proposal_candidates (const crpx_tree *tree, crpx_tree_proposal_kind kind,
+                                           crpx_node_id reference_tip, crpx_node_id first,
+                                           crpx_tree_proposal_workspace *workspace, const crpx_node_id **candidates,
+                                           size_t *count);
+crpx_status crpx_tree_proposal_random (crpx_tree_edit *edit, crpx_tree_proposal_kind kind, crpx_node_id reference_tip,
                                        crpx_tree_random_function random_word, void *state,
                                        crpx_tree_proposal_workspace *workspace, crpx_tree_proposal_info *info);
 

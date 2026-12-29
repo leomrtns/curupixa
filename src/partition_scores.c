@@ -172,7 +172,7 @@ crpx_partition_match (const size_t *first, size_t first_k, const size_t *second,
       if (++cost[index] > largest) largest = cost[index];
     }
     for (size_t i = 0; i < rows * cols; ++i) cost[i] = largest - cost[i];
-    status = crpx_assignment_jv (cost, rows, cols, assignment, &total);
+    status = crpx_assignment_solve_jv (cost, rows, cols, assignment, &total);
     if (!status) {
       for (size_t i = 0; i < first_k; ++i) mapping[i] = SIZE_MAX;
       for (size_t i = 0; i < rows; ++i) {

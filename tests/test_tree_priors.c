@@ -16,7 +16,7 @@ static void
 check_age_overflow (void)
 {
   crpx_tree *tree;
-  OK (crpx_tree_from_newick ("((A:1e308,B:1e308):1e308,(C:1e308,D:1e308):1e308);", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("((A:1e308,B:1e308):1e308,(C:1e308,D:1e308):1e308);", &tree, NULL));
   crpx_tree_prior prior = {CRPX_TREE_PRIOR_YULE, 1, 0, 1e308, 1};
   double score = 17;
   assert (crpx_tree_prior_log_density (&prior, tree, &score) == CRPX_ERROR_OVERFLOW && score == 17);
@@ -42,7 +42,7 @@ main (void)
       crpx_tree_free (tree);
     }
   crpx_tree *star, *resolved;
-  OK (crpx_tree_from_newick ("(A:1,B:1,C:1,D:1,E:1);", &star, NULL));
+  OK (crpx_tree_new_from_newick ("(A:1,B:1,C:1,D:1,E:1);", &star, NULL));
   for (size_t i = 0; i < 100; i++) {
     OK (crpx_tree_resolve_random (star, uniform, &stream, &resolved));
     OK (crpx_tree_validate_policy (resolved, CRPX_TREE_REQUIRE_BINARY));
@@ -52,7 +52,7 @@ main (void)
   crpx_tree_free (star);
   /* n=2: coalescent density is Exp(1/scale), including its sole labelled history. */
   crpx_tree *tree;
-  OK (crpx_tree_from_newick ("[&U] (A:2,B:2);", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("[&U] (A:2,B:2);", &tree, NULL));
   crpx_tree_prior prior = {CRPX_TREE_PRIOR_COALESCENT, 1, 0, 5, 10};
   double value = 123;
   assert (crpx_tree_prior_log_density (&prior, tree, &value) == CRPX_ERROR_UNSUPPORTED && value == 123);
@@ -99,26 +99,26 @@ main (void)
     }
     assert (fabs (integral - 1) < 1e-5);
   }
-  OK (crpx_tree_from_newick ("[&U] (A,B,C,D);", &star, NULL));
+  OK (crpx_tree_new_from_newick ("[&U] (A,B,C,D);", &star, NULL));
   crpx_node_id constraint_tips[] = {1, 2, 3, 4};
   OK (crpx_tree_resolution_sample (star, uniform, &stream, &resolved));
   crpx_node_id candidate_tips[4];
   for (size_t node = 0; node < crpx_tree_node_count (resolved); node++) {
-    const char *label = crpx_tree_label (resolved, (crpx_node_id)node);
+    const char *label = crpx_tree_get_label (resolved, (crpx_node_id)node);
     if (label && label[0] >= 'A' && label[0] <= 'D') candidate_tips[label[0] - 'A'] = (crpx_node_id)node;
   }
-  OK (crpx_tree_resolution_log_density (star, constraint_tips, resolved, candidate_tips, 4, &value));
+  OK (crpx_tree_resolution_log_probability (star, constraint_tips, resolved, candidate_tips, 4, &value));
   assert (!crpx_tree_is_rooted (resolved) && fabs (value + log (3)) < 1e-12);
   /* Equivalent unrooted candidates may be stored at a degree-three vertex. */
   crpx_tree *three_way;
-  OK (crpx_tree_from_newick ("[&U] (A,B,(C,D));", &three_way, NULL));
+  OK (crpx_tree_new_from_newick ("[&U] (A,B,(C,D));", &three_way, NULL));
   crpx_node_id three_tips[] = {1, 2, 4, 5};
-  OK (crpx_tree_resolution_log_density (star, constraint_tips, three_way, three_tips, 4, &value));
+  OK (crpx_tree_resolution_log_probability (star, constraint_tips, three_way, three_tips, 4, &value));
   assert (fabs (value + log (3)) < 1e-12);
   crpx_tree_free (three_way);
   OK (crpx_tree_set_rooted (star, true));
   OK (crpx_tree_set_rooted (resolved, true));
-  OK (crpx_tree_resolution_log_density (star, constraint_tips, resolved, candidate_tips, 4, &value));
+  OK (crpx_tree_resolution_log_probability (star, constraint_tips, resolved, candidate_tips, 4, &value));
   assert (fabs (value + log (15)) < 1e-12);
   crpx_tree_free (star);
   crpx_tree_free (resolved);
@@ -126,24 +126,24 @@ main (void)
   crpx_node_id parents[] = {2, 2, CRPX_NODE_NONE, 0};
   const char *labels[] = {"internal", "B", "root", "A"};
   double lengths[] = {2, 3, .5, 1};
-  OK (crpx_tree_from_parents (parents, 4, labels, lengths, &tree));
+  OK (crpx_tree_new_from_parents (parents, 4, labels, lengths, &tree));
   assert (crpx_tree_is_rooted (tree));
   OK (crpx_tree_validate (tree));
   assert (crpx_tree_leaf_count (tree) == 2);
   assert (crpx_tree_node_count (tree) == 4);
   double stem;
-  OK (crpx_tree_branch_length (tree, crpx_tree_root (tree), &stem));
+  OK (crpx_tree_get_branch_length (tree, crpx_tree_root (tree), &stem));
   assert (stem == .5);
   crpx_tree_free (tree);
   crpx_node_id cyclic[] = {CRPX_NODE_NONE, 2, 1};
-  assert (crpx_tree_from_parents (cyclic, 3, NULL, NULL, &tree) == CRPX_ERROR_TOPOLOGY);
+  assert (crpx_tree_new_from_parents (cyclic, 3, NULL, NULL, &tree) == CRPX_ERROR_TOPOLOGY);
   assert (!tree);
   /* Wide constraints exercise linear construction and preserve their tip count. */
   size_t wide = 4001;
   crpx_node_id *wide_parents = calloc (wide, sizeof (*wide_parents));
   assert (wide_parents);
   wide_parents[0] = CRPX_NODE_NONE;
-  OK (crpx_tree_from_parents (wide_parents, wide, NULL, NULL, &tree));
+  OK (crpx_tree_new_from_parents (wide_parents, wide, NULL, NULL, &tree));
   OK (crpx_tree_resolution_sample (tree, uniform, &stream, &resolved));
   assert (crpx_tree_leaf_count (resolved) == wide - 1);
   OK (crpx_tree_validate_policy (resolved, CRPX_TREE_REQUIRE_BINARY));
@@ -160,7 +160,7 @@ main (void)
     OK (crpx_tree_prior_split_log_probability (&prior, 4, 2, &balanced));
     assert (fabs (4 * exp (singleton) + 3 * exp (balanced) - 1) < 1e-12);
     for (size_t rep = 0; rep < 1000; rep++) {
-      OK (crpx_tree_prior_sample_split (&prior, 4, split_names, split_side, uniform, &stream, &tree));
+      OK (crpx_tree_prior_sample_given_root_split (&prior, 4, split_names, split_side, uniform, &stream, &tree));
       crpx_node_id r = crpx_tree_root (tree), first = crpx_tree_first_child (tree, r);
       size_t left = 0, left_a = 0;
       for (crpx_node_id v = 0; v < crpx_tree_node_count (tree); v++)
@@ -169,7 +169,7 @@ main (void)
           while (crpx_tree_parent (tree, top) != r) top = crpx_tree_parent (tree, top);
           if (top == first) {
             left++;
-            left_a += !strcmp (crpx_tree_label (tree, v), "A") || !strcmp (crpx_tree_label (tree, v), "B");
+            left_a += !strcmp (crpx_tree_get_label (tree, v), "A") || !strcmp (crpx_tree_get_label (tree, v), "B");
           }
         }
       assert (left == 2 && (left_a == 0 || left_a == 2));
@@ -179,7 +179,7 @@ main (void)
         crpx_tree_workspace *work;
         double ages[7];
         OK (crpx_tree_workspace_new (CRPX_TREE_WORKSPACE_TRAVERSAL, &work));
-        OK (crpx_tree_ages (tree, NULL, 1e-9, work, ages, 7));
+        OK (crpx_clock_compute_ages_from_lengths (tree, NULL, 1e-9, work, ages, 7));
         root_mean += ages[r] / 1000;
         crpx_tree_workspace_free (work);
       }

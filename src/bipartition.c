@@ -135,7 +135,7 @@ crpx_bipartition_clear (crpx_bipartition_t bits)
 }
 
 crpx_status
-crpx_bipartition_singleton (crpx_bipartition_t bits, size_t position)
+crpx_bipartition_set_singleton (crpx_bipartition_t bits, size_t position)
 {
   if (!bits) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (position >= bits->size) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
@@ -271,8 +271,8 @@ crpx_bipartition_canonicalise (crpx_bipartition_t bits)
 }
 
 crpx_status
-crpx_bipartition_indices (const struct crpx_bipartition_struct *bits, size_t *indices, size_t capacity,
-                          size_t *required)
+crpx_bipartition_get_set_indices (const struct crpx_bipartition_struct *bits, size_t *indices, size_t capacity,
+                                  size_t *required)
 {
   size_t count;
   if (!bits || !required || (!indices && capacity)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
@@ -288,3 +288,13 @@ crpx_bipartition_words (const struct crpx_bipartition_struct *bits, size_t *coun
   if (count) *count = bits ? bits->nwords : 0;
   return bits ? bits->words : NULL;
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_bipartition_singleton (crpx_bipartition_t bits, size_t position)
+{ return crpx_bipartition_set_singleton (bits, position); }
+
+crpx_status
+crpx_bipartition_indices (const struct crpx_bipartition_struct *bits, size_t *indices, size_t capacity,
+                          size_t *required)
+{ return crpx_bipartition_get_set_indices (bits, indices, capacity, required); }

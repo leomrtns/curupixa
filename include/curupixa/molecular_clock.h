@@ -21,25 +21,34 @@ typedef struct {
   crpx_clock_kind kind;
   double mean_rate, dispersion;
 } crpx_clock_model;
-/* mean_rate is the arithmetic mean, not mean log rate. For LOGNORMAL dispersion
-   is log standard deviation >0. EXPONENTIAL uses mean_rate, ignoring dispersion.
-   AUTOCORRELATED: log(r_child)|r_parent ~ N(log(r_parent)-v/2,v), where
-   v=dispersion^2*(duration_child+duration_parent)/2. For root children the
-   ancestral rate is fixed at mean_rate at the root, and v=dispersion^2*duration_child/2.
-   This is a branch-midpoint conditional-rate model; branch lengths use constant
-   branch rates, not an integrated geometric Brownian rate trajectory.
-   STRICT needs no random callback and fills every rate with mean_rate; its density is a point mass, 0 or -INF.
-   Root rate entry always equals mean_rate and has no density factor.
-   Zero-time autocorrelated transitions are point masses at the parent rate.
-   Ages may include dated tips. Supply a traversal workspace per concurrent call.
-   Sampling may partly write rates and consume draws on failure. */
+/* Use positive mean_rate in substitutions per site per unit time. It is an arithmetic mean.
+   LOGNORMAL uses dispersion > 0 as the standard deviation of log rate. EXPONENTIAL
+   uses only mean_rate. For AUTOCORRELATED the log child rate has a normal distribution
+   with mean log(parent_rate)-v/2 and variance v=dispersion^2 times the time between
+   the two branch midpoints. For a root child use half its duration and mean_rate
+   as the parent rate. A zero interval copies the parent rate. Each branch has a
+   constant rate over its duration. STRICT sets every rate to mean_rate without a draw.
+   Supply separate ages and rates arrays indexed by node ID, count equal to the node
+   count and a traversal workspace per worker. Ages may include dated tips. The root
+   rate equals mean_rate. Failure may leave partial output and consume draws. */
+crpx_status crpx_clock_sample_rates (const crpx_clock_model *model, const crpx_tree *tree, const double *ages,
+                                     crpx_uniform_function uniform, void *state, crpx_tree_workspace *workspace,
+                                     double *rates, size_t count);
+/* Natural log density of non-root rates conditional on ages and model parameters.
+   Rates must be finite and strictly positive. Values outside a point mass, including
+   a root entry different from mean_rate, give -INFINITY. Failure preserves *value.
+   Add priors, calibrations and any change-of-variable Jacobian separately. */
+crpx_status crpx_clock_evaluate_rate_log_density (const crpx_clock_model *model, const crpx_tree *tree,
+                                                  const double *ages, const double *rates,
+                                                  crpx_tree_workspace *workspace, size_t count, double *value);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
 crpx_status crpx_clock_sample (const crpx_clock_model *model, const crpx_tree *tree, const double *ages,
                                crpx_uniform_function uniform, void *state, crpx_tree_workspace *workspace,
                                double *rates, size_t count);
-/* Density with respect to non-root branch rates, conditional on ages and model parameters. No age prior, calibration density or rate/time
-   Jacobian is included. Negative/nonfinite rates are invalid; rates outside a point mass give -INF. Scalar output stays unchanged on error. */
 crpx_status crpx_clock_log_density (const crpx_clock_model *model, const crpx_tree *tree, const double *ages,
                                     const double *rates, crpx_tree_workspace *workspace, size_t count, double *value);
+
 #ifdef __cplusplus
 }
 #endif

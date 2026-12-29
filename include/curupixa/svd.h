@@ -23,7 +23,7 @@ typedef struct crpx_svd_struct *crpx_svd_t;
 /* Allocate positive rows*columns zero-filled doubles. */
 crpx_status crpx_matrix_new (size_t rows, size_t columns, crpx_matrix_t *out);
 /* Copy rows*columns doubles; non-finite values are stored, not rejected here. */
-crpx_status crpx_matrix_from_array (const double *values, size_t rows, size_t columns, crpx_matrix_t *out);
+crpx_status crpx_matrix_new_from_array (const double *values, size_t rows, size_t columns, crpx_matrix_t *out);
 /* Free matrix and values; NULL is accepted. */
 void crpx_matrix_free (crpx_matrix_t matrix);
 /* Dimension queries return zero for NULL. */
@@ -66,11 +66,11 @@ const size_t *crpx_sparse_matrix_row_indices (const struct crpx_sparse_matrix_st
 /* Borrow nonzero values; empty storage or NULL owner can return NULL. */
 const double *crpx_sparse_matrix_values (const struct crpx_sparse_matrix_struct *matrix);
 /* Allocate dense rows*columns storage, filling unstored cells with zero. */
-crpx_status crpx_sparse_matrix_to_dense (const struct crpx_sparse_matrix_struct *matrix, crpx_matrix_t *out);
+crpx_status crpx_matrix_new_from_sparse (const struct crpx_sparse_matrix_struct *matrix, crpx_matrix_t *out);
 /* Retain finite dense entries whose absolute value exceeds finite zero_tolerance>=0. Non-finite source values or tolerance return
    INVALID_ARGUMENT. */
-crpx_status crpx_sparse_matrix_from_dense (const struct crpx_matrix_struct *matrix, double zero_tolerance,
-                                           crpx_sparse_matrix_t *out);
+crpx_status crpx_sparse_matrix_new_from_dense (const struct crpx_matrix_struct *matrix, double zero_tolerance,
+                                               crpx_sparse_matrix_t *out);
 /* Allocate independent CSC transpose with canonical sorted row indices. */
 crpx_status crpx_sparse_matrix_transpose (const struct crpx_sparse_matrix_struct *matrix, crpx_sparse_matrix_t *out);
 /* Same dimensions, non-overlap and arithmetic propagation rules as dense multiply. */
@@ -81,7 +81,7 @@ crpx_status crpx_sparse_matrix_multiply_vector (const struct crpx_sparse_matrix_
    min(rows,columns). tolerance=0 uses 8*DBL_EPSILON; sweeps=0 uses 100. All workspaces are local and failures leave *out=NULL.
    CRPX_ERROR_CONVERGENCE reports an exhausted sweep limit. This dependency-free dense Jacobi backend targets small/moderate matrices;
    sparse input is explicitly materialised, so storage is O(rows*columns). Columns for numerically zero singular values may be zero vectors.
-   Input values must be finite, 0<=tolerance<1 and rank<=min(rows,columns); excessive rank returns OUT_OF_RANGE. This calls crpx_svd_array,
+   Input values must be finite, 0<=tolerance<1 and rank<=min(rows,columns); excessive rank returns OUT_OF_RANGE. This calls crpx_svd_decompose_array,
    including its relative null-column deflation; rank is the retained count, not a numerical rank estimate. */
 crpx_status crpx_svd_decompose (const struct crpx_matrix_struct *matrix, size_t rank, double tolerance, size_t sweeps,
                                 crpx_svd_t *out);
@@ -105,6 +105,12 @@ const double *crpx_svd_right_vectors_transposed (const struct crpx_svd_struct *d
 /* Allocate U*diag(s)*Vt[rows*columns]. Truncation is an algebraic approximation, not evidence that omitted directions are physical
    background. Arithmetic overflow is not separately diagnosed by this matrix multiplication. */
 crpx_status crpx_svd_reconstruct (const struct crpx_svd_struct *decomposition, crpx_matrix_t *out);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
+crpx_status crpx_matrix_from_array (const double *values, size_t rows, size_t columns, crpx_matrix_t *out);
+crpx_status crpx_sparse_matrix_to_dense (const struct crpx_sparse_matrix_struct *matrix, crpx_matrix_t *out);
+crpx_status crpx_sparse_matrix_from_dense (const struct crpx_matrix_struct *matrix, double zero_tolerance,
+                                           crpx_sparse_matrix_t *out);
 
 #ifdef __cplusplus
 }

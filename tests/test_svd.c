@@ -44,9 +44,9 @@ main (void)
       crpx_svd_free (decomposition);
       crpx_matrix_free (reconstructed);
       crpx_sparse_matrix_t sparse, sparse_transpose;
-      CHECK (crpx_sparse_matrix_from_dense (matrix, 0, &sparse) == CRPX_OK);
+      CHECK (crpx_sparse_matrix_new_from_dense (matrix, 0, &sparse) == CRPX_OK);
       CHECK (crpx_sparse_matrix_transpose (sparse, &sparse_transpose) == CRPX_OK);
-      CHECK (crpx_sparse_matrix_to_dense (sparse_transpose, &transposed) == CRPX_OK);
+      CHECK (crpx_matrix_new_from_sparse (sparse_transpose, &transposed) == CRPX_OK);
       CHECK (crpx_matrix_transpose (transposed, &roundtrip) == CRPX_OK);
       for (size_t i = 0; i < rows * columns; ++i) CHECK (crpx_matrix_const_data (roundtrip)[i] == data[i]);
       double input[12], dense_output[12], sparse_output[12];
@@ -63,7 +63,7 @@ main (void)
   double diagonal[] = {4, 0, 0, 0, 3, 0};
   crpx_matrix_t matrix, reconstructed;
   crpx_svd_t decomposition;
-  CHECK (crpx_matrix_from_array (diagonal, 2, 3, &matrix) == CRPX_OK);
+  CHECK (crpx_matrix_new_from_array (diagonal, 2, 3, &matrix) == CRPX_OK);
   CHECK (crpx_svd_decompose (matrix, 1, 0, 0, &decomposition) == CRPX_OK);
   CHECK (fabs (crpx_svd_singular_values (decomposition)[0] - 4) < 1e-15);
   CHECK (crpx_svd_reconstruct (decomposition, &reconstructed) == CRPX_OK);

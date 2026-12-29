@@ -105,38 +105,41 @@ allocate_table (const crpx_substitution_model *base, size_t count, crpx_substitu
 }
 
 /* The equal-input generator has just one nonzero decay rate. Average
-   its scalar exponential directly and preserve changes on short edges. */
+   its scalar exponential directly and preserve changes on short edges.
+   Retain the initial state with probability E[exp(-decay*T)], otherwise
+   draw from pi. A redraw can return to the initial state. */
 static crpx_status
-gamma_matrix (const crpx_substitution_model *m, double mean, double shape, double *out)
+average_gamma_transition (const crpx_substitution_model *m, double mean, double shape, double *out)
 {
   size_t n = m->states;
   if (!m->process && !m->rates && !m->hky) {
-    long double x = (long double)m->base_decay * mean;
-    long double a = x / shape;
-    long double exponent =
-        isfinite (a) ? -shape * log1pl (a) : -shape * (logl (m->base_decay) + logl (mean) - logl (shape));
-    if (!a) exponent = -x;
-    double loss = (double)-expm1l (exponent), stay = (double)expl (exponent);
+    long double mean_decay = (long double)m->base_decay * mean;
+    long double scaled_decay = mean_decay / shape;
+    long double log_retention = isfinite (scaled_decay) ? -shape * log1pl (scaled_decay)
+                                                        : -shape * (logl (m->base_decay) + logl (mean) - logl (shape));
+    if (!scaled_decay) log_retention = -mean_decay;
+    double redraw = (double)-expm1l (log_retention), retention = (double)expl (log_retention);
     for (size_t i = 0; i < n; ++i)
-      for (size_t j = 0; j < n; ++j) out[i * n + j] = m->pi[j] * loss + (i == j ? stay : 0);
+      for (size_t j = 0; j < n; ++j) out[i * n + j] = m->pi[j] * redraw + (i == j ? retention : 0);
     return CRPX_OK;
   }
   /* The specialised four-state models store their parameters separately. */
-  crpx_ctmc *chain = NULL;
+  crpx_markov *chain = NULL;
   crpx_status status = CRPX_OK;
   if (!m->process) {
     double q[16];
-    status = crpx_substitution_model_generator (m, q, 16);
-    if (!status) status = crpx_ctmc_new (4, q, &chain);
+    status = crpx_substitution_model_copy_rate_matrix (m, q, 16);
+    if (!status) status = crpx_markov_new (4, q, &chain);
   }
-  if (!status) status = crpx_ctmc_transition_gamma (m->process ? m->process : chain, mean, shape, out, n * n);
-  crpx_ctmc_free (chain);
+  if (!status)
+    status = crpx_markov_compute_transition_matrix_gamma (m->process ? m->process : chain, mean, shape, out, n * n);
+  crpx_markov_free (chain);
   return status;
 }
 
 crpx_status
-crpx_substitution_model_transition_gamma (const crpx_substitution_model *m, double mean, double shape, double *matrix,
-                                          size_t capacity)
+crpx_substitution_model_compute_transition_matrix_gamma (const crpx_substitution_model *m, double mean, double shape,
+                                                         double *matrix, size_t capacity)
 {
   if (!m || !matrix || !isfinite (mean) || mean < 0 || !isfinite (shape) || shape <= 0)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
@@ -145,15 +148,15 @@ crpx_substitution_model_transition_gamma (const crpx_substitution_model *m, doub
   if (n > SIZE_MAX / n / sizeof (double) || capacity < n * n) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   double *tmp = malloc (n * n * sizeof (*tmp));
   if (!tmp) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
-  crpx_status status = gamma_matrix (m, mean, shape, tmp);
+  crpx_status status = average_gamma_transition (m, mean, shape, tmp);
   if (!status) memcpy (matrix, tmp, n * n * sizeof (*matrix));
   free (tmp);
   return CRPX_REPORT_STATUS (status);
 }
 
 static crpx_status
-prepare_table (const crpx_substitution_model *base, const double *points, size_t count, double shape,
-               crpx_length_lookup lookup, double zero, bool common, crpx_substitution_model **out)
+prepare_transition_table (const crpx_substitution_model *base, const double *points, size_t count, double shape,
+                          crpx_length_lookup lookup, double zero, bool common, crpx_substitution_model **out)
 {
   if (!out) return CRPX_ERROR_INVALID_ARGUMENT;
   *out = NULL;
@@ -176,9 +179,9 @@ prepare_table (const crpx_substitution_model *base, const double *points, size_t
     }
     g->data[i] = t;
     double *matrix = g->data + count + i * g->width;
-    if (shape) status = gamma_matrix (base, t, shape, matrix);
-    else if (base->process) status = crpx_ctmc_transition (base->process, t, false, matrix, g->width);
-    else status = crpx_substitution_model_transition (base, t, CRPX_BRANCH_FIXED, matrix, g->width);
+    if (shape) status = average_gamma_transition (base, t, shape, matrix);
+    else if (base->process) status = crpx_markov_compute_transition_matrix (base->process, t, false, matrix, g->width);
+    else status = crpx_substitution_model_compute_transition_matrix (base, t, CRPX_BRANCH_FIXED, matrix, g->width);
     if (status) break;
   }
   if (status) crpx_substitution_model_free (m);
@@ -187,35 +190,37 @@ prepare_table (const crpx_substitution_model *base, const double *points, size_t
 }
 
 crpx_status
-crpx_substitution_model_grid (const crpx_substitution_model *base, const double *points, size_t count,
-                              crpx_length_lookup lookup, double zero, crpx_substitution_model **out)
-{ return CRPX_REPORT_STATUS (prepare_table (base, points, count, 0, lookup, zero, false, out)); }
+crpx_substitution_model_new_length_grid (const crpx_substitution_model *base, const double *points, size_t count,
+                                         crpx_length_lookup lookup, double zero, crpx_substitution_model **out)
+{ return CRPX_REPORT_STATUS (prepare_transition_table (base, points, count, 0, lookup, zero, false, out)); }
 
 crpx_status
-crpx_substitution_model_gamma_grid (const crpx_substitution_model *base, const double *means, size_t count,
-                                    double shape, crpx_length_lookup lookup, double zero, crpx_substitution_model **out)
-{
-  if (!(shape > 0) || !isfinite (shape)) {
-    if (out) *out = NULL;
-    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  }
-  return CRPX_REPORT_STATUS (prepare_table (base, means, count, shape, lookup, zero, false, out));
-}
-
-crpx_status
-crpx_substitution_model_gamma (const crpx_substitution_model *base, double mean, double shape,
-                               crpx_substitution_model **out)
-{
-  if (!(shape > 0) || !isfinite (shape)) {
-    if (out) *out = NULL;
-    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  }
-  return CRPX_REPORT_STATUS (prepare_table (base, &mean, 1, shape, CRPX_LENGTH_EXACT, CRPX_LENGTH_FLOOR, true, out));
-}
-
-crpx_status
-crpx_substitution_model_length_mixture (const crpx_substitution_model *grid, const double *weights, size_t count,
+crpx_substitution_model_new_gamma_grid (const crpx_substitution_model *base, const double *means, size_t count,
+                                        double shape, crpx_length_lookup lookup, double zero,
                                         crpx_substitution_model **out)
+{
+  if (!(shape > 0) || !isfinite (shape)) {
+    if (out) *out = NULL;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  }
+  return CRPX_REPORT_STATUS (prepare_transition_table (base, means, count, shape, lookup, zero, false, out));
+}
+
+crpx_status
+crpx_substitution_model_new_gamma_lengths (const crpx_substitution_model *base, double mean, double shape,
+                                           crpx_substitution_model **out)
+{
+  if (!(shape > 0) || !isfinite (shape)) {
+    if (out) *out = NULL;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  }
+  return CRPX_REPORT_STATUS (
+      prepare_transition_table (base, &mean, 1, shape, CRPX_LENGTH_EXACT, CRPX_LENGTH_FLOOR, true, out));
+}
+
+crpx_status
+crpx_substitution_model_new_length_mixture (const crpx_substitution_model *grid, const double *weights, size_t count,
+                                            crpx_substitution_model **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
@@ -280,28 +285,59 @@ crpx_private_grid_lookup (const crpx_transition_grid *g, double length, const do
 crpx_status
 crpx_private_grid_transition (const crpx_substitution_model *m, double length, const double *input, double *out)
 {
-  double f;
-  const double *p;
-  crpx_status status = crpx_private_grid_lookup (m->grid, length, &p, &f);
+  double upper_weight;
+  const double *matrix;
+  crpx_status status = crpx_private_grid_lookup (m->grid, length, &matrix, &upper_weight);
   if (status) return status;
-  size_t n = m->states;
+  size_t states = m->states;
+  /* A NULL input requests the matrix. Otherwise apply the same interpolation
+     during the matrix-vector product, allowing input and out to coincide. */
   if (!input) {
-    if (!f) memcpy (out, p, n * n * sizeof (*out));
+    if (!upper_weight) memcpy (out, matrix, states * states * sizeof (*out));
     else
-      for (size_t i = 0; i < n * n; ++i) out[i] = (1 - f) * p[i] + f * p[n * n + i];
+      for (size_t i = 0; i < states * states; ++i)
+        out[i] = (1 - upper_weight) * matrix[i] + upper_weight * matrix[states * states + i];
   } else {
     double result[CRPX_CTMC_MAX_STATES];
-    for (size_t i = 0; i < n; ++i) {
+    for (size_t i = 0; i < states; ++i) {
       long double sum = 0;
-      for (size_t j = 0; j < n; ++j) {
-        size_t index = i * n + j;
-        double value = f ? (1 - f) * p[index] + f * p[n * n + index] : p[index];
+      for (size_t j = 0; j < states; ++j) {
+        size_t index = i * states + j;
+        double value = upper_weight
+                           ? (1 - upper_weight) * matrix[index] + upper_weight * matrix[states * states + index]
+                           : matrix[index];
         sum += (long double)value * input[j];
       }
       if (sum > DBL_MAX) return CRPX_ERROR_OVERFLOW;
       result[i] = (double)sum;
     }
-    memcpy (out, result, n * sizeof (*out));
+    memcpy (out, result, states * sizeof (*out));
   }
   return CRPX_OK;
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_substitution_model_transition_gamma (const crpx_substitution_model *model, double mean, double shape,
+                                          double *matrix, size_t capacity)
+{ return crpx_substitution_model_compute_transition_matrix_gamma (model, mean, shape, matrix, capacity); }
+
+crpx_status
+crpx_substitution_model_grid (const crpx_substitution_model *base, const double *points, size_t count,
+                              crpx_length_lookup lookup, double zero, crpx_substitution_model **out)
+{ return crpx_substitution_model_new_length_grid (base, points, count, lookup, zero, out); }
+
+crpx_status
+crpx_substitution_model_gamma_grid (const crpx_substitution_model *base, const double *means, size_t count,
+                                    double shape, crpx_length_lookup lookup, double zero, crpx_substitution_model **out)
+{ return crpx_substitution_model_new_gamma_grid (base, means, count, shape, lookup, zero, out); }
+
+crpx_status
+crpx_substitution_model_gamma (const crpx_substitution_model *base, double mean, double shape,
+                               crpx_substitution_model **out)
+{ return crpx_substitution_model_new_gamma_lengths (base, mean, shape, out); }
+
+crpx_status
+crpx_substitution_model_length_mixture (const crpx_substitution_model *grid, const double *weights, size_t count,
+                                        crpx_substitution_model **out)
+{ return crpx_substitution_model_new_length_mixture (grid, weights, count, out); }

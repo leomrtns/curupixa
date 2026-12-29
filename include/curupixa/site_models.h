@@ -19,8 +19,8 @@ typedef struct {
 
 /*! Equal-weight, mean-one discrete gamma categories (Yang 1994). Allocate count entries.
    The output is unchanged on failure. A quantile bin rounded to rate zero gives OUT_OF_RANGE. */
-crpx_status crpx_site_categories_gamma (const crpx_substitution_model *model, double shape, size_t count,
-                                        crpx_site_category *categories);
+crpx_status crpx_site_categories_init_gamma (const crpx_substitution_model *model, double shape, size_t count,
+                                             crpx_site_category *categories);
 
 typedef struct crpx_site_likelihood_workspace crpx_site_likelihood_workspace;
 /*! Allocate once per worker. Views expire on the next evaluation, reconstruction or free.
@@ -44,11 +44,12 @@ crpx_status crpx_site_likelihood_evaluate (const crpx_tree *tree, const crpx_cha
                                            crpx_site_likelihood_workspace *workspace, double *log_likelihood);
 /*! Same score, plus marginal node probabilities conditional on the retained data.
    An impossible pattern (even with zero weight) gives INVALID_ARGUMENT. */
-crpx_status crpx_site_likelihood_reconstruct (const crpx_tree *tree, const crpx_character_data *data,
-                                              const crpx_site_category *categories, size_t count,
-                                              const unsigned char *exclude_constant,
-                                              const crpx_likelihood_options *options,
-                                              crpx_site_likelihood_workspace *workspace, double *log_likelihood);
+crpx_status crpx_site_likelihood_reconstruct_marginals (const crpx_tree *tree, const crpx_character_data *data,
+                                                        const crpx_site_category *categories, size_t count,
+                                                        const unsigned char *exclude_constant,
+                                                        const crpx_likelihood_options *options,
+                                                        crpx_site_likelihood_workspace *workspace,
+                                                        double *log_likelihood);
 
 /*! Natural logarithm of the probability of retaining a site, zero without filtering.
    Returns NaN without a successful calculation. */
@@ -59,10 +60,12 @@ double crpx_site_likelihood_log_retention (const crpx_site_likelihood_workspace 
    O(1) work. Omits any parameter-independent factor for unknown site positions.
    A positive count requires an active exclusion filter. An impossible count gives
    -INFINITY. On error the output is unchanged. All workspace views remain valid. */
-crpx_status crpx_site_likelihood_with_omitted_count (const crpx_site_likelihood_workspace *workspace,
-                                                     size_t omitted_count, double *log_likelihood);
-/*! Unweighted log likelihood per compact pattern. NULL if empty or invalid. */
-const double *crpx_site_likelihood_pattern_logs (const crpx_site_likelihood_workspace *workspace, size_t *patterns);
+crpx_status crpx_site_likelihood_evaluate_with_omitted_count (const crpx_site_likelihood_workspace *workspace,
+                                                              size_t omitted_count, double *log_likelihood);
+/*! Unweighted log likelihood per compact pattern, conditional on retention when
+    filtered. The scalar score sums these values with pattern multiplicities. */
+const double *crpx_site_likelihood_get_pattern_log_likelihoods (const crpx_site_likelihood_workspace *workspace,
+                                                                size_t *patterns);
 /*! Posterior category vector in input order. NULL if invalid or impossible. */
 const double *crpx_site_likelihood_category_probabilities (const crpx_site_likelihood_workspace *workspace,
                                                            size_t pattern);
@@ -70,6 +73,18 @@ const double *crpx_site_likelihood_category_probabilities (const crpx_site_likel
    or a score-only call. Pattern indices follow crpx_character_data_site_patterns(). */
 const double *crpx_site_likelihood_node_probabilities (const crpx_site_likelihood_workspace *workspace,
                                                        crpx_node_id node, size_t pattern);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
+crpx_status crpx_site_categories_gamma (const crpx_substitution_model *model, double shape, size_t count,
+                                        crpx_site_category *categories);
+crpx_status crpx_site_likelihood_reconstruct (const crpx_tree *tree, const crpx_character_data *data,
+                                              const crpx_site_category *categories, size_t count,
+                                              const unsigned char *exclude_constant,
+                                              const crpx_likelihood_options *options,
+                                              crpx_site_likelihood_workspace *workspace, double *log_likelihood);
+const double *crpx_site_likelihood_pattern_logs (const crpx_site_likelihood_workspace *workspace, size_t *patterns);
+crpx_status crpx_site_likelihood_with_omitted_count (const crpx_site_likelihood_workspace *workspace,
+                                                     size_t omitted_count, double *log_likelihood);
 
 #ifdef __cplusplus
 }

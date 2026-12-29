@@ -93,11 +93,11 @@ def main():
     library = ct.CDLL(str(Path(sys.argv[1]).resolve()))
     pointer, size, real = ct.c_void_p, ct.c_size_t, ct.c_double
     callback_type = ct.CFUNCTYPE(ct.c_int, pointer, size, size, pointer, size)
-    library.crpx_assignment_jv.argtypes = [pointer, size, size, pointer, pointer]
+    library.crpx_assignment_solve_jv.argtypes = [pointer, size, size, pointer, pointer]
     library.crpx_distance_generator_new.argtypes = [size, size, callback_type, pointer, ct.c_bool, pointer]
     library.crpx_distance_generator_free.argtypes = [pointer]
     library.crpx_distance_generator_free.restype = None
-    library.crpx_hdbscan_run.argtypes = [pointer, size, size, size, ct.c_int, ct.c_bool, pointer]
+    library.crpx_hdbscan_fit_from_distances.argtypes = [pointer, size, size, size, ct.c_int, ct.c_bool, pointer]
     library.crpx_hdbscan_free.argtypes = [pointer]
     library.crpx_hdbscan_free.restype = None
     rng = np.random.default_rng(728)
@@ -109,7 +109,7 @@ def main():
             costs = np.floor(costs)
         assignment = np.zeros(rows, dtype=np.uintp)
         total = real()
-        assert library.crpx_assignment_jv(costs.ctypes.data, rows, columns, assignment.ctypes.data, ct.byref(total)) == 0
+        assert library.crpx_assignment_solve_jv(costs.ctypes.data, rows, columns, assignment.ctypes.data, ct.byref(total)) == 0
         a, b = linear_sum_assignment(costs)
         assert np.isclose(total.value, costs[a, b].sum(), atol=1e-10)
     print("500 assignments agree with SciPy", flush=True)
@@ -134,7 +134,7 @@ def main():
         for method in ["eom", "leaf"]:
             for allow_root in [False, True]:
                 result = ct.POINTER(DensityResult)()
-                assert library.crpx_hdbscan_run(generator, 0, min_points, minimum, int(method == "leaf"),
+                assert library.crpx_hdbscan_fit_from_distances(generator, 0, min_points, minimum, int(method == "leaf"),
                                                 allow_root, ct.byref(result)) == 0
                 labels = np.array([int(result.contents.labels[i]) if result.contents.labels[i] != size(-1).value else -1
                                    for i in range(count)])

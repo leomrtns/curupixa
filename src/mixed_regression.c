@@ -566,37 +566,40 @@ laplace_objective (mixed_work *w, const double *beta)
   return CRPX_ERROR_CONVERGENCE;
 }
 
-/* Optimise signed square roots so zero is reachable. Always report non-negative scales. */
+/* The simplex may cross zero. Opposite signs represent the same variance, so
+   report the absolute scale. Public scoring calls validate non-negative scales. */
 static crpx_status
-evaluate (mixed_work *w, const double *beta, const double *s)
+score_at_scales (mixed_work *w, const double *beta, const double *scales)
 {
   const crpx_mixed_plan *p = w->plan;
   for (size_t j = 0; j < p->count; j++) {
-    w->fit->scales[j] = fabs (s[j]);
+    w->fit->scales[j] = fabs (scales[j]);
     if (j != p->primary)
-      for (size_t k = 0; k < p->terms[j].levels; k++) w->mult[p->terms[j].column + k] = fabs (s[j]);
+      for (size_t k = 0; k < p->terms[j].levels; k++) w->mult[p->terms[j].column + k] = fabs (scales[j]);
   }
   if (w->opt->family == CRPX_GLM_GAUSSIAN) return gaussian_objective (w);
   return laplace_objective (w, beta);
 }
 
 static crpx_status
-objective (const double *point, size_t n, void *params, double *value)
+negative_log_likelihood (const double *point, size_t n, void *params, double *value)
 {
   mixed_work *w = params;
-  crpx_status status = evaluate (w, point, point + n - w->plan->count);
+  crpx_status status = score_at_scales (w, point, point + n - w->plan->count);
   *value = -w->fit->log_likelihood;
   return status;
 }
 
 static crpx_status
-optimise (mixed_work *w)
+fit_mixed_parameters (mixed_work *w)
 {
   const crpx_mixed_options *o = w->opt;
+  /* Gaussian coefficients have a closed-form estimate at each set of scales.
+     For other families optimise the coefficients and scales together. */
   size_t k = o->family == CRPX_GLM_GAUSSIAN ? 0 : w->data->predictors;
   size_t dim = k + w->plan->count;
   crpx_simplex *simplex = NULL;
-  crpx_status status = crpx_simplex_new (dim, objective, w, &simplex);
+  crpx_status status = crpx_simplex_new (dim, negative_log_likelihood, w, &simplex);
   if (status) return status;
   double *point = calloc (dim, sizeof (double)), *step = malloc (dim * sizeof (double));
   if (!point || !step) {
@@ -608,9 +611,9 @@ optimise (mixed_work *w)
     else point[i] = o->initial_scales ? o->initial_scales[i - k] : .5;
     step[i] = .15 * (1 + fabs (point[i]));
   }
-  status = crpx_simplex_initialise (simplex, point, step);
+  status = crpx_simplex_init (simplex, point, step);
   if (status == CRPX_OK)
-    status = crpx_simplex_run (simplex, o->max_iterations, o->tolerance, o->tolerance, &w->fit->iterations);
+    status = crpx_simplex_minimise (simplex, o->max_iterations, o->tolerance, o->tolerance, &w->fit->iterations);
   if (status == CRPX_OK) {
     memcpy (point, crpx_simplex_best_point (simplex), dim * sizeof (double));
     /* Check the actual boundary before rounding a small scale to zero. */
@@ -619,10 +622,12 @@ optimise (mixed_work *w)
       if (fabs (point[j]) < 4 * o->tolerance) {
         double saved = point[j], value;
         point[j] = 0;
-        if (objective (point, dim, w, &value) || value > best + 64 * DBL_EPSILON * (1 + fabs (best))) point[j] = saved;
+        if (negative_log_likelihood (point, dim, w, &value) ||
+            value > best + 64 * DBL_EPSILON * (1 + fabs (best)))
+          point[j] = saved;
         else best = value;
       }
-    status = evaluate (w, point, point + k);
+    status = score_at_scales (w, point, point + k);
   }
 done:
   crpx_simplex_free (simplex);
@@ -650,74 +655,83 @@ separates (const crpx_regression_data *d, crpx_glm_family family, const double *
 }
 
 static crpx_status
-mixed_run (const crpx_mixed_plan *p, const crpx_regression_data *d, const crpx_mixed_options *o, const double *beta,
-           const double *scales, bool fit, crpx_mixed_result **out)
+mixed_run (const crpx_mixed_plan *plan, const crpx_regression_data *data, const crpx_mixed_options *options,
+           const double *beta, const double *scales, bool search, crpx_mixed_result **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!p || !d || !o || p->n != d->observations || p->n <= d->predictors ||
-      (fit && (!o->max_iterations || !(o->tolerance > 0 && o->tolerance < 1))))
+  if (!plan || !data || !options || plan->n != data->observations || plan->n <= data->predictors ||
+      (search && (!options->max_iterations || !(options->tolerance > 0 && options->tolerance < 1))))
     return reg_error (CRPX_ERROR_INVALID_ARGUMENT, __func__, "Check plan size, fixed design and mixed model controls.");
-  crpx_status status = reg_validate (d, o->family, o->shape);
+  crpx_status status = reg_validate (data, options->family, options->shape);
   if (status) return reg_error (status, __func__, "Invalid regression rows, weights, trials or shape.");
-  bool gaussian = o->family == CRPX_GLM_GAUSSIAN;
-  if (!gaussian && o->reml) return reg_error (CRPX_ERROR_UNSUPPORTED, __func__, "REML requires Gaussian responses.");
-  if (o->quadrature != 1 &&
-      (gaussian || !p->independent || (o->quadrature != 7 && o->quadrature != 15 && o->quadrature != 31)))
+  bool gaussian = options->family == CRPX_GLM_GAUSSIAN;
+  if (!gaussian && options->reml)
+    return reg_error (CRPX_ERROR_UNSUPPORTED, __func__, "REML requires Gaussian responses.");
+  if (options->quadrature != 1 &&
+      (gaussian || !plan->independent ||
+       (options->quadrature != 7 && options->quadrature != 15 && options->quadrature != 31)))
     return reg_error (CRPX_ERROR_UNSUPPORTED, __func__,
                       "Adaptive quadrature requires a single independent scalar term and 7, 15 or 31 nodes.");
-  if (fit) {
-    scales = o->initial_scales;
-    beta = o->initial_coefficients;
+  if (search) {
+    scales = options->initial_scales;
+    beta = options->initial_coefficients;
   }
-  if ((!fit && (!scales || (!gaussian && !beta))) || (gaussian && beta) ||
-      (beta && !crpx_numerics_valid (beta, 1, d->predictors)))
+  if ((!search && (!scales || (!gaussian && !beta))) || (gaussian && beta) ||
+      (beta && !crpx_numerics_valid (beta, 1, data->predictors)))
     return reg_error (CRPX_ERROR_INVALID_ARGUMENT, __func__,
                       "Supply scales and non-Gaussian coefficients. Gaussian fits profile coefficients internally.");
   if (scales)
-    for (size_t j = 0; j < p->count; j++)
+    for (size_t j = 0; j < plan->count; j++)
       if (!isfinite (scales[j]) || scales[j] < 0)
         return reg_error (CRPX_ERROR_INVALID_ARGUMENT, __func__,
                           "Random effect scales must be finite and non-negative.");
-  mixed_work w = {.plan = p, .data = d, .opt = o};
-  status = allocate_work (&w);
+  mixed_work work = {.plan = plan, .data = data, .opt = options};
+  status = allocate_work (&work);
   /* Conditional evaluations permit a redundant fixed design. An outer search needs full rank. */
-  if (!status && fit && !gaussian)
-    status = crpx_lstsq (d->design, p->n, d->predictors, d->response, w.fit->coefficients);
-  if (!status) status = fit ? optimise (&w) : evaluate (&w, beta, scales);
-  release_work (&w);
+  if (!status && search && !gaussian)
+    status = crpx_least_squares_solve (data->design, plan->n, data->predictors, data->response, work.fit->coefficients);
+  if (!status) status = search ? fit_mixed_parameters (&work) : score_at_scales (&work, beta, scales);
+  release_work (&work);
   if (status) {
-    crpx_mixed_result_free (w.fit);
+    crpx_mixed_result_free (work.fit);
     return reg_error (status, __func__,
                       status == CRPX_ERROR_CONVERGENCE
                           ? "Mixed fit did not converge. Check starting values and iteration budget."
                           : "Mixed model failed. Check rank, residual variation, scale and workspace size.");
   }
-  if (fit && separates (d, o->family, w.fit->coefficients)) {
-    crpx_mixed_result_free (w.fit);
+  if (search && separates (data, options->family, work.fit->coefficients)) {
+    crpx_mixed_result_free (work.fit);
     return reg_error (CRPX_ERROR_CONVERGENCE, __func__, "A separating fixed effect prevents a finite maximum.");
   }
-  if (fit)
-    for (size_t i = 0; i < p->count; i++)
-      if (w.fit->scales[i] == 0) {
+  if (search)
+    for (size_t i = 0; i < plan->count; i++)
+      if (work.fit->scales[i] == 0) {
         crpx_diagnostic_message (CRPX_DIAGNOSTIC_WARNING, __FILE__, __LINE__, __func__,
                                  "A random effect has zero estimated variance. Inspect the boundary fit.");
         break;
       }
-  *out = w.fit;
+  *out = work.fit;
   return CRPX_OK;
 }
 
 crpx_status
-crpx_mixed_evaluate (const crpx_mixed_plan *p, const crpx_regression_data *d, const crpx_mixed_options *o,
-                     const double *beta, const double *scales, crpx_mixed_result **out)
+crpx_mixed_score_at_scales (const crpx_mixed_plan *plan, const crpx_regression_data *data,
+                            const crpx_mixed_options *options, const double *beta, const double *scales,
+                            crpx_mixed_result **out)
 {
-  return mixed_run (p, d, o, beta, scales, false, out);
+  return mixed_run (plan, data, options, beta, scales, false, out);
 }
 
 crpx_status
-crpx_mixed_fit (const crpx_mixed_plan *p, const crpx_regression_data *d, const crpx_mixed_options *o,
+crpx_mixed_fit (const crpx_mixed_plan *plan, const crpx_regression_data *data, const crpx_mixed_options *options,
                 crpx_mixed_result **out)
 {
-  return mixed_run (p, d, o, NULL, NULL, true, out);
+  return mixed_run (plan, data, options, NULL, NULL, true, out);
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_mixed_evaluate (const crpx_mixed_plan *plan, const crpx_regression_data *data, const crpx_mixed_options *options,
+                     const double *coefficients, const double *scales, crpx_mixed_result **out)
+{ return crpx_mixed_score_at_scales (plan, data, options, coefficients, scales, out); }

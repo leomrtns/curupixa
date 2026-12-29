@@ -10,7 +10,7 @@ static crpx_node_id
 leaf (const crpx_tree *tree, const char *name)
 {
   for (size_t i = 0; i < crpx_tree_node_count (tree); i++) {
-    const char *label = crpx_tree_label (tree, (crpx_node_id)i);
+    const char *label = crpx_tree_get_label (tree, (crpx_node_id)i);
     if (label && !strcmp (label, name)) return (crpx_node_id)i;
   }
   return CRPX_NODE_NONE;
@@ -20,18 +20,18 @@ static void
 check_family (const char *newick, bool two_loci, bool pectinate)
 {
   crpx_tree *gene, *species, *other, *star;
-  OK (crpx_tree_from_newick (newick, &gene, NULL));
+  OK (crpx_tree_new_from_newick (newick, &gene, NULL));
   OK (crpx_tree_set_rooted (gene, true));
-  OK (crpx_tree_from_newick ("((A,B),(C,D));", &species, NULL));
-  OK (crpx_tree_from_newick ("((A,C),(B,D));", &other, NULL));
-  OK (crpx_tree_from_newick ("(A,B,C,D);", &star, NULL));
+  OK (crpx_tree_new_from_newick ("((A,B),(C,D));", &species, NULL));
+  OK (crpx_tree_new_from_newick ("((A,C),(B,D));", &other, NULL));
+  OK (crpx_tree_new_from_newick ("(A,B,C,D);", &star, NULL));
   size_t nodes = crpx_tree_node_count (gene);
   size_t *map = calloc (nodes, sizeof (*map));
   uint8_t *tags = calloc (nodes, sizeof (*tags));
   assert (map && tags);
   for (size_t i = 0; i < nodes; i++)
     if (crpx_tree_first_child (gene, (crpx_node_id)i) == CRPX_NODE_NONE)
-      map[i] = (size_t)(crpx_tree_label (gene, (crpx_node_id)i)[0] - 'A');
+      map[i] = (size_t)(crpx_tree_get_label (gene, (crpx_node_id)i)[0] - 'A');
   crpx_node_id duplicate = two_loci ? crpx_tree_root (gene) : crpx_tree_parent (gene, leaf (gene, "A1"));
   tags[duplicate] = 1;
   crpx_paralog_quartets *quartets;
@@ -83,7 +83,7 @@ projection (void)
   OK (crpx_bipartition_set (bits, 1, true));
   OK (crpx_bipartition_set (bits, 4, true));
   crpx_species_projection *s;
-  OK (crpx_species_edge_projection (bits, map, 6, &s));
+  OK (crpx_species_projection_new_from_gene_split (bits, map, 6, &s));
   /* A B E1 | C D E2 implies AB | CDE and ABE | CD. F may join either side. */
   assert (s->count == 2 && crpx_bipartition_count (s->present) == 5);
   const crpx_species_projection *families[] = {s};
@@ -95,7 +95,7 @@ projection (void)
     for (size_t f = 0; f < 2; ++f) {
       OK (crpx_bipartition_set (candidate, 5, f));
       double support;
-      OK (crpx_species_projection_support (candidate, families, NULL, 1, &support));
+      OK (crpx_species_projection_sum_family_support (candidate, families, NULL, 1, &support));
       assert (support == 1);
       OK (crpx_bipartition_complement (candidate, candidate));
       assert (crpx_bipartition_same_split_masked (candidate, s->rows[i].side, s->present));
@@ -107,15 +107,15 @@ projection (void)
   crpx_species_projection_free (s);
   crpx_bipartition_free (bits);
   crpx_tree *t;
-  OK (crpx_tree_from_newick ("[&U](((A,B),E1),E2,(C,D));", &t, NULL));
+  OK (crpx_tree_new_from_newick ("[&U](((A,B),E1),E2,(C,D));", &t, NULL));
   crpx_node_id tips[] = {leaf (t, "A"), leaf (t, "B"), leaf (t, "C"), leaf (t, "D"), leaf (t, "E1"), leaf (t, "E2")};
   crpx_splitset *set;
-  OK (crpx_splitset_from_tree (t, tips, 6, &set));
-  OK (crpx_species_splitset_projection (set, map, 6, &s));
+  OK (crpx_splitset_new_from_tree (t, tips, 6, &set));
+  OK (crpx_species_projection_new_from_gene_splitset (set, map, 6, &s));
   assert (s->count == 2 && s->rows[0].multiplicity == 2 && s->rows[1].multiplicity == 2);
   crpx_species_projection_free (s);
   map[4] = map[5] = SIZE_MAX;
-  OK (crpx_species_splitset_projection (set, map, 6, &s));
+  OK (crpx_species_projection_new_from_gene_splitset (set, map, 6, &s));
   assert (s->count == 1 && s->rows[0].multiplicity == 3);
   crpx_species_projection_free (s);
   crpx_splitset_free (set);

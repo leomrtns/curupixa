@@ -32,7 +32,7 @@ prepare (const crpx_tree *tree)
     crpx_node_id p = crpx_tree_parent (tree, i);
     if (p != CRPX_NODE_NONE) {
       double length;
-      CHECK (crpx_tree_branch_length (tree, i, &length) == CRPX_OK);
+      CHECK (crpx_tree_get_branch_length (tree, i, &length) == CRPX_OK);
       distances[i][p] = distances[p][i] = length;
     }
   }
@@ -47,7 +47,7 @@ objective (const crpx_tree *tree, size_t edge, double x, unsigned method)
 {
   size_t p = crpx_tree_parent (tree, edge);
   double length, d[MAX_NODES], sum = 0, result = 0, pairs = 0;
-  CHECK (crpx_tree_branch_length (tree, edge, &length) == CRPX_OK);
+  CHECK (crpx_tree_get_branch_length (tree, edge, &length) == CRPX_OK);
   for (size_t i = 0; i < ntips; i++) {
     d[i] = fmin (distances[p][tips[i]] + x, distances[edge][tips[i]] + length - x);
     sum += d[i];
@@ -81,7 +81,7 @@ check_tree (crpx_tree *tree, crpx_rooting_workspace *workspace)
     CHECK (status == CRPX_OK && crpx_tree_revision (tree) == revision);
     double best = INFINITY, length;
     for (size_t edge = 0; edge < count; edge++) if (edge != crpx_tree_root (tree)) {
-      CHECK (crpx_tree_branch_length (tree, edge, &length) == CRPX_OK);
+      CHECK (crpx_tree_get_branch_length (tree, edge, &length) == CRPX_OK);
       double lo = 0, hi = length;
       for (unsigned iteration = 0; iteration < 100; iteration++) {
         double a = (2 * lo + hi) / 3, b = (lo + 2 * hi) / 3;
@@ -92,7 +92,7 @@ check_tree (crpx_tree *tree, crpx_rooting_workspace *workspace)
       if (candidate < best) best = candidate;
     }
     CHECK (actual.fraction >= 0 && actual.fraction <= 1);
-    CHECK (crpx_tree_branch_length (tree, actual.child, &length) == CRPX_OK);
+    CHECK (crpx_tree_get_branch_length (tree, actual.child, &length) == CRPX_OK);
     double measured = objective (tree, actual.child, length * actual.fraction, method);
     if (fabs (measured - best) > 2e-7 * (1 + best) || fabs (measured - actual.score) > 2e-7 * (1 + best)) {
       fprintf (stderr, "method %u: expected %.12g measured %.12g reported %.12g\n", method, best, measured,
@@ -137,7 +137,7 @@ main (void)
                             "(a:1,(b:2,c:3):4,(d:2,(e:1,f:6):3):1);"};
   for (size_t e = 0; e < sizeof (examples) / sizeof (*examples); e++) {
     crpx_tree *tree = NULL;
-    CHECK (crpx_tree_from_newick (examples[e], &tree, NULL) == CRPX_OK);
+    CHECK (crpx_tree_new_from_newick (examples[e], &tree, NULL) == CRPX_OK);
     check_tree (tree, e % 2 ? NULL : workspace);
     if (e == 0 || e == 6) {
       for (unsigned replicate = 0; replicate < 120; replicate++) {
@@ -152,7 +152,7 @@ main (void)
   }
   /* Changing the storage root changes neither the objectives nor their minima. */
   crpx_tree *oriented = NULL;
-  CHECK (crpx_tree_from_newick ("(a:1,(b:2,c:4):3,(d:5,e:2):1);", &oriented, NULL) == CRPX_OK);
+  CHECK (crpx_tree_new_from_newick ("(a:1,(b:2,c:4):3,(d:5,e:2):1);", &oriented, NULL) == CRPX_OK);
   for (unsigned pass = 0; pass < 4; pass++) {
     check_tree (oriented, workspace);
     crpx_root_location location;
@@ -162,7 +162,7 @@ main (void)
   }
   crpx_tree_free (oriented);
   /* Scaling all lengths preserves fractions and has the specified effect on scores. */
-  CHECK (crpx_tree_from_newick ("(a:1,b:3,c:8,d:2);", &oriented, NULL) == CRPX_OK);
+  CHECK (crpx_tree_new_from_newick ("(a:1,b:3,c:8,d:2);", &oriented, NULL) == CRPX_OK);
   crpx_root_location reference[3];
   CHECK (crpx_tree_root_midpoint (oriented, workspace, reference) == CRPX_OK);
   CHECK (crpx_tree_root_minvar (oriented, workspace, reference + 1) == CRPX_OK);
@@ -173,7 +173,7 @@ main (void)
     double scale = pow (10, exponent);
     for (crpx_node_id v = 0; v < crpx_tree_node_count (scaled); v++) if (v != crpx_tree_root (scaled)) {
       double length;
-      CHECK (crpx_tree_branch_length (scaled, v, &length) == CRPX_OK);
+      CHECK (crpx_tree_get_branch_length (scaled, v, &length) == CRPX_OK);
       CHECK (crpx_tree_set_branch_length (scaled, v, length * scale) == CRPX_OK);
     }
     crpx_root_location actual[3];
@@ -207,7 +207,7 @@ main (void)
   crpx_tree_free (oriented);
   crpx_tree *tree = NULL;
   crpx_root_location unchanged = {123, .25, 77};
-  CHECK (crpx_tree_from_newick ("(a:0,b:0,c:0);", &tree, NULL) == CRPX_OK);
+  CHECK (crpx_tree_new_from_newick ("(a:0,b:0,c:0);", &tree, NULL) == CRPX_OK);
   CHECK (crpx_tree_root_mad (tree, workspace, &unchanged) == CRPX_ERROR_INVALID_ARGUMENT && unchanged.child == 123);
   CHECK (crpx_tree_root_midpoint (tree, workspace, &unchanged) == CRPX_OK && unchanged.score == 0);
   CHECK (crpx_tree_root_minvar (tree, workspace, &unchanged) == CRPX_OK && unchanged.score == 0);
@@ -216,7 +216,7 @@ main (void)
   CHECK (crpx_tree_set_branch_length (tree, 1, -1) == CRPX_OK);
   CHECK (crpx_tree_root_midpoint (tree, workspace, &unchanged) != CRPX_OK);
   crpx_tree_free (tree);
-  CHECK (crpx_tree_from_newick ("((a:1,b:2):3);", &tree, NULL) == CRPX_OK);
+  CHECK (crpx_tree_new_from_newick ("((a:1,b:2):3);", &tree, NULL) == CRPX_OK);
   CHECK (crpx_tree_root_mad (tree, workspace, &unchanged) == CRPX_ERROR_UNSUPPORTED);
   crpx_tree_free (tree);
   crpx_rooting_workspace_free (workspace);

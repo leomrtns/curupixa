@@ -21,7 +21,9 @@ One lock protects each draw and any replacement of the generator. A separate loc
 
 Rebuild applications compiled against the experimental context layout and record the library version with the seed. Corrections to seeding changed the sequences produced by earlier versions.
 
-The context allocation helpers `crpx_malloc`, `crpx_calloc`, `crpx_realloc`, `crpx_reallocarray` and `crpx_free` add source locations to diagnostics. Keep the original pointer until reallocation succeeds. Objects returned by library constructors have their own destructors.
+The context allocation helpers `crpx_malloc`, `crpx_calloc`, `crpx_realloc`, `crpx_reallocarray` and `crpx_free` add source locations to diagnostics. For a non-zero request, keep the original pointer until reallocation succeeds. A request to reallocate zero bytes releases the block and returns `NULL`. Objects returned by library constructors have their own destructors.
+
+When writing a wrapper with its own source location, pass the file and line explicitly to `crpx_malloc_with_errmsg()`, `crpx_calloc_with_errmsg()`, `crpx_realloc_with_errmsg()`, `crpx_reallocarray_with_errmsg()` or `crpx_free_with_errmsg()` before the usual arguments. The array variants check the product of element count and size for overflow.
 
 ### Recoverable errors and logging
 
@@ -29,7 +31,9 @@ Check the returned `crpx_status` before using results. Some older functions sign
 
 When an operation calls `CRPX_REPORT_STATUS` on failure, Curupixá records the error on the calling thread and invokes its installed callback, if any. The callback receives the status, source file, line and function. Use `crpx_status_report_completion()` to report the final status of an operation, including success. Success preserves any previous error on this thread. Core alone supports this reporting and prints nothing by default.
 
-Use `crpx_logger_set_level()` to change the console threshold. To add messages from your application call `crpx_logger_info(context, "Read %zu trees", count)`, `crpx_logger_warning()` or `crpx_logger_error()`. These macros pass the source location to `crpx_logger_message()`.
+To forward an application error to the installed handler, `crpx_status_report()` records the error and returns the same status. `CRPX_REPORT_STATUS(status)` supplies the source location automatically. Use `crpx_diagnostic_message()` to send the reason or a warning. For direct terminal output, `crpx_fprintf_colour()` writes an ANSI-coloured label followed by formatted text to a supplied stream.
+
+Use `crpx_logger_set_level()` to change the console threshold. If you read the level from a configuration file, `crpx_logger_parse_level(text, NULL)` returns its numeric value. It checks the first letter, ignoring case, and defaults to ERROR. To retrieve the canonical name, pass a buffer of at least eight bytes as the second argument. To add messages from your application call `crpx_logger_info(context, "Read %zu trees", count)`, `crpx_logger_warning()` or `crpx_logger_error()`. These macros pass the source location to `crpx_logger_message()`.
 
 For threads your application creates, install a status handler and a message handler in each worker to send status reports and explanatory messages to one logger. For [Curupixá batches](parallelism.md#errors-and-diagnostics) register the handlers on the thread calling the batch. The logger filters records by severity. WARNING and INFO preserve the last failure status.
 
@@ -48,7 +52,7 @@ crpx_status read_with_logging (void)
   crpx_diagnostic_handler previous_message =
     crpx_diagnostic_set_handler (crpx_logger_diagnostic_callback, context);
   crpx_tree *tree = NULL;
-  crpx_status status = crpx_tree_from_newick ("(A,B);", &tree, NULL);
+  crpx_status status = crpx_tree_new_from_newick ("(A,B);", &tree, NULL);
   /* Inspect status before using tree. Failures are logged automatically. */
   crpx_tree_free (tree);
   crpx_status_set_handler (previous.callback, previous.user_data);

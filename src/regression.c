@@ -5,53 +5,57 @@
 #include "regression_internal.h"
 
 void
-crpx_glm_options_init (crpx_glm_options *o, crpx_glm_family f)
+crpx_glm_options_init (crpx_glm_options *options, crpx_glm_family family)
 {
-  if (o) *o = (crpx_glm_options){f, 1, NULL, false, 1e-8, 100};
+  if (options) *options = (crpx_glm_options){family, 1, NULL, false, 1e-8, 100};
 }
 
 void
-crpx_glm_result_free (crpx_glm_result *r)
+crpx_glm_result_free (crpx_glm_result *result)
 {
-  if (r) {
-    free (r->coefficients);
-    free (r->fitted);
-    free (r);
+  if (result) {
+    free (result->coefficients);
+    free (result->fitted);
+    free (result);
   }
 }
 
 crpx_status
-crpx_glm_predict (crpx_glm_family f, size_t n, size_t p, const double *x, const double *beta, const double *offset,
-                  const double *latent, double *means)
+crpx_glm_predict (crpx_glm_family family, size_t n, size_t p, const double *design, const double *coefficients,
+                  const double *offset, const double *latent, double *means)
 {
-  if (!means || !reg_family (f) || !crpx_numerics_valid (x, n, p) || !crpx_numerics_valid (beta, 1, p) ||
-      (offset && !crpx_numerics_valid (offset, n, 1)) || (latent && !crpx_numerics_valid (latent, n, 1)))
+  if (!means || !reg_family (family) || !crpx_numerics_valid (design, n, p) ||
+      !crpx_numerics_valid (coefficients, 1, p) || (offset && !crpx_numerics_valid (offset, n, 1)) ||
+      (latent && !crpx_numerics_valid (latent, n, 1)))
     return reg_error (CRPX_ERROR_INVALID_ARGUMENT, __func__, "Supply finite prediction rows and coefficients.");
   for (size_t i = 0; i < n; i++) {
-    double eta = reg_dot (x + i * p, beta, p) + (offset ? offset[i] : 0) + (latent ? latent[i] : 0);
-    means[i] = f == CRPX_GLM_GAUSSIAN ? eta : f == CRPX_GLM_BINOMIAL ? reg_logistic (eta) : exp (eta);
+    double eta = reg_dot (design + i * p, coefficients, p) + (offset ? offset[i] : 0) + (latent ? latent[i] : 0);
+    means[i] = family == CRPX_GLM_GAUSSIAN ? eta : family == CRPX_GLM_BINOMIAL ? reg_logistic (eta) : exp (eta);
     if (!isfinite (eta) || !isfinite (means[i])) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   }
   return CRPX_OK;
 }
 
 crpx_status
-crpx_glm_log_likelihood (const crpx_regression_data *d, crpx_glm_family f, double shape, const double *beta,
-                         double variance, double *out)
+crpx_glm_log_likelihood (const crpx_regression_data *data, crpx_glm_family family, double shape,
+                         const double *coefficients, double variance, double *out)
 {
-  crpx_status status = reg_validate (d, f, shape);
+  crpx_status status = reg_validate (data, family, shape);
   if (status != CRPX_OK)
     return reg_error (status, __func__, "Check the design, observations, trials and family parameters.");
-  if (!out || !crpx_numerics_valid (beta, 1, d->predictors) ||
-      (f == CRPX_GLM_GAUSSIAN && (!(variance > 0) || !isfinite (variance))))
+  if (!out || !crpx_numerics_valid (coefficients, 1, data->predictors) ||
+      (family == CRPX_GLM_GAUSSIAN && (!(variance > 0) || !isfinite (variance))))
     return reg_error (CRPX_ERROR_INVALID_ARGUMENT, __func__,
                       "Supply output storage, finite coefficients and a positive variance for Gaussian responses.");
   double ll = 0;
-  for (size_t i = 0; i < d->observations; i++) {
-    double eta = offset_at (d, i) + reg_dot (d->design + i * d->predictors, beta, d->predictors);
-    reg_row row = reg_observation (d, i, f, shape, eta, reg_constant (d, i, f, shape));
-    ll += f == CRPX_GLM_GAUSSIAN ? row.ll / variance - .5 * weight_at (d, i) * (log (2 * acos (-1.0)) + log (variance))
-                                 : row.ll;
+  for (size_t i = 0; i < data->observations; i++) {
+    double eta = offset_at (data, i) + reg_dot (data->design + i * data->predictors, coefficients, data->predictors);
+    reg_row row = reg_observation (data, i, family, shape, eta, reg_constant (data, i, family, shape));
+    /* For Gaussian rows reg_observation stores minus half the weighted squared
+       residual. Include the supplied variance and normalising constant here. */
+    if (family == CRPX_GLM_GAUSSIAN)
+      ll += row.ll / variance - .5 * weight_at (data, i) * (log (2 * acos (-1.0)) + log (variance));
+    else ll += row.ll;
   }
   if (!isfinite (ll)) return CRPX_REPORT_STATUS (CRPX_ERROR_NUMERIC);
   *out = ll;
@@ -118,6 +122,7 @@ glm_step (glm_work *work, const double *beta, double *means)
     if (norm <= 32 * DBL_EPSILON * largest) return CRPX_ERROR_RANK;
     crpx_status status = crpx_qr_reflector (a, b, rows, p, j, norm);
     if (status != CRPX_OK) return status;
+    /* The diagonal magnitudes of R multiply to the square root of the information determinant. */
     if (o->firth) work->penalty += log (norm);
   }
   work->objective = work->ll + work->penalty;
@@ -170,6 +175,7 @@ glm_iterate (glm_work *w, crpx_glm_result *r)
       break;
     }
     if (!accepted) return CRPX_ERROR_CONVERGENCE;
+    /* The Gaussian working weights are fixed. One weighted least-squares solve suffices. */
     if (o->family == CRPX_GLM_GAUSSIAN) return CRPX_OK;
   }
   return CRPX_ERROR_CONVERGENCE;

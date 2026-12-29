@@ -18,7 +18,7 @@ crpx_partition_free (crpx_partition *p)
   free (p);
 }
 static crpx_partition *
-partition (size_t n, size_t k, size_t d)
+allocate_partition (size_t n, size_t k, size_t d)
 {
   crpx_partition *p = calloc (1, sizeof *p);
   if (!p) return NULL;
@@ -36,7 +36,7 @@ partition (size_t n, size_t k, size_t d)
   return p;
 }
 static double
-squared (const double *x, const double *y, size_t d)
+squared_distance (const double *x, const double *y, size_t d)
 {
   double s = 0;
   for (size_t j = 0; j < d; j++) {
@@ -50,11 +50,11 @@ struct rows {
   size_t d;
 };
 static crpx_status
-euclidean (void *data, size_t i, size_t j, double bound, double *out)
+euclidean_distance (void *data, size_t i, size_t j, double bound, double *out)
 {
   struct rows *r = data;
   (void)bound;
-  *out = sqrt (squared (r->x + i * r->d, r->x + j * r->d, r->d));
+  *out = sqrt (squared_distance (r->x + i * r->d, r->x + j * r->d, r->d));
   return isfinite (*out) ? CRPX_OK : CRPX_ERROR_NUMERIC;
 }
 static bool
@@ -79,24 +79,24 @@ update_centres (crpx_partition *p, const double *x)
     for (size_t j = 0; j < d; j++) centre[j] += (x[i * d + j] - centre[j]) / count;
   }
   double cost = 0;
-  for (size_t i = 0; i < p->n; i++) cost += squared (x + i * d, p->centres + p->labels[i] * d, d);
+  for (size_t i = 0; i < p->n; i++) cost += squared_distance (x + i * d, p->centres + p->labels[i] * d, d);
   return cost;
 }
 crpx_status
-crpx_kmeans_run (const double *x, size_t n, size_t d, size_t k, const size_t *initial, crpx_rng_stream *rng,
+crpx_kmeans_fit (const double *x, size_t n, size_t d, size_t k, const size_t *initial, crpx_rng_stream *rng,
                  size_t limit, crpx_partition **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   if (!valid_rows (x, n, d) || !k || k > n || !limit || (!initial && !rng))
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  crpx_partition *p = partition (n, k, d);
+  crpx_partition *p = allocate_partition (n, k, d);
   double *error = calloc (n, sizeof (double));
   crpx_status s = CRPX_ERROR_ALLOCATION;
   if (!p || !error) goto done;
   if (!initial) {
     struct rows r = {x, d};
-    s = crpx_landmarks_select (n, k, CRPX_LANDMARK_PLUS_PLUS, rng, euclidean, &r, p->labels);
+    s = crpx_landmarks_select (n, k, CRPX_LANDMARK_PLUS_PLUS, rng, euclidean_distance, &r, p->labels);
     if (s) goto done;
     initial = p->labels;
   }
@@ -115,10 +115,10 @@ crpx_kmeans_run (const double *x, size_t n, size_t d, size_t k, const size_t *in
     memset (p->sizes, 0, k * sizeof (size_t));
     for (size_t i = 0; i < n; i++) {
       size_t best = p->labels[i];
-      double least = squared (x + i * d, p->centres + best * d, d);
+      double least = squared_distance (x + i * d, p->centres + best * d, d);
       for (size_t c = 0; c < k; c++) {
         if (c == p->labels[i]) continue;
-        double v = squared (x + i * d, p->centres + c * d, d);
+        double v = squared_distance (x + i * d, p->centres + c * d, d);
         if (v < least) {
           best = c;
           least = v;
@@ -173,7 +173,7 @@ crpx_kmeans_bisect (const double *x, size_t n, size_t d, const crpx_bisection *o
   if (!o || !rng || !valid_rows (x, n, d) || !o->k_limit || o->k_limit > n || !o->max_iterations || !o->min_size ||
       !o->max_size || !isfinite (o->min_gain) || o->min_gain < 0)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  crpx_partition *p = partition (n, o->k_limit, d);
+  crpx_partition *p = allocate_partition (n, o->k_limit, d);
   double *block = malloc (n * d * sizeof (double));
   size_t *depth = calloc (o->k_limit, sizeof (size_t));
   crpx_status s = CRPX_ERROR_ALLOCATION;
@@ -201,10 +201,10 @@ crpx_kmeans_bisect (const double *x, size_t n, size_t d, const crpx_bisection *o
     for (size_t i = 0; i < n; i++)
       if (p->labels[i] == target) {
         memcpy (block + t++ * d, x + i * d, d * sizeof (double));
-        before += squared (x + i * d, p->centres + target * d, d);
+        before += squared_distance (x + i * d, p->centres + target * d, d);
       }
     crpx_partition *pair = NULL;
-    s = crpx_kmeans_run (block, m, d, 2, NULL, rng, o->max_iterations, &pair);
+    s = crpx_kmeans_fit (block, m, d, 2, NULL, rng, o->max_iterations, &pair);
     if (s) break;
     p->iterations += pair->iterations;
     p->converged &= pair->converged;
@@ -237,8 +237,9 @@ similarity (const double *triangle, const double *pref, size_t i, size_t j)
   return -triangle[hi * (hi - 1) / 2 + lo];
 }
 crpx_status
-crpx_affinity_propagation (const struct crpx_distance_matrix_struct *matrix, const double *pref, const size_t *offset,
-                           const size_t *ids, double damping, size_t stable, size_t limit, crpx_partition **out)
+crpx_affinity_propagation_fit (const struct crpx_distance_matrix_struct *matrix, const double *pref,
+                               const size_t *offset, const size_t *ids, double damping, size_t stable, size_t limit,
+                               crpx_partition **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
@@ -252,7 +253,7 @@ crpx_affinity_propagation (const struct crpx_distance_matrix_struct *matrix, con
   double *r = calloc (edges, sizeof (double)), *a = calloc (edges, sizeof (double)),
          *sums = calloc (n, sizeof (double));
   size_t *start = calloc (n + 1, sizeof (size_t)), *diag = calloc (n, sizeof (size_t));
-  crpx_partition *p = partition (n, n, 0);
+  crpx_partition *p = allocate_partition (n, n, 0);
   crpx_status status = CRPX_ERROR_ALLOCATION;
   if (!r || !a || !sums || !diag || !start || !p) goto done;
   status = CRPX_ERROR_INVALID_ARGUMENT;
@@ -366,11 +367,11 @@ run_start (void *data, size_t i, unsigned worker)
   const kmeans_batch *b = data;
   crpx_rng_stream rng;
   crpx_rng_stream_init (&rng, b->seed, b->first + i);
-  return crpx_kmeans_run (b->x, b->n, b->d, b->k, NULL, &rng, b->limit, b->results + i);
+  return crpx_kmeans_fit (b->x, b->n, b->d, b->k, NULL, &rng, b->limit, b->results + i);
 }
 
 crpx_status
-crpx_kmeans_run_batch (const double *x, size_t n, size_t d, size_t k, size_t limit, uint64_t seed, uint64_t first,
+crpx_kmeans_fit_batch (const double *x, size_t n, size_t d, size_t k, size_t limit, uint64_t seed, uint64_t first,
                        size_t count, crpx_partition **results, const crpx_execution_options *options,
                        crpx_status *statuses)
 {
@@ -382,3 +383,23 @@ crpx_kmeans_run_batch (const double *x, size_t n, size_t d, size_t k, size_t lim
   crpx_execution_options plan = crpx_batch_plan (options, crpx_batch_block (256, n));
   return crpx_batch_run (count, run_start, &b, &plan, statuses);
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_kmeans_run (const double *x, size_t n, size_t dimensions, size_t k, const size_t *initial, crpx_rng_stream *rng,
+                 size_t max_iterations, crpx_partition **out)
+{ return crpx_kmeans_fit (x, n, dimensions, k, initial, rng, max_iterations, out); }
+
+crpx_status
+crpx_kmeans_run_batch (const double *x, size_t n, size_t dimensions, size_t k, size_t max_iterations, uint64_t seed,
+                       uint64_t first_id, size_t count, crpx_partition **results, const crpx_execution_options *options,
+                       crpx_status *statuses)
+{
+  return crpx_kmeans_fit_batch (x, n, dimensions, k, max_iterations, seed, first_id, count, results, options, statuses);
+}
+
+crpx_status
+crpx_affinity_propagation (const struct crpx_distance_matrix_struct *matrix, const double *preference,
+                           const size_t *offsets, const size_t *indices, double damping, size_t stable,
+                           size_t max_iterations, crpx_partition **out)
+{ return crpx_affinity_propagation_fit (matrix, preference, offsets, indices, damping, stable, max_iterations, out); }

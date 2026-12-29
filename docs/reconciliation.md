@@ -32,8 +32,8 @@ int main (void)
   crpx_dli_workspace *work = NULL;
   crpx_dli_result scores;
   crpx_node_id map[5];  /* Three leaves and two internal nodes in this gene tree. */
-  crpx_status s = crpx_tree_from_newick ("[&R] ((A_1,A_2),B_1);", &gene, NULL);
-  if (!s) s = crpx_tree_from_newick ("[&R] (A,B);", &species, NULL);
+  crpx_status s = crpx_tree_new_from_newick ("[&R] ((A_1,A_2),B_1);", &gene, NULL);
+  if (!s) s = crpx_tree_new_from_newick ("[&R] (A,B);", &species, NULL);
   /* Use the part before the underscore as the species name. */
   if (!s) s = crpx_gene_species_map_labels (gene, species, '_', 0, map, 5);
   if (!s) s = crpx_dli_species_new (species, &prepared);
@@ -151,7 +151,9 @@ Storage for the full array of scores is allocated on the first request, retained
 
 ## Detailed fixed-root results
 
-Choose `crpx_dli_reconcile_detailed()` when you need per-node duplication flags/loss counts and per-species lineage counts, or a one-off calculation with lower retained memory. Both inputs must be rooted and binary. This stateless interface returns an owned `crpx_dli_details`, released with `crpx_dli_details_free()`. Its mapping and arrays are borrowed from that result until destruction. The `crpx_dli_details_*()` accessors expose totals, node mappings, duplication flags, node losses and species-edge lineage counts.
+Choose `crpx_dli_reconcile_detailed()` when you need per-node duplication flags/loss counts and per-species lineage counts, or a one-off calculation with lower retained memory. Both inputs must be rooted and binary. This stateless interface returns an owned `crpx_dli_details`, released with `crpx_dli_details_free()`. Its mapping and arrays are borrowed from that result until destruction. Read the totals with `crpx_dli_details_duplications()`, `crpx_dli_details_losses()` and `crpx_dli_details_extra_lineages()`.
+
+Use gene node IDs to index `crpx_dli_details_mapping()`, `crpx_dli_details_duplication_nodes()` and `crpx_dli_details_node_losses()`. Each array contains `crpx_dli_details_gene_nodes()` entries. For the number of lineages crossing each species edge, use `crpx_dli_details_species_lineages()`, indexed by the species node at the lower end of that edge.
 
 This method uses full-species losses and explicit edge crossings below the mapped gene root. Its extra-lineage count includes occupied unary paths through unrepresented species, so it can differ from the prepared API's contracted represented-species ILS convention. On the saved 500-tip corpus its working heap was about 36 kB versus 136 kB for prepared fixed-root DLI, which retains a species index and reusable buffers. For repeated scoring, reuse a prepared species tree. Retaining only the three optima used less working memory than the previous implementation that retained every root. Requesting the full vector adds storage. Reusing an existing ancestry index can reduce preparation memory.
 

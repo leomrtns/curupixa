@@ -135,15 +135,15 @@ static void
 compare_model (size_t n, const double *frequencies, double kappa, int hky)
 {
   crpx_substitution_model *m;
-  if (hky) OK (crpx_substitution_model_hky (frequencies, kappa, &m));
-  else OK (crpx_substitution_model_f81 (n, frequencies, &m));
+  if (hky) OK (crpx_substitution_model_new_hky (frequencies, kappa, &m));
+  else OK (crpx_substitution_model_new_f81 (n, frequencies, &m));
   long double *q = malloc (n * n * sizeof (*q)), *pi = malloc (n * sizeof (*pi)),
               *reference = malloc (n * n * sizeof (*reference));
   double *actual = malloc (n * n * sizeof (*actual)), *generator = malloc (n * n * sizeof (*generator));
   double *child = malloc (n * sizeof (*child)), *applied = malloc (n * sizeof (*applied));
   assert (q && pi && reference && actual && generator && child && applied);
   reference_generator (n, frequencies, kappa, hky, pi, q);
-  OK (crpx_substitution_model_generator (m, generator, n * n));
+  OK (crpx_substitution_model_copy_rate_matrix (m, generator, n * n));
   long double mean = 0;
   for (size_t i = 0; i < n * n; ++i) close_value (generator[i], q[i], 3e-13L);
   for (size_t i = 0; i < n; ++i) { mean -= pi[i] * generator[i * n + i]; child[i] = (double)(i + 1) / (double)n; }
@@ -153,10 +153,10 @@ compare_model (size_t n, const double *frequencies, double kappa, int hky)
     for (size_t t = 0; t < sizeof (times) / sizeof (*times); ++t) {
       if (mode == CRPX_BRANCH_FIXED) reference_exponential (q, n, times[t], reference);
       else reference_resolvent (q, n, times[t], reference);
-      OK (crpx_substitution_model_transition (m, times[t], (crpx_branch_mode)mode, actual, n * n));
+      OK (crpx_substitution_model_compute_transition_matrix (m, times[t], (crpx_branch_mode)mode, actual, n * n));
       matrix_invariants (actual, pi, n);
       for (size_t i = 0; i < n * n; ++i) close_value (actual[i], reference[i], 2e-11L);
-      OK (crpx_substitution_model_apply (m, times[t], (crpx_branch_mode)mode, child, applied, n));
+      OK (crpx_substitution_model_apply_transition (m, times[t], (crpx_branch_mode)mode, child, applied, n));
       for (size_t i = 0; i < n; ++i) {
         long double value = 0;
         for (size_t j = 0; j < n; ++j) value += reference[i * n + j] * child[j];
@@ -177,23 +177,23 @@ static void
 test_binary_and_limits (void)
 {
   crpx_substitution_model *m;
-  OK (crpx_substitution_model_poisson (2, &m));
+  OK (crpx_substitution_model_new_poisson (2, &m));
   double p[4];
-  OK (crpx_substitution_model_transition (m, 0.5, CRPX_BRANCH_FIXED, p, 4));
+  OK (crpx_substitution_model_compute_transition_matrix (m, 0.5, CRPX_BRANCH_FIXED, p, 4));
   close_value (p[0], (1 + expl (-1)) / 2, 1e-14L);
-  OK (crpx_substitution_model_transition (m, 0.5, CRPX_BRANCH_SITEWISE_EXPONENTIAL, p, 4));
+  OK (crpx_substitution_model_compute_transition_matrix (m, 0.5, CRPX_BRANCH_SITEWISE_EXPONENTIAL, p, 4));
   assert (p[0] == 0.75 && p[1] == 0.25);
   crpx_substitution_model_free (m);
   for (size_t n = 1; n <= 65; n += n < 5 ? 1 : 10) {
-    OK (crpx_substitution_model_poisson (n, &m));
+    OK (crpx_substitution_model_new_poisson (n, &m));
     double *matrix = malloc (n * n * sizeof (*matrix)), *input = malloc (n * sizeof (*input)),
            *output = malloc (n * sizeof (*output));
     assert (matrix && input && output);
     for (size_t i = 0; i < n; ++i) input[i] = 1;
     for (unsigned mode = 0; mode < 2; ++mode) {
-      OK (crpx_substitution_model_transition (m, DBL_MAX, (crpx_branch_mode)mode, matrix, n * n));
+      OK (crpx_substitution_model_compute_transition_matrix (m, DBL_MAX, (crpx_branch_mode)mode, matrix, n * n));
       for (size_t i = 0; i < n * n; ++i) close_value (matrix[i], 1.0L / n, 1e-13L);
-      OK (crpx_substitution_model_apply (m, DBL_MAX, (crpx_branch_mode)mode, input, output, n));
+      OK (crpx_substitution_model_apply_transition (m, DBL_MAX, (crpx_branch_mode)mode, input, output, n));
       for (size_t i = 0; i < n; ++i) close_value (output[i], 1, 1e-13L);
     }
     free (matrix);
@@ -209,17 +209,17 @@ test_frequency_extremes (void)
   const double frequencies[] = {1, 1e-250, 1e-250, 1e-250};
   for (int hky = 0; hky < 2; ++hky) {
     crpx_substitution_model *m;
-    if (hky) OK (crpx_substitution_model_hky (frequencies, 7, &m));
-    else OK (crpx_substitution_model_f81 (4, frequencies, &m));
+    if (hky) OK (crpx_substitution_model_new_hky (frequencies, 7, &m));
+    else OK (crpx_substitution_model_new_f81 (4, frequencies, &m));
     double q[16], p[16];
     long double pi[4], expected[16];
     reference_generator (4, frequencies, 7, hky, pi, expected);
-    OK (crpx_substitution_model_generator (m, q, 16));
+    OK (crpx_substitution_model_copy_rate_matrix (m, q, 16));
     for (size_t i = 0; i < 16; ++i) close_value (q[i], expected[i], 1e-13L);
     for (unsigned mode = 0; mode < 2; ++mode) {
-      OK (crpx_substitution_model_transition (m, 0, (crpx_branch_mode)mode, p, 16));
+      OK (crpx_substitution_model_compute_transition_matrix (m, 0, (crpx_branch_mode)mode, p, 16));
       for (size_t i = 0; i < 16; ++i) assert (p[i] == (i / 4 == i % 4));
-      OK (crpx_substitution_model_transition (m, DBL_MAX, (crpx_branch_mode)mode, p, 16));
+      OK (crpx_substitution_model_compute_transition_matrix (m, DBL_MAX, (crpx_branch_mode)mode, p, 16));
       matrix_invariants (p, pi, 4);
       for (size_t i = 0; i < 16; ++i) close_value (p[i], pi[i % 4], 1e-13L);
     }
@@ -232,15 +232,18 @@ test_error_contracts (void)
 {
   crpx_substitution_model *m = (crpx_substitution_model *)(uintptr_t)1;
   const double invalid[] = {1, 0, 1, 1};
-  assert (crpx_substitution_model_hky (invalid, 2, &m) == CRPX_ERROR_INVALID_ARGUMENT && !m);
-  assert (crpx_substitution_model_poisson (0, &m) == CRPX_ERROR_INVALID_ARGUMENT && !m);
-  OK (crpx_substitution_model_poisson (2, &m));
+  assert (crpx_substitution_model_new_hky (invalid, 2, &m) == CRPX_ERROR_INVALID_ARGUMENT && !m);
+  assert (crpx_substitution_model_new_poisson (0, &m) == CRPX_ERROR_INVALID_ARGUMENT && !m);
+  OK (crpx_substitution_model_new_poisson (2, &m));
   double matrix[] = {7, 7, 7, 7}, child[] = {1, -1}, output[] = {7, 7};
-  assert (crpx_substitution_model_transition (m, -1, CRPX_BRANCH_FIXED, matrix, 4) == CRPX_ERROR_INVALID_ARGUMENT);
+  assert (crpx_substitution_model_compute_transition_matrix (m, -1, CRPX_BRANCH_FIXED, matrix, 4) ==
+          CRPX_ERROR_INVALID_ARGUMENT);
   assert (matrix[0] == 7 && matrix[3] == 7);
-  assert (crpx_substitution_model_transition (m, 1, CRPX_BRANCH_FIXED, matrix, 3) == CRPX_ERROR_OUT_OF_RANGE);
+  assert (crpx_substitution_model_compute_transition_matrix (m, 1, CRPX_BRANCH_FIXED, matrix, 3) ==
+          CRPX_ERROR_OUT_OF_RANGE);
   assert (matrix[0] == 7 && matrix[3] == 7);
-  assert (crpx_substitution_model_apply (m, 1, CRPX_BRANCH_FIXED, child, output, 2) == CRPX_ERROR_INVALID_ARGUMENT);
+  assert (crpx_substitution_model_apply_transition (m, 1, CRPX_BRANCH_FIXED, child, output, 2) ==
+          CRPX_ERROR_INVALID_ARGUMENT);
   assert (output[0] == 7 && output[1] == 7);
   crpx_substitution_model_free (m);
 }
@@ -253,20 +256,20 @@ test_skewed_slow_transitions (void)
      dominant mass rounds1. */
   const double frequencies[] = {1, 1e-250, 1e-250, 1e-250};
   crpx_substitution_model *m;
-  OK (crpx_substitution_model_hky (frequencies, 1e-300, &m));
+  OK (crpx_substitution_model_new_hky (frequencies, 1e-300, &m));
   double matrix[16];
-  OK (crpx_substitution_model_transition (m, 1, CRPX_BRANCH_FIXED, matrix, 16));
+  OK (crpx_substitution_model_compute_transition_matrix (m, 1, CRPX_BRANCH_FIXED, matrix, 16));
   close_value (matrix[2 * 4], -expm1l (-0.5L), 1e-13L);
   close_value (matrix[2 * 4 + 2], expl (-0.5L), 1e-13L);
-  OK (crpx_substitution_model_transition (m, 1, CRPX_BRANCH_SITEWISE_EXPONENTIAL, matrix, 16));
+  OK (crpx_substitution_model_compute_transition_matrix (m, 1, CRPX_BRANCH_SITEWISE_EXPONENTIAL, matrix, 16));
   close_value (matrix[2 * 4], 1.0L / 3, 1e-13L);
   close_value (matrix[2 * 4 + 2], 2.0L / 3, 1e-13L);
-  OK (crpx_substitution_model_transition (m, 1e-250, CRPX_BRANCH_FIXED, matrix, 16));
+  OK (crpx_substitution_model_compute_transition_matrix (m, 1e-250, CRPX_BRANCH_FIXED, matrix, 16));
   close_value (matrix[2 * 4], 2e-250L * (0.25L + expm1l (-0.25L)), 1e-13L);
   crpx_substitution_model_free (m);
   const double rare_purines[] = {1e-250, 1, 1e-250, 1e-250};
-  OK (crpx_substitution_model_hky (rare_purines, 1e-300, &m));
-  OK (crpx_substitution_model_transition (m, 1e-250, CRPX_BRANCH_FIXED, matrix, 16));
+  OK (crpx_substitution_model_new_hky (rare_purines, 1e-300, &m));
+  OK (crpx_substitution_model_compute_transition_matrix (m, 1e-250, CRPX_BRANCH_FIXED, matrix, 16));
   close_value (matrix[2], 1e-250L * (-expm1l (-0.25L) - 0.25L * expl (-0.25L)), 1e-13L);
   crpx_substitution_model_free (m);
 }
@@ -290,20 +293,20 @@ main (void)
   /* GTR reduces to HKY at the matching exchangeabilities and has unit stationary exit rate. */
   double exchange[] = {1, 2.7, 1, 1, 2.7, 1}, q[16], a[16], b[16];
   crpx_substitution_model *gtr, *hky;
-  OK (crpx_substitution_model_gtr (dna, exchange, &gtr));
-  OK (crpx_substitution_model_hky (dna, 2.7, &hky));
+  OK (crpx_substitution_model_new_gtr (dna, exchange, &gtr));
+  OK (crpx_substitution_model_new_hky (dna, 2.7, &hky));
   assert (crpx_substitution_model_is_reversible (gtr));
-  OK (crpx_substitution_model_generator (gtr, q, 16));
+  OK (crpx_substitution_model_copy_rate_matrix (gtr, q, 16));
   double mean = 0;
   for (size_t j = 0; j < 4; j++) mean -= dna[j] * q[5 * j];
   assert (fabs (mean - 1) < 1e-12);
-  OK (crpx_substitution_model_transition (gtr, .73, CRPX_BRANCH_FIXED, a, 16));
-  OK (crpx_substitution_model_transition (hky, .73, CRPX_BRANCH_FIXED, b, 16));
+  OK (crpx_substitution_model_compute_transition_matrix (gtr, .73, CRPX_BRANCH_FIXED, a, 16));
+  OK (crpx_substitution_model_compute_transition_matrix (hky, .73, CRPX_BRANCH_FIXED, b, 16));
   for (size_t j = 0; j < 16; j++) assert (fabs (a[j] - b[j]) < 1e-12);
   crpx_substitution_model_free (gtr);
   crpx_substitution_model_free (hky);
   double cycle[] = {-1, 1, 0, 0, 0, -1, 1, 0, 0, 0, -1, 1, 1, 0, 0, -1}, pi[] = {1, 1, 1, 1};
-  OK (crpx_substitution_model_rates4 (cycle, pi, &gtr));
+  OK (crpx_substitution_model_new_from_four_state_rates (cycle, pi, &gtr));
   assert (!crpx_substitution_model_is_reversible (gtr));
   crpx_substitution_model_free (gtr);
   puts ("analytic substitutions vs independent generators/uniformisation/resolvents: passed");

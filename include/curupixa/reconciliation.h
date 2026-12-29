@@ -78,7 +78,7 @@ crpx_status crpx_dli_get_mapping (crpx_dli_workspace *workspace, crpx_dli_object
 crpx_status crpx_dli_reconcile_all_roots (const crpx_tree *gene, const crpx_dli_species *species,
                                           const crpx_node_id *tip_map, crpx_dli_loss_scope scope,
                                           crpx_dli_workspace *workspace, const crpx_dli_root_scores **result);
-/* Optional mapping at any candidate returned by all_roots(), or the supplied root after a fixed-root call. No allocation. */
+/* Optional mapping at any candidate returned by crpx_dli_reconcile_all_roots(), or the supplied root after a fixed-root call. No allocation. */
 crpx_status crpx_dli_get_root_mapping (crpx_dli_workspace *workspace, crpx_node_id first, crpx_node_id second,
                                        crpx_node_id *mapping, size_t capacity);
 

@@ -44,23 +44,23 @@ main (int argc, char **argv)
       strcpy (algoname, "romu128");
       break; // excellent // normal
     case 3:
-      rng = &crpx_xoroshiro_pv6_seed128;
+      rng = &crpx_rng_xoroshiro128_plus_2016;
       strcpy (algoname, "xoropv6");
       break; // OK // fast
     case 4:
-      rng = &crpx_xoroshiro_pv8_seed128;
+      rng = &crpx_rng_xoroshiro128_plus_2018;
       strcpy (algoname, "xoropv8");
       break; // Ok // fast
     case 5:
-      rng = &crpx_xoroshiro_pp_seed128;
+      rng = &crpx_rng_xoroshiro128_plusplus;
       strcpy (algoname, "xoropp1");
       break; // OK // normal
     case 6:
-      rng = &crpx_xoroshiro_pp_seed256;
+      rng = &crpx_rng_xoshiro256_plusplus;
       strcpy (algoname, "xoropp2");
       break; // +- // normal
     case 7:
-      rng = &crpx_xoroshiro_star_seed256;
+      rng = &crpx_rng_xoshiro256_starstar;
       strcpy (algoname, "xorost2");
       break; // OK // normal
     case 8:
@@ -108,7 +108,7 @@ main (int argc, char **argv)
   } else {
     switch (algo) { // speed is comparable to 64bits (500mi~440mi numbers/second), which means half the throughput
     case 33:
-      rng2 = &crps_rng_widynski_seed192;
+      rng2 = &crpx_rng_widynski_seed192;
       strcpy (algoname, "widynsk");
       break; // excellent // 4th fastest
     case 34:

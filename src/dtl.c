@@ -315,9 +315,10 @@ static void
 dtl_best_recipients (crpx_dtl_workspace *w, const double *values, size_t *out)
 {
   const crpx_dtl_species *s = w->species;
-  size_t n = s->state_count;
+  size_t state_count = s->state_count;
   if (s->dated) {
-    for (size_t i = 0; i < n;) {
+    /* The donor cannot receive its own transfer. Keep the runner-up for the cheapest donor. */
+    for (size_t i = 0; i < state_count;) {
       size_t end = s->interval_end[s->states[i].interval], first = SIZE_MAX, second = SIZE_MAX;
       for (size_t j = i; j < end; j++) {
         size_t best = cheaper_state (values, first, j);
@@ -332,19 +333,20 @@ dtl_best_recipients (crpx_dtl_workspace *w, const double *values, size_t *out)
   } else {
     /* Incomparable recipients lie in a sibling subtree of some ancestor. Subtree minima then a downward outside pass exclude both donor
        descendants and its ancestors, without scanning every recipient for every donor. */
-    for (size_t i = 0; i < n; i++) {
+    for (size_t i = 0; i < state_count; i++) {
       size_t best = i;
-      species_state st = s->states[i];
-      if (st.first != SIZE_MAX) best = cheaper_state (values, best, w->temporary[st.first]);
-      if (st.second != SIZE_MAX) best = cheaper_state (values, best, w->temporary[st.second]);
+      species_state state = s->states[i];
+      if (state.first != SIZE_MAX) best = cheaper_state (values, best, w->temporary[state.first]);
+      if (state.second != SIZE_MAX) best = cheaper_state (values, best, w->temporary[state.second]);
       w->temporary[i] = best;
       out[i] = SIZE_MAX;
     }
-    for (size_t i = n; i > 0;) {
-      species_state st = s->states[--i];
-      if (st.first != SIZE_MAX)
-        out[st.first] = cheaper_state (values, out[i], st.second == SIZE_MAX ? SIZE_MAX : w->temporary[st.second]);
-      if (st.second != SIZE_MAX) out[st.second] = cheaper_state (values, out[i], w->temporary[st.first]);
+    for (size_t i = state_count; i > 0;) {
+      species_state state = s->states[--i];
+      if (state.first != SIZE_MAX)
+        out[state.first] =
+            cheaper_state (values, out[i], state.second == SIZE_MAX ? SIZE_MAX : w->temporary[state.second]);
+      if (state.second != SIZE_MAX) out[state.second] = cheaper_state (values, out[i], w->temporary[state.first]);
     }
   }
 }
@@ -359,44 +361,46 @@ static void
 dtl_minimum_row (crpx_dtl_workspace *w, size_t row_id, history_step *steps)
 {
   const crpx_dtl_species *s = w->species;
-  size_t k = s->state_count, a = w->left[row_id], b = w->right[row_id];
-  bool internal = a != SIZE_MAX;
-  double *row = w->values + row_id * k;
-  const double *left = internal ? w->values + a * k : NULL, *right = internal ? w->values + b * k : NULL;
+  size_t state_count = s->state_count, left_row = w->left[row_id], right_row = w->right[row_id];
+  bool internal = left_row != SIZE_MAX;
+  double *row = w->values + row_id * state_count;
+  const double *left = internal ? w->values + left_row * state_count : NULL;
+  const double *right = internal ? w->values + right_row * state_count : NULL;
   if (internal) {
     dtl_best_recipients (w, left, w->recipient_left);
     dtl_best_recipients (w, right, w->recipient_right);
   }
-  for (size_t i = 0; i < k; i++) {
-    species_state st = s->states[i];
+  for (size_t i = 0; i < state_count; i++) {
+    species_state state = s->states[i];
     double best = INFINITY;
     history_step choice = {SIZE_MAX, SIZE_MAX, HISTORY_TIP};
-    if (st.first == SIZE_MAX) {
-      if (!internal && w->tip_map[w->node[row_id]] == st.species) best = 0;
-    } else if (st.second == SIZE_MAX)
-      consider_minimum (row[st.first], (history_step){st.first, SIZE_MAX, HISTORY_DESCEND}, &best, &choice);
+    if (state.first == SIZE_MAX) {
+      if (!internal && w->tip_map[w->node[row_id]] == state.species) best = 0;
+    } else if (state.second == SIZE_MAX)
+      consider_minimum (row[state.first], (history_step){state.first, SIZE_MAX, HISTORY_DESCEND}, &best, &choice);
     else {
-      consider_minimum (w->costs.loss + row[st.first], (history_step){st.first, SIZE_MAX, HISTORY_LOSS}, &best,
+      consider_minimum (w->costs.loss + row[state.first], (history_step){state.first, SIZE_MAX, HISTORY_LOSS}, &best,
                         &choice);
-      consider_minimum (w->costs.loss + row[st.second], (history_step){st.second, SIZE_MAX, HISTORY_LOSS}, &best,
+      consider_minimum (w->costs.loss + row[state.second], (history_step){state.second, SIZE_MAX, HISTORY_LOSS}, &best,
                         &choice);
       if (internal) {
-        consider_minimum (left[st.first] + right[st.second], (history_step){st.first, st.second, HISTORY_SPECIATION},
-                          &best, &choice);
-        consider_minimum (left[st.second] + right[st.first], (history_step){st.second, st.first, HISTORY_SPECIATION},
-                          &best, &choice);
+        consider_minimum (left[state.first] + right[state.second],
+                          (history_step){state.first, state.second, HISTORY_SPECIATION}, &best, &choice);
+        consider_minimum (left[state.second] + right[state.first],
+                          (history_step){state.second, state.first, HISTORY_SPECIATION}, &best, &choice);
       }
     }
     if (internal) {
       consider_minimum (w->costs.duplication + left[i] + right[i], (history_step){i, i, HISTORY_DUPLICATION}, &best,
                         &choice);
-      size_t x = w->recipient_right[i], y = w->recipient_left[i];
-      if (x != SIZE_MAX)
-        consider_minimum (w->costs.transfer + left[i] + right[x], (history_step){i, x, HISTORY_TRANSFER}, &best,
-                          &choice);
-      if (y != SIZE_MAX)
-        consider_minimum (w->costs.transfer + left[y] + right[i], (history_step){y, i, HISTORY_TRANSFER}, &best,
-                          &choice);
+      /* Either child can transfer. The other stays on the donor branch i. */
+      size_t right_recipient = w->recipient_right[i], left_recipient = w->recipient_left[i];
+      if (right_recipient != SIZE_MAX)
+        consider_minimum (w->costs.transfer + left[i] + right[right_recipient],
+                          (history_step){i, right_recipient, HISTORY_TRANSFER}, &best, &choice);
+      if (left_recipient != SIZE_MAX)
+        consider_minimum (w->costs.transfer + left[left_recipient] + right[i],
+                          (history_step){left_recipient, i, HISTORY_TRANSFER}, &best, &choice);
     }
     row[i] = best;
     if (steps) steps[i] = choice;
@@ -540,13 +544,13 @@ crpx_dtl_get_mapping (crpx_dtl_workspace *w, crpx_dtl_mapping *map, size_t capac
 /* Partition evaluation has a distinct name and fixed-root contract. It shares storage with reconciliation but never searches roots. Retain
    the recipient-enumerating sum recurrence because its partition output is a separate capability from minimum-cost reconciliation. */
 static void
-partition_add (double candidate, double *total)
+add_log_weight (double log_weight, double *log_total)
 {
-  if (candidate == -INFINITY) return;
-  if (*total == -INFINITY) *total = candidate;
+  if (log_weight == -INFINITY) return;
+  if (*log_total == -INFINITY) *log_total = log_weight;
   else {
-    double high = fmax (*total, candidate), low = fmin (*total, candidate);
-    *total = high + log1p (exp (low - high));
+    double high = fmax (*log_total, log_weight), low = fmin (*log_total, log_weight);
+    *log_total = high + log1p (exp (low - high));
   }
 }
 static bool
@@ -570,8 +574,8 @@ crpx_dtl_log_partition (const crpx_tree *gene, const crpx_dtl_species *s, const 
   if (status == CRPX_OK) status = reconcile_graph_prepare (&w->graph, gene, true);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   reconcile_graph *g = &w->graph;
-  size_t k = s->state_count;
-  status = dtl_reserve (w, g->nodes, k);
+  size_t state_count = s->state_count;
+  status = dtl_reserve (w, g->nodes, state_count);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   for (size_t p = g->visited; p > 0;) {
     crpx_node_id node = g->order[--p];
@@ -579,35 +583,36 @@ crpx_dtl_log_partition (const crpx_tree *gene, const crpx_dtl_species *s, const 
     size_t count = reconcile_graph_inputs (g, node, reconcile_graph_slot (g, node, g->v[node].parent), children);
     if (!count && (map[node] >= s->nodes || !s->leaves[map[node]]))
       return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-    double *row = w->values + node * k;
-    const double *left = count ? w->values + children[0] * k : NULL,
-                 *right = count ? w->values + children[1] * k : NULL;
-    for (size_t i = 0; i < k; i++) {
-      species_state st = s->states[i];
-      double total = -INFINITY;
-      if (st.first == SIZE_MAX) {
-        if (!count && map[node] == st.species) total = 0;
-      } else if (st.second == SIZE_MAX) partition_add (row[st.first], &total);
+    double *row = w->values + node * state_count;
+    const double *left = count ? w->values + children[0] * state_count : NULL,
+                 *right = count ? w->values + children[1] * state_count : NULL;
+    for (size_t i = 0; i < state_count; i++) {
+      species_state state = s->states[i];
+      double log_total = -INFINITY;
+      if (state.first == SIZE_MAX) {
+        if (!count && map[node] == state.species) log_total = 0;
+      } else if (state.second == SIZE_MAX) add_log_weight (row[state.first], &log_total);
       else {
-        partition_add (-costs->loss + row[st.first], &total);
-        partition_add (-costs->loss + row[st.second], &total);
+        add_log_weight (-costs->loss + row[state.first], &log_total);
+        add_log_weight (-costs->loss + row[state.second], &log_total);
         if (count) {
-          partition_add (left[st.first] + right[st.second], &total);
-          partition_add (left[st.second] + right[st.first], &total);
+          add_log_weight (left[state.first] + right[state.second], &log_total);
+          add_log_weight (left[state.second] + right[state.first], &log_total);
         }
       }
       if (count) {
-        partition_add (-costs->duplication + left[i] + right[i], &total);
-        for (size_t j = s->interval_first[st.interval]; j < s->interval_end[st.interval]; j++)
+        add_log_weight (-costs->duplication + left[i] + right[i], &log_total);
+        /* Every admissible recipient contributes to the sum, including suboptimal histories. */
+        for (size_t j = s->interval_first[state.interval]; j < s->interval_end[state.interval]; j++)
           if (partition_transfer_allowed (s, i, j)) {
-            partition_add (-costs->transfer + left[i] + right[j], &total);
-            partition_add (-costs->transfer + left[j] + right[i], &total);
+            add_log_weight (-costs->transfer + left[i] + right[j], &log_total);
+            add_log_weight (-costs->transfer + left[j] + right[i], &log_total);
           }
       }
-      row[i] = total;
+      row[i] = log_total;
     }
   }
-  double value = w->values[g->root * k + s->origin];
+  double value = w->values[g->root * state_count + s->origin];
   if (!isfinite (value)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   *out = value;
   return CRPX_OK;

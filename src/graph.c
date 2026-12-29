@@ -87,15 +87,16 @@ crpx_spanning_forest_free (crpx_spanning_forest *forest)
 }
 
 crpx_status
-crpx_dijkstra (const crpx_graph *graph, size_t source, double *distances, size_t *predecessors, size_t capacity)
+crpx_graph_find_shortest_paths_dijkstra (const crpx_graph *graph, size_t source, double *distances,
+                                         size_t *predecessors, size_t capacity)
 { // Finalise the nearest unsettled vertex, then relax its outgoing arcs.
   crpx_status status = graph_check (graph, true);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   size_t size = graph->vertices;
   if (source >= size || !distances || !predecessors) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (capacity < size) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
-  crpx_priority_queue queue;
-  status = crpx_queue_init (&queue, size);
+  crpx_indexed_heap queue;
+  status = crpx_indexed_heap_init (&queue, size);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   long double *lengths = malloc (size * sizeof (*lengths));
   size_t *previous = malloc (size * sizeof (*previous));
@@ -103,9 +104,9 @@ crpx_dijkstra (const crpx_graph *graph, size_t source, double *distances, size_t
   if (!lengths || !previous || !settled) { status = CRPX_ERROR_ALLOCATION; goto done; }
   for (size_t i = 0; i < size; i++) { lengths[i] = INFINITY; previous[i] = SIZE_MAX; }
   lengths[source] = 0;
-  crpx_queue_offer (&queue, source, 0);
+  crpx_indexed_heap_insert_or_decrease (&queue, source, 0);
   while (queue.size) {
-    size_t current = crpx_queue_pop (&queue);
+    size_t current = crpx_indexed_heap_pop_min (&queue);
     settled[current] = true;
     for (size_t i = graph->offsets[current]; i < graph->offsets[current + 1]; i++) {
       size_t next = graph->targets[i];
@@ -114,7 +115,7 @@ crpx_dijkstra (const crpx_graph *graph, size_t source, double *distances, size_t
       if (candidate < lengths[next] || (candidate == INFINITY && previous[next] == SIZE_MAX)) {
         lengths[next] = candidate;
         previous[next] = current;
-        crpx_queue_offer (&queue, next, candidate);
+        crpx_indexed_heap_insert_or_decrease (&queue, next, candidate);
       }
     }
   }
@@ -125,12 +126,12 @@ done:
   free (lengths);
   free (previous);
   free (settled);
-  crpx_queue_free (&queue);
+  crpx_indexed_heap_clear (&queue);
   return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
-crpx_prim (const crpx_graph *graph, crpx_spanning_forest **out)
+crpx_graph_find_minimum_spanning_forest_prim (const crpx_graph *graph, crpx_spanning_forest **out)
 { // Grow one minimum spanning tree per connected component, retaining the best crossing edge in a heap.
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
@@ -141,8 +142,8 @@ crpx_prim (const crpx_graph *graph, crpx_spanning_forest **out)
   crpx_spanning_forest *forest = NULL;
   status = forest_new (size, &forest);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
-  crpx_priority_queue queue;
-  status = crpx_queue_init (&queue, size);
+  crpx_indexed_heap queue;
+  status = crpx_indexed_heap_init (&queue, size);
   if (status != CRPX_OK) { crpx_spanning_forest_free (forest); return CRPX_REPORT_STATUS (status); }
   bool *settled = size ? calloc (size, sizeof (*settled)) : NULL;
   size_t *previous = size ? malloc (size * sizeof (*previous)) : NULL;
@@ -151,9 +152,9 @@ crpx_prim (const crpx_graph *graph, crpx_spanning_forest **out)
     if (settled[root]) continue;
     forest->components++;
     previous[root] = SIZE_MAX;
-    crpx_queue_offer (&queue, root, 0);
+    crpx_indexed_heap_insert_or_decrease (&queue, root, 0);
     while (queue.size) {
-      size_t current = crpx_queue_pop (&queue);
+      size_t current = crpx_indexed_heap_pop_min (&queue);
       settled[current] = true;
       if (previous[current] != SIZE_MAX)
         forest->edges[forest->edge_count++] =
@@ -163,7 +164,7 @@ crpx_prim (const crpx_graph *graph, crpx_spanning_forest **out)
         if (settled[next]) continue;
         if (queue.positions[next] == SIZE_MAX || graph->weights[i] < queue.keys[next]) {
           previous[next] = current;
-          crpx_queue_offer (&queue, next, graph->weights[i]);
+          crpx_indexed_heap_insert_or_decrease (&queue, next, graph->weights[i]);
         }
       }
     }
@@ -172,14 +173,14 @@ crpx_prim (const crpx_graph *graph, crpx_spanning_forest **out)
 done:
   free (settled);
   free (previous);
-  crpx_queue_free (&queue);
+  crpx_indexed_heap_clear (&queue);
   if (status != CRPX_OK) crpx_spanning_forest_free (forest);
   else *out = forest;
   return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
-crpx_kruskal (const crpx_graph *graph, crpx_spanning_forest **out)
+crpx_graph_find_minimum_spanning_forest_kruskal (const crpx_graph *graph, crpx_spanning_forest **out)
 { // Add the cheapest edge joining distinct components; loops and redundant parallel edges are skipped.
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
@@ -222,7 +223,8 @@ done:
 }
 
 crpx_status
-crpx_prim_dense (size_t vertices, crpx_graph_weight_callback weight, void *data, crpx_spanning_forest **out)
+crpx_graph_find_minimum_spanning_forest_prim_dense (size_t vertices, crpx_graph_weight_callback weight, void *data,
+                                                    crpx_spanning_forest **out)
 { // Dense Prim avoids both a matrix and a heap: each newly visited vertex contributes one row of candidate weights.
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
@@ -313,3 +315,20 @@ edge_compare (const void *first, const void *second)
   if (a->first != b->first) return a->first < b->first ? -1 : 1;
   return (a->second > b->second) - (a->second < b->second);
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_dijkstra (const crpx_graph *graph, size_t source, double *distances, size_t *predecessors, size_t capacity)
+{ return crpx_graph_find_shortest_paths_dijkstra (graph, source, distances, predecessors, capacity); }
+
+crpx_status
+crpx_prim (const crpx_graph *graph, crpx_spanning_forest **out)
+{ return crpx_graph_find_minimum_spanning_forest_prim (graph, out); }
+
+crpx_status
+crpx_kruskal (const crpx_graph *graph, crpx_spanning_forest **out)
+{ return crpx_graph_find_minimum_spanning_forest_kruskal (graph, out); }
+
+crpx_status
+crpx_prim_dense (size_t vertices, crpx_graph_weight_callback weight, void *data, crpx_spanning_forest **out)
+{ return crpx_graph_find_minimum_spanning_forest_prim_dense (vertices, weight, data, out); }

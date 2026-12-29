@@ -7,16 +7,23 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-/* Root independent copies on the same pendant edge. NULL reference_tip chooses the lexicographically first taxon. Each leaf-anchor gives a
-   bijection between nontrivial unrooted splits and oriented clades, plus the common all-but-anchor root clade. Consequently the number of
-   distinct clades is identical for all pendant anchors: compactness alone cannot identify a biological root. This operation returns that
-   exact optimum within the pendant-anchor family, emits INFO about the degeneracy, and marks output rooted because the caller explicitly
-   requested a common rooting. It does not optimise over arbitrary incompatible internal edges. Inputs/weights are retained unchanged,
-   labels must be unique and identical, and every input needs at least two tips. Existing rooted inputs emit WARNING. For binary trees a
-   degree-two artificial root is reused; otherwise a root is inserted without altering pairwise tip distances. O(trees * nodes * taxa)
-   reference preparation; caller owns *out and frees it with crpx_tree_space_free(). */
+/* Clone each tree and root the copy on the edge leading to reference_tip. NULL selects the first taxon
+   in lexical order. For each nontrivial split, take the side excluding this tip as a clade. This gives
+   one distinct clade per distinct split, plus the common clade containing all other tips. Every choice
+   of reference tip therefore gives the same number of clades. An INFO diagnostic explains the tie.
+   This convention supplies a computational root. It gives no evidence for a particular biological root.
+
+   Supply at least two matching, uniquely labelled tips in every tree. The copies retain the weights,
+   labels and pairwise distances and are marked rooted. A degree-two storage root is reused where
+   possible. Existing rooting produces a WARNING. Preparation costs O(trees * nodes * taxa).
+   Release the owned collection with crpx_tree_space_free(). */
+crpx_status crpx_tree_space_root_at_reference_tip (const crpx_tree_space *space, const char *reference_tip,
+                                                   crpx_tree_space **out);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
 crpx_status crpx_tree_space_root_compact (const crpx_tree_space *space, const char *reference_tip,
                                           crpx_tree_space **out);
+
 #ifdef __cplusplus
 }
 #endif

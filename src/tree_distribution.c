@@ -113,20 +113,23 @@ crpx_tree_ccp_log_probability_oriented (const crpx_tree_summary *model, const cr
       if (id == SIZE_MAX) { result = -INFINITY; break; }
       if (left == CRPX_NODE_NONE) continue;
       crpx_node_id right = crpx_tree_next_sibling (tree, left);
-      size_t x = workspace->clades[left], y = workspace->clades[right];
+      size_t left_id = workspace->clades[left], right_id = workspace->clades[right];
       crpx_tree_component parent;
       crpx_tree_summary_component (model, id, &parent);
-      size_t d = parent.first_division;
-      while (d != SIZE_MAX) {
+      /* A conditional division is an unordered pair of child components.
+         Both can occur separately without this division ever occurring. */
+      size_t division_id = parent.first_division;
+      while (division_id != SIZE_MAX) {
         crpx_tree_division division;
-        crpx_tree_summary_division (model, d, &division);
-        if ((division.left == x && division.right == y) || (division.left == y && division.right == x)) {
+        crpx_tree_summary_division (model, division_id, &division);
+        if ((division.left == left_id && division.right == right_id) ||
+            (division.left == right_id && division.right == left_id)) {
           result += log (division.weight) - log (parent.weight);
           break;
         }
-        d = division.next;
+        division_id = division.next;
       }
-      if (d == SIZE_MAX) { result = -INFINITY; break; }
+      if (division_id == SIZE_MAX) { result = -INFINITY; break; }
     }
   }
   if (workspace->traversal) crpx_tree_workspace_reset (workspace->traversal);
@@ -216,9 +219,9 @@ map_tips (const crpx_tree_summary *model, const crpx_tree *tree, crpx_node_id *t
   for (size_t taxon = 0; taxon < crpx_tree_summary_taxa (model); taxon++) tips[taxon] = CRPX_NODE_NONE;
   for (size_t i = 0; i < crpx_tree_node_count (tree); i++) {
     if (crpx_tree_first_child (tree, (crpx_node_id)i) != CRPX_NODE_NONE) continue;
-    const char *label = crpx_tree_label (tree, (crpx_node_id)i);
+    const char *label = crpx_tree_get_label (tree, (crpx_node_id)i);
     if (!label || !*label) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-    size_t taxon = crpx_tree_summary_label_index (model, label);
+    size_t taxon = crpx_tree_summary_find_label_index (model, label);
     if (taxon == SIZE_MAX || tips[taxon] != CRPX_NODE_NONE) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
     tips[taxon] = (crpx_node_id)i;
   }
@@ -279,7 +282,7 @@ select_entry (const crpx_tree_summary *model, crpx_uniform_function uniform, voi
   double draw;
   crpx_status status = crpx_sample_uniform (uniform, state, &draw);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
-  return crpx_tree_summary_entry_quantile (model, draw, entry, log_frequency);
+  return crpx_tree_summary_find_entry_by_quantile (model, draw, entry, log_frequency);
 }
 
 static unsigned
@@ -319,7 +322,7 @@ quartet_preferences (const crpx_tree_summary *model, size_t budget, crpx_uniform
           size_t entry;
           unsigned topology;
           status = select_entry (model, uniform, state, &entry, NULL);
-          if (status == CRPX_OK) status = crpx_quartet_topology (indices[entry], a, b, c, d, &topology);
+          if (status == CRPX_OK) status = crpx_quartet_index_get_topology (indices[entry], a, b, c, d, &topology);
           if (status != CRPX_OK) goto done;
           if (!topology) continue;
           for (size_t feature = 0; feature < features; feature++) {
@@ -355,7 +358,7 @@ sample_features (const crpx_tree_summary *model, bool quartets, size_t budget, c
     /* Gumbel priorities give a weighted permutation without repeated renormalisation. */
     priorities[i] += crpx_tree_summary_feature_log_support (model, i) - log (-log (draw));
   }
-  if (status == CRPX_OK) status = crpx_tree_summary_greedy_consensus (model, priorities, out, NULL);
+  if (status == CRPX_OK) status = crpx_tree_summary_build_greedy_consensus (model, priorities, out, NULL);
   free (priorities);
   return CRPX_REPORT_STATUS (status);
 }

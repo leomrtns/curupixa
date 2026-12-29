@@ -28,7 +28,7 @@ measure (size_t n, const char *method, crpx_covariance *factor, crpx_regression_
     for (size_t repeat = 0; repeat < reps; repeat++) {
       if (!strcmp (method, "pql")) {
         crpx_logistic_result *result;
-        OK (crpx_logistic_mixed_fit (factor, x, 2, binary, 1e-9, 100, ws, &result));
+        OK (crpx_logistic_mixed_fit_pql (factor, x, 2, binary, 1e-9, 100, ws, &result));
         value = result->log_penalised_likelihood;
         crpx_logistic_result_free (result);
       } else if (!strcmp (method, "grouped")) {
@@ -37,14 +37,14 @@ measure (size_t n, const char *method, crpx_covariance *factor, crpx_regression_
         crpx_mixed_options_init (&options, CRPX_GLM_GAUSSIAN);
         double sd = .6;
         crpx_mixed_result *r = NULL;
-        OK (crpx_mixed_evaluate (plan, &data, &options, NULL, &sd, &r));
+        OK (crpx_mixed_score_at_scales (plan, &data, &options, NULL, &sd, &r));
         value = r->log_likelihood;
         crpx_mixed_result_free (r);
       } else {
         crpx_covariance *trial = factor;
         if (!strcmp (method, "dense")) OK (crpx_covariance_new (matrix, n, &trial));
         crpx_regression_result *result;
-        OK (crpx_gaussian_regression (trial, x, 2, y, false, ws, &result));
+        OK (crpx_gaussian_regression_fit (trial, x, 2, y, false, ws, &result));
         value = result->log_likelihood;
         crpx_regression_result_free (result);
         if (trial != factor) crpx_covariance_free (trial);

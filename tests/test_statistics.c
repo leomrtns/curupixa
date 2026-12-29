@@ -76,13 +76,13 @@ main (void)
   crpx_empfreq_free (frequencies);
 
   size_t indices[6];
-  CHECK (crpx_rank_int64 (values, 6, false, indices) == CRPX_OK);
+  CHECK (crpx_argsort_int64 (values, 6, false, indices) == CRPX_OK);
   CHECK (indices[0] == 0 && indices[1] == 4 && indices[2] == 5 && indices[5] == 2);
-  CHECK (crpx_rank_int64 (values, 6, true, indices) == CRPX_OK);
+  CHECK (crpx_argsort_int64 (values, 6, true, indices) == CRPX_OK);
   CHECK (indices[0] == 2 && indices[1] == 1 && indices[2] == 3 && indices[5] == 0);
   double doubles[] = {INFINITY, -INFINITY, 0, -0.0};
-  CHECK (crpx_rank_double (doubles, 4, false, indices) == CRPX_OK);
+  CHECK (crpx_argsort_double (doubles, 4, false, indices) == CRPX_OK);
   CHECK (indices[0] == 1 && indices[1] == 2 && indices[2] == 3 && indices[3] == 0);
-  CHECK (crpx_rank_double (invalid, 2, false, indices) == CRPX_ERROR_INVALID_ARGUMENT);
+  CHECK (crpx_argsort_double (invalid, 2, false, indices) == CRPX_ERROR_INVALID_ARGUMENT);
   return 0;
 }

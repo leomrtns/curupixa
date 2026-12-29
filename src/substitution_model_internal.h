@@ -10,7 +10,7 @@ struct crpx_substitution_model {
   crpx_transition_grid *grid;
   size_t states;
   double *rates;
-  crpx_ctmc *process; /* Explicit arbitrary-state generator. rates is the inline four-state path. */
+  crpx_markov *process; /* Arbitrary-state rate matrix. The four-state implementation stores rates inline. */
   bool hky;
   double *pi, base_decay, transition_decay, group_decay[2], group_mass[2], kappa;
 };

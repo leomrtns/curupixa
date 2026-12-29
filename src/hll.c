@@ -105,7 +105,7 @@ crpx_hll_merge (crpx_hll *destination, const crpx_hll *source)
 }
 
 crpx_status
-crpx_hll_estimate (const crpx_hll *sketch, double *estimate, double *relative_standard_error)
+crpx_hll_estimate_cardinality (const crpx_hll *sketch, double *estimate, double *relative_standard_error)
 {
   if (!sketch || !estimate) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   double count = (double)sketch->count;
@@ -113,19 +113,22 @@ crpx_hll_estimate (const crpx_hll *sketch, double *estimate, double *relative_st
   if (sketch->count == 16) alpha = 0.673;
   else if (sketch->count == 32) alpha = 0.697;
   else if (sketch->count == 64) alpha = 0.709;
-  double sum = 0;
-  size_t empty = 0;
+  double inverse_sum = 0;
+  size_t empty_registers = 0;
   for (size_t i = 0; i < sketch->count; i++) {
-    sum += ldexp (1.0, -(int)sketch->registers[i]);
-    empty += sketch->registers[i] == 0;
+    inverse_sum += ldexp (1.0, -(int)sketch->registers[i]);
+    empty_registers += sketch->registers[i] == 0;
   }
-  double value = alpha * count * count / sum;
-  if (value <= 2.5 * count && empty) value = count * log (count / (double)empty);
-  else if (value > 0x1.0p64 / 30) {
-    if (value >= 0x1.0p64) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
-    value = -0x1.0p64 * log1p (-value / 0x1.0p64);
+  /* Use the harmonic mean of 2^rank to limit the influence of rare large registers. */
+  double cardinality = alpha * count * count / inverse_sum;
+  /* At low occupancy estimate the count from the fraction of unused registers. */
+  if (cardinality <= 2.5 * count && empty_registers) cardinality = count * log (count / (double)empty_registers);
+  else if (cardinality > 0x1.0p64 / 30) {
+    /* Correct for distinct keys that share one of the 2^64 hash values. */
+    if (cardinality >= 0x1.0p64) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+    cardinality = -0x1.0p64 * log1p (-cardinality / 0x1.0p64);
   }
-  *estimate = value;
+  *estimate = cardinality;
   if (relative_standard_error) *relative_standard_error = 1.04 / sqrt (count);
   return CRPX_OK;
 }
@@ -169,3 +172,8 @@ crpx_hll_deserialize (const void *buffer, size_t length, crpx_hll **result)
   *result = sketch;
   return CRPX_OK;
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_hll_estimate (const crpx_hll *sketch, double *estimate, double *relative_standard_error)
+{ return crpx_hll_estimate_cardinality (sketch, estimate, relative_standard_error); }

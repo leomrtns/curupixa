@@ -8,12 +8,12 @@ alignment.h,save_gzfasta_from_char_vector,alignment.h,crpx_alignment_write_fasta
 alignment.h,save_xzfasta_from_char_vector,alignment.h,crpx_alignment_write_fasta,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 alignment.h,del_alignment,alignment.h,crpx_alignment_free,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 alignment.h,new_distance_matrix_from_valid_matrix_elems,alignment.h,,not_implemented,Missing-distance matrix imputation is not implemented.
-alignment.h,new_distance_matrix_from_alignment,alignment.h,crpx_alignment_distance_matrix,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
-alignment.h,biomcmc_calc_pairwise_distance_K2P,alignment.h,crpx_alignment_pairwise_distance,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
+alignment.h,new_distance_matrix_from_alignment,alignment.h,crpx_alignment_compute_distance_matrix,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
+alignment.h,biomcmc_calc_pairwise_distance_K2P,alignment.h,crpx_alignment_compute_pairwise_distance,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 alignment.h,biomcmc_pairwise_score_matches,alignment.h,,not_implemented,Ambiguous-state match scoring is not implemented by the pairwise-deletion distance API.
 alignment.h,biomcmc_pairwise_score_matches_truncated_idx,alignment.h,,not_implemented,Truncated/ambiguous match scoring lacks an equivalent public API.
 alignment.h,biomcmc_count_sequence_acgt,alignment.h,,not_implemented,No direct base-counting convenience function; DNA state masks are available.
-alignment.h,store_likelihood_info_at_leaf,alignment.h,crpx_alignment_tip_states,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
+alignment.h,store_likelihood_info_at_leaf,alignment.h,crpx_alignment_encode_dna_tip_states,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 argtable3.h,arg_rem,,,excluded_utility,Non-phylogenetic CLI/prose utility omitted from the developer library migration.
 argtable3.h,arg_lit0,,,excluded_utility,Non-phylogenetic CLI/prose utility omitted from the developer library migration.
 argtable3.h,arg_lit1,,,excluded_utility,Non-phylogenetic CLI/prose utility omitted from the developer library migration.
@@ -58,7 +58,7 @@ bipartition.h,new_bipartition_from_bipsize,bipartition.h,crpx_bipartition_new,ca
 bipartition.h,del_bipartition,bipartition.h,crpx_bipartition_free,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 bipartition.h,del_bipsize,bipartition.h,,manual_api_review,Module redesigned; capability mapping does not promise equivalence for this individual helper. See developer.md#migration-coverage.
 bipartition.h,bipsize_resize,bipartition.h,,manual_api_review,Module redesigned; capability mapping does not promise equivalence for this individual helper. See developer.md#migration-coverage.
-bipartition.h,bipartition_initialize,bipartition.h,crpx_bipartition_singleton,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
+bipartition.h,bipartition_initialize,bipartition.h,crpx_bipartition_set_singleton,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 bipartition.h,bipartition_zero,bipartition.h,crpx_bipartition_clear,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 bipartition.h,bipartition_set,bipartition.h,crpx_bipartition_set,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 bipartition.h,bipartition_set_lowlevel,bipartition.h,crpx_bipartition_set,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
@@ -76,7 +76,7 @@ bipartition.h,bipartition_count_n_ones_pop0,bipartition.h,crpx_bipartition_count
 bipartition.h,bipartition_count_n_ones_pop1,bipartition.h,crpx_bipartition_count,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 bipartition.h,bipartition_count_n_ones_pop2,bipartition.h,crpx_bipartition_count,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 bipartition.h,bipartition_count_n_ones_pop3,bipartition.h,crpx_bipartition_count,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
-bipartition.h,bipartition_to_int_vector,bipartition.h,crpx_bipartition_indices,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
+bipartition.h,bipartition_to_int_vector,bipartition.h,crpx_bipartition_get_set_indices,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 bipartition.h,bipartition_is_equal,bipartition.h,crpx_bipartition_equal,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 bipartition.h,bipartition_is_equal_bothsides,bipartition.h,crpx_bipartition_same_split,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 bipartition.h,compare_bipartitions_increasing,bipartition.h,,manual_api_review,Module redesigned; capability mapping does not promise equivalence for this individual helper. See developer.md#migration-coverage.
@@ -117,8 +117,8 @@ char_vector.h,char_vector_reorder_by_size_or_lexicographically,char_vector.h,crp
 char_vector.h,char_vector_link_address_if_identical,char_vector.h,,manual_api_review,Module redesigned; capability mapping does not promise equivalence for this individual helper. See developer.md#migration-coverage.
 char_vector.h,index_species_gene_char_vectors,char_vector.h,,manual_api_review,Module redesigned; capability mapping does not promise equivalence for this individual helper. See developer.md#migration-coverage.
 char_vector.h,update_species_count_from_gene_char_vector,char_vector.h,,manual_api_review,Module redesigned; capability mapping does not promise equivalence for this individual helper. See developer.md#migration-coverage.
-clustering_goptics.h,new_goptics_cluster,clustering_goptics.h,crpx_optics_run,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
-clustering_goptics.h,new_goptics_cluster_run,clustering_goptics.h,crpx_optics_run,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
+clustering_goptics.h,new_goptics_cluster,clustering_goptics.h,crpx_optics_order_from_distances,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
+clustering_goptics.h,new_goptics_cluster_run,clustering_goptics.h,crpx_optics_order_from_distances,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 clustering_goptics.h,del_goptics_cluster,clustering_goptics.h,crpx_optics_free,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 clustering_goptics.h,assign_goptics_clusters,clustering_goptics.h,crpx_optics_extract_clusters,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 distance_generator.h,new_distance_generator,distance_generator.h,crpx_distance_generator_new,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
@@ -147,16 +147,16 @@ distance_matrix.h,fill_spdistmatrix_from_gene_dist_vector,distance_matrix.h,,man
 distance_matrix.h,update_spdistmatrix_from_spdistmatrix,distance_matrix.h,crpx_species_distances_merge,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 empirical_frequency.h,sort_empfreq_decreasing,empirical_frequency.h,crpx_empfreq_sort,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 empirical_frequency.h,sort_empfreq_increasing,empirical_frequency.h,crpx_empfreq_sort,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
-empirical_frequency.h,sort_empfreq_double_decreasing,empirical_frequency.h,crpx_rank_double,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
-empirical_frequency.h,sort_empfreq_double_increasing,empirical_frequency.h,crpx_rank_double,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
+empirical_frequency.h,sort_empfreq_double_decreasing,empirical_frequency.h,crpx_argsort_double,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
+empirical_frequency.h,sort_empfreq_double_increasing,empirical_frequency.h,crpx_argsort_double,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 empirical_frequency.h,new_empfreq,empirical_frequency.h,,manual_api_review,Module redesigned; capability mapping does not promise equivalence for this individual helper. See developer.md#migration-coverage.
 empirical_frequency.h,del_empfreq,empirical_frequency.h,crpx_empfreq_free,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 empirical_frequency.h,new_empfreq_double,empirical_frequency.h,,manual_api_review,Module redesigned; capability mapping does not promise equivalence for this individual helper. See developer.md#migration-coverage.
 empirical_frequency.h,del_empfreq_double,empirical_frequency.h,,manual_api_review,Module redesigned; capability mapping does not promise equivalence for this individual helper. See developer.md#migration-coverage.
-empirical_frequency.h,new_empfreq_sort_decreasing,empirical_frequency.h,crpx_rank_int64,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
-empirical_frequency.h,new_empfreq_sort_increasing,empirical_frequency.h,crpx_rank_int64,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
-empirical_frequency.h,new_empfreq_double_sort_decreasing,empirical_frequency.h,crpx_rank_double,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
-empirical_frequency.h,new_empfreq_double_sort_increasing,empirical_frequency.h,crpx_rank_double,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
+empirical_frequency.h,new_empfreq_sort_decreasing,empirical_frequency.h,crpx_argsort_int64,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
+empirical_frequency.h,new_empfreq_sort_increasing,empirical_frequency.h,crpx_argsort_int64,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
+empirical_frequency.h,new_empfreq_double_sort_decreasing,empirical_frequency.h,crpx_argsort_double,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
+empirical_frequency.h,new_empfreq_double_sort_increasing,empirical_frequency.h,crpx_argsort_double,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 empirical_frequency.h,new_empfreq_from_int,empirical_frequency.h,crpx_empfreq_new,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 empirical_frequency.h,new_empfreq_from_int_weighted,empirical_frequency.h,crpx_empfreq_new,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 empirical_frequency.h,new_empfreq_merge_empfreqs,empirical_frequency.h,crpx_empfreq_merge,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
@@ -246,7 +246,7 @@ hll.h,hll_release,hll.h,crpx_hll_free,capability_successor,"Semantic successor, 
 hll.h,hll_add,hll.h,crpx_hll_add,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 hll.h,hll_merge,hll.h,crpx_hll_merge,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 hll.h,hll_set_hash_function,hll.h,crpx_hll_add_hash,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
-hll.h,hll_get_estimate,hll.h,crpx_hll_estimate,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
+hll.h,hll_get_estimate,hll.h,crpx_hll_estimate_cardinality,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 kmerhash.h,new_kmer_params,kmerhash.h,,manual_api_review,Module redesigned; capability mapping does not promise equivalence for this individual helper. See developer.md#migration-coverage.
 kmerhash.h,del_kmer_params,kmerhash.h,,manual_api_review,Module redesigned; capability mapping does not promise equivalence for this individual helper. See developer.md#migration-coverage.
 kmerhash.h,new_kmerhash,kmerhash.h,crpx_kmer_iterator_new,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
@@ -257,7 +257,7 @@ likelihood.h,accept_likelihood,likelihood.h;character_analysis.h,,proposal_cache
 likelihood.h,accept_likelihood_moved_branches,likelihood.h;character_analysis.h,,proposal_cache_not_preserved,Likelihood is implemented; application-specific cyclic proposal/accepted-buffer ownership has no direct alias. Re-evaluate explicit inputs; see likelihood-design.md.
 likelihood.h,accept_likelihood_moved_branches_at_lk_vector,likelihood.h;character_analysis.h,,proposal_cache_not_preserved,Likelihood is implemented; application-specific cyclic proposal/accepted-buffer ownership has no direct alias. Re-evaluate explicit inputs; see likelihood-design.md.
 likelihood.h,set_likelihood_to_prior,likelihood.h,,explicit_caller_choice,The caller omits the data likelihood term for a prior-only target; no global real/dummy dispatch switch is retained.
-likelihood.h,set_likelihood_to_posterior,likelihood.h,crpx_likelihood_evaluate,capability_successor,Explicit immutable data/model and worker-owned evaluation replace legacy global/proposal state; rewrite callers and review character-analysis.md.
+likelihood.h,set_likelihood_to_posterior,likelihood.h,crpx_likelihood_evaluate,capability_successor,Explicit immutable data/model and worker-owned evaluation replace legacy global/proposal state; rewrite callers and review characters.md.
 lowlevel.h,biomcmc_malloc,global/lowlevel.h;lowlevel_algorithms.h;status.h,crpx_malloc,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 lowlevel.h,biomcmc_realloc,global/lowlevel.h;lowlevel_algorithms.h;status.h,crpx_realloc,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 lowlevel.h,biomcmc_error,global/lowlevel.h;lowlevel_algorithms.h;status.h,,manual_api_review,Module redesigned; capability mapping does not promise equivalence for this individual helper. See developer.md#migration-coverage.
@@ -275,7 +275,7 @@ lowlevel.h,new_hungarian,global/lowlevel.h;lowlevel_algorithms.h;status.h,,manua
 lowlevel.h,hungarian_reset,global/lowlevel.h;lowlevel_algorithms.h;status.h,,manual_api_review,Module redesigned; capability mapping does not promise equivalence for this individual helper. See developer.md#migration-coverage.
 lowlevel.h,hungarian_update_cost,global/lowlevel.h;lowlevel_algorithms.h;status.h,,manual_api_review,Module redesigned; capability mapping does not promise equivalence for this individual helper. See developer.md#migration-coverage.
 lowlevel.h,del_hungarian,global/lowlevel.h;lowlevel_algorithms.h;status.h,,manual_api_review,Module redesigned; capability mapping does not promise equivalence for this individual helper. See developer.md#migration-coverage.
-lowlevel.h,hungarian_solve,global/lowlevel.h;lowlevel_algorithms.h;status.h,crpx_assignment_solve,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
+lowlevel.h,hungarian_solve,global/lowlevel.h;lowlevel_algorithms.h;status.h,crpx_assignment_solve_hungarian,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 newick_space.h,new_newick_space,newick_space.h;tree.h,crpx_tree_space_new,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 newick_space.h,del_newick_space,newick_space.h;tree.h,crpx_tree_space_free,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 newick_space.h,new_single_topology_from_newick_file,newick_space.h;tree.h,crpx_tree_space_read_file;crpx_tree_space_get;crpx_tree_clone,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
@@ -291,26 +291,26 @@ nexus_common.h,remove_space_from_string,nexus_common.h;alignment.h;tree.h,,manua
 nexus_common.h,nonempty_string,nexus_common.h;alignment.h;tree.h,,manual_api_review,Module redesigned; capability mapping does not promise equivalence for this individual helper. See developer.md#migration-coverage.
 nexus_common.h,nonempty_fasta_line,nexus_common.h;alignment.h;tree.h,,manual_api_review,Module redesigned; capability mapping does not promise equivalence for this individual helper. See developer.md#migration-coverage.
 nexus_common.h,nonempty_gff3_line,nexus_common.h;alignment.h;tree.h,,manual_api_review,Module redesigned; capability mapping does not promise equivalence for this individual helper. See developer.md#migration-coverage.
-parsimony.h,new_binary_parsimony_datamatrix,character_data.h,crpx_character_data_from_masks,capability_successor,Explicit immutable data/model and worker-owned evaluation replace legacy global/proposal state; rewrite callers and review character-analysis.md.
-parsimony.h,new_binary_parsimony_datamatrix_fixed_length,character_data.h,crpx_character_data_from_states,capability_successor,Explicit immutable data/model and worker-owned evaluation replace legacy global/proposal state; rewrite callers and review character-analysis.md.
-parsimony.h,del_binary_parsimony_datamatrix,character_data.h,crpx_character_data_free,capability_successor,Explicit immutable data/model and worker-owned evaluation replace legacy global/proposal state; rewrite callers and review character-analysis.md.
+parsimony.h,new_binary_parsimony_datamatrix,character_data.h,crpx_character_data_new_from_masks,capability_successor,Explicit immutable data/model and worker-owned evaluation replace legacy global/proposal state; rewrite callers and review characters.md.
+parsimony.h,new_binary_parsimony_datamatrix_fixed_length,character_data.h,crpx_character_data_new_from_states,capability_successor,Explicit immutable data/model and worker-owned evaluation replace legacy global/proposal state; rewrite callers and review characters.md.
+parsimony.h,del_binary_parsimony_datamatrix,character_data.h,crpx_character_data_free,capability_successor,Explicit immutable data/model and worker-owned evaluation replace legacy global/proposal state; rewrite callers and review characters.md.
 parsimony.h,new_binary_parsimony,parsimony.h,crpx_parsimony_workspace_new,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 parsimony.h,new_binary_parsimony_fixed_length,parsimony.h,crpx_parsimony_workspace_new,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 parsimony.h,del_binary_parsimony,parsimony.h,crpx_parsimony_workspace_free,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 parsimony.h,update_binary_parsimony_from_topology,parsimony.h,crpx_parsimony_score,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 parsimony.h,binary_parsimony_score_of_topology,parsimony.h,crpx_parsimony_score,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 parsimony.h,pairwise_distances_from_binary_parsimony_datamatrix,parsimony.h,,not_implemented,Binary parsimony pairwise-distance convenience is not implemented.
-phylogeny.h,new_phylogeny_from_alignment,character_data.h;character_analysis.h,crpx_character_data_from_alignment_dna;crpx_character_analysis_new,capability_successor,Explicit immutable data/model and worker-owned evaluation replace legacy global/proposal state; rewrite callers and review character-analysis.md.
-phylogeny.h,new_phylogeny,likelihood.h,crpx_likelihood_workspace_new,capability_successor,Explicit immutable data/model and worker-owned evaluation replace legacy global/proposal state; rewrite callers and review character-analysis.md.
-phylogeny.h,del_phylogeny,likelihood.h,crpx_likelihood_workspace_free,capability_successor,Explicit immutable data/model and worker-owned evaluation replace legacy global/proposal state; rewrite callers and review character-analysis.md.
+phylogeny.h,new_phylogeny_from_alignment,character_data.h;character_analysis.h,crpx_character_data_new_from_dna_alignment;crpx_character_analysis_new,capability_successor,Explicit immutable data/model and worker-owned evaluation replace legacy global/proposal state; rewrite callers and review characters.md.
+phylogeny.h,new_phylogeny,likelihood.h,crpx_likelihood_workspace_new,capability_successor,Explicit immutable data/model and worker-owned evaluation replace legacy global/proposal state; rewrite callers and review characters.md.
+phylogeny.h,del_phylogeny,likelihood.h,crpx_likelihood_workspace_free,capability_successor,Explicit immutable data/model and worker-owned evaluation replace legacy global/proposal state; rewrite callers and review characters.md.
 phylogeny.h,phylogeny_order_accepted_lk_vector,likelihood.h;character_analysis.h,,proposal_cache_not_preserved,Likelihood is implemented; application-specific cyclic proposal/accepted-buffer ownership has no direct alias. Re-evaluate explicit inputs; see likelihood-design.md.
 phylogeny.h,phylogeny_link_accepted_to_current,likelihood.h;character_analysis.h,,proposal_cache_not_preserved,Likelihood is implemented; application-specific cyclic proposal/accepted-buffer ownership has no direct alias. Re-evaluate explicit inputs; see likelihood-design.md.
 phylogeny.h,phylogeny_link_current_to_accepted,likelihood.h;character_analysis.h,,proposal_cache_not_preserved,Likelihood is implemented; application-specific cyclic proposal/accepted-buffer ownership has no direct alias. Re-evaluate explicit inputs; see likelihood-design.md.
-phylogeny.h,new_evolution_model,substitution_model.h,crpx_substitution_model_poisson;crpx_substitution_model_f81;crpx_substitution_model_hky,capability_successor,Explicit immutable data/model and worker-owned evaluation replace legacy global/proposal state; rewrite callers and review character-analysis.md.
-phylogeny.h,del_evolution_model,substitution_model.h,crpx_substitution_model_free,capability_successor,Explicit immutable data/model and worker-owned evaluation replace legacy global/proposal state; rewrite callers and review character-analysis.md.
+phylogeny.h,new_evolution_model,substitution_model.h,crpx_substitution_model_new_poisson;crpx_substitution_model_new_f81;crpx_substitution_model_new_hky,capability_successor,Explicit immutable data/model and worker-owned evaluation replace legacy global/proposal state; rewrite callers and review characters.md.
+phylogeny.h,del_evolution_model,substitution_model.h,crpx_substitution_model_free,capability_successor,Explicit immutable data/model and worker-owned evaluation replace legacy global/proposal state; rewrite callers and review characters.md.
 phylogeny.h,copy_evolution_model,substitution_model.h,,immutable_model_sharing,"Share an immutable model while retaining its caller-owned lifetime, or construct an independent model from the original parameter values. No mutable model-copy operation is required."
-phylogeny.h,update_model_eigenvalues_from_kappa,substitution_model.h,crpx_substitution_model_hky,capability_successor,Explicit immutable data/model and worker-owned evaluation replace legacy global/proposal state; rewrite callers and review character-analysis.md.
-phylogeny.h,update_Q_matrix_from_average_rate,substitution_model.h,crpx_substitution_model_transition,capability_successor,Explicit immutable data/model and worker-owned evaluation replace legacy global/proposal state; rewrite callers and review character-analysis.md.
+phylogeny.h,update_model_eigenvalues_from_kappa,substitution_model.h,crpx_substitution_model_new_hky,capability_successor,Explicit immutable data/model and worker-owned evaluation replace legacy global/proposal state; rewrite callers and review characters.md.
+phylogeny.h,update_Q_matrix_from_average_rate,substitution_model.h,crpx_substitution_model_compute_transition_matrix,capability_successor,Explicit immutable data/model and worker-owned evaluation replace legacy global/proposal state; rewrite callers and review characters.md.
 prob_distribution.h,biomcmc_discrete_gamma,prob_distribution.h,crpx_discrete_gamma,named_successor_check_signature,No alias: review status/output/stream parameters and documented behavioural changes.
 prob_distribution.h,biomcmc_dexp_dt,prob_distribution.h,crpx_dexp_dt,named_successor_check_signature,No alias: review status/output/stream parameters and documented behavioural changes.
 prob_distribution.h,biomcmc_pexp_dt,prob_distribution.h,crpx_pexp_dt,named_successor_check_signature,No alias: review status/output/stream parameters and documented behavioural changes.
@@ -339,7 +339,7 @@ prob_distribution.h,biomcmc_expm1,prob_distribution.h,crpx_expm1,named_successor
 prob_distribution.h,new_discrete_sample_from_frequencies,prob_distribution.h,crpx_discrete_sampler_new,named_successor_check_signature,No alias: review status/output/stream parameters and documented behavioural changes.
 prob_distribution.h,del_discrete_sample,prob_distribution.h,crpx_discrete_sampler_free,named_successor_check_signature,No alias: review status/output/stream parameters and documented behavioural changes.
 prob_distribution.h,biomcmc_rng_discrete,prob_distribution.h,crpx_discrete_sampler_sample,named_successor_check_signature,No alias: review status/output/stream parameters and documented behavioural changes.
-prob_distribution.h,biomcmc_discrete_sample_pdf,prob_distribution.h,crpx_discrete_sampler_pdf,named_successor_check_signature,No alias: review status/output/stream parameters and documented behavioural changes.
+prob_distribution.h,biomcmc_discrete_sample_pdf,prob_distribution.h,crpx_discrete_sampler_get_probability,named_successor_check_signature,No alias: review status/output/stream parameters and documented behavioural changes.
 prob_distribution.h,biomcmc_logspace_add,prob_distribution.h,crpx_logspace_add,named_successor_check_signature,No alias: review status/output/stream parameters and documented behavioural changes.
 prob_distribution.h,biomcmc_logspace_sub,prob_distribution.h,crpx_logspace_sub,named_successor_check_signature,No alias: review status/output/stream parameters and documented behavioural changes.
 prob_distribution.h,biomcmc_isfinite,prob_distribution.h,isfinite (C17 math.h),named_successor_check_signature,No alias: review status/output/stream parameters and documented behavioural changes.
@@ -440,9 +440,9 @@ random_number_gen.h,rng_randomize_array_64bits,global/random_number_generators.h
 read_newick_trees.h,new_newick_tree,tree.h;newick_space.h,crpx_tree_new,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 read_newick_trees.h,del_newick_tree,tree.h;newick_space.h,crpx_tree_free,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 read_newick_trees.h,copy_topology_from_newick_tree,tree.h;newick_space.h,crpx_tree_clone,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
-read_newick_trees.h,new_newick_tree_from_string,tree.h;newick_space.h,crpx_tree_from_newick,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
+read_newick_trees.h,new_newick_tree_from_string,tree.h;newick_space.h,crpx_tree_new_from_newick,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 read_newick_trees.h,subtree_newick_tree,tree.h;newick_space.h,,manual_api_review,Module redesigned; capability mapping does not promise equivalence for this individual helper. See developer.md#migration-coverage.
-read_newick_trees.h,number_of_leaves_in_newick,tree.h;newick_space.h,crpx_tree_from_newick;crpx_tree_leaf_count,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
+read_newick_trees.h,number_of_leaves_in_newick,tree.h;newick_space.h,crpx_tree_new_from_newick;crpx_tree_leaf_count,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 reconciliation.h,new_reconciliation,reconciliation.h,crpx_reconcile_lca,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 reconciliation.h,new_reconciliation_from_reconciliation,reconciliation.h,,manual_api_review,Module redesigned; capability mapping does not promise equivalence for this individual helper. See developer.md#migration-coverage.
 reconciliation.h,del_reconciliation,reconciliation.h,crpx_reconciliation_free,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
@@ -455,7 +455,7 @@ rolling_hash.h,new_kmerhash,kmerhash.h,crpx_kmer_iterator_new,capability_success
 rolling_hash.h,link_kmerhash_to_dna_sequence,kmerhash.h,crpx_kmer_iterator_reset,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 rolling_hash.h,del_kmerhash,kmerhash.h,crpx_kmer_iterator_free,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 rolling_hash.h,kmerhash_iterator,kmerhash.h,crpx_kmer_iterator_next,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
-splitset_distances.h,new_splitset_genespecies,splitset_distances.h;lowlevel_algorithms.h,crpx_splitset_from_tree,redesigned_successor,Explicit leaf map and opaque independent splitsets; assignment uses positive dummy-split penalties. Review signature.
+splitset_distances.h,new_splitset_genespecies,splitset_distances.h;lowlevel_algorithms.h,crpx_splitset_new_from_tree,redesigned_successor,Explicit leaf map and opaque independent splitsets; assignment uses positive dummy-split penalties. Review signature.
 splitset_distances.h,del_splitset,splitset_distances.h;lowlevel_algorithms.h,crpx_splitset_free,redesigned_successor,Explicit leaf map and opaque independent splitsets; assignment uses positive dummy-split penalties. Review signature.
 splitset_distances.h,dSPR_gene_species,spr_distance.h,crpx_gene_species_spr_distance,redesigned_successor,"Explicit mapping and independent reusable workspace; greedy dSPR with historical zero-dummy hdist, single-pair fix and documented tie sensitivity. Exact SPR remains absent."
 splitset_distances.h,dSPR_gene_species_rf,splitset_distances.h;lowlevel_algorithms.h,crpx_gene_species_split_distances,redesigned_successor,Explicit leaf map and opaque independent splitsets; assignment uses positive dummy-split penalties. Review signature.
@@ -472,8 +472,8 @@ svd.h,svdNewSMat,svd.h,crpx_sparse_matrix_new,capability_successor,"Semantic suc
 svd.h,svdFreeSMat,svd.h,crpx_sparse_matrix_free,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 svd.h,svdNewSVDRec,svd.h,,manual_api_review,Module redesigned; capability mapping does not promise equivalence for this individual helper. See developer.md#migration-coverage.
 svd.h,svdFreeSVDRec,svd.h,crpx_svd_free,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
-svd.h,svdConvertStoD,svd.h,crpx_sparse_matrix_to_dense,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
-svd.h,svdConvertDtoS,svd.h,crpx_sparse_matrix_from_dense,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
+svd.h,svdConvertStoD,svd.h,crpx_matrix_new_from_sparse,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
+svd.h,svdConvertDtoS,svd.h,crpx_sparse_matrix_new_from_dense,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 svd.h,svdTransposeD,svd.h,crpx_matrix_transpose,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 svd.h,svdTransposeS,svd.h,crpx_sparse_matrix_transpose,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 svd.h,svdWriteDenseArray,svd.h,,manual_api_review,Module redesigned; capability mapping does not promise equivalence for this individual helper. See developer.md#migration-coverage.
@@ -547,7 +547,7 @@ topology_distance.h,create_vector_with_idx_leaves_below_for_patristic,topology_d
 topology_distance.h,estimate_topology_branch_lengths_from_distances,topology_distance.h,,not_implemented,Branch-length fitting from distances is not implemented.
 topology_distance.h,new_topology_branch_lengths_from_distances,topology_distance.h,,not_implemented,Branch-length fitting from distances is not implemented.
 topology_distance.h,correct_negative_branch_lengths_from_topology,topology_distance.h,,not_implemented,General branch-length correction is not implemented; NJ construction has an explicit clamp policy.
-topology_randomise.h,randomise_topology,topology_randomise.h;tree.h,crpx_tree_random_binary,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
+topology_randomise.h,randomise_topology,topology_randomise.h;tree.h,crpx_tree_new_random_binary,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 topology_randomise.h,quasi_randomise_topology,topology_randomise.h;tree.h,,not_implemented,Quasi-random tree topology construction is not implemented.
 topology_randomise.h,create_parent_node_from_children,topology_randomise.h;tree.h,crpx_tree_add_node;crpx_tree_reparent,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 topology_randomise.h,topology_apply_rerooting,topology_randomise.h;tree.h,crpx_tree_reroot,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
@@ -559,14 +559,224 @@ topology_randomise.h,topology_apply_spr_unrooted,topology_randomise.h;tree.h,,no
 topology_randomise.h,topology_apply_nni,topology_randomise.h;tree.h,crpx_tree_random_nni;crpx_tree_nni,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 topology_randomise.h,cant_apply_swap,topology_randomise.h;tree.h,,manual_api_review,Module redesigned; capability mapping does not promise equivalence for this individual helper. See developer.md#migration-coverage.
 topology_space.h,add_string_with_size_to_topology_space,newick_space.h (partial),crpx_tree_space_add_trees,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
-topology_space.h,add_topology_to_topology_space_if_distinct,newick_space.h (partial),crpx_tree_space_add;crpx_tree_space_compact,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
+topology_space.h,add_topology_to_topology_space_if_distinct,newick_space.h (partial),crpx_tree_space_add;crpx_tree_space_merge_identical_topologies,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 topology_space.h,read_topology_space_from_file,newick_space.h (partial),crpx_tree_space_read_file,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
-topology_space.h,read_topology_space_from_file_with_burnin_thin,newick_space.h (partial),crpx_tree_space_read_file;crpx_tree_space_select,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
+topology_space.h,read_topology_space_from_file_with_burnin_thin,newick_space.h (partial),crpx_tree_space_read_file;crpx_tree_space_select_by_burnin_and_thinning,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 topology_space.h,merge_topology_spaces,newick_space.h (partial),crpx_tree_space_merge,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 topology_space.h,sort_topology_space_by_frequency,newick_space.h (partial),,not_implemented,Collection frequency sorting has no public successor; per-entry frequency queries are available.
 topology_space.h,save_topology_space_to_trprobs_file,newick_space.h (partial),,not_implemented,NEXUS credible-set/trprobs export is not implemented.
 topology_space.h,estimate_treesize_from_file,newick_space.h (partial),crpx_tree_space_read_file;crpx_tree_leaf_count,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 topology_space.h,new_topology_space,newick_space.h (partial),crpx_tree_space_new,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
 topology_space.h,del_topology_space,newick_space.h (partial),crpx_tree_space_free,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
-upgma.h,upgma_from_distance_matrix,upgma.h,crpx_tree_upgma;crpx_tree_single_linkage,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
-upgma.h,bionj_from_distance_matrix,upgma.h,crpx_tree_bionj,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
+upgma.h,upgma_from_distance_matrix,upgma.h,crpx_tree_new_upgma;crpx_tree_new_single_linkage,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
+upgma.h,bionj_from_distance_matrix,upgma.h,crpx_tree_new_bionj,capability_successor,"Semantic successor, not an alias: rewrite arguments, status/output handling and ownership; review developer.md#migration-coverage."
+affine.h,crpx_matrix_directory,affine.h,crpx_matrix_get_data_directory,compatible_rename,Same parameters and ownership. Previous symbol retained.
+affine.h,crpx_score_matrix_code,affine.h,crpx_score_matrix_find_code,compatible_rename,Same parameters and ownership. Previous symbol retained.
+affine.h,crpx_score_matrix_from_counts,affine.h,crpx_score_matrix_new_from_pair_counts,compatible_rename,Same parameters and ownership. Previous symbol retained.
+affine.h,crpx_score_matrix_from_transition,affine.h,crpx_score_matrix_new_from_transition_probabilities,compatible_rename,Same parameters and ownership. Previous symbol retained.
+alignment.h,crpx_alignment_distance_matrix,alignment.h,crpx_alignment_compute_distance_matrix,compatible_rename,Same parameters and ownership. Previous symbol retained.
+alignment.h,crpx_alignment_from_text,alignment.h,crpx_alignment_new_from_text,compatible_rename,Same parameters and ownership. Previous symbol retained.
+alignment.h,crpx_alignment_from_text_with_options,alignment.h,crpx_alignment_new_from_text_with_options,compatible_rename,Same parameters and ownership. Previous symbol retained.
+alignment.h,crpx_alignment_name,alignment.h,crpx_alignment_get_taxon_name,compatible_rename,Same parameters and ownership. Previous symbol retained.
+alignment.h,crpx_alignment_pairwise_distance,alignment.h,crpx_alignment_compute_pairwise_distance,compatible_rename,Same parameters and ownership. Previous symbol retained.
+alignment.h,crpx_alignment_pattern_data,alignment.h,crpx_alignment_get_pattern_symbols,compatible_rename,Same parameters and ownership. Previous symbol retained.
+alignment.h,crpx_alignment_site_patterns,alignment.h,crpx_alignment_get_site_pattern_indices,compatible_rename,Same parameters and ownership. Previous symbol retained.
+alignment.h,crpx_alignment_tip_states,alignment.h,crpx_alignment_encode_dna_tip_states,compatible_rename,Same parameters and ownership. Previous symbol retained.
+assignment.h,crpx_assignment_jv,assignment.h,crpx_assignment_solve_jv,compatible_rename,Same parameters and ownership. Previous symbol retained.
+assignment.h,crpx_assignment_jv_with_workspace,assignment.h,crpx_assignment_solve_jv_with_workspace,compatible_rename,Same parameters and ownership. Previous symbol retained.
+bipartition.h,crpx_bipartition_indices,bipartition.h,crpx_bipartition_get_set_indices,compatible_rename,Same parameters and ownership. Previous symbol retained.
+bipartition.h,crpx_bipartition_singleton,bipartition.h,crpx_bipartition_set_singleton,compatible_rename,Same parameters and ownership. Previous symbol retained.
+character_analysis.h,crpx_character_analysis_likelihood,character_analysis.h,crpx_character_analysis_evaluate_likelihood,compatible_rename,Same parameters and ownership. Previous symbol retained.
+character_analysis.h,crpx_character_analysis_likelihood_batch,character_analysis.h,crpx_character_analysis_evaluate_likelihood_batch,compatible_rename,Same parameters and ownership. Previous symbol retained.
+character_analysis.h,crpx_character_analysis_parsimony,character_analysis.h,crpx_character_analysis_score_parsimony,compatible_rename,Same parameters and ownership. Previous symbol retained.
+character_analysis.h,crpx_character_analysis_parsimony_batch,character_analysis.h,crpx_character_analysis_score_parsimony_batch,compatible_rename,Same parameters and ownership. Previous symbol retained.
+character_analysis.h,crpx_character_analysis_pattern_log_likelihoods,character_analysis.h,crpx_character_analysis_get_pattern_log_likelihoods,compatible_rename,Same parameters and ownership. Previous symbol retained.
+character_analysis.h,crpx_character_analysis_pattern_scores,character_analysis.h,crpx_character_analysis_get_pattern_parsimony_scores,compatible_rename,Same parameters and ownership. Previous symbol retained.
+character_data.h,crpx_character_data_expand_hidden,character_data.h,crpx_character_data_new_with_hidden_classes,compatible_rename,Same parameters and ownership. Previous symbol retained.
+character_data.h,crpx_character_data_from_alignment_dna,character_data.h,crpx_character_data_new_from_dna_alignment,compatible_rename,Same parameters and ownership. Previous symbol retained.
+character_data.h,crpx_character_data_from_binary,character_data.h,crpx_character_data_new_from_binary,compatible_rename,Same parameters and ownership. Previous symbol retained.
+character_data.h,crpx_character_data_from_mask_words,character_data.h,crpx_character_data_new_from_mask_words,compatible_rename,Same parameters and ownership. Previous symbol retained.
+character_data.h,crpx_character_data_from_masks,character_data.h,crpx_character_data_new_from_masks,compatible_rename,Same parameters and ownership. Previous symbol retained.
+character_data.h,crpx_character_data_from_states,character_data.h,crpx_character_data_new_from_states,compatible_rename,Same parameters and ownership. Previous symbol retained.
+character_data.h,crpx_character_data_from_tip_likelihoods,character_data.h,crpx_character_data_new_from_tip_likelihoods,compatible_rename,Same parameters and ownership. Previous symbol retained.
+character_data.h,crpx_character_data_name,character_data.h,crpx_character_data_get_taxon_name,compatible_rename,Same parameters and ownership. Previous symbol retained.
+character_data.h,crpx_character_data_pattern_data,character_data.h,crpx_character_data_get_tip_likelihoods,compatible_rename,Same parameters and ownership. Previous symbol retained.
+clock.h,crpx_clock_lengths,clock.h,crpx_clock_compute_lengths_from_ages,compatible_rename,Same parameters and ownership. Previous symbol retained.
+clock.h,crpx_tree_ages,clock.h,crpx_clock_compute_ages_from_lengths,compatible_rename,Same parameters and ownership. Previous symbol retained.
+clustering_goptics.h,crpx_optics_run,clustering_goptics.h,crpx_optics_order_from_distances,compatible_rename,Same parameters and ownership. Previous symbol retained.
+clustering_goptics.h,crpx_optics_run_neighbours,clustering_goptics.h,crpx_optics_order_from_neighbours,compatible_rename,Same parameters and ownership. Previous symbol retained.
+continuous_traits.h,crpx_brownian_multivariate,continuous_traits.h,crpx_brownian_evaluate_multivariate,compatible_rename,Same parameters and ownership. Previous symbol retained.
+ctmc.h,crpx_ctmc_apply,ctmc.h,crpx_markov_apply_transition,compatible_rename,Same parameters and ownership. Previous symbol retained.
+ctmc.h,crpx_ctmc_apply_log,ctmc.h,crpx_markov_apply_transition_log,compatible_rename,Same parameters and ownership. Previous symbol retained.
+ctmc.h,crpx_ctmc_apply_truncated,ctmc.h,crpx_markov_apply_transition_truncated,compatible_rename,Same parameters and ownership. Previous symbol retained.
+ctmc.h,crpx_ctmc_estimate_generator,ctmc.h,crpx_markov_fit_rates_from_jump_counts_and_times,compatible_rename,Same parameters and ownership. Previous symbol retained.
+ctmc.h,crpx_ctmc_free,ctmc.h,crpx_markov_free,compatible_rename,Same parameters and ownership. Previous symbol retained.
+ctmc.h,crpx_ctmc_generator,ctmc.h,crpx_markov_get_rate_matrix,compatible_rename,Same parameters and ownership. Previous symbol retained.
+ctmc.h,crpx_ctmc_generator_apply,ctmc.h,crpx_markov_apply_rate_matrix,compatible_rename,Same parameters and ownership. Previous symbol retained.
+ctmc.h,crpx_ctmc_new,ctmc.h,crpx_markov_new,compatible_rename,Same parameters and ownership. Previous symbol retained.
+ctmc.h,crpx_ctmc_nonzeros,ctmc.h,crpx_markov_positive_rate_count,compatible_rename,Same parameters and ownership. Previous symbol retained.
+ctmc.h,crpx_ctmc_states,ctmc.h,crpx_markov_state_count,compatible_rename,Same parameters and ownership. Previous symbol retained.
+ctmc.h,crpx_ctmc_transition,ctmc.h,crpx_markov_compute_transition_matrix,compatible_rename,Same parameters and ownership. Previous symbol retained.
+ctmc.h,crpx_ctmc_transition_gamma,ctmc.h,crpx_markov_compute_transition_matrix_gamma,compatible_rename,Same parameters and ownership. Previous symbol retained.
+ctmc.h,crpx_transition_estimate,ctmc.h,crpx_markov_fit_probabilities_from_pair_counts,compatible_rename,Same parameters and ownership. Previous symbol retained.
+diversity.h,crpx_distance_select,diversity.h,crpx_distance_select_subset,compatible_rename,Same parameters and ownership. Previous symbol retained.
+diversity.h,crpx_subset_logdet,diversity.h,crpx_logdet_score,compatible_rename,Same parameters and ownership. Previous symbol retained.
+dna.h,crpx_dna_translate_code,dna.h,crpx_dna_translate_with_ncbi_code,compatible_rename,Same parameters and ownership. Previous symbol retained.
+empirical_frequency.h,crpx_rank_double,empirical_frequency.h,crpx_argsort_double,compatible_rename,Same parameters and ownership. Previous symbol retained.
+empirical_frequency.h,crpx_rank_int64,empirical_frequency.h,crpx_argsort_int64,compatible_rename,Same parameters and ownership. Previous symbol retained.
+empirical_statistics.h,crpx_normal_shrinkage,empirical_statistics.h,crpx_normal_shrinkage_fit,compatible_rename,Same parameters and ownership. Previous symbol retained.
+empirical_statistics.h,crpx_shrinkage_free,empirical_statistics.h,crpx_shrinkage_result_free,compatible_rename,Same parameters and ownership. Previous symbol retained.
+gaussian.h,crpx_gaussian_regression,gaussian.h,crpx_gaussian_regression_fit,compatible_rename,Same parameters and ownership. Previous symbol retained.
+gaussian.h,crpx_logistic_mixed_fit,gaussian.h,crpx_logistic_mixed_fit_pql,compatible_rename,Same parameters and ownership. Previous symbol retained.
+gene_species_distances.h,crpx_gene_species_splitsets,gene_species_distances.h,crpx_gene_species_splitsets_new,compatible_rename,Same parameters and ownership. Previous symbol retained.
+gff3_format.h,crpx_gff3_from_text,gff3_format.h,crpx_gff3_new_from_text,compatible_rename,Same parameters and ownership. Previous symbol retained.
+global/hash_functions_generators.h,crpx_hashint_noxor_16bits,global/hash_functions_generators.h,crpx_hashint_mix_shift_add_xor16,compatible_rename,Same parameters and ownership. Previous symbol retained.
+global/lowlevel.h,crpx_get_logger_level_number,global/lowlevel.h,crpx_logger_parse_level,compatible_rename,Same parameters and ownership. Previous symbol retained.
+global/random_number.h,crpx_random_normal,global/random_number.h,crpx_random_normal_polar53,compatible_rename,Same parameters and ownership. Previous symbol retained.
+global/random_number_generators.h,crps_rng_widynski_seed192,global/random_number_generators.h,crpx_rng_widynski_seed192,compatible_rename,Same parameters and ownership. Previous symbol retained.
+global/random_number_generators.h,crpx_xoroshiro_pp_seed128,global/random_number_generators.h,crpx_rng_xoroshiro128_plusplus,compatible_rename,Same parameters and ownership. Previous symbol retained.
+global/random_number_generators.h,crpx_xoroshiro_pp_seed256,global/random_number_generators.h,crpx_rng_xoshiro256_plusplus,compatible_rename,Same parameters and ownership. Previous symbol retained.
+global/random_number_generators.h,crpx_xoroshiro_pv6_seed128,global/random_number_generators.h,crpx_rng_xoroshiro128_plus_2016,compatible_rename,Same parameters and ownership. Previous symbol retained.
+global/random_number_generators.h,crpx_xoroshiro_pv8_seed128,global/random_number_generators.h,crpx_rng_xoroshiro128_plus_2018,compatible_rename,Same parameters and ownership. Previous symbol retained.
+global/random_number_generators.h,crpx_xoroshiro_star_seed256,global/random_number_generators.h,crpx_rng_xoshiro256_starstar,compatible_rename,Same parameters and ownership. Previous symbol retained.
+graph.h,crpx_dijkstra,graph.h,crpx_graph_find_shortest_paths_dijkstra,compatible_rename,Same parameters and ownership. Previous symbol retained.
+graph.h,crpx_kruskal,graph.h,crpx_graph_find_minimum_spanning_forest_kruskal,compatible_rename,Same parameters and ownership. Previous symbol retained.
+graph.h,crpx_prim,graph.h,crpx_graph_find_minimum_spanning_forest_prim,compatible_rename,Same parameters and ownership. Previous symbol retained.
+graph.h,crpx_prim_dense,graph.h,crpx_graph_find_minimum_spanning_forest_prim_dense,compatible_rename,Same parameters and ownership. Previous symbol retained.
+hdbscan.h,crpx_hdbscan_from_mst,hdbscan.h,crpx_hdbscan_fit_from_mst,compatible_rename,Same parameters and ownership. Previous symbol retained.
+hdbscan.h,crpx_hdbscan_run,hdbscan.h,crpx_hdbscan_fit_from_distances,compatible_rename,Same parameters and ownership. Previous symbol retained.
+hll.h,crpx_hll_estimate,hll.h,crpx_hll_estimate_cardinality,compatible_rename,Same parameters and ownership. Previous symbol retained.
+kmedoids.h,crpx_kmedoids_run,kmedoids.h,crpx_kmedoids_fit,compatible_rename,Same parameters and ownership. Previous symbol retained.
+length_grid.h,crpx_length_grid_adaptive,length_grid.h,crpx_length_grid_init_adaptive,compatible_rename,Same parameters and ownership. Previous symbol retained.
+length_grid.h,crpx_length_grid_distinct,length_grid.h,crpx_length_grid_init_distinct,compatible_rename,Same parameters and ownership. Previous symbol retained.
+length_grid.h,crpx_length_grid_empirical,length_grid.h,crpx_length_grid_init_empirical,compatible_rename,Same parameters and ownership. Previous symbol retained.
+length_grid.h,crpx_length_grid_gamma,length_grid.h,crpx_length_grid_init_gamma,compatible_rename,Same parameters and ownership. Previous symbol retained.
+length_grid.h,crpx_length_grid_linear,length_grid.h,crpx_length_grid_init_linear,compatible_rename,Same parameters and ownership. Previous symbol retained.
+length_grid.h,crpx_length_grid_log,length_grid.h,crpx_length_grid_init_logarithmic,compatible_rename,Same parameters and ownership. Previous symbol retained.
+likelihood.h,crpx_likelihood_evaluate_branches,likelihood.h,crpx_likelihood_evaluate_branch_models,compatible_rename,Same parameters and ownership. Previous symbol retained.
+likelihood_session.h,crpx_likelihood_session_pending,likelihood_session.h,crpx_likelihood_session_has_pending_trial,compatible_rename,Same parameters and ownership. Previous symbol retained.
+lowlevel_algorithms.h,crpx_assignment_solve,lowlevel_algorithms.h,crpx_assignment_solve_hungarian,compatible_rename,Same parameters and ownership. Previous symbol retained.
+minimiser_simplex.h,crpx_simplex_initialise,minimiser_simplex.h,crpx_simplex_init,compatible_rename,Same parameters and ownership. Previous symbol retained.
+minimiser_simplex.h,crpx_simplex_run,minimiser_simplex.h,crpx_simplex_minimise,compatible_rename,Same parameters and ownership. Previous symbol retained.
+molecular_clock.h,crpx_clock_log_density,molecular_clock.h,crpx_clock_evaluate_rate_log_density,compatible_rename,Same parameters and ownership. Previous symbol retained.
+molecular_clock.h,crpx_clock_sample,molecular_clock.h,crpx_clock_sample_rates,compatible_rename,Same parameters and ownership. Previous symbol retained.
+neighbours.h,crpx_knn_query_rows,neighbours.h,crpx_knn_find_query_neighbours,compatible_rename,Same parameters and ownership. Previous symbol retained.
+neighbours.h,crpx_knn_training_rows,neighbours.h,crpx_knn_find_training_neighbours,compatible_rename,Same parameters and ownership. Previous symbol retained.
+newick_space.h,crpx_tree_space_compact,newick_space.h,crpx_tree_space_merge_identical_topologies,compatible_rename,Same parameters and ownership. Previous symbol retained.
+newick_space.h,crpx_tree_space_frequency,newick_space.h,crpx_tree_space_get_entry_frequency,compatible_rename,Same parameters and ownership. Previous symbol retained.
+newick_space.h,crpx_tree_space_select,newick_space.h,crpx_tree_space_select_by_burnin_and_thinning,compatible_rename,Same parameters and ownership. Previous symbol retained.
+newick_space.h,crpx_tree_space_weight,newick_space.h,crpx_tree_space_get_entry_weight,compatible_rename,Same parameters and ownership. Previous symbol retained.
+numerics.h,crpx_lstsq,numerics.h,crpx_least_squares_solve,compatible_rename,Same parameters and ownership. Previous symbol retained.
+numerics.h,crpx_nnls,numerics.h,crpx_least_squares_solve_nonnegative,compatible_rename,Same parameters and ownership. Previous symbol retained.
+numerics.h,crpx_svd_array,numerics.h,crpx_svd_decompose_array,compatible_rename,Same parameters and ownership. Previous symbol retained.
+outliers.h,crpx_isolation_forest_evaluate,outliers.h,crpx_isolation_forest_score_query,compatible_rename,Same parameters and ownership. Previous symbol retained.
+outliers.h,crpx_pca_evaluate,outliers.h,crpx_pca_score_query,compatible_rename,Same parameters and ownership. Previous symbol retained.
+outliers.h,crpx_projection_evaluate,outliers.h,crpx_projection_score_query,compatible_rename,Same parameters and ownership. Previous symbol retained.
+parsimony.h,crpx_parsimony_score_alignment,parsimony.h,crpx_parsimony_score_dna_alignment,compatible_rename,Same parameters and ownership. Previous symbol retained.
+particle_weights.h,crpx_particle_normalise,particle_weights.h,crpx_particle_normalise_log_weights,compatible_rename,Same parameters and ownership. Previous symbol retained.
+particle_weights.h,crpx_particle_resample,particle_weights.h,crpx_particle_resample_indices,compatible_rename,Same parameters and ownership. Previous symbol retained.
+particle_weights.h,crpx_particle_temperature,particle_weights.h,crpx_particle_choose_next_temperature,compatible_rename,Same parameters and ownership. Previous symbol retained.
+partition.h,crpx_affinity_propagation,partition.h,crpx_affinity_propagation_fit,compatible_rename,Same parameters and ownership. Previous symbol retained.
+partition.h,crpx_kmeans_run,partition.h,crpx_kmeans_fit,compatible_rename,Same parameters and ownership. Previous symbol retained.
+partition.h,crpx_kmeans_run_batch,partition.h,crpx_kmeans_fit_batch,compatible_rename,Same parameters and ownership. Previous symbol retained.
+phylogenetic_regression.h,crpx_phylogenetic_covariance,phylogenetic_regression.h,crpx_phylogenetic_covariance_new,compatible_rename,Same parameters and ownership. Previous symbol retained.
+phylogenetic_regression.h,crpx_phylogenetic_prediction,phylogenetic_regression.h,crpx_phylogenetic_prediction_new,compatible_rename,Same parameters and ownership. Previous symbol retained.
+prob_distribution.h,crpx_discrete_sampler_pdf,prob_distribution.h,crpx_discrete_sampler_get_probability,compatible_rename,Same parameters and ownership. Previous symbol retained.
+quartet_distance.h,crpx_quartet_compare,quartet_distance.h,crpx_quartet_index_compare,compatible_rename,Same parameters and ownership. Previous symbol retained.
+quartet_distance.h,crpx_quartet_topology,quartet_distance.h,crpx_quartet_index_get_topology,compatible_rename,Same parameters and ownership. Previous symbol retained.
+reconstruction.h,crpx_likelihood_joint_states,reconstruction.h,crpx_likelihood_reconstruct_joint_states,compatible_rename,Same parameters and ownership. Previous symbol retained.
+reconstruction.h,crpx_likelihood_joint_states_branches,reconstruction.h,crpx_likelihood_reconstruct_joint_states_branch_models,compatible_rename,Same parameters and ownership. Previous symbol retained.
+reconstruction.h,crpx_likelihood_reconstruct,reconstruction.h,crpx_likelihood_reconstruct_marginals,compatible_rename,Same parameters and ownership. Previous symbol retained.
+reconstruction.h,crpx_likelihood_reconstruct_branches,reconstruction.h,crpx_likelihood_reconstruct_marginals_branch_models,compatible_rename,Same parameters and ownership. Previous symbol retained.
+reconstruction.h,crpx_likelihood_reconstruction_score,reconstruction.h,crpx_likelihood_reconstruction_get_log_likelihood,compatible_rename,Same parameters and ownership. Previous symbol retained.
+reconstruction.h,crpx_parsimony_reconstruction_assignment,reconstruction.h,crpx_parsimony_reconstruction_get_assigned_state,compatible_rename,Same parameters and ownership. Previous symbol retained.
+reduction.h,crpx_svd_randomised,reduction.h,crpx_svd_decompose_randomised,compatible_rename,Same parameters and ownership. Previous symbol retained.
+regression.h,crpx_mixed_evaluate,regression.h,crpx_mixed_score_at_scales,compatible_rename,Same parameters and ownership. Previous symbol retained.
+sampling.h,crpx_sample_log_weights,sampling.h,crpx_sample_index_from_log_weights,compatible_rename,Same parameters and ownership. Previous symbol retained.
+sampling.h,crpx_tree_from_binary_history,sampling.h,crpx_tree_new_from_binary_history,compatible_rename,Same parameters and ownership. Previous symbol retained.
+sampling.h,crpx_tree_from_parents,sampling.h,crpx_tree_new_from_parents,compatible_rename,Same parameters and ownership. Previous symbol retained.
+sequence_models.h,crpx_alignment_gap_blocks,sequence_models.h,crpx_alignment_find_gap_blocks,compatible_rename,Same parameters and ownership. Previous symbol retained.
+sequence_models.h,crpx_character_data_from_alignment_codons,sequence_models.h,crpx_character_data_new_from_codon_alignment,compatible_rename,Same parameters and ownership. Previous symbol retained.
+sequence_models.h,crpx_character_data_from_alignment_codons_code,sequence_models.h,crpx_character_data_new_from_codon_alignment_with_code,compatible_rename,Same parameters and ownership. Previous symbol retained.
+sequence_models.h,crpx_character_data_from_alignment_codons_gap,sequence_models.h,crpx_character_data_new_from_codon_alignment_with_gaps,compatible_rename,Same parameters and ownership. Previous symbol retained.
+sequence_models.h,crpx_character_data_from_alignment_dna_gap,sequence_models.h,crpx_character_data_new_from_dna_alignment_with_gaps,compatible_rename,Same parameters and ownership. Previous symbol retained.
+sequence_models.h,crpx_character_data_from_alignment_protein,sequence_models.h,crpx_character_data_new_from_protein_alignment,compatible_rename,Same parameters and ownership. Previous symbol retained.
+sequence_models.h,crpx_character_data_from_alignment_protein_gap,sequence_models.h,crpx_character_data_new_from_protein_alignment_with_gaps,compatible_rename,Same parameters and ownership. Previous symbol retained.
+sequence_models.h,crpx_character_data_from_alignment_symbols,sequence_models.h,crpx_character_data_new_from_alignment_symbols,compatible_rename,Same parameters and ownership. Previous symbol retained.
+sequence_models.h,crpx_character_data_from_gap_blocks,sequence_models.h,crpx_character_data_new_from_gap_blocks,compatible_rename,Same parameters and ownership. Previous symbol retained.
+sequence_models.h,crpx_codon_state,sequence_models.h,crpx_codon_get_standard_triplet,compatible_rename,Same parameters and ownership. Previous symbol retained.
+sequence_models.h,crpx_codon_states,sequence_models.h,crpx_codon_list_sense_triplets,compatible_rename,Same parameters and ownership. Previous symbol retained.
+sequence_models.h,crpx_poisson_indel_evaluate,sequence_models.h,crpx_poisson_indel_evaluate_likelihood,compatible_rename,Same parameters and ownership. Previous symbol retained.
+sequence_models.h,crpx_substitution_model_gy94,sequence_models.h,crpx_substitution_model_new_gy94,compatible_rename,Same parameters and ownership. Previous symbol retained.
+sequence_models.h,crpx_substitution_model_gy94_code,sequence_models.h,crpx_substitution_model_new_gy94_with_code,compatible_rename,Same parameters and ownership. Previous symbol retained.
+sequence_models.h,crpx_substitution_model_protein,sequence_models.h,crpx_substitution_model_new_protein,compatible_rename,Same parameters and ownership. Previous symbol retained.
+site_models.h,crpx_site_categories_gamma,site_models.h,crpx_site_categories_init_gamma,compatible_rename,Same parameters and ownership. Previous symbol retained.
+site_models.h,crpx_site_likelihood_pattern_logs,site_models.h,crpx_site_likelihood_get_pattern_log_likelihoods,compatible_rename,Same parameters and ownership. Previous symbol retained.
+site_models.h,crpx_site_likelihood_reconstruct,site_models.h,crpx_site_likelihood_reconstruct_marginals,compatible_rename,Same parameters and ownership. Previous symbol retained.
+site_models.h,crpx_site_likelihood_with_omitted_count,site_models.h,crpx_site_likelihood_evaluate_with_omitted_count,compatible_rename,Same parameters and ownership. Previous symbol retained.
+species_projection.h,crpx_species_edge_projection,species_projection.h,crpx_species_projection_new_from_gene_split,compatible_rename,Same parameters and ownership. Previous symbol retained.
+species_projection.h,crpx_species_projection_support,species_projection.h,crpx_species_projection_sum_family_support,compatible_rename,Same parameters and ownership. Previous symbol retained.
+species_projection.h,crpx_species_splitset_projection,species_projection.h,crpx_species_projection_new_from_gene_splitset,compatible_rename,Same parameters and ownership. Previous symbol retained.
+splitset_distances.h,crpx_splitset_from_tree,splitset_distances.h,crpx_splitset_new_from_tree,compatible_rename,Same parameters and ownership. Previous symbol retained.
+substitution_model.h,crpx_substitution_model_apply,substitution_model.h,crpx_substitution_model_apply_transition,compatible_rename,Same parameters and ownership. Previous symbol retained.
+substitution_model.h,crpx_substitution_model_binary_pair,substitution_model.h,crpx_substitution_model_new_binary_pair,compatible_rename,Same parameters and ownership. Previous symbol retained.
+substitution_model.h,crpx_substitution_model_copy_number,substitution_model.h,crpx_substitution_model_new_copy_number,compatible_rename,Same parameters and ownership. Previous symbol retained.
+substitution_model.h,crpx_substitution_model_f81,substitution_model.h,crpx_substitution_model_new_f81,compatible_rename,Same parameters and ownership. Previous symbol retained.
+substitution_model.h,crpx_substitution_model_gamma,substitution_model.h,crpx_substitution_model_new_gamma_lengths,compatible_rename,Same parameters and ownership. Previous symbol retained.
+substitution_model.h,crpx_substitution_model_gamma_grid,substitution_model.h,crpx_substitution_model_new_gamma_grid,compatible_rename,Same parameters and ownership. Previous symbol retained.
+substitution_model.h,crpx_substitution_model_generator,substitution_model.h,crpx_substitution_model_copy_rate_matrix,compatible_rename,Same parameters and ownership. Previous symbol retained.
+substitution_model.h,crpx_substitution_model_grid,substitution_model.h,crpx_substitution_model_new_length_grid,compatible_rename,Same parameters and ownership. Previous symbol retained.
+substitution_model.h,crpx_substitution_model_gtr,substitution_model.h,crpx_substitution_model_new_gtr,compatible_rename,Same parameters and ownership. Previous symbol retained.
+substitution_model.h,crpx_substitution_model_hidden,substitution_model.h,crpx_substitution_model_new_with_hidden_classes,compatible_rename,Same parameters and ownership. Previous symbol retained.
+substitution_model.h,crpx_substitution_model_hky,substitution_model.h,crpx_substitution_model_new_hky,compatible_rename,Same parameters and ownership. Previous symbol retained.
+substitution_model.h,crpx_substitution_model_length_mixture,substitution_model.h,crpx_substitution_model_new_length_mixture,compatible_rename,Same parameters and ownership. Previous symbol retained.
+substitution_model.h,crpx_substitution_model_ordered,substitution_model.h,crpx_substitution_model_new_ordered,compatible_rename,Same parameters and ownership. Previous symbol retained.
+substitution_model.h,crpx_substitution_model_poisson,substitution_model.h,crpx_substitution_model_new_poisson,compatible_rename,Same parameters and ownership. Previous symbol retained.
+substitution_model.h,crpx_substitution_model_rates,substitution_model.h,crpx_substitution_model_new_from_rate_matrix,compatible_rename,Same parameters and ownership. Previous symbol retained.
+substitution_model.h,crpx_substitution_model_rates4,substitution_model.h,crpx_substitution_model_new_from_four_state_rates,compatible_rename,Same parameters and ownership. Previous symbol retained.
+substitution_model.h,crpx_substitution_model_reversible,substitution_model.h,crpx_substitution_model_new_from_exchangeabilities,compatible_rename,Same parameters and ownership. Previous symbol retained.
+substitution_model.h,crpx_substitution_model_transition,substitution_model.h,crpx_substitution_model_compute_transition_matrix,compatible_rename,Same parameters and ownership. Previous symbol retained.
+substitution_model.h,crpx_substitution_model_transition_gamma,substitution_model.h,crpx_substitution_model_compute_transition_matrix_gamma,compatible_rename,Same parameters and ownership. Previous symbol retained.
+svd.h,crpx_matrix_from_array,svd.h,crpx_matrix_new_from_array,compatible_rename,Same parameters and ownership. Previous symbol retained.
+svd.h,crpx_sparse_matrix_from_dense,svd.h,crpx_sparse_matrix_new_from_dense,compatible_rename,Same parameters and ownership. Previous symbol retained.
+svd.h,crpx_sparse_matrix_to_dense,svd.h,crpx_matrix_new_from_sparse,compatible_rename,Same parameters and ownership. Previous symbol retained.
+topology_randomise.h,crpx_tree_proposal_candidates,topology_randomise.h,crpx_tree_proposal_list_candidates,compatible_rename,Same parameters and ownership. Previous symbol retained.
+topology_randomise.h,crpx_tree_proposal_random,topology_randomise.h,crpx_tree_proposal_apply_random,compatible_rename,Same parameters and ownership. Previous symbol retained.
+topology_randomise.h,crpx_tree_random_binary,topology_randomise.h,crpx_tree_new_random_binary,compatible_rename,Same parameters and ownership. Previous symbol retained.
+trait_association.h,crpx_trait_binary_dispersion,trait_association.h,crpx_trait_compute_binary_dispersion,compatible_rename,Same parameters and ownership. Previous symbol retained.
+trait_association.h,crpx_trait_contrasting_pairs,trait_association.h,crpx_trait_maximise_contrasting_pairs,compatible_rename,Same parameters and ownership. Previous symbol retained.
+trait_association.h,crpx_trait_d_statistic,trait_association.h,crpx_trait_compute_d_statistic,compatible_rename,Same parameters and ownership. Previous symbol retained.
+tree.h,crpx_tree_branch_length,tree.h,crpx_tree_get_branch_length,compatible_rename,Same parameters and ownership. Previous symbol retained.
+tree.h,crpx_tree_branch_length_or,tree.h,crpx_tree_get_branch_length_or,compatible_rename,Same parameters and ownership. Previous symbol retained.
+tree.h,crpx_tree_from_newick,tree.h,crpx_tree_new_from_newick,compatible_rename,Same parameters and ownership. Previous symbol retained.
+tree.h,crpx_tree_from_newick_with_rooting,tree.h,crpx_tree_new_from_newick_with_rooting,compatible_rename,Same parameters and ownership. Previous symbol retained.
+tree.h,crpx_tree_label,tree.h,crpx_tree_get_label,compatible_rename,Same parameters and ownership. Previous symbol retained.
+tree_comparison.h,crpx_tree_comparison_distance,tree_comparison.h,crpx_tree_comparison_compute_split_distances,compatible_rename,Same parameters and ownership. Previous symbol retained.
+tree_comparison.h,crpx_tree_comparison_distance_batch,tree_comparison.h,crpx_tree_comparison_compute_split_distances_batch,compatible_rename,Same parameters and ownership. Previous symbol retained.
+tree_comparison.h,crpx_tree_weighted_distances,tree_comparison.h,crpx_tree_compute_weighted_split_distances,compatible_rename,Same parameters and ownership. Previous symbol retained.
+tree_edit.h,crpx_tree_edit_changes,tree_edit.h,crpx_tree_edit_get_changes,compatible_rename,Same parameters and ownership. Previous symbol retained.
+tree_edit.h,crpx_tree_edit_enabled,tree_edit.h,crpx_tree_edit_is_enabled,compatible_rename,Same parameters and ownership. Previous symbol retained.
+tree_edit.h,crpx_tree_edit_tree,tree_edit.h,crpx_tree_edit_get_tree,compatible_rename,Same parameters and ownership. Previous symbol retained.
+tree_lengths.h,crpx_tree_length_model_new_from_observations,tree_lengths.h,crpx_tree_length_model_new_from_incomplete_distances,compatible_rename,Same parameters and ownership. Previous symbol retained.
+tree_prior.h,crpx_tree_prior_sample_split,tree_prior.h,crpx_tree_prior_sample_given_root_split,compatible_rename,Same parameters and ownership. Previous symbol retained.
+tree_prior.h,crpx_tree_resolution_log_density,tree_prior.h,crpx_tree_resolution_log_probability,compatible_rename,Same parameters and ownership. Previous symbol retained.
+tree_representatives.h,crpx_tree_space_credible_set,tree_representatives.h,crpx_tree_space_select_credible_set,compatible_rename,Same parameters and ownership. Previous symbol retained.
+tree_representatives.h,crpx_tree_space_kast,tree_representatives.h,crpx_tree_space_find_kast,compatible_rename,Same parameters and ownership. Previous symbol retained.
+tree_representatives.h,crpx_tree_space_mapminer,tree_representatives.h,crpx_tree_space_find_mapminer_subtrees,compatible_rename,Same parameters and ownership. Previous symbol retained.
+tree_representatives.h,crpx_tree_space_mast,tree_representatives.h,crpx_tree_space_find_mast,compatible_rename,Same parameters and ownership. Previous symbol retained.
+tree_representatives.h,crpx_tree_space_medoids,tree_representatives.h,crpx_tree_space_find_medoids,compatible_rename,Same parameters and ownership. Previous symbol retained.
+tree_summary.h,crpx_tree_summary_entry_quantile,tree_summary.h,crpx_tree_summary_find_entry_by_quantile,compatible_rename,Same parameters and ownership. Previous symbol retained.
+tree_summary.h,crpx_tree_summary_estimate,tree_summary.h,crpx_tree_summary_build_tree,compatible_rename,Same parameters and ownership. Previous symbol retained.
+tree_summary.h,crpx_tree_summary_from_features,tree_summary.h,crpx_tree_summary_build_tree_from_features,compatible_rename,Same parameters and ownership. Previous symbol retained.
+tree_summary.h,crpx_tree_summary_greedy_consensus,tree_summary.h,crpx_tree_summary_build_greedy_consensus,compatible_rename,Same parameters and ownership. Previous symbol retained.
+tree_summary.h,crpx_tree_summary_label_index,tree_summary.h,crpx_tree_summary_find_label_index,compatible_rename,Same parameters and ownership. Previous symbol retained.
+tree_summary.h,crpx_tree_summary_quartet_search,tree_summary.h,crpx_tree_summary_optimise_quartets_nni,compatible_rename,Same parameters and ownership. Previous symbol retained.
+treespace_rooting.h,crpx_tree_space_root_compact,treespace_rooting.h,crpx_tree_space_root_at_reference_tip,compatible_rename,Same parameters and ownership. Previous symbol retained.
+triplet_distance.h,crpx_triplet_compare,triplet_distance.h,crpx_triplet_index_compare,compatible_rename,Same parameters and ownership. Previous symbol retained.
+triplet_distance.h,crpx_triplet_topology,triplet_distance.h,crpx_triplet_index_get_topology,compatible_rename,Same parameters and ownership. Previous symbol retained.
+upgma.h,crpx_tree_bionj,upgma.h,crpx_tree_new_bionj,compatible_rename,Same parameters and ownership. Previous symbol retained.
+upgma.h,crpx_tree_complete_linkage,upgma.h,crpx_tree_new_complete_linkage,compatible_rename,Same parameters and ownership. Previous symbol retained.
+upgma.h,crpx_tree_from_dendrogram,upgma.h,crpx_tree_new_from_dendrogram,compatible_rename,Same parameters and ownership. Previous symbol retained.
+upgma.h,crpx_tree_neighbour_joining,upgma.h,crpx_tree_new_neighbour_joining,compatible_rename,Same parameters and ownership. Previous symbol retained.
+upgma.h,crpx_tree_single_linkage,upgma.h,crpx_tree_new_single_linkage,compatible_rename,Same parameters and ownership. Previous symbol retained.
+upgma.h,crpx_tree_upgma,upgma.h,crpx_tree_new_upgma,compatible_rename,Same parameters and ownership. Previous symbol retained.

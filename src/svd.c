@@ -54,7 +54,7 @@ crpx_matrix_new (size_t rows, size_t columns, crpx_matrix_t *out)
 
 /* Copy ordinary contiguous values without taking ownership of the input. */
 crpx_status
-crpx_matrix_from_array (const double *values, size_t rows, size_t columns, crpx_matrix_t *out)
+crpx_matrix_new_from_array (const double *values, size_t rows, size_t columns, crpx_matrix_t *out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
@@ -234,7 +234,7 @@ crpx_sparse_matrix_values (const struct crpx_sparse_matrix_struct *matrix)
 
 /* Scatter CSC values into independently owned, initially zero dense storage. */
 crpx_status
-crpx_sparse_matrix_to_dense (const struct crpx_sparse_matrix_struct *matrix, crpx_matrix_t *out)
+crpx_matrix_new_from_sparse (const struct crpx_sparse_matrix_struct *matrix, crpx_matrix_t *out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
@@ -249,8 +249,8 @@ crpx_sparse_matrix_to_dense (const struct crpx_sparse_matrix_struct *matrix, crp
 
 /* Count then copy entries exceeding the absolute zero tolerance in column order. */
 crpx_status
-crpx_sparse_matrix_from_dense (const struct crpx_matrix_struct *matrix, double zero_tolerance,
-                               crpx_sparse_matrix_t *out)
+crpx_sparse_matrix_new_from_dense (const struct crpx_matrix_struct *matrix, double zero_tolerance,
+                                   crpx_sparse_matrix_t *out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
@@ -410,7 +410,7 @@ crpx_svd_decompose (const struct crpx_matrix_struct *matrix, size_t rank, double
   double *vt = malloc (thin * columns * sizeof (double));
   if (!u || !s || !vt) { free (u); free (s); free (vt); return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION); }
   crpx_control control = {sweeps ? sweeps : 100, 0, tolerance ? tolerance : 8 * DBL_EPSILON};
-  crpx_status status = crpx_svd_array (matrix->values, rows, columns, u, s, vt, &control, NULL);
+  crpx_status status = crpx_svd_decompose_array (matrix->values, rows, columns, u, s, vt, &control, NULL);
   crpx_svd_t result = NULL;
   if (status != CRPX_OK) goto done;
   result = calloc (1, sizeof (*result));
@@ -446,7 +446,7 @@ crpx_svd_decompose_sparse (const struct crpx_sparse_matrix_struct *matrix, size_
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   crpx_matrix_t dense;
-  crpx_status status = crpx_sparse_matrix_to_dense (matrix, &dense);
+  crpx_status status = crpx_matrix_new_from_sparse (matrix, &dense);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   status = crpx_svd_decompose (dense, rank, tolerance, sweeps, out);
   crpx_matrix_free (dense);
@@ -472,3 +472,17 @@ crpx_svd_reconstruct (const struct crpx_svd_struct *decomposition, crpx_matrix_t
     }
   return CRPX_OK;
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_matrix_from_array (const double *values, size_t rows, size_t columns, crpx_matrix_t *out)
+{ return crpx_matrix_new_from_array (values, rows, columns, out); }
+
+crpx_status
+crpx_sparse_matrix_to_dense (const struct crpx_sparse_matrix_struct *matrix, crpx_matrix_t *out)
+{ return crpx_matrix_new_from_sparse (matrix, out); }
+
+crpx_status
+crpx_sparse_matrix_from_dense (const struct crpx_matrix_struct *matrix, double zero_tolerance,
+                               crpx_sparse_matrix_t *out)
+{ return crpx_sparse_matrix_new_from_dense (matrix, zero_tolerance, out); }

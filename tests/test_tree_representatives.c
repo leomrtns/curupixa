@@ -19,11 +19,11 @@ collection (bool rooted)
   OK (crpx_tree_space_new (&space));
   OK (crpx_tree_space_set_rooted (space, rooted));
   crpx_tree *tree;
-  OK (crpx_tree_from_newick ("((A,B),(C,D));", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("((A,B),(C,D));", &tree, NULL));
   OK (crpx_tree_set_rooted (tree, rooted));
   OK (crpx_tree_space_add (space, tree, 8));
   crpx_tree_free (tree);
-  OK (crpx_tree_from_newick ("((A,C),(B,D));", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("((A,C),(B,D));", &tree, NULL));
   OK (crpx_tree_set_rooted (tree, rooted));
   OK (crpx_tree_space_add (space, tree, 2));
   crpx_tree_free (tree);
@@ -35,31 +35,31 @@ check_medoids (void)
 {
   crpx_tree_space *space = collection (false);
   crpx_tree_representatives *r;
-  OK (crpx_tree_space_medoids (space, 0, NULL, NULL, &r));
+  OK (crpx_tree_space_find_medoids (space, 0, NULL, NULL, &r));
   assert (r->count == 2 && r->scores[0] == .8 && r->scores[1] == .2 && r->objective == 0);
   assert (r->assignments[0] == 0 && r->assignments[1] == 1);
   assert (!crpx_tree_is_rooted (r->trees[0]));
   crpx_tree_representatives_free (r);
-  OK (crpx_tree_space_medoids (space, 1, NULL, NULL, &r));
+  OK (crpx_tree_space_find_medoids (space, 1, NULL, NULL, &r));
   assert (r->count == 1 && r->source_indices[0] == 0 && r->exact);
   assert (fabs (r->objective - .4) < 1e-14);
   crpx_tree_representatives_free (r);
   double likelihoods[] = {1, 10};
-  OK (crpx_tree_space_medoids (space, 1, likelihoods, NULL, &r));
+  OK (crpx_tree_space_find_medoids (space, 1, likelihoods, NULL, &r));
   assert (r->source_indices[0] == 1);
   crpx_tree_representatives_free (r);
   likelihoods[0] = likelihoods[1] = 1e308;
-  OK (crpx_tree_space_medoids (space, 1, likelihoods, NULL, &r));
+  OK (crpx_tree_space_find_medoids (space, 1, likelihoods, NULL, &r));
   assert (r->source_indices[0] == 0);
   crpx_tree_representatives_free (r);
   double tiny[] = {1, 1e-16};
-  OK (crpx_tree_space_credible_set (space, 1, tiny, NULL, &r));
+  OK (crpx_tree_space_select_credible_set (space, 1, tiny, NULL, &r));
   assert (r->count == 2);
   crpx_tree_representatives_free (r);
   likelihoods[0] = likelihoods[1] = 0;
-  assert (crpx_tree_space_medoids (space, 1, likelihoods, NULL, &r) == CRPX_ERROR_INVALID_ARGUMENT && !r);
+  assert (crpx_tree_space_find_medoids (space, 1, likelihoods, NULL, &r) == CRPX_ERROR_INVALID_ARGUMENT && !r);
   crpx_representative_options options = {.max_evaluations = 1};
-  OK (crpx_tree_space_medoids (space, 1, NULL, &options, &r));
+  OK (crpx_tree_space_find_medoids (space, 1, NULL, &options, &r));
   assert (!r->exact && r->count == 1);
   crpx_tree_representatives_free (r);
   crpx_tree_space_free (space);
@@ -90,27 +90,27 @@ check_medoid_distances (void)
   crpx_tree_representatives *r;
   unsigned warnings = 0;
   crpx_diagnostic_handler old = crpx_diagnostic_set_handler (count_rf_warnings, &warnings);
-  OK (crpx_tree_space_medoids (space, 1, NULL, NULL, &r));
+  OK (crpx_tree_space_find_medoids (space, 1, NULL, NULL, &r));
   assert (warnings == 1);
   crpx_tree_representatives_free (r);
   crpx_representative_options options = {.medoid_distance = CRPX_MEDOID_RF};
-  OK (crpx_tree_space_medoids (space, 1, NULL, &options, &r));
+  OK (crpx_tree_space_find_medoids (space, 1, NULL, &options, &r));
   crpx_tree_representatives_free (r);
   options.medoid_distance = CRPX_MEDOID_TRIPLET;
-  assert (crpx_tree_space_medoids (space, 1, NULL, &options, &r) == CRPX_ERROR_UNSUPPORTED && !r);
+  assert (crpx_tree_space_find_medoids (space, 1, NULL, &options, &r) == CRPX_ERROR_UNSUPPORTED && !r);
   options.medoid_distance = CRPX_MEDOID_PATRISTIC;
-  assert (crpx_tree_space_medoids (space, 1, NULL, &options, &r) != CRPX_OK && !r);
+  assert (crpx_tree_space_find_medoids (space, 1, NULL, &options, &r) != CRPX_OK && !r);
   assert (warnings == 1);
   crpx_diagnostic_set_handler (old.callback, old.user_data);
   double value = 7;
   options.medoid_distance = CRPX_MEDOID_CUSTOM;
   options.custom_distance = custom_distance;
   options.distance_state = &value;
-  OK (crpx_tree_space_medoids (space, 1, NULL, &options, &r));
+  OK (crpx_tree_space_find_medoids (space, 1, NULL, &options, &r));
   assert (fabs (r->objective - 1.4) < 1e-12);
   crpx_tree_representatives_free (r);
   value = NAN;
-  assert (crpx_tree_space_medoids (space, 1, NULL, &options, &r) == CRPX_ERROR_INVALID_ARGUMENT && !r);
+  assert (crpx_tree_space_find_medoids (space, 1, NULL, &options, &r) == CRPX_ERROR_INVALID_ARGUMENT && !r);
   crpx_tree_space_free (space);
 
   OK (crpx_tree_space_new (&space));
@@ -125,10 +125,10 @@ check_medoid_distances (void)
       options = (crpx_representative_options){.medoid_distance = (crpx_medoid_distance)method};
       bool lengths = method == CRPX_MEDOID_WEIGHTED_RF || method == CRPX_MEDOID_BRANCH_SCORE ||
                      method == CRPX_MEDOID_PATRISTIC || method == CRPX_MEDOID_COPHENETIC_LENGTH;
-      OK (crpx_tree_space_medoids (space, lengths ? 3 : 2, NULL, &options, &r));
+      OK (crpx_tree_space_find_medoids (space, lengths ? 3 : 2, NULL, &options, &r));
       assert (r->objective == 0 && (r->assignments[0] != r->assignments[1]) == lengths);
       crpx_tree_representatives_free (r);
-      OK (crpx_tree_space_medoids (space, 1, NULL, &options, &r));
+      OK (crpx_tree_space_find_medoids (space, 1, NULL, &options, &r));
       assert (r->objective > 0 && r->exact);
       crpx_tree_representatives_free (r);
     }
@@ -141,25 +141,25 @@ check_agreement (void)
 {
   crpx_tree_space *space = collection (false);
   crpx_tree_representatives *r;
-  OK (crpx_tree_space_mast (space, NULL, &r));
+  OK (crpx_tree_space_find_mast (space, NULL, &r));
   assert (r->exact && r->count == 4 && r->scores[0] == 3);
   for (size_t i = 0; i < r->count; ++i) assert (crpx_tree_leaf_count (r->trees[i]) == 3);
   crpx_tree_representatives_free (r);
   crpx_representative_options limited_results = {.max_results = 1};
-  OK (crpx_tree_space_mast (space, &limited_results, &r));
+  OK (crpx_tree_space_find_mast (space, &limited_results, &r));
   assert (r->count == 1 && r->truncated && r->exact);
   crpx_tree_representatives_free (r);
-  OK (crpx_tree_space_kast (space, &limited_results, &r));
+  OK (crpx_tree_space_find_kast (space, &limited_results, &r));
   assert (r->count == 1 && r->exact && r->scores[0] == 0 && crpx_tree_node_count (r->trees[0]) == 0);
   crpx_tree_representatives_free (r);
   crpx_representative_options budget = {.max_evaluations = 2};
-  OK (crpx_tree_space_mast (space, &budget, &r));
+  OK (crpx_tree_space_find_mast (space, &budget, &r));
   assert (!r->exact && r->count == 1);
   crpx_tree_representatives_free (r);
-  assert (crpx_tree_space_kast (space, &budget, &r) == CRPX_ERROR_CONVERGENCE && !r);
+  assert (crpx_tree_space_find_kast (space, &budget, &r) == CRPX_ERROR_CONVERGENCE && !r);
   crpx_tree_space_free (space);
   space = collection (true);
-  OK (crpx_tree_space_mast (space, NULL, &r));
+  OK (crpx_tree_space_find_mast (space, NULL, &r));
   assert (r->exact && r->count == 6 && r->scores[0] == 2);
   crpx_tree_representatives_free (r);
   crpx_tree_space_free (space);
@@ -170,20 +170,20 @@ check_mapminer (void)
 {
   crpx_tree_space *space = collection (false);
   crpx_tree_representatives *r;
-  OK (crpx_tree_space_mapminer (space, .95, 2, NULL, NULL, NULL, &r));
+  OK (crpx_tree_space_find_mapminer_subtrees (space, .95, 2, NULL, NULL, NULL, &r));
   assert (r->exact && r->count == 4 && r->objective == 1);
   for (size_t i = 0; i < r->count; ++i) assert (crpx_tree_leaf_count (r->trees[i]) == 3);
   crpx_tree_representatives_free (r);
   crpx_representative_options heuristic = {.max_exact_subsets = 1, .search_restarts = 4};
-  OK (crpx_tree_space_mapminer (space, .95, 2, NULL, NULL, &heuristic, &r));
+  OK (crpx_tree_space_find_mapminer_subtrees (space, .95, 2, NULL, NULL, &heuristic, &r));
   assert (!r->exact && r->converged && r->count >= 1 && r->objective == 1);
   crpx_tree_representatives_free (r);
   bool protected_taxa[] = {true, true, true, false};
-  OK (crpx_tree_space_mapminer (space, .95, 2, protected_taxa, NULL, NULL, &r));
+  OK (crpx_tree_space_find_mapminer_subtrees (space, .95, 2, protected_taxa, NULL, NULL, &r));
   assert (r->count == 1 && !r->retained[3] && r->objective == 1);
   crpx_tree_representatives_free (r);
   crpx_representative_options budget = {.max_evaluations = 1};
-  OK (crpx_tree_space_mapminer (space, .95, 2, NULL, NULL, &budget, &r));
+  OK (crpx_tree_space_find_mapminer_subtrees (space, .95, 2, NULL, NULL, &budget, &r));
   assert (!r->exact && r->count == 1 && r->scores[0] == .8);
   crpx_tree_representatives_free (r);
   crpx_tree_space_free (space);
@@ -194,19 +194,19 @@ check_credible_and_reroot (void)
 {
   crpx_tree_space *space = collection (false);
   crpx_tree *tree;
-  OK (crpx_tree_from_newick ("[&U] (A,(B,(C,D)));", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("[&U] (A,(B,(C,D)));", &tree, NULL));
   OK (crpx_tree_space_add (space, tree, 10));
   crpx_tree_free (tree);
   crpx_tree_representatives *r;
-  OK (crpx_tree_space_credible_set (space, .85, NULL, NULL, &r));
+  OK (crpx_tree_space_select_credible_set (space, .85, NULL, NULL, &r));
   assert (r->count == 1 && fabs (r->scores[0] - .9) < 1e-14);
   assert (r->source_indices[0] == 0);
   crpx_tree_representatives_free (r);
-  OK (crpx_tree_space_credible_set (space, .95, NULL, NULL, &r));
+  OK (crpx_tree_space_select_credible_set (space, .95, NULL, NULL, &r));
   assert (r->count == 2 && fabs (r->coverage - 1) < 1e-14);
   crpx_tree_representatives_free (r);
   crpx_representative_options cap = {.max_results = 1};
-  OK (crpx_tree_space_credible_set (space, .95, NULL, &cap, &r));
+  OK (crpx_tree_space_select_credible_set (space, .95, NULL, &cap, &r));
   assert (r->count == 1 && r->truncated && fabs (r->coverage - .9) < 1e-14);
   crpx_tree_representatives_free (r);
   crpx_tree_space_free (space);
@@ -222,18 +222,18 @@ check_kernel_example (void)
   const char *newicks[] = {"[&U] (A,(B,(C,D)));", "(A,((B,C),D));"};
   for (size_t i = 0; i < 2; ++i) {
     crpx_tree *tree;
-    OK (crpx_tree_from_newick (newicks[i], &tree, NULL));
+    OK (crpx_tree_new_from_newick (newicks[i], &tree, NULL));
     OK (crpx_tree_set_rooted (tree, true));
     OK (crpx_tree_space_add (space, tree, 1));
     crpx_tree_free (tree);
   }
   crpx_tree_representatives *r;
-  OK (crpx_tree_space_mast (space, NULL, &r));
+  OK (crpx_tree_space_find_mast (space, NULL, &r));
   assert (r->count == 3 && r->scores[0] == 3 && r->exact);
   crpx_tree_representatives_free (r);
-  OK (crpx_tree_space_kast (space, NULL, &r));
+  OK (crpx_tree_space_find_kast (space, NULL, &r));
   assert (r->count == 1 && r->scores[0] == 1 && r->retained[0]);
-  assert (!strcmp (crpx_tree_label (r->trees[0], crpx_tree_root (r->trees[0])), "A"));
+  assert (!strcmp (crpx_tree_get_label (r->trees[0], crpx_tree_root (r->trees[0])), "A"));
   crpx_tree_representatives_free (r);
   crpx_tree_space_free (space);
 }
@@ -263,10 +263,10 @@ check_large_bitvectors (void)
   OK (crpx_tree_space_add (space, first, 1));
   OK (crpx_tree_space_add (space, second, 1));
   crpx_tree_representatives *r;
-  OK (crpx_tree_space_mast (space, NULL, &r));
+  OK (crpx_tree_space_find_mast (space, NULL, &r));
   assert (r->count == 1 && r->scores[0] == 70 && r->evaluations == 1);
   crpx_tree_representatives_free (r);
-  OK (crpx_tree_space_medoids (space, 0, NULL, NULL, &r));
+  OK (crpx_tree_space_find_medoids (space, 0, NULL, NULL, &r));
   assert (r->count == 1 && r->objective == 0);
   crpx_tree_representatives_free (r);
   crpx_tree_free (first);
@@ -291,19 +291,19 @@ check_pair_dynamic_programme (void)
           size_t sources[] = {first, second, (first + second) % 5};
           for (size_t j = 0; j < 2 + batch; ++j) {
             crpx_tree *tree;
-            OK (crpx_tree_from_newick (trees[sources[j]], &tree, NULL));
+            OK (crpx_tree_new_from_newick (trees[sources[j]], &tree, NULL));
             OK (crpx_tree_set_rooted (tree, rooted != 0));
             OK (crpx_tree_space_add (space, tree, 1));
             crpx_tree_free (tree);
           }
           crpx_tree_representatives *enumerated, *dynamic;
-          OK (crpx_tree_space_mast (space, NULL, &enumerated));
-          OK (crpx_tree_space_mast (space, &polynomial, &dynamic));
+          OK (crpx_tree_space_find_mast (space, NULL, &enumerated));
+          OK (crpx_tree_space_find_mast (space, &polynomial, &dynamic));
           assert (enumerated->scores[0] == dynamic->scores[0] && dynamic->exact);
           crpx_tree_representatives_free (enumerated);
           crpx_tree_representatives_free (dynamic);
-          OK (crpx_tree_space_kast (space, NULL, &enumerated));
-          OK (crpx_tree_space_kast (space, &polynomial, &dynamic));
+          OK (crpx_tree_space_find_kast (space, NULL, &enumerated));
+          OK (crpx_tree_space_find_kast (space, &polynomial, &dynamic));
           assert (enumerated->scores[0] == dynamic->scores[0] && dynamic->exact);
           assert (!memcmp (enumerated->retained, dynamic->retained, enumerated->taxa));
           crpx_tree_representatives_free (enumerated);
@@ -318,10 +318,10 @@ representative_worker (void *argument)
   const crpx_tree_space *space = argument;
   for (size_t i = 0; i < 20; ++i) {
     crpx_tree_representatives *r;
-    OK (crpx_tree_space_mast (space, NULL, &r));
+    OK (crpx_tree_space_find_mast (space, NULL, &r));
     assert (r->count == 4 && r->exact);
     crpx_tree_representatives_free (r);
-    OK (crpx_tree_space_mapminer (space, .95, 2, NULL, NULL, NULL, &r));
+    OK (crpx_tree_space_find_mapminer_subtrees (space, .95, 2, NULL, NULL, NULL, &r));
     assert (r->count == 4 && r->objective == 1);
     crpx_tree_representatives_free (r);
   }
@@ -344,9 +344,9 @@ check_validation (void)
   crpx_tree_space *space;
   OK (crpx_tree_space_new (&space));
   crpx_tree_representatives *r;
-  assert (crpx_tree_space_mast (space, NULL, &r) == CRPX_ERROR_INVALID_ARGUMENT && !r);
+  assert (crpx_tree_space_find_mast (space, NULL, &r) == CRPX_ERROR_INVALID_ARGUMENT && !r);
   OK (crpx_tree_space_add_newick (space, "(A,B);(A,C);", NULL));
-  assert (crpx_tree_space_mast (space, NULL, &r) == CRPX_ERROR_INVALID_ARGUMENT && !r);
+  assert (crpx_tree_space_find_mast (space, NULL, &r) == CRPX_ERROR_INVALID_ARGUMENT && !r);
   crpx_tree_space_free (space);
 }
 int

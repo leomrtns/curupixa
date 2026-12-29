@@ -80,7 +80,7 @@ static crpx_partition *
 fit (size_t n, size_t k, const size_t *initial, crpx_rng_stream rng, enum method m)
 {
   crpx_partition *p = NULL;
-  if (m == LEGACY) OK (crpx_kmeans_run (x, n, d, k, initial, &rng, 50, &p));
+  if (m == LEGACY) OK (crpx_kmeans_fit (x, n, d, k, initial, &rng, 50, &p));
   else {
     crpx_centroid_options opt;
     crpx_centroid_options_init (&opt);

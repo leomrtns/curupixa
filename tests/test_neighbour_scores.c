@@ -35,7 +35,7 @@ example (void)
   double x[] = {0, 1, 2, 10, 0, 11};
   crpx_neighbour rows[12], query[4];
   /* Retain three neighbours and reuse the first two at each reference. */
-  OK (crpx_knn_training_rows (4, 3, line, x, rows));
+  OK (crpx_knn_find_training_neighbours (4, 3, line, x, rows));
   crpx_knn_reference *ref;
   OK (crpx_knn_reference_new (4, 3, 2, rows, &ref));
   crpx_knn_scores s;
@@ -72,10 +72,10 @@ example (void)
   OK (crpx_knn_cof (4, 2, rows + 9, chain, chain[3], &cof));
   close_to (cof, 17.0 / 3);
   assert (crpx_knn_geometry (4, 2, rows + 3, fail, x, scratch, &ldof, &cof) == CRPX_ERROR_IO);
-  assert (crpx_knn_training_rows (4, 2, fail, x, rows) == CRPX_ERROR_IO);
+  assert (crpx_knn_find_training_neighbours (4, 2, fail, x, rows) == CRPX_ERROR_IO);
 
   /* A new point at the first location retains the exact match. The graph stays fixed. */
-  OK (crpx_knn_query_rows (4, 2, 4, 2, line, x, query));
+  OK (crpx_knn_find_query_neighbours (4, 2, 4, 2, line, x, query));
   OK (crpx_knn_score (ref, query, &s));
   assert (s.nearest == 0 && isnan (s.dimension));
   close_to (s.lof, 0.875);
@@ -96,7 +96,7 @@ duplicates (void)
 {
   double x[] = {2, 2, 2, 3};
   crpx_neighbour rows[8];
-  OK (crpx_knn_training_rows (4, 2, line, x, rows));
+  OK (crpx_knn_find_training_neighbours (4, 2, line, x, rows));
   assert (rows[0].id == 1 && rows[1].id == 2 && rows[2].id == 0 && rows[3].id == 2);
   crpx_knn_reference *ref;
   crpx_knn_scores s;
@@ -124,8 +124,8 @@ duplicates (void)
   rows[1] = (crpx_neighbour){2, NAN};
   INVALID (crpx_knn_reference_new (3, 2, 2, rows, &ref));
   INVALID (crpx_knn_reference_new (3, 1, 2, rows, &ref));
-  INVALID (crpx_knn_training_rows (3, 3, line, x, rows));
-  assert (crpx_knn_query_rows (3, 2, SIZE_MAX, 2, line, x, rows) == CRPX_ERROR_OVERFLOW);
+  INVALID (crpx_knn_find_training_neighbours (3, 3, line, x, rows));
+  assert (crpx_knn_find_query_neighbours (3, 2, SIZE_MAX, 2, line, x, rows) == CRPX_ERROR_OVERFLOW);
   assert (crpx_knn_reference_new (SIZE_MAX, 2, 2, rows, &ref) == CRPX_ERROR_OVERFLOW);
 
   crpx_neighbour row[] = {{1, DBL_MAX / 2}, {0, DBL_MAX}};
@@ -143,11 +143,11 @@ dense_oracle (void)
   double x[N];
   for (size_t i = 0; i < N; ++i) x[i] = (i * i + 3 * i) % 37;
   crpx_neighbour rows[N * K];
-  OK (crpx_knn_training_rows (N, K, line, x, rows));
+  OK (crpx_knn_find_training_neighbours (N, K, line, x, rows));
   for (size_t k = 1; k <= K; ++k) {
     crpx_knn_reference *ref;
     crpx_neighbour partial[N * K];
-    OK (crpx_knn_training_rows (N, k, line, x, partial));
+    OK (crpx_knn_find_training_neighbours (N, k, line, x, partial));
     OK (crpx_knn_reference_new (N, K, k, rows, &ref));
     bool adjacency[N][N] = {{0}};
     double radius[N] = {0}, reach[N] = {0};

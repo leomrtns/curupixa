@@ -6,42 +6,42 @@
 #include <string.h>
 
 struct buffer {
-  char *p;
-  size_t n, cap;
+  char *data;
+  size_t length, cap;
 };
 struct crpx_sequence_reader {
   crpx_file *input;
-  struct buffer line, header, seq, qual;
+  struct buffer line, header, sequence, quality;
   char format;
   bool pending;
 };
 static crpx_status
-append (struct buffer *b, const char *p, size_t n)
+append (struct buffer *buffer, const char *data, size_t length)
 {
-  if (n >= SIZE_MAX - b->n) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
-  size_t need = b->n + n + 1;
-  if (need > b->cap) {
-    size_t cap = need <= SIZE_MAX / 2 ? 2 * need : need;
-    char *q = realloc (b->p, cap);
-    if (!q) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
-    b->p = q;
-    b->cap = cap;
+  if (length >= SIZE_MAX - buffer->length) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  size_t required = buffer->length + length + 1;
+  if (required > buffer->cap) {
+    size_t cap = required <= SIZE_MAX / 2 ? 2 * required : required;
+    char *resized = realloc (buffer->data, cap);
+    if (!resized) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+    buffer->data = resized;
+    buffer->cap = cap;
   }
-  memcpy (b->p + b->n, p, n);
-  b->n += n;
-  b->p[b->n] = 0;
+  memcpy (buffer->data + buffer->length, data, length);
+  buffer->length += length;
+  buffer->data[buffer->length] = 0;
   return CRPX_OK;
 }
 static crpx_status
-next_line (crpx_sequence_reader *r)
+next_line (crpx_sequence_reader *reader)
 {
-  struct buffer *b = &r->line;
-  crpx_status s = crpx_file_getline (r->input, &b->p, &b->cap, &b->n);
-  if (s) return s;
-  if (b->n && b->p[b->n - 1] == '\n') b->n--;
-  if (b->n && b->p[b->n - 1] == '\r') b->n--;
-  b->p[b->n] = 0;
-  if (!b->n || memchr (b->p, 0, b->n)) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
+  struct buffer *buffer = &reader->line;
+  crpx_status status = crpx_file_getline (reader->input, &buffer->data, &buffer->cap, &buffer->length);
+  if (status) return status;
+  if (buffer->length && buffer->data[buffer->length - 1] == '\n') buffer->length--;
+  if (buffer->length && buffer->data[buffer->length - 1] == '\r') buffer->length--;
+  buffer->data[buffer->length] = 0;
+  if (!buffer->length || memchr (buffer->data, 0, buffer->length)) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
   return CRPX_OK;
 }
 crpx_status
@@ -56,58 +56,61 @@ crpx_sequence_reader_new (crpx_file *input, crpx_sequence_reader **out)
   return CRPX_OK;
 }
 void
-crpx_sequence_reader_free (crpx_sequence_reader *r)
+crpx_sequence_reader_free (crpx_sequence_reader *reader)
 {
-  if (!r) return;
-  free (r->line.p);
-  free (r->header.p);
-  free (r->seq.p);
-  free (r->qual.p);
-  free (r);
+  if (!reader) return;
+  free (reader->line.data);
+  free (reader->header.data);
+  free (reader->sequence.data);
+  free (reader->quality.data);
+  free (reader);
 }
 crpx_status
-crpx_sequence_reader_next (crpx_sequence_reader *r, crpx_sequence_record *record)
+crpx_sequence_reader_next (crpx_sequence_reader *reader, crpx_sequence_record *record)
 {
-  if (!r || !record) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  crpx_status s = r->pending ? CRPX_OK : next_line (r);
-  if (s) return s;
-  r->pending = false;
-  struct buffer *l = &r->line;
-  if (!r->format) r->format = l->p[0];
-  if ((r->format != '>' && r->format != '@') || l->p[0] != r->format) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
-  r->seq.n = r->qual.n = r->header.n = 0;
-  s = append (&r->header, l->p + 1, l->n - 1);
-  if (s) return s;
-  char *name = r->header.p, *desc = name + strcspn (name, " \t");
-  if (desc == name) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
-  if (*desc) {
-    *desc++ = 0;
-    desc += strspn (desc, " \t");
+  if (!reader || !record) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  crpx_status status = reader->pending ? CRPX_OK : next_line (reader);
+  if (status) return status;
+  reader->pending = false;
+  struct buffer *line = &reader->line;
+  if (!reader->format) reader->format = line->data[0];
+  if ((reader->format != '>' && reader->format != '@') || line->data[0] != reader->format)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
+  reader->sequence.length = reader->quality.length = reader->header.length = 0;
+  status = append (&reader->header, line->data + 1, line->length - 1);
+  if (status) return status;
+  char *name = reader->header.data, *description = name + strcspn (name, " \t");
+  if (description == name) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
+  if (*description) {
+    *description++ = 0;
+    description += strspn (description, " \t");
   }
-  /* FASTA needs one header of lookahead. FASTQ ends at the matching quality count,
-   even when the quality line begins with @ or +. */
-  while (!(s = next_line (r))) {
-    if (r->format == '>' && l->p[0] == '>') {
-      r->pending = true;
+  /* Keep the next FASTA header in the line buffer until the next call. */
+  while (!(status = next_line (reader))) {
+    if (reader->format == '>' && line->data[0] == '>') {
+      reader->pending = true;
       break;
     }
-    if (r->format == '@' && l->p[0] == '+') break;
-    for (size_t i = 0; i < l->n; i++)
-      if (l->p[i] < '!' || l->p[i] > '~' || l->p[i] == '>' || l->p[i] == '@')
+    if (reader->format == '@' && line->data[0] == '+') break;
+    for (size_t i = 0; i < line->length; i++)
+      if (line->data[i] < '!' || line->data[i] > '~' || line->data[i] == '>' || line->data[i] == '@')
         return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
-    if ((s = append (&r->seq, l->p, l->n))) return s;
+    if ((status = append (&reader->sequence, line->data, line->length))) return status;
   }
-  if (s && s != CRPX_ERROR_NOT_FOUND) return s;
-  if (!r->seq.n || (s && r->format == '@')) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
-  if (r->format == '@')
-    while (r->qual.n < r->seq.n) {
-      s = next_line (r);
-      if (s) return CRPX_REPORT_STATUS (s == CRPX_ERROR_NOT_FOUND ? CRPX_ERROR_PARSE : s);
-      if (l->n > r->seq.n - r->qual.n) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
-      for (size_t i = 0; i < l->n; i++)
-        if (l->p[i] < '!' || l->p[i] > '~') return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
-      if ((s = append (&r->qual, l->p, l->n))) return s;
+  if (status && status != CRPX_ERROR_NOT_FOUND) return status;
+  if (!reader->sequence.length || (status && reader->format == '@')) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
+  /* Quality characters may include '@' and '+'. The sequence length determines
+     where a wrapped FASTQ record ends. */
+  if (reader->format == '@')
+    while (reader->quality.length < reader->sequence.length) {
+      status = next_line (reader);
+      if (status) return CRPX_REPORT_STATUS (status == CRPX_ERROR_NOT_FOUND ? CRPX_ERROR_PARSE : status);
+      if (line->length > reader->sequence.length - reader->quality.length) return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
+      for (size_t i = 0; i < line->length; i++)
+        if (line->data[i] < '!' || line->data[i] > '~') return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
+      if ((status = append (&reader->quality, line->data, line->length))) return status;
     }
-  *record = (crpx_sequence_record){name, desc, r->seq.p, r->qual.p, r->seq.n};
+  *record =
+      (crpx_sequence_record){name, description, reader->sequence.data, reader->quality.data, reader->sequence.length};
   return CRPX_OK;
 }

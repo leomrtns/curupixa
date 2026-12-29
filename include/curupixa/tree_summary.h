@@ -60,13 +60,14 @@ crpx_status crpx_tree_summary_orient (const crpx_tree_summary *model, const crpx
 bool crpx_tree_summary_is_rooted (const crpx_tree_summary *model);
 size_t crpx_tree_summary_taxa (const crpx_tree_summary *model);
 size_t crpx_tree_summary_entries (const crpx_tree_summary *model);
-/*! Borrowed owned-snapshot entry and its effective multiplicity*likelihood weight. Views survive until model free. */
+/*! Borrow a tree or taxon label until the summary is freed. Invalid indices give NULL for these views
+   and NAN for an entry weight. Each entry weight includes its multiplicity and any supplied factor. */
 const crpx_tree *crpx_tree_summary_entry (const crpx_tree_summary *model, size_t index);
 double crpx_tree_summary_entry_weight (const crpx_tree_summary *model, size_t index);
 const char *crpx_tree_summary_label (const crpx_tree_summary *model, size_t taxon);
 /* SIZE_MAX for an unknown label. Total weight includes multiplicities. sample_count returns the exact integer count when fitted from
    counts, zero for real weights or bipartition input. */
-size_t crpx_tree_summary_label_index (const crpx_tree_summary *model, const char *label);
+size_t crpx_tree_summary_find_label_index (const crpx_tree_summary *model, const char *label);
 double crpx_tree_summary_total_weight (const crpx_tree_summary *model);
 uint64_t crpx_tree_summary_sample_count (const crpx_tree_summary *model);
 
@@ -100,19 +101,19 @@ double crpx_tree_summary_feature_log_support (const crpx_tree_summary *model, si
 size_t crpx_tree_summary_feature_size (const crpx_tree_summary *model, size_t feature);
 /*! Construct a topology from pairwise compatible feature indices. Duplicates are harmless. All taxa are retained; missing relationships
    remain unresolved. Output owns labels, has no inferred branch lengths and inherits the logical rootedness of the model. */
-crpx_status crpx_tree_summary_from_features (const crpx_tree_summary *model, const size_t *features, size_t count,
-                                             crpx_tree **out);
-/* Return the entry at a quantile in [0,1) of cumulative entry weights in input order. Optional log_frequency is the log of the combined
-   relative frequency of that topology. O(log entries). */
-crpx_status crpx_tree_summary_entry_quantile (const crpx_tree_summary *model, double quantile, size_t *entry,
-                                              double *log_frequency);
+crpx_status crpx_tree_summary_build_tree_from_features (const crpx_tree_summary *model, const size_t *features,
+                                                        size_t count, crpx_tree **out);
+/* Find the first entry in input order whose cumulative weight exceeds quantile * total weight.
+   Supply a quantile in [0,1). Optional log_frequency gives the log relative frequency of the
+   entire topology group. Requires sampled trees. O(log entries). */
+crpx_status crpx_tree_summary_find_entry_by_quantile (const crpx_tree_summary *model, double quantile, size_t *entry,
+                                                      double *log_frequency);
 /* Visit features by decreasing priority, retaining compatible ones. Supply one finite priority per feature in feature-index order, or NULL
-   for extended consensus. Ties follow the mask order. The optional score is always the sum of retained supports. Output follows
-   from_features. */
-crpx_status crpx_tree_summary_greedy_consensus (const crpx_tree_summary *model, const double *priorities,
-                                                crpx_tree **out, double *score);
+   for extended consensus. Ties follow the mask order. The optional score is always the sum of retained supports. The caller owns the resulting tree. */
+crpx_status crpx_tree_summary_build_greedy_consensus (const crpx_tree_summary *model, const double *priorities,
+                                                      crpx_tree **out, double *score);
 /*! EXTENDED greedily adds compatible positive-support features in decreasing support order with lexical ties. Its score is summed retained
-   feature support. MCC returns the observed topology with largest summed log feature support; unrooted MCC is maximum bipartition
+   feature support. MCC requires binary observations and returns the observed topology with largest summed log feature support; unrooted MCC is maximum bipartition
    credibility. HIPSTR is exact over the observed directional-division graph, not all possible trees. MRHIPSTR first maximises the number of
    majority features, then log credibility. Binary divisions are required for these reconstructions; unsupported unresolved components
    return UNSUPPORTED. Their score is log credibility. QUARTET_OBSERVED selects the observed candidate with maximum weighted
@@ -126,17 +127,31 @@ crpx_status crpx_tree_summary_greedy_consensus (const crpx_tree_summary *model, 
    owns a tree. MAP/MCC and observed quartet outputs retain sampled annotations. Reconstructed quartet output transports starting-tree
    lengths with node IDs; these are inherited weights, not fitted estimates. Other reconstructions have no estimated lengths. Use
    tree_lengths.h explicitly if fitting is wanted; it does not affect the topology score. */
-crpx_status crpx_tree_summary_estimate (const crpx_tree_summary *model, crpx_tree_summary_method method,
-                                        crpx_tree **out, double *score);
+crpx_status crpx_tree_summary_build_tree (const crpx_tree_summary *model, crpx_tree_summary_method method,
+                                          crpx_tree **out, double *score);
 /*! Bounded quartet NNI counterpart. max_moves=0 searches until a local optimum; otherwise local_optimum=false means that the accepted-move
    budget ended before optimality was checked. A local optimum never certifies a globally optimal quartet tree. */
-crpx_status crpx_tree_summary_quartet_search (const crpx_tree_summary *model, size_t max_moves, bool *local_optimum,
-                                              crpx_tree **out, double *score);
+crpx_status crpx_tree_summary_optimise_quartets_nni (const crpx_tree_summary *model, size_t max_moves,
+                                                     bool *local_optimum, crpx_tree **out, double *score);
 /*! Group identical topologies and return the leading relative frequency, entropy in nats, exp(entropy) and size and coverage of the shortest
    prefix reaching requested_coverage in (0,1]. Frequencies are normalised grouped weights. Ties use entry order. One includes every
    positive-weight group. Binary search over cached cumulative frequencies takes O(log U) time for U distinct topologies. */
 crpx_status crpx_tree_summary_diagnose (const crpx_tree_summary *model, double requested_coverage,
                                         crpx_tree_summary_diagnostics *out);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
+size_t crpx_tree_summary_label_index (const crpx_tree_summary *model, const char *label);
+crpx_status crpx_tree_summary_from_features (const crpx_tree_summary *model, const size_t *features, size_t count,
+                                             crpx_tree **out);
+crpx_status crpx_tree_summary_entry_quantile (const crpx_tree_summary *model, double quantile, size_t *entry,
+                                              double *log_frequency);
+crpx_status crpx_tree_summary_greedy_consensus (const crpx_tree_summary *model, const double *priorities,
+                                                crpx_tree **out, double *score);
+crpx_status crpx_tree_summary_estimate (const crpx_tree_summary *model, crpx_tree_summary_method method,
+                                        crpx_tree **out, double *score);
+crpx_status crpx_tree_summary_quartet_search (const crpx_tree_summary *model, size_t max_moves, bool *local_optimum,
+                                              crpx_tree **out, double *score);
+
 #ifdef __cplusplus
 }
 #endif

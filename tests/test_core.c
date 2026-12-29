@@ -56,8 +56,8 @@ test_bits (void)
   OK (crpx_bipartition_get (a, 0, &value));
   assert (!value);
   size_t indices[2], count;
-  assert (crpx_bipartition_indices (a, NULL, 0, &count) == CRPX_ERROR_OUT_OF_RANGE && count == 2);
-  OK (crpx_bipartition_indices (a, indices, 2, &count));
+  assert (crpx_bipartition_get_set_indices (a, NULL, 0, &count) == CRPX_ERROR_OUT_OF_RANGE && count == 2);
+  OK (crpx_bipartition_get_set_indices (a, indices, 2, &count));
   assert (indices[0] == 2 && indices[1] == 3);
   assert (crpx_bipartition_set (a, 4, true) == CRPX_ERROR_OUT_OF_RANGE);
   crpx_bipartition_free (a);

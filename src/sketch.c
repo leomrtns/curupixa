@@ -104,7 +104,7 @@ crpx_sketch_hashes (const crpx_sketch *s, size_t *count)
   return s->keys;
 }
 static crpx_status
-grow (crpx_sketch *s)
+grow_sketch (crpx_sketch *s)
 {
   size_t c = s->capacity ? 2 * s->capacity : 16;
   if (c > s->k) c = s->k;
@@ -139,7 +139,7 @@ crpx_sketch_add (crpx_sketch *s, uint64_t hash, double weight)
   }
   if (s->n < s->k) {
     if (s->n == s->capacity) {
-      crpx_status status = grow (s);
+      crpx_status status = grow_sketch (s);
       if (status) return status;
     }
     s->n++;
@@ -155,31 +155,33 @@ crpx_status
 crpx_sketch_compare (const crpx_sketch *a, const crpx_sketch *b, crpx_sketch_overlap *out)
 {
   if (!a || !b || !out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  size_t i = 0, j = 0, u = 0, k = a->k < b->k ? a->k : b->k, common = 0;
+  size_t i = 0, j = 0, sampled_union = 0, k = a->k < b->k ? a->k : b->k, common = 0;
   uint64_t threshold = a->threshold < b->threshold ? a->threshold : b->threshold;
-  long double dot = 0, x2 = 0, y2 = 0, low = 0, high = 0;
-  while (u < k && (i < a->n || j < b->n)) {
+  long double dot = 0, x2 = 0, y2 = 0, sum_min = 0, sum_max = 0;
+  /* Merge the sorted keys only up to the common threshold and size limit.
+     Equal keys advance both cursors but contribute one member to the union. */
+  while (sampled_union < k && (i < a->n || j < b->n)) {
     bool left = j == b->n || (i < a->n && a->keys[i] <= b->keys[j]);
     bool right = i == a->n || (j < b->n && b->keys[j] <= a->keys[i]);
     if ((left ? a->keys[i] : b->keys[j]) > threshold) break;
     long double x = left ? a->weights[i++] : 0, y = right ? b->weights[j++] : 0;
-    u++;
+    sampled_union++;
     common += left && right;
     dot += x * y;
     x2 += x * x;
     y2 += y * y;
-    low += x < y ? x : y;
-    high += x > y ? x : y;
+    sum_min += x < y ? x : y;
+    sum_max += x > y ? x : y;
   }
-  if (!isfinite (high) || !isfinite (x2) || !isfinite (y2) || !isfinite (dot))
+  if (!isfinite (sum_max) || !isfinite (x2) || !isfinite (y2) || !isfinite (dot))
     return CRPX_REPORT_STATUS (CRPX_ERROR_NUMERIC);
-  *out = (crpx_sketch_overlap){u ? (double)common / u : NAN,
+  *out = (crpx_sketch_overlap){sampled_union ? (double)common / sampled_union : NAN,
                                i ? (double)common / i : NAN,
                                j ? (double)common / j : NAN,
                                x2 && y2 ? (double)(dot / sqrtl (x2) / sqrtl (y2)) : NAN,
-                               high ? (double)(low / high) : NAN,
+                               sum_max ? (double)(sum_min / sum_max) : NAN,
                                common,
-                               u};
+                               sampled_union};
   return CRPX_OK;
 }
 
@@ -314,15 +316,16 @@ crpx_count_min_free (crpx_count_min *s)
   free (s);
 }
 static size_t
-cell (const crpx_count_min *s, size_t i, uint64_t key)
+counter_index (const crpx_count_min *s, size_t i, uint64_t key)
 { return i * s->width + hash_row (s->seed, key, i) % s->width; }
 crpx_status
 crpx_count_min_add (crpx_count_min *s, uint64_t key, uint64_t count)
 {
   if (!s) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  /* Check all rows first. An overflow must leave every counter unchanged. */
   for (size_t i = 0; i < s->depth; i++)
-    if (s->cells[cell (s, i, key)] > UINT64_MAX - count) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
-  for (size_t i = 0; i < s->depth; i++) s->cells[cell (s, i, key)] += count;
+    if (s->cells[counter_index (s, i, key)] > UINT64_MAX - count) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  for (size_t i = 0; i < s->depth; i++) s->cells[counter_index (s, i, key)] += count;
   return CRPX_OK;
 }
 crpx_status
@@ -331,7 +334,7 @@ crpx_count_min_get (const crpx_count_min *s, uint64_t key, uint64_t *out)
   if (!s || !out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   uint64_t least = UINT64_MAX;
   for (size_t i = 0; i < s->depth; i++) {
-    uint64_t v = s->cells[cell (s, i, key)];
+    uint64_t v = s->cells[counter_index (s, i, key)];
     if (v < least) least = v;
   }
   *out = least;

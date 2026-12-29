@@ -25,7 +25,7 @@ valid_mode (crpx_branch_mode mode)
 }
 
 crpx_status
-crpx_substitution_model_f81 (size_t states, const double *frequencies, crpx_substitution_model **out)
+crpx_substitution_model_new_f81 (size_t states, const double *frequencies, crpx_substitution_model **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
@@ -55,7 +55,7 @@ crpx_substitution_model_f81 (size_t states, const double *frequencies, crpx_subs
   return CRPX_OK;
 }
 crpx_status
-crpx_substitution_model_poisson (size_t states, crpx_substitution_model **out)
+crpx_substitution_model_new_poisson (size_t states, crpx_substitution_model **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
@@ -64,18 +64,18 @@ crpx_substitution_model_poisson (size_t states, crpx_substitution_model **out)
   double *weights = malloc (states * sizeof (double));
   if (!weights) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   for (size_t i = 0; i < states; ++i) weights[i] = 1;
-  crpx_status status = crpx_substitution_model_f81 (states, weights, out);
+  crpx_status status = crpx_substitution_model_new_f81 (states, weights, out);
   free (weights);
   return CRPX_REPORT_STATUS (status);
 }
 crpx_status
-crpx_substitution_model_hky (const double frequencies[4], double kappa, crpx_substitution_model **out)
+crpx_substitution_model_new_hky (const double frequencies[4], double kappa, crpx_substitution_model **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   if (!isfinite (kappa) || kappa <= 0) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_substitution_model *m;
-  crpx_status status = crpx_substitution_model_f81 (4, frequencies, &m);
+  crpx_status status = crpx_substitution_model_new_f81 (4, frequencies, &m);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   m->hky = true;
   m->kappa = kappa;
@@ -103,7 +103,7 @@ crpx_substitution_model_free (crpx_substitution_model *m)
     crpx_private_grid_free (m->grid);
     free (m->pi);
     free (m->rates);
-    crpx_ctmc_free (m->process);
+    crpx_markov_free (m->process);
     free (m);
   }
 }
@@ -217,8 +217,8 @@ crpx_private_hky_log_matrix (const crpx_substitution_model *m, double t, crpx_br
     }
 }
 crpx_status
-crpx_substitution_model_transition (const crpx_substitution_model *m, double t, crpx_branch_mode mode, double *matrix,
-                                    size_t capacity)
+crpx_substitution_model_compute_transition_matrix (const crpx_substitution_model *m, double t, crpx_branch_mode mode,
+                                                   double *matrix, size_t capacity)
 {
   if (mode == CRPX_BRANCH_FIXED_LOG) {
     if (m && m->grid) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
@@ -236,8 +236,8 @@ crpx_substitution_model_transition (const crpx_substitution_model *m, double t, 
   if (m->process) {
     double *temporary = malloc (n * n * sizeof (*temporary));
     if (!temporary) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
-    crpx_status status =
-        crpx_ctmc_transition (m->process, t, mode == CRPX_BRANCH_SITEWISE_EXPONENTIAL, temporary, n * n);
+    crpx_status status = crpx_markov_compute_transition_matrix (m->process, t, mode == CRPX_BRANCH_SITEWISE_EXPONENTIAL,
+                                                                temporary, n * n);
     if (!status) memcpy (matrix, temporary, n * n * sizeof (*matrix));
     free (temporary);
     return status;
@@ -260,8 +260,8 @@ crpx_substitution_model_transition (const crpx_substitution_model *m, double t, 
   return CRPX_OK;
 }
 crpx_status
-crpx_substitution_model_apply (const crpx_substitution_model *m, double t, crpx_branch_mode mode, const double *child,
-                               double *parent, size_t capacity)
+crpx_substitution_model_apply_transition (const crpx_substitution_model *m, double t, crpx_branch_mode mode,
+                                          const double *child, double *parent, size_t capacity)
 {
   if (mode == CRPX_BRANCH_FIXED_LOG) {
     if (m && m->grid) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
@@ -278,7 +278,7 @@ crpx_substitution_model_apply (const crpx_substitution_model *m, double t, crpx_
     return CRPX_REPORT_STATUS (crpx_private_grid_transition (m, t, child, parent));
   }
   if (m->process)
-    return crpx_ctmc_apply (m->process, t, mode == CRPX_BRANCH_SITEWISE_EXPONENTIAL, false, child, parent);
+    return crpx_markov_apply_transition (m->process, t, mode == CRPX_BRANCH_SITEWISE_EXPONENTIAL, false, child, parent);
   if (m->rates) {
     double matrix[16], temporary[4];
     crpx_status status = rates_transition (m, t, mode, matrix);
@@ -312,7 +312,7 @@ crpx_substitution_model_apply (const crpx_substitution_model *m, double t, crpx_
   return CRPX_OK;
 }
 crpx_status
-crpx_substitution_model_generator (const crpx_substitution_model *m, double *matrix, size_t capacity)
+crpx_substitution_model_copy_rate_matrix (const crpx_substitution_model *m, double *matrix, size_t capacity)
 {
   if (!m || !matrix) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (m->grid) return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
@@ -320,7 +320,7 @@ crpx_substitution_model_generator (const crpx_substitution_model *m, double *mat
   if (n > SIZE_MAX / n) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   if (capacity < n * n) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   if (m->process) {
-    memcpy (matrix, crpx_ctmc_generator (m->process), n * n * sizeof (*matrix));
+    memcpy (matrix, crpx_markov_get_rate_matrix (m->process), n * n * sizeof (*matrix));
     return CRPX_OK;
   }
   if (m->rates) { memcpy (matrix, m->rates, 16 * sizeof (double)); return CRPX_OK; }
@@ -338,15 +338,16 @@ crpx_substitution_model_generator (const crpx_substitution_model *m, double *mat
 }
 
 crpx_status
-crpx_substitution_model_rates4 (const double generator[16], const double root_weights[4], crpx_substitution_model **out)
+crpx_substitution_model_new_from_four_state_rates (const double rate_matrix[16], const double root_weights[4],
+                                                   crpx_substitution_model **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!generator || !root_weights) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!rate_matrix || !root_weights) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   for (size_t i = 0; i < 4; i++) {
     long double sum = 0, scale = 0;
     for (size_t j = 0; j < 4; j++) {
-      double value = generator[4 * i + j];
+      double value = rate_matrix[4 * i + j];
       if (!isfinite (value) || (i != j && value < 0) || (i == j && value > 0))
         return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
       sum += value;
@@ -355,28 +356,29 @@ crpx_substitution_model_rates4 (const double generator[16], const double root_we
     if (fabsl (sum) > 1e-12L * scale) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   }
   crpx_substitution_model *model;
-  crpx_status status = crpx_substitution_model_f81 (4, root_weights, &model);
+  crpx_status status = crpx_substitution_model_new_f81 (4, root_weights, &model);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   model->rates = malloc (16 * sizeof (double));
   if (!model->rates) { crpx_substitution_model_free (model); return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION); }
-  memcpy (model->rates, generator, 16 * sizeof (double));
+  memcpy (model->rates, rate_matrix, 16 * sizeof (double));
   *out = model;
   return CRPX_OK;
 }
 crpx_status
-crpx_substitution_model_binary_pair (const double rates[8], const double root_weights[4], crpx_substitution_model **out)
+crpx_substitution_model_new_binary_pair (const double rates[8], const double root_weights[4],
+                                         crpx_substitution_model **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   if (!rates) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   static const size_t source[] = {0, 0, 1, 1, 2, 2, 3, 3}, target[] = {1, 2, 0, 3, 0, 3, 1, 2};
-  double generator[16] = {0};
+  double rate_matrix[16] = {0};
   for (size_t i = 0; i < 8; i++) {
     if (!isfinite (rates[i]) || rates[i] < 0) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-    generator[4 * source[i] + target[i]] = rates[i];
-    generator[5 * source[i]] -= rates[i];
+    rate_matrix[4 * source[i] + target[i]] = rates[i];
+    rate_matrix[5 * source[i]] -= rates[i];
   }
-  return CRPX_REPORT_STATUS (crpx_substitution_model_rates4 (generator, root_weights, out));
+  return CRPX_REPORT_STATUS (crpx_substitution_model_new_from_four_state_rates (rate_matrix, root_weights, out));
 }
 static void
 multiply4 (const double *first, const double *second, double *out)
@@ -476,8 +478,8 @@ crpx_private_rates_log_matrix (const crpx_substitution_model *model, double leng
 }
 
 crpx_status
-crpx_substitution_model_gtr (const double frequencies[4], const double exchangeabilities[6],
-                             crpx_substitution_model **out)
+crpx_substitution_model_new_gtr (const double frequencies[4], const double exchangeabilities[6],
+                                 crpx_substitution_model **out)
 { /* Construct the reversible generator and remove its otherwise redundant overall rate scale. */
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
@@ -501,7 +503,7 @@ crpx_substitution_model_gtr (const double frequencies[4], const double exchangea
     for (size_t j = 0; j < 4; j++) if (i != j) { q[5 * i] -= q[4 * i + j]; mean += pi[i] * q[4 * i + j]; }
   if (!isfinite (mean) || mean <= 0) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   for (size_t i = 0; i < 16; i++) q[i] /= mean;
-  return CRPX_REPORT_STATUS (crpx_substitution_model_rates4 (q, pi, out));
+  return CRPX_REPORT_STATUS (crpx_substitution_model_new_from_four_state_rates (q, pi, out));
 }
 
 /* Detailed balance includes stationarity of the actual root frequencies, not merely symmetry of selected rates. */
@@ -510,7 +512,7 @@ crpx_substitution_model_is_reversible (const crpx_substitution_model *model)
 {
   if (!model) return false;
   if (model->grid) return crpx_private_grid_reversible (model->grid);
-  const double *rates = model->process ? crpx_ctmc_generator (model->process) : model->rates;
+  const double *rates = model->process ? crpx_markov_get_rate_matrix (model->process) : model->rates;
   if (!rates) return true;
   for (size_t i = 0; i < model->states; ++i)
     for (size_t j = 0; j < i; ++j) {
@@ -541,30 +543,31 @@ root_probabilities (size_t n, const double *weights, bool positive, double *pi)
 }
 
 crpx_status
-crpx_substitution_model_rates (size_t n, const double *q, const double *root, crpx_substitution_model **out)
+crpx_substitution_model_new_from_rate_matrix (size_t n, const double *rate_matrix, const double *root_weights,
+                                              crpx_substitution_model **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!q || !root || !n) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!rate_matrix || !root_weights || !n) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (n > CRPX_CTMC_MAX_STATES) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
-  crpx_substitution_model *m = calloc (1, sizeof *m);
-  if (!m) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
-  m->states = n;
-  m->pi = malloc (n * sizeof *m->pi);
-  crpx_status s = m->pi ? root_probabilities (n, root, false, m->pi) : CRPX_ERROR_ALLOCATION;
-  if (!s) s = crpx_ctmc_new (n, q, &m->process);
-  if (s) crpx_substitution_model_free (m);
-  else *out = m;
+  crpx_substitution_model *model = calloc (1, sizeof *model);
+  if (!model) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+  model->states = n;
+  model->pi = malloc (n * sizeof *model->pi);
+  crpx_status s = model->pi ? root_probabilities (n, root_weights, false, model->pi) : CRPX_ERROR_ALLOCATION;
+  if (!s) s = crpx_markov_new (n, rate_matrix, &model->process);
+  if (s) crpx_substitution_model_free (model);
+  else *out = model;
   return CRPX_REPORT_STATUS (s);
 }
 
 crpx_status
-crpx_substitution_model_reversible (size_t n, const double *frequencies, const double *exchange,
-                                    crpx_substitution_model **out)
+crpx_substitution_model_new_from_exchangeabilities (size_t n, const double *frequencies,
+                                                    const double *exchangeabilities, crpx_substitution_model **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (n < 2 || !frequencies || !exchange) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (n < 2 || !frequencies || !exchangeabilities) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (n > CRPX_CTMC_MAX_STATES) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   double pi[CRPX_CTMC_MAX_STATES];
   crpx_status s = root_probabilities (n, frequencies, true, pi);
@@ -574,52 +577,52 @@ crpx_substitution_model_reversible (size_t n, const double *frequencies, const d
   size_t pair = 0;
   for (size_t i = 0; i < n; ++i)
     for (size_t j = i + 1; j < n; ++j) {
-      double r = exchange[pair++];
+      double r = exchangeabilities[pair++];
       if (!isfinite (r) || r < 0) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
       mean += 2.L * pi[i] * pi[j] * r;
     }
   if (!(mean > 0)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  double *q = calloc (n * n, sizeof *q);
-  if (!q) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+  double *rate_matrix = calloc (n * n, sizeof *rate_matrix);
+  if (!rate_matrix) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   pair = 0;
   for (size_t i = 0; i < n; ++i)
     for (size_t j = i + 1; j < n; ++j) {
-      long double r = exchange[pair++] / mean;
-      q[i * n + j] = (double)(r * pi[j]);
-      q[j * n + i] = (double)(r * pi[i]);
-      if (r && (!q[i * n + j] || !q[j * n + i])) s = CRPX_ERROR_NUMERIC;
-      q[i * n + i] -= q[i * n + j];
-      q[j * n + j] -= q[j * n + i];
+      long double r = exchangeabilities[pair++] / mean;
+      rate_matrix[i * n + j] = (double)(r * pi[j]);
+      rate_matrix[j * n + i] = (double)(r * pi[i]);
+      if (r && (!rate_matrix[i * n + j] || !rate_matrix[j * n + i])) s = CRPX_ERROR_NUMERIC;
+      rate_matrix[i * n + i] -= rate_matrix[i * n + j];
+      rate_matrix[j * n + j] -= rate_matrix[j * n + i];
     }
-  if (!s) s = crpx_substitution_model_rates (n, q, frequencies, out);
-  free (q);
+  if (!s) s = crpx_substitution_model_new_from_rate_matrix (n, rate_matrix, frequencies, out);
+  free (rate_matrix);
   return CRPX_REPORT_STATUS (s);
 }
 
 crpx_status
-crpx_substitution_model_ordered (size_t n, const double *up, const double *down, const double *root,
-                                 crpx_substitution_model **out)
+crpx_substitution_model_new_ordered (size_t n, const double *upward, const double *downward, const double *root_weights,
+                                     crpx_substitution_model **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (n < 2 || !up || !down || !root) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (n < 2 || !upward || !downward || !root_weights) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (n > CRPX_CTMC_MAX_STATES) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
-  double *q = calloc (n * n, sizeof *q);
-  if (!q) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+  double *rate_matrix = calloc (n * n, sizeof *rate_matrix);
+  if (!rate_matrix) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   for (size_t i = 0; i + 1 < n; ++i) {
-    q[i * n + i + 1] = up[i];
-    q[(i + 1) * n + i] = down[i];
-    q[i * n + i] -= up[i];
-    q[(i + 1) * n + i + 1] -= down[i];
+    rate_matrix[i * n + i + 1] = upward[i];
+    rate_matrix[(i + 1) * n + i] = downward[i];
+    rate_matrix[i * n + i] -= upward[i];
+    rate_matrix[(i + 1) * n + i + 1] -= downward[i];
   }
-  crpx_status s = crpx_substitution_model_rates (n, q, root, out);
-  free (q);
+  crpx_status s = crpx_substitution_model_new_from_rate_matrix (n, rate_matrix, root_weights, out);
+  free (rate_matrix);
   return s;
 }
 
 crpx_status
-crpx_substitution_model_copy_number (size_t n, double duplication, double loss, double gain, const double *root,
-                                     crpx_substitution_model **out)
+crpx_substitution_model_new_copy_number (size_t n, double duplication, double loss, double gain,
+                                         const double *root_weights, crpx_substitution_model **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
@@ -627,55 +630,56 @@ crpx_substitution_model_copy_number (size_t n, double duplication, double loss, 
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (n > CRPX_CTMC_MAX_STATES) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   if (n < 2) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  double up[CRPX_CTMC_MAX_STATES], down[CRPX_CTMC_MAX_STATES];
+  double upward[CRPX_CTMC_MAX_STATES], downward[CRPX_CTMC_MAX_STATES];
   /* Boundary rows omit the transition out of the chosen finite range. */
   for (size_t i = 0; i + 1 < n; ++i) {
-    up[i] = gain + i * duplication;
-    down[i] = (i + 1) * loss;
+    upward[i] = gain + i * duplication;
+    downward[i] = (i + 1) * loss;
   }
-  return crpx_substitution_model_ordered (n, up, down, root, out);
+  return crpx_substitution_model_new_ordered (n, upward, downward, root_weights, out);
 }
 
 crpx_status
-crpx_substitution_model_hidden (const crpx_substitution_model *visible, size_t classes, const double *class_q,
-                                const double *multipliers, const double *class_weights, crpx_substitution_model **out)
+crpx_substitution_model_new_with_hidden_classes (const crpx_substitution_model *visible, size_t classes,
+                                                 const double *class_rates, const double *multipliers,
+                                                 const double *class_weights, crpx_substitution_model **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!visible || !classes || !class_q || !multipliers || !class_weights)
+  if (!visible || !classes || !class_rates || !multipliers || !class_weights)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   size_t k = visible->states;
   if (classes > CRPX_CTMC_MAX_STATES / k) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   size_t n = classes * k;
-  double root[CRPX_CTMC_MAX_STATES], pi[CRPX_CTMC_MAX_STATES];
+  double root_weights[CRPX_CTMC_MAX_STATES], pi[CRPX_CTMC_MAX_STATES];
   crpx_status s = root_probabilities (classes, class_weights, false, pi);
   if (s) return CRPX_REPORT_STATUS (s);
   for (size_t c = 0; c < classes; ++c)
     if (!isfinite (multipliers[c]) || multipliers[c] < 0) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  crpx_ctmc *chain = NULL;
-  s = crpx_ctmc_new (classes, class_q, &chain);
+  crpx_markov *chain = NULL;
+  s = crpx_markov_new (classes, class_rates, &chain);
   if (s) return s;
-  class_q = crpx_ctmc_generator (chain);
-  double *q = calloc (n * n, sizeof *q), *base = malloc (k * k * sizeof *base);
-  if (!q || !base) s = CRPX_ERROR_ALLOCATION;
-  if (!s) s = crpx_substitution_model_generator (visible, base, k * k);
+  class_rates = crpx_markov_get_rate_matrix (chain);
+  double *rate_matrix = calloc (n * n, sizeof *rate_matrix), *visible_rates = malloc (k * k * sizeof *visible_rates);
+  if (!rate_matrix || !visible_rates) s = CRPX_ERROR_ALLOCATION;
+  if (!s) s = crpx_substitution_model_copy_rate_matrix (visible, visible_rates, k * k);
   /* diag(multipliers) tensor Q_visible + Q_class tensor I. Only one coordinate changes. */
   if (!s)
     for (size_t c = 0; c < classes; ++c)
       for (size_t i = 0; i < k; ++i) {
         size_t a = c * k + i;
-        root[a] = pi[c] * visible->pi[i];
-        if (pi[c] && visible->pi[i] && !root[a]) s = CRPX_ERROR_NUMERIC;
+        root_weights[a] = pi[c] * visible->pi[i];
+        if (pi[c] && visible->pi[i] && !root_weights[a]) s = CRPX_ERROR_NUMERIC;
         for (size_t j = 0; j < k; ++j) {
-          q[a * n + c * k + j] = multipliers[c] * base[i * k + j];
-          if (multipliers[c] && base[i * k + j] && !q[a * n + c * k + j]) s = CRPX_ERROR_NUMERIC;
+          rate_matrix[a * n + c * k + j] = multipliers[c] * visible_rates[i * k + j];
+          if (multipliers[c] && visible_rates[i * k + j] && !rate_matrix[a * n + c * k + j]) s = CRPX_ERROR_NUMERIC;
         }
-        for (size_t d = 0; d < classes; ++d) q[a * n + d * k + i] += class_q[c * classes + d];
+        for (size_t d = 0; d < classes; ++d) rate_matrix[a * n + d * k + i] += class_rates[c * classes + d];
       }
-  if (!s) s = crpx_substitution_model_rates (n, q, root, out);
-  free (base);
-  free (q);
-  crpx_ctmc_free (chain);
+  if (!s) s = crpx_substitution_model_new_from_rate_matrix (n, rate_matrix, root_weights, out);
+  free (visible_rates);
+  free (rate_matrix);
+  crpx_markov_free (chain);
   return CRPX_REPORT_STATUS (s);
 }
 
@@ -683,10 +687,10 @@ double
 crpx_substitution_model_max_exit_rate (const crpx_substitution_model *m)
 {
   if (!m || m->grid) return NAN;
-  const double *q = m->process ? crpx_ctmc_generator (m->process) : m->rates;
+  const double *q = m->process ? crpx_markov_get_rate_matrix (m->process) : m->rates;
   double hky[16];
   if (m->hky) {
-    if (crpx_substitution_model_generator (m, hky, 16)) return NAN;
+    if (crpx_substitution_model_copy_rate_matrix (m, hky, 16)) return NAN;
     q = hky;
   }
   double largest = 0;
@@ -763,7 +767,7 @@ crpx_substitution_model_read_paml (const char *path, size_t n, const double *fre
   if (s == CRPX_ERROR_PARSE)
     crpx_diagnostic_message (CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__,
                              "Expected a PAML lower triangle and positive frequencies in the same state order.");
-  if (!s) s = crpx_substitution_model_reversible (n, frequencies ? frequencies : pi, exchange, out);
+  if (!s) s = crpx_substitution_model_new_from_exchangeabilities (n, frequencies ? frequencies : pi, exchange, out);
   free (exchange);
   return CRPX_REPORT_STATUS (s);
 }
@@ -781,7 +785,7 @@ crpx_substitution_model_write_paml (const char *path, const crpx_substitution_mo
   size_t n = m->states;
   double *q = malloc (n * n * sizeof *q);
   if (!q) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
-  crpx_status s = crpx_substitution_model_generator (m, q, n * n);
+  crpx_status s = crpx_substitution_model_copy_rate_matrix (m, q, n * n);
   /* Validate before truncating a file. Divide each rate by the destination frequency. */
   bool positive = false;
   for (size_t i = 0; !s && i < n; ++i) {
@@ -805,3 +809,72 @@ crpx_substitution_model_write_paml (const char *path, const crpx_substitution_mo
   }
   return CRPX_REPORT_STATUS (s);
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_substitution_model_rates (size_t states, const double *rate_matrix, const double *root_weights,
+                               crpx_substitution_model **out)
+{ return crpx_substitution_model_new_from_rate_matrix (states, rate_matrix, root_weights, out); }
+
+crpx_status
+crpx_substitution_model_rates4 (const double rate_matrix[16], const double root_weights[4],
+                                crpx_substitution_model **out)
+{ return crpx_substitution_model_new_from_four_state_rates (rate_matrix, root_weights, out); }
+
+crpx_status
+crpx_substitution_model_generator (const crpx_substitution_model *model, double *matrix, size_t capacity)
+{ return crpx_substitution_model_copy_rate_matrix (model, matrix, capacity); }
+
+crpx_status
+crpx_substitution_model_transition (const crpx_substitution_model *model, double parameter, crpx_branch_mode mode,
+                                    double *matrix, size_t capacity)
+{ return crpx_substitution_model_compute_transition_matrix (model, parameter, mode, matrix, capacity); }
+
+crpx_status
+crpx_substitution_model_apply (const crpx_substitution_model *model, double parameter, crpx_branch_mode mode,
+                               const double *child, double *parent, size_t capacity)
+{ return crpx_substitution_model_apply_transition (model, parameter, mode, child, parent, capacity); }
+
+crpx_status
+crpx_substitution_model_hidden (const crpx_substitution_model *visible, size_t classes, const double *class_rates,
+                                const double *multipliers, const double *class_weights, crpx_substitution_model **out)
+{
+  return crpx_substitution_model_new_with_hidden_classes (visible, classes, class_rates, multipliers, class_weights,
+                                                          out);
+}
+
+crpx_status
+crpx_substitution_model_poisson (size_t states, crpx_substitution_model **out)
+{ return crpx_substitution_model_new_poisson (states, out); }
+
+crpx_status
+crpx_substitution_model_f81 (size_t states, const double *frequencies, crpx_substitution_model **out)
+{ return crpx_substitution_model_new_f81 (states, frequencies, out); }
+
+crpx_status
+crpx_substitution_model_hky (const double frequencies[4], double kappa, crpx_substitution_model **out)
+{ return crpx_substitution_model_new_hky (frequencies, kappa, out); }
+
+crpx_status
+crpx_substitution_model_gtr (const double frequencies[4], const double exchangeabilities[6],
+                             crpx_substitution_model **out)
+{ return crpx_substitution_model_new_gtr (frequencies, exchangeabilities, out); }
+
+crpx_status
+crpx_substitution_model_reversible (size_t states, const double *frequencies, const double *exchangeabilities,
+                                    crpx_substitution_model **out)
+{ return crpx_substitution_model_new_from_exchangeabilities (states, frequencies, exchangeabilities, out); }
+
+crpx_status
+crpx_substitution_model_ordered (size_t states, const double *upward, const double *downward,
+                                 const double *root_weights, crpx_substitution_model **out)
+{ return crpx_substitution_model_new_ordered (states, upward, downward, root_weights, out); }
+
+crpx_status
+crpx_substitution_model_copy_number (size_t states, double duplication, double loss, double acquisition,
+                                     const double *root_weights, crpx_substitution_model **out)
+{ return crpx_substitution_model_new_copy_number (states, duplication, loss, acquisition, root_weights, out); }
+
+crpx_status
+crpx_substitution_model_binary_pair (const double rates[8], const double root_weights[4], crpx_substitution_model **out)
+{ return crpx_substitution_model_new_binary_pair (rates, root_weights, out); }

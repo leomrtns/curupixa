@@ -28,12 +28,12 @@ scan_rows (size_t n, size_t k, size_t first, size_t count, bool training, crpx_b
 }
 
 crpx_status
-crpx_knn_training_rows (size_t n, size_t k, crpx_bounded_distance distance, void *data, crpx_neighbour *rows)
+crpx_knn_find_training_neighbours (size_t n, size_t k, crpx_bounded_distance distance, void *data, crpx_neighbour *rows)
 { return CRPX_REPORT_STATUS (scan_rows (n, k, 0, n, true, distance, data, rows)); }
 
 crpx_status
-crpx_knn_query_rows (size_t n, size_t k, size_t first, size_t count, crpx_bounded_distance distance, void *data,
-                     crpx_neighbour *rows)
+crpx_knn_find_query_neighbours (size_t n, size_t k, size_t first, size_t count, crpx_bounded_distance distance,
+                                void *data, crpx_neighbour *rows)
 { return CRPX_REPORT_STATUS (scan_rows (n, k, first, count, false, distance, data, rows)); }
 
 static bool
@@ -359,3 +359,13 @@ crpx_knn_regress (size_t n, size_t k, const crpx_neighbour *row, const double *r
   *mean = m;
   return CRPX_OK;
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_knn_training_rows (size_t n, size_t k, crpx_bounded_distance distance, void *data, crpx_neighbour *rows)
+{ return crpx_knn_find_training_neighbours (n, k, distance, data, rows); }
+
+crpx_status
+crpx_knn_query_rows (size_t n, size_t k, size_t first, size_t count, crpx_bounded_distance distance, void *data,
+                     crpx_neighbour *rows)
+{ return crpx_knn_find_query_neighbours (n, k, first, count, distance, data, rows); }

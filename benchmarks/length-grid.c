@@ -104,7 +104,7 @@ prepare (trial *t)
     }
   }
   crpx_character_data *data;
-  OK (crpx_character_data_from_states (names, n, t->features, k, observations, NULL, false, &data));
+  OK (crpx_character_data_new_from_states (names, n, t->features, k, observations, NULL, false, &data));
   OK (crpx_likelihood_binding_new (tree, data, &t->binding));
   /* In the LG grid sweep also compare both rooted nearest-neighbour
      interchanges around each internal edge. Lengths follow child IDs. */
@@ -124,15 +124,15 @@ prepare (trial *t)
   crpx_tree_free (tree);
   free (observations);
 
-  if (k == 4) OK (crpx_substitution_model_hky ((double[]){3, 2, 1, 4}, 2, &t->base));
-  else if (k == 20) OK (crpx_substitution_model_protein (CRPX_PROTEIN_LG, NULL, &t->base));
-  else if (k == 61) OK (crpx_substitution_model_gy94 (2, .5, NULL, &t->base));
+  if (k == 4) OK (crpx_substitution_model_new_hky ((double[]){3, 2, 1, 4}, 2, &t->base));
+  else if (k == 20) OK (crpx_substitution_model_new_protein (CRPX_PROTEIN_LG, NULL, &t->base));
+  else if (k == 61) OK (crpx_substitution_model_new_gy94 (2, .5, NULL, &t->base));
   else {
     double *rates = malloc (k * k * sizeof *rates);
     assert (rates);
     for (size_t i = 0; i < k * k; ++i) rates[i] = .5;
-    if (k == 128) OK (crpx_substitution_model_reversible (k, rates, rates, &t->base));
-    else OK (crpx_substitution_model_ordered (k, rates, rates, rates, &t->base));
+    if (k == 128) OK (crpx_substitution_model_new_from_exchangeabilities (k, rates, rates, &t->base));
+    else OK (crpx_substitution_model_new_ordered (k, rates, rates, rates, &t->base));
     free (rates);
   }
 }
@@ -153,7 +153,7 @@ measure (trial *t, const char *method, crpx_length_lookup lookup, const double *
     size_t builds = 0;
     do {
       crpx_substitution_model_free (grid);
-      OK (crpx_substitution_model_grid (t->base, points, count, lookup, CRPX_LENGTH_FLOOR, &grid));
+      OK (crpx_substitution_model_new_length_grid (t->base, points, count, lookup, CRPX_LENGTH_FLOOR, &grid));
       ++builds;
     } while (elapsed_us (start) < 5000 && builds < 10000);
     setup = elapsed_us (start) / (double)builds;
@@ -238,7 +238,7 @@ compare (size_t tips, size_t states, size_t features, bool continuous)
     bool sweep = tips == 50 && states == 20;
     for (size_t n = sweep ? 8 : 32; n <= (sweep ? 128u : 32u); n *= 2) {
       double points[128];
-      OK (crpx_length_grid_log (lengths[0], lengths[2], CRPX_LENGTH_FLOOR, n, points));
+      OK (crpx_length_grid_init_logarithmic (lengths[0], lengths[2], CRPX_LENGTH_FLOOR, n, points));
       measure (&t, "nearest", CRPX_LENGTH_NEAREST, points, n);
       measure (&t, "interpolate", CRPX_LENGTH_INTERPOLATE, points, n);
     }

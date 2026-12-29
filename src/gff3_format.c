@@ -394,7 +394,7 @@ crpx_gff3_set_sequences (crpx_gff3 *document, const crpx_alignment *sequences)
   }
   crpx_status status = CRPX_OK;
   for (size_t i = 0; i < count && status == CRPX_OK; i++) {
-    names[i] = crpx_alignment_name (sequences, i);
+    names[i] = crpx_alignment_get_taxon_name (sequences, i);
     strings[i] = crpx_alignment_sequence (sequences, i);
     size_t length = 0;
     while (names[i][length] && !isspace ((unsigned char)names[i][length])) length++;
@@ -422,7 +422,7 @@ crpx_gff3_set_sequences (crpx_gff3 *document, const crpx_alignment *sequences)
 }
 
 crpx_status
-crpx_gff3_from_text (const char *text, crpx_gff3 **result)
+crpx_gff3_new_from_text (const char *text, crpx_gff3 **result)
 {
   if (!result) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *result = NULL;
@@ -453,7 +453,7 @@ crpx_gff3_from_text (const char *text, crpx_gff3 **result)
     if (!strcmp (line, "##FASTA")) {
       free (line);
       crpx_alignment *alignment = NULL;
-      status = crpx_alignment_from_text (text, false, &alignment);
+      status = crpx_alignment_new_from_text (text, false, &alignment);
       if (status == CRPX_OK) status = crpx_gff3_set_sequences (document, alignment);
       crpx_alignment_free (alignment);
       break;
@@ -656,7 +656,7 @@ crpx_gff3_to_text (const crpx_gff3 *document, char **result)
   }
   if (document->sequences && status == CRPX_OK) status = append (&output, "##FASTA\n", 8);
   for (size_t i = 0; i < crpx_alignment_taxa (document->sequences) && status == CRPX_OK; i++) {
-    const char *name = crpx_alignment_name (document->sequences, i),
+    const char *name = crpx_alignment_get_taxon_name (document->sequences, i),
                *sequence = crpx_alignment_sequence (document->sequences, i);
     status = append (&output, ">", 1);
     if (status == CRPX_OK) status = append (&output, name, strlen (name));
@@ -689,7 +689,7 @@ crpx_gff3_read (const char *path, crpx_gff3 **result)
   }
   crpx_status closed = crpx_file_close (file);
   if (status == CRPX_OK) status = closed;
-  if (status == CRPX_OK) status = crpx_gff3_from_text (input.data ? input.data : "", result);
+  if (status == CRPX_OK) status = crpx_gff3_new_from_text (input.data ? input.data : "", result);
   free (input.data);
   return CRPX_REPORT_STATUS (status);
 }
@@ -711,3 +711,8 @@ crpx_gff3_write (const crpx_gff3 *document, const char *path)
   free (text);
   return CRPX_REPORT_STATUS (status);
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_gff3_from_text (const char *text, crpx_gff3 **result)
+{ return crpx_gff3_new_from_text (text, result); }

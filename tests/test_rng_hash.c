@@ -14,7 +14,7 @@
   } while (0)
 
 /* Fixtures from the original MetroHash v1/v2 and Tan FastHash sources (seed 42), and SipHash's published key 0..15. The input is the byte
-   sequence 0..length-1. Source revisions are recorded in docs/random-hashing.md. */
+   sequence 0..length-1. Source revisions are recorded in docs/generators.md. */
 static const struct {
   size_t length;
   uint64_t metro1, metro2, fast, sip;
@@ -186,6 +186,9 @@ test_streams (void)
 int
 main (void)
 {
+  /* Every existing 16-bit input must retain its value under the clearer name. */
+  for (uint32_t word = 0; word <= UINT16_MAX; ++word)
+    CHECK (crpx_hashint_mix_shift_add_xor16 ((uint16_t)word) == crpx_hashint_noxor_16bits ((uint16_t)word));
   CHECK (!test_hash_vectors ());
   CHECK (!test_byte_bounds ());
   CHECK (!test_streams ());

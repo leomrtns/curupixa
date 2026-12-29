@@ -112,15 +112,15 @@ int main(void)
   double counts[2], sums[2];
   if (s == CRPX_OK) s = crpx_centroid_stream_statistics(stream, sums, counts);
   if (s == CRPX_OK) {
-    const double *c = crpx_centroid_stream_centres(stream);
-    printf("First centre %.2f, effective count %.2f\n", c[0], counts[0]);
+    const double *centres = crpx_centroid_stream_centres(stream);
+    printf("First centre %.2f, effective count %.2f\n", centres[0], counts[0]);
   }
   crpx_centroid_stream_free(stream);
   return s == CRPX_OK ? 0 : 1;
 }
 ```
 
-The first group receives 0 and 2 in the first batch and 4 in the second. Its effective count is $0.5(0.5\times2)+0.5=1$ and its mean becomes 2.5. A cumulative update would give a count of 3 and mean of 2. The statistics call copies counts, vector sums or both. Spherical sums use unit input vectors. The centre pointer is borrowed until the next update or release. A failed update preserves the previous state. Each worker owns its stream. Construction needs $O(kd)$ storage. Processing $B$ rows takes $O(Bkd)$ time without allocation.
+The first group receives 0 and 2 in the first batch and 4 in the second. Its effective count is $0.5(0.5\times2)+0.5=1$ and its mean becomes 2.5. A cumulative update would give a count of 3 and mean of 2. `crpx_centroid_stream_statistics()` copies counts, vector sums or both. Divide each sum by its positive effective count to recover the corresponding weighted mean. Spherical sums use unit input vectors. The centre pointer is borrowed until the next update or release. A failed update preserves the previous state. Each worker owns its stream. Construction needs $O(kd)$ storage. Processing $B$ rows takes $O(Bkd)$ time without allocation.
 
 ## Transfers and balancing
 
@@ -152,7 +152,7 @@ This implementation uses the dual idea of balanced e-means with a simpler step r
 
 The [benchmark](https://github.com/leomrtns/curupixa/blob/main/benchmarks/centroids.c) uses one overlapping Gaussian mixture at each size. The first source supplies $\lfloor n/3\rfloor$ rows and the others share the rest. Source $j$ has mean 2.5 along coordinate $j$ and zero elsewhere, with unit independent Gaussian noise. The code uses SplitMix64 with seed $19+n$ for the observations. Each comparison starts at the same k-means++ rows, with seed 7126 and stream identifiers 0 to 6.
 
-Each cell gives the median CPU time in microseconds and median SSE per row across seven starts. Smaller values indicate faster fits and less distortion respectively. The first row uses `crpx_kmeans_run()` with a limit of 50 passes, the second uses the new full-pass option with a limit of five. The batch fits use five passes. The refinement allows up to ten additional transfer passes.
+Each cell gives the median CPU time in microseconds and median SSE per row across seven starts. Smaller values indicate faster fits and less distortion respectively. The first row uses `crpx_kmeans_fit()` with a limit of 50 passes, the second uses the new full-pass option with a limit of five. The batch fits use five passes. The refinement allows up to ten additional transfer passes.
 
 | Method | 50 rows, 8 columns, 4 groups | 500 rows, 12 columns, 8 groups | 10,000 rows, 24 columns, 16 groups |
 | --- | ---: | ---: | ---: |

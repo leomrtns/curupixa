@@ -5,8 +5,8 @@
 
 /* Rotate working column pairs with one-sided Jacobi sweeps; transpose wide inputs and sort thin factors. */
 crpx_status
-crpx_svd_array (const double *a, size_t m, size_t n, double *u, double *s, double *vt, const crpx_control *control,
-                crpx_report *report)
+crpx_svd_decompose_array (const double *a, size_t m, size_t n, double *u, double *s, double *vt,
+                          const crpx_control *control, crpx_report *report)
 {
   crpx_control defaults = {100, 0, 8 * DBL_EPSILON};
   const crpx_control *c = control ? control : &defaults;
@@ -25,7 +25,7 @@ crpx_svd_array (const double *a, size_t m, size_t n, double *u, double *s, doubl
     }
     for (size_t i = 0; i < m; ++i)
       for (size_t j = 0; j < n; ++j) transposed[j * m + i] = a[i * n + j];
-    crpx_status status = crpx_svd_array (transposed, n, m, left, s, right, c, report);
+    crpx_status status = crpx_svd_decompose_array (transposed, n, m, left, s, right, c, report);
     if (status == CRPX_OK) {
       for (size_t i = 0; i < m; ++i)
         for (size_t j = 0; j < m; ++j) u[i * m + j] = right[j * m + i];
@@ -130,3 +130,9 @@ crpx_svd_array (const double *a, size_t m, size_t n, double *u, double *s, doubl
   free (v);
   return CRPX_REPORT_STATUS (status);
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_svd_array (const double *a, size_t m, size_t n, double *u, double *s, double *vt, const crpx_control *control,
+                crpx_report *report)
+{ return crpx_svd_decompose_array (a, m, n, u, s, vt, control, report); }

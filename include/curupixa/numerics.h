@@ -46,16 +46,16 @@ typedef struct {
     Inputs are scaled together to reduce overflow; local scratch is allocated.
     Returns INVALID_ARGUMENT, ALLOCATION, RANK or NUMERIC on failure. Products
     exceeding representable storage are rejected before input traversal. */
-crpx_status crpx_lstsq (const double *a, size_t m, size_t n, const double *y, double *x);
+crpx_status crpx_least_squares_solve (const double *a, size_t m, size_t n, const double *y, double *x);
 
 /*! \brief Minimise ||a*x-y||_2 subject to x>=0, with the same dimensions,
-    rank requirements, finite inputs and output contract as crpx_lstsq.
+    rank requirements, finite inputs and output contract as crpx_least_squares_solve.
     Lawson-Hanson active set on pivoted QR. An inactive column enters when
     its residual correlation divided by its norm exceeds 32*n*DBL_EPSILON
     times the norm of the projected response. At most 3*n*n triangular
     solves, then CRPX_ERROR_CONVERGENCE. O(m*n) scratch, O(m*n^2) QR
     and O(n^2) per active-set update. See docs/numerics.md. */
-crpx_status crpx_nnls (const double *a, size_t m, size_t n, const double *y, double *x);
+crpx_status crpx_least_squares_solve_nonnegative (const double *a, size_t m, size_t n, const double *y, double *x);
 
 /*! \brief Compute the thin decomposition a=U*diag(s)*Vt by bounded Jacobi sweeps.
     a supplies m*n finite values; r=min(m,n). Caller supplies u[m*r], s[r]
@@ -75,8 +75,15 @@ crpx_status crpx_nnls (const double *a, size_t m, size_t n, const double *y, dou
     Returns INVALID_ARGUMENT, ALLOCATION, NUMERIC or CONVERGENCE. Iteration
     exhaustion reports LIMIT; arithmetic failure reports NUMERIC. There is no
     best-iterate output on error. Rank selection is the caller's responsibility. */
+crpx_status crpx_svd_decompose_array (const double *a, size_t m, size_t n, double *u, double *s, double *vt,
+                                      const crpx_control *control, crpx_report *report);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
 crpx_status crpx_svd_array (const double *a, size_t m, size_t n, double *u, double *s, double *vt,
                             const crpx_control *control, crpx_report *report);
+crpx_status crpx_lstsq (const double *a, size_t m, size_t n, const double *y, double *x);
+crpx_status crpx_nnls (const double *a, size_t m, size_t n, const double *y, double *x);
+
 #ifdef __cplusplus
 }
 #endif

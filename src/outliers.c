@@ -168,7 +168,7 @@ crpx_projection_reference_free (crpx_projection_reference *r)
 }
 
 static double
-project (const crpx_projection_reference *r, const double *x, size_t j)
+projection_coordinate (const crpx_projection_reference *r, const double *x, size_t j)
 {
   if (!r->directions) return x[j];
   const double *direction = r->directions + j * r->p;
@@ -198,7 +198,7 @@ fit_column (crpx_projection_reference *r, const double *x, size_t j, double *scr
     if (k == r->p) return CRPX_ERROR_INVALID_ARGUMENT;
   }
   for (size_t i = 0; i < n; ++i) {
-    y[i] = project (r, x + i * r->p, j);
+    y[i] = projection_coordinate (r, x + i * r->p, j);
     if (!isfinite (y[i])) return CRPX_ERROR_NUMERIC;
   }
   qsort (y, n, sizeof (*y), ascending);
@@ -270,16 +270,17 @@ ratio (long double value, double scale)
 }
 
 crpx_status
-crpx_projection_evaluate (const crpx_projection_reference *r, const double *query, crpx_projection_score *details,
-                          crpx_projection_summary *summary)
+crpx_projection_score_query (const crpx_projection_reference *r, const double *query, crpx_projection_score *details,
+                             crpx_projection_summary *summary)
 {
   if (!r || !query || !summary || !finite_array (query, r->p)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_projection_summary result = {.depth = 1};
   for (size_t j = 0; j < r->count; ++j) {
-    double value = project (r, query, j);
+    double value = projection_coordinate (r, query, j);
     if (!isfinite (value)) return CRPX_REPORT_STATUS (CRPX_ERROR_NUMERIC);
     const double *y = r->sorted + j * r->n;
     crpx_projection_score s = r->summary[j];
+    /* Include ties in both tails, including when the query is a reference row. */
     s.lower = bound (y, r->n, value, true);
     s.upper = r->n - bound (y, r->n, value, false);
     long double deviation = (long double)value - s.median;
@@ -307,7 +308,7 @@ crpx_projection_histogram_score (const crpx_projection_reference *r, const doubl
   size_t used = 0;
   long double total = 0;
   for (size_t j = 0; j < r->count; ++j) {
-    double value = project (r, query, j);
+    double value = projection_coordinate (r, query, j);
     if (!isfinite (value)) return CRPX_REPORT_STATUS (CRPX_ERROR_NUMERIC);
     const double *y = r->sorted + j * r->n;
     double min = y[0], max = y[r->n - 1];
@@ -479,7 +480,7 @@ crpx_pca_reference_new (const double *x, size_t n, size_t p, size_t rank, crpx_p
   column_offsets (x, n, p, r->offset);
   for (size_t i = 0; i < n; ++i)
     for (size_t j = 0; j < p; ++j) a[i * p + j] = (double)((long double)x[i * p + j] - x[j] - r->offset[j]);
-  status = crpx_svd_array (a, n, p, u, s, vt, NULL, NULL);
+  status = crpx_svd_decompose_array (a, n, p, u, s, vt, NULL, NULL);
   if (status != CRPX_OK) goto done;
   for (size_t j = 0; j < rank; ++j) {
     r->sd[j] = s[j] / sqrt ((double)(n - 1));
@@ -546,26 +547,27 @@ crpx_pca_reconstruct (const crpx_pca_reference *r, const double *coordinates, si
 }
 
 crpx_status
-crpx_pca_evaluate (const crpx_pca_reference *r, const double *query, double *coordinates, double *t_squared,
-                   double *residual)
+crpx_pca_score_query (const crpx_pca_reference *r, const double *query, double *coordinates, double *t_squared,
+                      double *residual)
 {
   if (!t_squared || !residual) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_status status = crpx_pca_transform (r, query, 1, coordinates);
   if (status != CRPX_OK) return status;
-  long double t = 0, q = 0;
+  long double standardised_sum = 0, squared_error = 0;
   for (size_t i = 0; i < r->r; ++i) {
     long double z = (long double)coordinates[i] / r->sd[i];
-    t += z * z;
+    standardised_sum += z * z;
   }
   /* Reconstruct explicitly. Subtracting two squared norms loses small residuals. */
   for (size_t j = 0; j < r->p; ++j) {
     long double z = (long double)query[j] - r->origin[j] - r->offset[j];
     for (size_t i = 0; i < r->r; ++i) z -= (long double)coordinates[i] * r->axes[i * r->p + j];
-    q += z * z;
+    squared_error += z * z;
   }
-  if (!isfinite ((double)t) || !isfinite ((double)q)) return CRPX_REPORT_STATUS (CRPX_ERROR_NUMERIC);
-  *t_squared = (double)t;
-  *residual = fmax (0, (double)q);
+  if (!isfinite ((double)standardised_sum) || !isfinite ((double)squared_error))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_NUMERIC);
+  *t_squared = (double)standardised_sum;
+  *residual = fmax (0, (double)squared_error);
   return CRPX_OK;
 }
 
@@ -632,3 +634,14 @@ crpx_two_sample_score (size_t n, size_t m, crpx_graph_weight_callback pair, void
   *out = (double)(method == CRPX_ENERGY_DISTANCE ? delta : -delta);
   return CRPX_OK;
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_projection_evaluate (const crpx_projection_reference *reference, const double *query,
+                          crpx_projection_score *details, crpx_projection_summary *summary)
+{ return crpx_projection_score_query (reference, query, details, summary); }
+
+crpx_status
+crpx_pca_evaluate (const crpx_pca_reference *reference, const double *query, double *coordinates, double *t_squared,
+                   double *residual)
+{ return crpx_pca_score_query (reference, query, coordinates, t_squared, residual); }

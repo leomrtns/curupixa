@@ -14,8 +14,9 @@ extern "C" {
    species leaf. Several copies may identify the same species. Unrepresented species add no bits. The results own their data and retain no
    input pointers. Use the ordinary splitset comparison/SPR functions repeatedly without remapping either tree. Rebuild the affected
    splitset after a topology or mapping change. */
-crpx_status crpx_gene_species_splitsets (const crpx_tree *gene, const crpx_tree *species, const crpx_node_id *mapping,
-                                         crpx_splitset **gene_splits, crpx_splitset **species_splits);
+crpx_status crpx_gene_species_splitsets_new (const crpx_tree *gene, const crpx_tree *species,
+                                             const crpx_node_id *mapping, crpx_splitset **gene_splits,
+                                             crpx_splitset **species_splits);
 crpx_status crpx_gene_species_split_distances (const crpx_tree *gene, const crpx_tree *species,
                                                const crpx_node_id *mapping, size_t *rf, uint64_t *assignment_cost);
 crpx_status crpx_gene_species_spr_distance (const crpx_tree *gene, const crpx_tree *species,
@@ -38,6 +39,11 @@ crpx_status crpx_gene_species_comparison_new (const crpx_tree *gene, const crpx_
                                               const crpx_node_id *mapping, bool rooted, bool with_lengths,
                                               crpx_gene_species_comparison **out);
 void crpx_gene_species_comparison_free (crpx_gene_species_comparison *comparison);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
+crpx_status crpx_gene_species_splitsets (const crpx_tree *gene, const crpx_tree *species, const crpx_node_id *mapping,
+                                         crpx_splitset **gene_splits, crpx_splitset **species_splits);
+
 #ifdef __cplusplus
 }
 #endif

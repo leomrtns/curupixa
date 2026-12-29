@@ -6,10 +6,10 @@ To draw a new tree, start with a constructor. To try a change and undo it, open 
 
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
-| [Draw indices or construct trees](#a-common-random-source) | [sampling.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/sampling.h) | `crpx_sample_log_weights()`, `crpx_tree_from_parents()`, `crpx_tree_from_binary_history()` |
+| [Draw indices or construct trees](#a-common-random-source) | [sampling.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/sampling.h) | `crpx_sample_index_from_log_weights()`, `crpx_tree_new_from_parents()`, `crpx_tree_new_from_binary_history()` |
 | [Resolve and insert](#constructing-trees-and-resolving-constraints) | [sampling.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/sampling.h) | `crpx_tree_resolve_random()`, `crpx_tree_insert_tip()` |
-| [Generate and rearrange](#random-topologies) | [topology_randomise.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/topology_randomise.h), [tree.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree.h) | `crpx_tree_random_binary()`, `crpx_tree_random_nni()`, `crpx_tree_random_spr()` |
-| [Propose a topology](#proposing-a-tree-topology) | [topology_randomise.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/topology_randomise.h) | `crpx_tree_proposal_candidates()`, `crpx_tree_proposal_random()` |
+| [Generate and rearrange](#random-topologies) | [topology_randomise.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/topology_randomise.h), [tree.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree.h) | `crpx_tree_new_random_binary()`, `crpx_tree_random_nni()`, `crpx_tree_random_spr()` |
+| [Propose a topology](#proposing-a-tree-topology) | [topology_randomise.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/topology_randomise.h) | `crpx_tree_proposal_list_candidates()`, `crpx_tree_proposal_apply_random()` |
 | [Undo edits](#exclusive-reversible-tree-edits) | [tree_edit.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_edit.h) | `crpx_tree_edit_begin()`, `crpx_tree_edit_rollback()` |
 | [Reuse partials](#accepted-and-trial-likelihoods) | [likelihood_session.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/likelihood_session.h) | `crpx_likelihood_session_new()`, `crpx_likelihood_session_evaluate()` |
 
@@ -20,7 +20,7 @@ A sampler needs a way to draw random numbers. Pass the address of a private gene
 - In `sampling.h`, a `crpx_uniform_function` returns a finite double in $[0,1)$. Each sampler checks this range. Use `crpx_sample_uniform()` for a single checked draw or `crpx_sample_permutation()` to shuffle indices.
 - In `topology_randomise.h`, a `crpx_tree_random_function` returns a uniform 64-bit word. Curupixá uses rejection sampling to choose among a finite number of alternatives without rounding bias.
 
-Suppose three candidate trees have log weights of −1000, −1001 and −1002. Exponentiating them directly in double precision would give three zeros. `crpx_sample_log_weights()` subtracts the largest log weight first, so the probabilities are proportional to $1,e^{-1},e^{-2}$. Use `-INFINITY` for an impossible outcome and include at least one finite weight.
+Suppose three candidate trees have log weights of −1000, −1001 and −1002. Exponentiating them directly in double precision would give three zeros. `crpx_sample_index_from_log_weights()` subtracts the largest log weight first, so the probabilities are proportional to $1,e^{-1},e^{-2}$. Use `-INFINITY` for an impossible outcome and include at least one finite weight.
 
 ```c
 #include <curupixa/phylogenetics.h>
@@ -37,7 +37,7 @@ int main (void)
   crpx_rng_stream_init (&rng, 12345, 0);  /* Seed and job number. */
   const double logs[] = {-1000, -1001, -1002};
   size_t selected;
-  crpx_status s = crpx_sample_log_weights (logs, 3, uniform, &rng, &selected);
+  crpx_status s = crpx_sample_index_from_log_weights (logs, 3, uniform, &rng, &selected);
   if (!s) printf ("Selected tree %zu\n", selected + 1);  /* Indices start at zero. */
   return s != CRPX_OK;
 }
@@ -49,14 +49,14 @@ To import a tree from another program, choose a constructor according to how tha
 
 | Input | Constructor | Meaning of the entries |
 | --- | --- | --- |
-| One parent index per node | `crpx_tree_from_parents()` | Use `CRPX_NODE_NONE` for the single root. Nodes may appear in any order. The optional lengths give incoming edges, with `NAN` for a missing value and the root entry for the stem above it. |
-| Two children per merge | `crpx_tree_from_binary_history()` | Number the leaves first and supply the root index. With node ages, each branch length is the parent's age minus its child's age. Without ages, lengths are absent. |
+| One parent index per node | `crpx_tree_new_from_parents()` | Use `CRPX_NODE_NONE` for the single root. Nodes may appear in any order. The optional lengths give incoming edges, with `NAN` for a missing value and the root entry for the stem above it. |
+| Two children per merge | `crpx_tree_new_from_binary_history()` | Number the leaves first and supply the root index. With node ages, each branch length is the parent's age minus its child's age. Without ages, lengths are absent. |
 
 ### Resolving a multifurcation
 
 When several descendants meet at one node, a refinement supplies binary relationships among them. `crpx_tree_resolve_random()` draws a refinement uniformly among those consistent with the original clades on a rooted tree or splits on an unrooted tree. It preserves labels, incoming lengths, nodes with one child and logical rootedness. It assigns zero to newly inserted edges. This matters if you subsequently use a proposal that requires every length to be absent.
 
-The implementation inserts edges into temporary arrays and builds the result once. This avoids repeated edits to the original tree when one node has many children. To evaluate the probability of the result, use the [Inference functions for constraint resolutions](priors.md#constraint-resolutions). `crpx_tree_resolution_sample()` rejects constraints with one-child nodes. `crpx_tree_resolution_log_density()` matches the tips using explicit arrays and returns minus infinity for an incompatible candidate. The probability refers to the topology alone.
+The implementation inserts edges into temporary arrays and builds the result once. This avoids repeated edits to the original tree when one node has many children. To evaluate the probability of the result, use the [Inference functions for constraint resolutions](priors.md#constraint-resolutions). `crpx_tree_resolution_sample()` rejects constraints with one-child nodes. `crpx_tree_resolution_log_probability()` matches the tips using explicit arrays and returns minus infinity for an incompatible candidate. The probability refers to the topology alone.
 
 At a rooted node with $d$ children, there are $(2d-3)!!$ labelled binary resolutions. The double factorial multiplies every other positive integer down to one. The node contributes the negative logarithm of that count to the log probability. At an unrooted storage root of degree $d\ge3$, use $(2d-5)!!$ instead. For instance, four incident branches give three unrooted resolutions. Each can be stored with an artificial root on any of its five edges, giving the same multiplicity for all three. At other nodes use the rooted count for the children below the node.
 
@@ -70,7 +70,7 @@ Insertion is deterministic given these arguments. An application that samples in
 
 ## Random topologies
 
-`crpx_tree_random_binary()` starts with one lineage per tip and repeatedly joins a uniformly chosen pair. It returns a rooted binary tree without branch lengths in linear time. Several orders of merging can produce the same topology, so labelled topologies have unequal probabilities. For equal probabilities across rooted binary topologies use the [uniform topology prior](priors.md#tree-priors), also called the proportional to distinguishable arrangements (PDA) model.
+`crpx_tree_new_random_binary()` starts with one lineage per tip and repeatedly joins a uniformly chosen pair. It returns a rooted binary tree without branch lengths in linear time. Several orders of merging can produce the same topology, so labelled topologies have unequal probabilities. For equal probabilities across rooted binary topologies use the [uniform topology prior](priors.md#tree-priors), also called the proportional to distinguishable arrangements (PDA) model.
 
 ```c
 #include <curupixa/phylogenetics.h>
@@ -84,7 +84,7 @@ crpx_status random_gene_tree (crpx_rng_stream *stream, crpx_tree **out)
 {
   const char *labels[] = {"A", "B", "C", "D"};
   /* The tree copies the labels. Free it with crpx_tree_free(). */
-  return crpx_tree_random_binary (4, labels, random_word, stream, out);
+  return crpx_tree_new_random_binary (4, labels, random_word, stream, out);
 }
 ```
 
@@ -120,7 +120,7 @@ int main (void)
 {
   crpx_tree *tree = NULL;
   crpx_tree_edit *edit = NULL;
-  crpx_status status = crpx_tree_from_newick ("[&R]((A:0.1,B:0.2):0.3,C:0.4);", &tree, NULL);
+  crpx_status status = crpx_tree_new_from_newick ("[&R]((A:0.1,B:0.2):0.3,C:0.4);", &tree, NULL);
   if (status == CRPX_OK) status = crpx_tree_edit_new (true, &edit);
   /* From begin until rollback, make changes through the edit handle. */
   if (status == CRPX_OK) status = crpx_tree_edit_begin (edit, tree);
@@ -142,10 +142,10 @@ With `crpx_tree_edit_new(false, ...)` you can apply changes and commit them. Rol
 | Functions | Contract |
 | --- | --- |
 | `crpx_tree_edit_new()`, `crpx_tree_edit_free()` | Own edit state. Construction clears the output pointer on failure. |
-| `crpx_tree_edit_enabled()`, `crpx_tree_edit_is_active()`, `crpx_tree_edit_tree()` | Inspect policy, transaction state and borrowed tree. |
+| `crpx_tree_edit_is_enabled()`, `crpx_tree_edit_is_active()`, `crpx_tree_edit_get_tree()` | Inspect policy, transaction state and borrowed tree. |
 | `crpx_tree_edit_storage_size()`, `crpx_tree_edit_reserve()` | Report retained bytes or reserve distinct changed-node capacity. |
 | `crpx_tree_edit_begin()`, `crpx_tree_edit_commit()`, `crpx_tree_edit_rollback()` | Open and finish an edit. Revisions advance through rollback so numerical consumers detect the change. |
-| `crpx_tree_edit_changes()` | List nodes touched since the start, even if a later change restored their original values. |
+| `crpx_tree_edit_get_changes()` | List nodes touched since the start, even if a later change restored their original values. |
 | `crpx_tree_edit_add_node()`, `crpx_tree_edit_set_label()`, `crpx_tree_edit_set_branch_length()`, `crpx_tree_edit_clear_branch_length()` | Apply metadata and size changes under the selected policy. |
 | `crpx_tree_edit_reparent()`, `crpx_tree_edit_reroot()`, `crpx_tree_edit_reroot_edge()`, `crpx_tree_edit_swap_subtrees()`, `crpx_tree_edit_spr()` | Change relationships, recording the original links before each first write. |
 | `crpx_tree_edit_rewire()`, `crpx_tree_edit_replace_topology()` | Replace fixed-node relationships using link records or separate adjacency arrays. Leaf IDs and node metadata are retained. Validation uses temporary space linear in the node count. Only changes to the parent, first child or next sibling need recording. |
@@ -215,7 +215,7 @@ Incremental evaluation requires tracked revisions and rejects edits to labels or
 | --- | --- |
 | `crpx_likelihood_session_options_init()` | Initialise full-recomputation defaults. |
 | `crpx_likelihood_session_new()`, `crpx_likelihood_session_free()` | Own session state, retain data and borrow the tree. Keep pending edits alive until the trial closes. |
-| `crpx_likelihood_session_storage_size()`, `crpx_likelihood_session_pending()` | Inspect retained bytes and pending state. |
+| `crpx_likelihood_session_storage_size()`, `crpx_likelihood_session_has_pending_trial()` | Inspect retained bytes and pending state. |
 | `crpx_likelihood_session_evaluate()` | Establish a baseline or prepare a trial with the current model, branch options and optional edit. |
 | `crpx_likelihood_session_commit()`, `crpx_likelihood_session_reject()` | Finish the numerical trial and any supplied edit. Either is a successful no-op without a pending trial. |
 | `crpx_likelihood_session_recomputed_nodes()` | Report node partials recomputed per pattern. |
@@ -226,7 +226,7 @@ For a fixed tree, a [prepared binding](characters.md#repeated-evaluation-and-rec
 
 In a Metropolis–Hastings sampler, a proposal is a random change from the current tree $T$ to a candidate $T'$. You need the probability of drawing the change and the probability of drawing its inverse from $T'$. These probabilities describe the sampling procedure. A uniform prior gives the two topologies equal prior weight, but the procedure can favour one direction.
 
-Use `crpx_tree_random_*` to change a tree directly. When you need the probabilities of a move and its inverse, the `crpx_tree_proposal_*` functions record both. Call `crpx_tree_proposal_random()` on an active, reversible edit.
+Use `crpx_tree_random_nni()` or `crpx_tree_random_spr()` to change a tree directly. When you need the probabilities of a move and its inverse, the `crpx_tree_proposal_*` functions record both. Call `crpx_tree_proposal_apply_random()` on an active, reversible edit.
 
 Choose `CRPX_TREE_PROPOSAL_ROOTED_NNI`, `CRPX_TREE_PROPOSAL_ROOTED_SPR`, `CRPX_TREE_PROPOSAL_UNROOTED_NNI` or `CRPX_TREE_PROPOSAL_UNROOTED_SPR` to match the tree's logical rootedness. All four require a binary tree. Every branch length must be absent. Even a single zero or a length on the stem above the root causes `CRPX_ERROR_UNSUPPORTED` before the tree changes. Test with `crpx_tree_has_branch_lengths()`. If only the branching order matters to your calculation, use a separate tree for proposals.
 
@@ -253,7 +253,7 @@ For example, copying `[&R] (A:0,B:0.2):1;` preserves the rooted interpretation a
 
 ### Choosing the two parts of a move
 
-For unrooted trees choose one reference tip and pass its node ID as `anchor`. Think of starting a traversal at that leaf. Identify every edge by its endpoint farther from the leaf, including the edge to the leaf itself, whose ID is its neighbour. Keep the same reference tip for the return move. This numbering convention leaves the tree biologically unrooted. On rooted input pass `CRPX_NODE_NONE` for `anchor`.
+For unrooted trees choose one reference tip and pass its node ID as `reference_tip`. Think of starting a traversal at that leaf. Identify every edge by its endpoint farther from the leaf, including the edge to the leaf itself, whose ID is its neighbour. Keep the same reference tip for the return move. This numbering convention leaves the tree biologically unrooted. On rooted input pass `CRPX_NODE_NONE` for `reference_tip`.
 
 For each row below, the library draws uniformly from the eligible first choices. It then draws uniformly from the second choices available for the selected first choice.
 
@@ -282,7 +282,7 @@ int main (void)
   crpx_tree_edit *edit = NULL;
   crpx_tree_proposal_workspace *work = NULL;
   crpx_tree_proposal_info info;
-  crpx_status s = crpx_tree_from_newick ("[&U] (a,(b,c),(d,(e,(f,g))));", &tree, NULL);
+  crpx_status s = crpx_tree_new_from_newick ("[&U] (a,(b,c),(d,(e,(f,g))));", &tree, NULL);
   if (!s) s = crpx_tree_edit_new (true, &edit);
   if (!s) s = crpx_tree_proposal_workspace_new (&work);
   if (!s) s = crpx_tree_edit_begin (edit, tree);
@@ -308,16 +308,16 @@ int main (void)
 
 The output `Forward 11 x 2, reverse 11 x 4` means that each direction offers 11 first edges. After cutting A there are two targets on the original tree and four on the proposed one. This particular move has forward probability $1/22$ and reverse probability $1/44$. Its reverse-to-forward ratio is $1/2$.
 
-Several choices can lead to the same topology. The [seven-tip example in the technical appendix](tree-algorithms.md#four-ways-to-propose-the-same-tree) explains why summing those probabilities gives a different ratio, $17/15$. Use the ratio for the selected move when drawing with `crpx_tree_proposal_random()`. If you choose the IDs yourself under a different distribution, supply probabilities for your own selection rule.
+Several choices can lead to the same topology. The [seven-tip example in the technical appendix](tree-algorithms.md#four-ways-to-propose-the-same-tree) explains why summing those probabilities gives a different ratio, $17/15$. Use the ratio for the selected move when drawing with `crpx_tree_proposal_apply_random()`. If you choose the IDs yourself under a different distribution, supply probabilities for your own selection rule.
 
 ### Calling the proposal API
 
 | Function | Use |
 | --- | --- |
 | `crpx_tree_proposal_workspace_new()`, `crpx_tree_proposal_workspace_storage_size()`, `crpx_tree_proposal_workspace_free()` | Allocate one reusable workspace per worker, inspect its size in bytes and release it. Storage grows linearly with node count. |
-| `crpx_tree_proposal_candidates()` | Pass `CRPX_NODE_NONE` for `first` to list eligible first IDs, or a first ID to list its legal second choices. Each call validates the tree in linear time. Copy the sorted IDs before reusing the workspace. An empty list is a successful result. |
+| `crpx_tree_proposal_list_candidates()` | Pass `CRPX_NODE_NONE` for `first` to list eligible first IDs, or a first ID to list its legal second choices. Each call validates the tree in linear time. Copy the sorted IDs before reusing the workspace. An empty list is a successful result. |
 | `crpx_tree_proposal_apply()` | Apply a specified pair to an active edit. A failure leaves the tree and record unchanged. |
-| `crpx_tree_proposal_random()` | Draw and apply a pair using a callback for uniform 64-bit words. If no move exists, this returns `CRPX_ERROR_NOT_FOUND` before consuming a word. |
+| `crpx_tree_proposal_apply_random()` | Draw and apply a pair using a callback for uniform 64-bit words. If no move exists, this returns `CRPX_ERROR_NOT_FOUND` before consuming a word. |
 
 For a random proposal, add the log correction to the change in log target probability, including any likelihood and prior terms. See [acceptance decisions](tree-search.md#acceptance-decisions) for the Inference call. Commit or roll back the edit afterwards. If the edit belongs to a pending likelihood trial, use the session to finish both.
 

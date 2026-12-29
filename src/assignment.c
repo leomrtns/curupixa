@@ -66,7 +66,7 @@ crpx_assignment_workspace_free (crpx_assignment_workspace *work)
 }
 
 crpx_status
-crpx_assignment_jv (const double *costs, size_t rows, size_t columns, size_t *assignment, double *total)
+crpx_assignment_solve_jv (const double *costs, size_t rows, size_t columns, size_t *assignment, double *total)
 { // One-off convenience call; retain a workspace for repeated tree comparisons or matching problems.
   if (!total || rows > columns || (!costs && rows) || (!assignment && rows))
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
@@ -74,14 +74,15 @@ crpx_assignment_jv (const double *costs, size_t rows, size_t columns, size_t *as
   if (columns > SIZE_MAX / rows) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   crpx_assignment_workspace *work = NULL;
   crpx_status status = crpx_assignment_workspace_new (rows, columns, &work);
-  if (status == CRPX_OK) status = crpx_assignment_jv_with_workspace (work, costs, rows, columns, assignment, total);
+  if (status == CRPX_OK)
+    status = crpx_assignment_solve_jv_with_workspace (work, costs, rows, columns, assignment, total);
   crpx_assignment_workspace_free (work);
   return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
-crpx_assignment_jv_with_workspace (crpx_assignment_workspace *work, const double *costs, size_t rows, size_t columns,
-                                   size_t *assignment, double *total)
+crpx_assignment_solve_jv_with_workspace (crpx_assignment_workspace *work, const double *costs, size_t rows,
+                                         size_t columns, size_t *assignment, double *total)
 { // Reinitialise duals and matching, then augment one row at a time without allocating.
   if (!work || !total || rows > columns || (!costs && rows) || (!assignment && rows))
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
@@ -101,13 +102,14 @@ crpx_assignment_jv_with_workspace (crpx_assignment_workspace *work, const double
       if (work->visited_rows[i] && i != row) work->row_potential[i] += minimum - work->distance[work->row_column[i]];
     for (size_t j = 0; j < columns; j++)
       if (work->visited_columns[j]) work->column_potential[j] -= minimum - work->distance[j];
+    /* Reverse the alternating path from the free column to the newly matched row. */
     size_t column = sink;
     for (;;) {
-      size_t current = work->previous[column], previous = work->row_column[current];
-      work->column_row[column] = current;
-      work->row_column[current] = column;
-      if (current == row) break;
-      column = previous;
+      size_t matched_row = work->previous[column], old_column = work->row_column[matched_row];
+      work->column_row[column] = matched_row;
+      work->row_column[matched_row] = column;
+      if (matched_row == row) break;
+      column = old_column;
     }
   }
   long double sum = 0;
@@ -136,6 +138,7 @@ augmenting_path (crpx_assignment_workspace *work, const double *costs, size_t ro
       long double reduced =
           current_minimum + costs[row * columns + column] - work->row_potential[row] - work->column_potential[column];
       if (reduced < work->distance[column]) { work->distance[column] = reduced; work->previous[column] = row; }
+      /* A tied free column terminates the search without extending the path. */
       if (work->distance[column] < lowest ||
           (work->distance[column] == lowest && work->column_row[column] == SIZE_MAX)) {
         lowest = work->distance[column];
@@ -151,3 +154,13 @@ augmenting_path (crpx_assignment_workspace *work, const double *costs, size_t ro
     row = work->column_row[column];
   }
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_assignment_jv (const double *costs, size_t rows, size_t columns, size_t *assignment, double *total)
+{ return crpx_assignment_solve_jv (costs, rows, columns, assignment, total); }
+
+crpx_status
+crpx_assignment_jv_with_workspace (crpx_assignment_workspace *workspace, const double *costs, size_t rows,
+                                   size_t columns, size_t *assignment, double *total)
+{ return crpx_assignment_solve_jv_with_workspace (workspace, costs, rows, columns, assignment, total); }

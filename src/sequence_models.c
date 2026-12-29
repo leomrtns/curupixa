@@ -30,7 +30,7 @@ aligned_masks (const crpx_alignment *a, size_t states, const uint64_t *lookup, s
   crpx_status status = CRPX_OK;
   if (!names || (sites && !masks)) status = CRPX_ERROR_ALLOCATION;
   for (size_t i = 0; i < taxa && !status; ++i) {
-    names[i] = crpx_alignment_name (a, i);
+    names[i] = crpx_alignment_get_taxon_name (a, i);
     const unsigned char *s = (const unsigned char *)crpx_alignment_sequence (a, i);
     for (size_t j = 0; j < sites; ++j, s += width) {
       uint64_t mask = lookup[s[0]];
@@ -59,38 +59,39 @@ aligned_masks (const crpx_alignment *a, size_t states, const uint64_t *lookup, s
     crpx_diagnostic_message (
         CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__,
         "Expected whole codons with a sense interpretation under the selected code or a full gap.");
-  if (!status) status = crpx_character_data_from_mask_words (names, taxa, sites, total, masks, NULL, compact, out);
+  if (!status) status = crpx_character_data_new_from_mask_words (names, taxa, sites, total, masks, NULL, compact, out);
   free (masks);
   free (names);
   return CRPX_REPORT_STATUS (status);
 }
 
 crpx_status
-crpx_character_data_from_alignment_symbols (const crpx_alignment *a, size_t states, const uint64_t masks[256],
-                                            bool compact, crpx_character_data **out)
-{ return aligned_masks (a, states, masks, 1, false, compact, out); }
+crpx_character_data_new_from_alignment_symbols (const crpx_alignment *alignment, size_t states,
+                                                const uint64_t masks[256], bool compact, crpx_character_data **out)
+{ return aligned_masks (alignment, states, masks, 1, false, compact, out); }
 
 crpx_status
-crpx_character_data_from_alignment_dna_gap (const crpx_alignment *a, bool compact, crpx_character_data **out)
+crpx_character_data_new_from_dna_alignment_with_gaps (const crpx_alignment *alignment, bool compact,
+                                                      crpx_character_data **out)
 {
   uint64_t masks[256];
   for (unsigned i = 0; i < 256; ++i) masks[i] = crpx_dna_symbol ((unsigned char)i);
   masks['?'] = 31;
-  return aligned_masks (a, 5, masks, 1, false, compact, out);
+  return aligned_masks (alignment, 5, masks, 1, false, compact, out);
 }
 
 crpx_status
-crpx_alignment_gap_blocks (const crpx_alignment *a, size_t min_taxa, crpx_gap_block *blocks, size_t capacity,
-                           size_t *count)
+crpx_alignment_find_gap_blocks (const crpx_alignment *alignment, size_t min_taxa, crpx_gap_block *blocks,
+                                size_t capacity, size_t *count)
 {
-  if (!a || !count || !crpx_alignment_is_aligned (a) || !min_taxa || min_taxa > crpx_alignment_taxa (a) ||
-      (!blocks && capacity))
+  if (!alignment || !count || !crpx_alignment_is_aligned (alignment) || !min_taxa ||
+      min_taxa > crpx_alignment_taxa (alignment) || (!blocks && capacity))
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  const size_t taxa = crpx_alignment_taxa (a), sites = crpx_alignment_sites (a);
+  const size_t taxa = crpx_alignment_taxa (alignment), sites = crpx_alignment_sites (alignment);
   size_t start = 0, found = 0;
   for (size_t j = 0; j < sites; ++j) {
     size_t gaps = 0;
-    for (size_t i = 0; i < taxa && gaps < min_taxa; ++i) gaps += crpx_alignment_sequence (a, i)[j] == '-';
+    for (size_t i = 0; i < taxa && gaps < min_taxa; ++i) gaps += crpx_alignment_sequence (alignment, i)[j] == '-';
     if (gaps >= min_taxa) continue;
     /* start always follows the last excluded column. */
     if (start < j) {
@@ -108,14 +109,16 @@ crpx_alignment_gap_blocks (const crpx_alignment *a, size_t min_taxa, crpx_gap_bl
 }
 
 crpx_status
-crpx_character_data_from_gap_blocks (const crpx_alignment *a, const crpx_gap_block *blocks, size_t count,
-                                     crpx_gap_feature feature, size_t states, bool compact, crpx_character_data **out)
+crpx_character_data_new_from_gap_blocks (const crpx_alignment *alignment, const crpx_gap_block *blocks, size_t count,
+                                         crpx_gap_feature feature, size_t states, bool compact,
+                                         crpx_character_data **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!a || !crpx_alignment_is_aligned (a) || (!blocks && count) || states < 2 || (unsigned)feature > CRPX_GAP_RUNS)
+  if (!alignment || !crpx_alignment_is_aligned (alignment) || (!blocks && count) || states < 2 ||
+      (unsigned)feature > CRPX_GAP_RUNS)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  const size_t taxa = crpx_alignment_taxa (a), sites = crpx_alignment_sites (a);
+  const size_t taxa = crpx_alignment_taxa (alignment), sites = crpx_alignment_sites (alignment);
   if (taxa > SIZE_MAX / sizeof (char *) || (count && taxa > SIZE_MAX / count / sizeof (size_t)))
     return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   if (count > sites) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
@@ -127,8 +130,8 @@ crpx_character_data_from_gap_blocks (const crpx_alignment *a, const crpx_gap_blo
   crpx_status status = CRPX_OK;
   if (!names || (count && !values)) status = CRPX_ERROR_ALLOCATION;
   for (size_t i = 0; i < taxa && !status; ++i) {
-    names[i] = crpx_alignment_name (a, i);
-    const char *s = crpx_alignment_sequence (a, i);
+    names[i] = crpx_alignment_get_taxon_name (alignment, i);
+    const char *s = crpx_alignment_sequence (alignment, i);
     for (size_t j = 0; j < count; ++j) {
       size_t value = 0;
       for (size_t t = blocks[j].start; t < blocks[j].end; ++t) {
@@ -147,14 +150,14 @@ crpx_character_data_from_gap_blocks (const crpx_alignment *a, const crpx_gap_blo
       values[j * taxa + i] = value;
     }
   }
-  if (!status) status = crpx_character_data_from_states (names, taxa, count, states, values, NULL, compact, out);
+  if (!status) status = crpx_character_data_new_from_states (names, taxa, count, states, values, NULL, compact, out);
   free (names);
   free (values);
   return CRPX_REPORT_STATUS (status);
 }
 
 static crpx_status
-protein_data (const crpx_alignment *a, bool gap, bool compact, crpx_character_data **out)
+protein_data (const crpx_alignment *alignment, bool gap, bool compact, crpx_character_data **out)
 {
   uint64_t masks[256] = {0};
   for (size_t i = 0; i < 20; ++i) masks[(unsigned char)CRPX_PROTEIN_ALPHABET[i]] = UINT64_C (1) << i;
@@ -164,16 +167,18 @@ protein_data (const crpx_alignment *a, bool gap, bool compact, crpx_character_da
   masks['X'] = (UINT64_C (1) << 20) - 1;
   masks['-'] = gap ? UINT64_C (1) << 20 : masks['X'];
   masks['?'] = masks['X'] | masks['-'];
-  return aligned_masks (a, gap ? 21 : 20, masks, 1, false, compact, out);
+  return aligned_masks (alignment, gap ? 21 : 20, masks, 1, false, compact, out);
 }
 
 crpx_status
-crpx_character_data_from_alignment_protein (const crpx_alignment *a, bool compact, crpx_character_data **out)
-{ return protein_data (a, false, compact, out); }
+crpx_character_data_new_from_protein_alignment (const crpx_alignment *alignment, bool compact,
+                                                crpx_character_data **out)
+{ return protein_data (alignment, false, compact, out); }
 
 crpx_status
-crpx_character_data_from_alignment_protein_gap (const crpx_alignment *a, bool compact, crpx_character_data **out)
-{ return protein_data (a, true, compact, out); }
+crpx_character_data_new_from_protein_alignment_with_gaps (const crpx_alignment *alignment, bool compact,
+                                                          crpx_character_data **out)
+{ return protein_data (alignment, true, compact, out); }
 
 /* TCAG order is common to all tables. Keep state indices and amino acids together so
    observation masks and the nonsynonymous rate multiplier always use the same ordering. */
@@ -202,14 +207,14 @@ codon_alphabet (unsigned table, const char **states, char *amino, size_t *count)
 }
 
 crpx_status
-crpx_codon_states (unsigned table, const char **states, size_t *count)
+crpx_codon_list_sense_triplets (unsigned table, const char **states, size_t *count)
 {
   if (!count) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   return codon_alphabet (table, states, NULL, count);
 }
 
 const char *
-crpx_codon_state (size_t index)
+crpx_codon_get_standard_triplet (size_t index)
 {
   /* The standard code skips TAA and TAG together, then TGA. */
   if (index >= 61) return NULL;
@@ -217,14 +222,14 @@ crpx_codon_state (size_t index)
 }
 
 crpx_status
-crpx_character_data_from_alignment_codons_code (const crpx_alignment *a, unsigned table, bool gap, bool compact,
-                                                crpx_character_data **out)
+crpx_character_data_new_from_codon_alignment_with_code (const crpx_alignment *a, unsigned table, bool gap, bool compact,
+                                                        crpx_character_data **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
   const char *codons[64];
   size_t n;
-  crpx_status status = crpx_codon_states (table, codons, &n);
+  crpx_status status = crpx_codon_list_sense_triplets (table, codons, &n);
   if (status) return status;
   uint64_t masks[3 * 256] = {0};
   for (unsigned c = 0; c < 256; ++c) {
@@ -239,20 +244,21 @@ crpx_character_data_from_alignment_codons_code (const crpx_alignment *a, unsigne
 }
 
 crpx_status
-crpx_character_data_from_alignment_codons (const crpx_alignment *a, bool compact, crpx_character_data **out)
-{ return crpx_character_data_from_alignment_codons_code (a, 1, false, compact, out); }
+crpx_character_data_new_from_codon_alignment (const crpx_alignment *a, bool compact, crpx_character_data **out)
+{ return crpx_character_data_new_from_codon_alignment_with_code (a, 1, false, compact, out); }
 
 crpx_status
-crpx_character_data_from_alignment_codons_gap (const crpx_alignment *a, bool compact, crpx_character_data **out)
-{ return crpx_character_data_from_alignment_codons_code (a, 1, true, compact, out); }
+crpx_character_data_new_from_codon_alignment_with_gaps (const crpx_alignment *a, bool compact,
+                                                        crpx_character_data **out)
+{ return crpx_character_data_new_from_codon_alignment_with_code (a, 1, true, compact, out); }
 
 crpx_status
-crpx_substitution_model_gy94 (double kappa, double omega, const double *frequencies, crpx_substitution_model **out)
-{ return crpx_substitution_model_gy94_code (1, kappa, omega, frequencies, frequencies ? 61 : 0, out); }
+crpx_substitution_model_new_gy94 (double kappa, double omega, const double *frequencies, crpx_substitution_model **out)
+{ return crpx_substitution_model_new_gy94_with_code (1, kappa, omega, frequencies, frequencies ? 61 : 0, out); }
 
 crpx_status
-crpx_substitution_model_gy94_code (unsigned table, double kappa, double omega, const double *frequencies, size_t count,
-                                   crpx_substitution_model **out)
+crpx_substitution_model_new_gy94_with_code (unsigned table, double kappa, double omega, const double *frequencies,
+                                            size_t count, crpx_substitution_model **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
@@ -284,14 +290,15 @@ crpx_substitution_model_gy94_code (unsigned table, double kappa, double omega, c
       rates[pos++] = rate;
     }
   }
-  return crpx_substitution_model_reversible (n, frequencies ? frequencies : equal, rates, out);
+  return crpx_substitution_model_new_from_exchangeabilities (n, frequencies ? frequencies : equal, rates, out);
 }
 
 /* Published numerical parameter estimates. Each row stores the 20 stationary weights followed
    by the 190 unordered exchangeabilities in packed upper-triangle order. See docs/sequences.md
    for original papers, precision, conversions from the reference tables and checks. */
 crpx_status
-crpx_substitution_model_protein (crpx_protein_matrix matrix, const double *frequencies, crpx_substitution_model **out)
+crpx_substitution_model_new_protein (crpx_protein_matrix matrix, const double *frequencies,
+                                     crpx_substitution_model **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
@@ -345,7 +352,7 @@ crpx_substitution_model_protein (crpx_protein_matrix matrix, const double *frequ
   /* clang-format on */
   if ((unsigned)matrix < sizeof parameters / sizeof *parameters) {
     const double *row = parameters[matrix];
-    return crpx_substitution_model_reversible (20, frequencies ? frequencies : row, row + 20, out);
+    return crpx_substitution_model_new_from_exchangeabilities (20, frequencies ? frequencies : row, row + 20, out);
   }
   static const char *const files[] = {
       [CRPX_PROTEIN_JTT] = "JTT.dat",
@@ -363,7 +370,7 @@ crpx_substitution_model_protein (crpx_protein_matrix matrix, const double *frequ
   };
   if ((unsigned)matrix >= sizeof files / sizeof *files || !files[matrix])
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  const char *dir = crpx_matrix_directory ();
+  const char *dir = crpx_matrix_get_data_directory ();
   size_t length = strlen (dir) + strlen (files[matrix]) + 2;
   char *path = malloc (length);
   if (!path) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
@@ -372,3 +379,66 @@ crpx_substitution_model_protein (crpx_protein_matrix matrix, const double *frequ
   free (path);
   return status;
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_substitution_model_gy94_code (unsigned table, double kappa, double omega, const double *frequencies, size_t count,
+                                   crpx_substitution_model **out)
+{ return crpx_substitution_model_new_gy94_with_code (table, kappa, omega, frequencies, count, out); }
+
+crpx_status
+crpx_codon_states (unsigned table, const char **states, size_t *count)
+{ return crpx_codon_list_sense_triplets (table, states, count); }
+
+const char *
+crpx_codon_state (size_t index)
+{ return crpx_codon_get_standard_triplet (index); }
+
+crpx_status
+crpx_alignment_gap_blocks (const crpx_alignment *alignment, size_t min_taxa, crpx_gap_block *blocks, size_t capacity,
+                           size_t *count)
+{ return crpx_alignment_find_gap_blocks (alignment, min_taxa, blocks, capacity, count); }
+
+crpx_status
+crpx_character_data_from_alignment_symbols (const crpx_alignment *alignment, size_t states, const uint64_t masks[256],
+                                            bool compact, crpx_character_data **out)
+{ return crpx_character_data_new_from_alignment_symbols (alignment, states, masks, compact, out); }
+
+crpx_status
+crpx_character_data_from_alignment_dna_gap (const crpx_alignment *alignment, bool compact, crpx_character_data **out)
+{ return crpx_character_data_new_from_dna_alignment_with_gaps (alignment, compact, out); }
+
+crpx_status
+crpx_character_data_from_gap_blocks (const crpx_alignment *alignment, const crpx_gap_block *blocks, size_t count,
+                                     crpx_gap_feature feature, size_t states, bool compact, crpx_character_data **out)
+{ return crpx_character_data_new_from_gap_blocks (alignment, blocks, count, feature, states, compact, out); }
+
+crpx_status
+crpx_character_data_from_alignment_protein (const crpx_alignment *alignment, bool compact, crpx_character_data **out)
+{ return crpx_character_data_new_from_protein_alignment (alignment, compact, out); }
+
+crpx_status
+crpx_character_data_from_alignment_protein_gap (const crpx_alignment *alignment, bool compact,
+                                                crpx_character_data **out)
+{ return crpx_character_data_new_from_protein_alignment_with_gaps (alignment, compact, out); }
+
+crpx_status
+crpx_character_data_from_alignment_codons_code (const crpx_alignment *alignment, unsigned table, bool gap, bool compact,
+                                                crpx_character_data **out)
+{ return crpx_character_data_new_from_codon_alignment_with_code (alignment, table, gap, compact, out); }
+
+crpx_status
+crpx_character_data_from_alignment_codons (const crpx_alignment *alignment, bool compact, crpx_character_data **out)
+{ return crpx_character_data_new_from_codon_alignment (alignment, compact, out); }
+
+crpx_status
+crpx_character_data_from_alignment_codons_gap (const crpx_alignment *alignment, bool compact, crpx_character_data **out)
+{ return crpx_character_data_new_from_codon_alignment_with_gaps (alignment, compact, out); }
+
+crpx_status
+crpx_substitution_model_gy94 (double kappa, double omega, const double *frequencies, crpx_substitution_model **out)
+{ return crpx_substitution_model_new_gy94 (kappa, omega, frequencies, out); }
+
+crpx_status
+crpx_substitution_model_protein (crpx_protein_matrix matrix, const double *frequencies, crpx_substitution_model **out)
+{ return crpx_substitution_model_new_protein (matrix, frequencies, out); }

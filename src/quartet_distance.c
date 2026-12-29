@@ -79,7 +79,8 @@ quartet_topology (const crpx_quartet_index *index, size_t a, size_t b, size_t c,
 }
 
 crpx_status
-crpx_quartet_topology (const crpx_quartet_index *index, size_t a, size_t b, size_t c, size_t d, unsigned *topology)
+crpx_quartet_index_get_topology (const crpx_quartet_index *index, size_t a, size_t b, size_t c, size_t d,
+                                 unsigned *topology)
 {
   if (!index || !topology || !index->distances || a >= index->taxa || b >= index->taxa || c >= index->taxa ||
       d >= index->taxa || a == b || a == c || a == d || b == c || b == d || c == d)
@@ -89,7 +90,8 @@ crpx_quartet_topology (const crpx_quartet_index *index, size_t a, size_t b, size
 }
 
 crpx_status
-crpx_quartet_compare (const crpx_quartet_index *first, const crpx_quartet_index *second, crpx_quartet_counts *counts)
+crpx_quartet_index_compare (const crpx_quartet_index *first, const crpx_quartet_index *second,
+                            crpx_quartet_counts *counts)
 { /* Count each four-tip topology once, keeping unresolved cases separate. */
   crpx_quartet_counts result = {0};
   if (!first || !second || !counts || first->taxa != second->taxa ||
@@ -122,8 +124,17 @@ crpx_tree_quartet_distance (const crpx_tree *first, const crpx_node_id *first_ti
   if (!counts) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_status status = crpx_quartet_index_new (first, first_tips, taxa, &left);
   if (status == CRPX_OK) status = crpx_quartet_index_new (second, second_tips, taxa, &right);
-  if (status == CRPX_OK) status = crpx_quartet_compare (left, right, counts);
+  if (status == CRPX_OK) status = crpx_quartet_index_compare (left, right, counts);
   crpx_quartet_index_free (left);
   crpx_quartet_index_free (right);
   return CRPX_REPORT_STATUS (status);
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_quartet_topology (const crpx_quartet_index *index, size_t a, size_t b, size_t c, size_t d, unsigned *topology)
+{ return crpx_quartet_index_get_topology (index, a, b, c, d, topology); }
+
+crpx_status
+crpx_quartet_compare (const crpx_quartet_index *first, const crpx_quartet_index *second, crpx_quartet_counts *counts)
+{ return crpx_quartet_index_compare (first, second, counts); }

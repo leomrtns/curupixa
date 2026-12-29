@@ -57,8 +57,8 @@ main (void)
   crpx_distance_generator_t generator = NULL;
   CHECK (crpx_distance_generator_new (7, 1, distance, &points, false, &generator) == CRPX_OK);
   crpx_optics_t scan = NULL, indexed = NULL;
-  CHECK (crpx_optics_run (generator, 0, 3, 0.3, &scan) == CRPX_OK);
-  CHECK (crpx_optics_run_neighbours (7, neighbours, &points, 3, 0.3, &indexed) == CRPX_OK);
+  CHECK (crpx_optics_order_from_distances (generator, 0, 3, 0.3, &scan) == CRPX_OK);
+  CHECK (crpx_optics_order_from_neighbours (7, neighbours, &points, 3, 0.3, &indexed) == CRPX_OK);
   CHECK (points.calls == 42 && points.visits == 12);
   for (size_t i = 0; i < 7; i++) {
     CHECK (crpx_optics_order (scan)[i] == crpx_optics_order (indexed)[i]);
@@ -69,7 +69,7 @@ main (void)
   crpx_optics_free (scan);
   crpx_optics_free (indexed);
   crpx_hdbscan *result = NULL;
-  CHECK (crpx_hdbscan_run (generator, 0, 2, 3, CRPX_HDBSCAN_EOM, false, &result) == CRPX_OK);
+  CHECK (crpx_hdbscan_fit_from_distances (generator, 0, 2, 3, CRPX_HDBSCAN_EOM, false, &result) == CRPX_OK);
   CHECK (result->clusters == 2 && result->labels[6] == SIZE_MAX);
   CHECK (result->labels[0] == result->labels[1] && result->labels[1] == result->labels[2]);
   CHECK (result->labels[3] == result->labels[4] && result->labels[4] == result->labels[5]);
@@ -77,31 +77,36 @@ main (void)
     CHECK (isfinite (result->probabilities[i]) && result->probabilities[i] >= 0 && result->probabilities[i] <= 1);
   crpx_hdbscan_free (result);
   points.fail = true;
-  CHECK (crpx_hdbscan_run (generator, 0, 2, 3, CRPX_HDBSCAN_EOM, false, &result) == CRPX_ERROR_IO && !result);
-  CHECK (crpx_optics_run_neighbours (7, neighbours, &points, 3, 0.3, &indexed) == CRPX_ERROR_IO && !indexed);
+  CHECK (crpx_hdbscan_fit_from_distances (generator, 0, 2, 3, CRPX_HDBSCAN_EOM, false, &result) == CRPX_ERROR_IO &&
+         !result);
+  CHECK (crpx_optics_order_from_neighbours (7, neighbours, &points, 3, 0.3, &indexed) == CRPX_ERROR_IO && !indexed);
   crpx_distance_generator_free (generator);
   const double duplicates[] = {0, 0, 0, 10, 10, 10};
   points = (struct points){duplicates, 6, 0, 0, false};
   CHECK (crpx_distance_generator_new (6, 1, distance, &points, false, &generator) == CRPX_OK);
-  CHECK (crpx_hdbscan_run (generator, 0, 2, 3, CRPX_HDBSCAN_EOM, false, &result) == CRPX_OK && result->clusters == 2);
+  CHECK (crpx_hdbscan_fit_from_distances (generator, 0, 2, 3, CRPX_HDBSCAN_EOM, false, &result) == CRPX_OK &&
+         result->clusters == 2);
   for (size_t i = 0; i < 6; i++) CHECK (result->labels[i] != SIZE_MAX && result->probabilities[i] == 1);
   crpx_hdbscan_free (result);
   const double identical[6] = {0};
   points.values = identical;
-  CHECK (crpx_hdbscan_run (generator, 0, 2, 2, CRPX_HDBSCAN_EOM, false, &result) == CRPX_OK && !result->clusters);
+  CHECK (crpx_hdbscan_fit_from_distances (generator, 0, 2, 2, CRPX_HDBSCAN_EOM, false, &result) == CRPX_OK &&
+         !result->clusters);
   crpx_hdbscan_free (result);
-  CHECK (crpx_hdbscan_run (generator, 0, 2, 2, CRPX_HDBSCAN_EOM, true, &result) == CRPX_OK && result->clusters == 1);
+  CHECK (crpx_hdbscan_fit_from_distances (generator, 0, 2, 2, CRPX_HDBSCAN_EOM, true, &result) == CRPX_OK &&
+         result->clusters == 1);
   for (size_t i = 0; i < 6; i++) CHECK (result->labels[i] == 0 && result->probabilities[i] == 1);
   crpx_hdbscan_free (result);
-  CHECK (crpx_hdbscan_run (generator, 0, 2, 2, CRPX_HDBSCAN_LEAF, true, &result) == CRPX_OK && !result->clusters);
+  CHECK (crpx_hdbscan_fit_from_distances (generator, 0, 2, 2, CRPX_HDBSCAN_LEAF, true, &result) == CRPX_OK &&
+         !result->clusters);
   crpx_hdbscan_free (result);
   crpx_distance_generator_free (generator);
   crpx_graph_edge tied_edges[5];
   for (size_t i = 0; i < 5; i++) tied_edges[i] = (crpx_graph_edge){i, i + 1, 1};
   crpx_spanning_forest tied_mst = {6, 5, 1, tied_edges, 5};
-  CHECK (crpx_hdbscan_from_mst (&tied_mst, 2, CRPX_HDBSCAN_EOM, false, &result) == CRPX_OK && !result->clusters);
+  CHECK (crpx_hdbscan_fit_from_mst (&tied_mst, 2, CRPX_HDBSCAN_EOM, false, &result) == CRPX_OK && !result->clusters);
   crpx_hdbscan_free (result);
-  CHECK (crpx_hdbscan_from_mst (&tied_mst, 2, CRPX_HDBSCAN_EOM, true, &result) == CRPX_OK && result->clusters == 1);
+  CHECK (crpx_hdbscan_fit_from_mst (&tied_mst, 2, CRPX_HDBSCAN_EOM, true, &result) == CRPX_OK && result->clusters == 1);
   for (size_t i = 0; i < 6; i++) CHECK (result->probabilities[i] == 1);
   crpx_hdbscan_free (result);
   /* A large unbranched hierarchy exercises iterative condensation without a recursion-depth limit. */
@@ -110,11 +115,11 @@ main (void)
   CHECK (edges);
   for (size_t i = 0; i < size - 1; i++) edges[i] = (crpx_graph_edge){i, i + 1, (double)(i + 1)};
   crpx_spanning_forest mst = {size, size - 1, 1, edges, 0};
-  CHECK (crpx_hdbscan_from_mst (&mst, 3, CRPX_HDBSCAN_EOM, true, &result) == CRPX_OK);
+  CHECK (crpx_hdbscan_fit_from_mst (&mst, 3, CRPX_HDBSCAN_EOM, true, &result) == CRPX_OK);
   CHECK (result->clusters == 1 && result->edge_count == size);
   crpx_hdbscan_free (result);
   edges[0].first = edges[0].second;
-  CHECK (crpx_hdbscan_from_mst (&mst, 3, CRPX_HDBSCAN_EOM, true, &result) == CRPX_ERROR_TOPOLOGY && !result);
+  CHECK (crpx_hdbscan_fit_from_mst (&mst, 3, CRPX_HDBSCAN_EOM, true, &result) == CRPX_ERROR_TOPOLOGY && !result);
   free (edges);
   return 0;
 }

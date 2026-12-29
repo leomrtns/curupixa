@@ -68,7 +68,7 @@ generate (size_t n, crpx_node_id *tips)
     ids[j] = 2 * n - k;
   }
   crpx_tree *t;
-  OK (crpx_tree_from_binary_history (n, history, 2 * n - 2, NULL, NULL, &t));
+  OK (crpx_tree_new_from_binary_history (n, history, 2 * n - 2, NULL, NULL, &t));
   size_t count = 0;
   for (crpx_node_id i = 0; i < crpx_tree_node_count (t); ++i) {
     if (i != crpx_tree_root (t)) OK (crpx_tree_set_branch_length (t, i, 1 + draw (10000)));
@@ -95,7 +95,7 @@ rescan (const crpx_tree *t, const crpx_node_id *tips, size_t n)
   size_t begin = 0;
   for (crpx_node_id v = 0; v < crpx_tree_node_count (t); ++v) {
     parent[v] = crpx_tree_parent (t, v);
-    if (v != anchor) OK (crpx_tree_branch_length (t, v, &edge[v]));
+    if (v != anchor) OK (crpx_tree_get_branch_length (t, v, &edge[v]));
   }
   if (!crpx_tree_is_rooted (t)) {
     double best = -1;
@@ -154,8 +154,8 @@ rebuild (crpx_tree *a, crpx_tree *b, const crpx_node_id *x, const crpx_node_id *
         v[j - (j > i)] = y[j];
       }
     crpx_splitset *l, *r;
-    OK (crpx_splitset_from_tree (a, u, n - 1, &l));
-    OK (crpx_splitset_from_tree (b, v, n - 1, &r));
+    OK (crpx_splitset_new_from_tree (a, u, n - 1, &l));
+    OK (crpx_splitset_new_from_tree (b, v, n - 1, &r));
     size_t remaining;
     OK (crpx_splitset_compare (l, r, &remaining, NULL));
     total += rf - remaining;
@@ -253,8 +253,8 @@ run (size_t n)
     crpx_tree_comparison_free (r);
     if (rooted) continue;
     crpx_splitset *s, *t;
-    OK (crpx_splitset_from_tree (a, x, n, &s));
-    OK (crpx_splitset_from_tree (b, y, n, &t));
+    OK (crpx_splitset_new_from_tree (a, x, n, &s));
+    OK (crpx_splitset_new_from_tree (b, y, n, &t));
     size_t rf;
     uint64_t cost;
     TIME ("rf", repeat, OK (crpx_splitset_compare (s, t, &rf, NULL)); value = rf;);
@@ -276,7 +276,7 @@ run (size_t n)
       x[0] = x[n - 1];
       x[n - 1] = swap;
       crpx_splitset *nearby;
-      OK (crpx_splitset_from_tree (a, x, n, &nearby));
+      OK (crpx_splitset_new_from_tree (a, x, n, &nearby));
       OK (crpx_splitset_spr_pruning_scores (s, nearby, w, scores, n));
       TIME ("dspr_one_swap", 5, OK (crpx_splitset_spr_pruning_scores (s, nearby, w, scores, n)); value = 0;
             for (size_t j = 0; j < n; ++j) value += scores[j];);

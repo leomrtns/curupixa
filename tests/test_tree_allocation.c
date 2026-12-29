@@ -35,7 +35,7 @@ main (void)
     size_t failures = 0;
     for (size_t fail = 1; fail < 16; ++fail) {
       crpx_tree *tree;
-      OK (crpx_tree_from_newick ("((A:1,B:2):3,(C:4,D:5):6)R:7;", &tree, NULL));
+      OK (crpx_tree_new_from_newick ("((A:1,B:2):3,(C:4,D:5):6)R:7;", &tree, NULL));
       char *before, *after;
       OK (crpx_tree_to_newick (tree, &before));
       uint64_t revision = crpx_tree_revision (tree);

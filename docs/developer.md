@@ -38,7 +38,7 @@ Tree storage accepts multifurcations, nodes with a single child and missing leng
 
 ### Shared distances without duplicate implementations
 
-To compare a gene tree with its species tree, give each gene copy one bit position. `crpx_gene_species_splitsets()` returns one owned collection of bipartitions per tree, with bits in order of increasing gene tip ID. If several tips map to one species, its position in a species split expands to all the corresponding gene copies. Species with no sampled copy contribute no bits.
+To compare a gene tree with its species tree, give each gene copy one bit position. `crpx_gene_species_splitsets_new()` returns one owned collection of bipartitions per tree, with bits in order of increasing gene tip ID. If several tips map to one species, its position in a species split expands to all the corresponding gene copies. Species with no sampled copy contribute no bits.
 
 Keep both collections for repeated calls to `crpx_splitset_compare()` or `crpx_splitset_spr_distance()`. Rebuild the affected collection after changing a topology or mapping. In the source, `gene_species_distances.c` prepares these inputs and calls the general comparison functions in `splitset_distances.c` and `spr_distance.c`. The latter estimates the number of subtree prune and regraft (SPR) moves.
 
@@ -149,7 +149,7 @@ The four [vector and signal APIs](core.md#vectors-and-ordered-observations) incr
 
 Moving 12 of the 14 [protein matrices](sequences.md#paml-matrix-files) to text files removed 20,160 bytes of embedded doubles and left 3,360 bytes for LG and WAG. Relative to [cae3de5](https://github.com/leomrtns/curupixa/commit/cae3de5), the complete change including genetic codes, estimation and file handling reduced the Phylogenetics sections from 598,309 to 589,619 bytes and increased Core from 470,076 to 478,081 bytes. These are sums of text, data and zero-initialised sections measured with GNU `size` on Linux x86-64, GCC 14.2, CMake Release with shared libraries. The external PAML files occupy 26,244 bytes of text. Each matrix constructor returns an independent model. File buffers and the temporary exchangeabilities are released before it returns.
 
-The table gives median CPU microseconds per construction and release, over five batches of 1,000 calls on an AMD EPYC 9V74. For each model, call `crpx_substitution_model_protein(id, NULL, &m)` and `crpx_substitution_model_free(m)` once before timing. Use `clock()` around each batch of the same two calls. These measurements include parsing and allocation with a warm filesystem cache. First access and network storage can cost more.
+The table gives median CPU microseconds per construction and release, over five batches of 1,000 calls on an AMD EPYC 9V74. For each model, call `crpx_substitution_model_new_protein(id, NULL, &m)` and `crpx_substitution_model_free(m)` once before timing. Use `clock()` around each batch of the same two calls. These measurements include parsing and allocation with a warm filesystem cache. First access and network storage can cost more.
 
 | Model | Previously embedded | Current | Current source |
 | --- | ---: | ---: | --- |
@@ -158,7 +158,7 @@ The table gives median CPU microseconds per construction and release, over five 
 | JTT | 4.68 | 24.40 | File |
 | Q.PFAM | 5.46 | 34.88 | File |
 
-Reusing the model removes this construction cost from repeated likelihood evaluations. All 400 generator entries and 20 frequencies per model matched the previous build byte for byte across all 14 models. For a separate comparison of the 190 exchangeabilities per model, Pearson correlations range from 0.707 (Dayhoff and Q.BIRD) to 0.995 (Q.PFAM and Q.PFAM_GB). LG and WAG give 0.961. This comparison omits the equilibrium frequencies and the effect of branch lengths on transition probabilities.
+Reusing the model removes this construction cost from repeated likelihood evaluations. All 400 rate matrix entries and 20 frequencies per model matched the previous build byte for byte across all 14 models. For a separate comparison of the 190 exchangeabilities per model, Pearson correlations range from 0.707 (Dayhoff and Q.BIRD) to 0.995 (Q.PFAM and Q.PFAM_GB). LG and WAG give 0.961. This comparison omits the equilibrium frequencies and the effect of branch lengths on transition probabilities.
 
 ### Trait-API update measurement
 
@@ -228,8 +228,8 @@ This Linux example reads three tips from Newick and prints `3`. Run it from the 
 import ctypes as c
 
 lib = c.CDLL("build/shared/libcurupixa_phylogenetics.so")
-lib.crpx_tree_from_newick.argtypes = [c.c_char_p, c.POINTER(c.c_void_p), c.POINTER(c.c_size_t)]
-lib.crpx_tree_from_newick.restype = c.c_int
+lib.crpx_tree_new_from_newick.argtypes = [c.c_char_p, c.POINTER(c.c_void_p), c.POINTER(c.c_size_t)]
+lib.crpx_tree_new_from_newick.restype = c.c_int
 lib.crpx_tree_leaf_count.argtypes = [c.c_void_p]
 lib.crpx_tree_leaf_count.restype = c.c_size_t
 lib.crpx_tree_free.argtypes = [c.c_void_p]
@@ -237,7 +237,7 @@ lib.crpx_tree_free.restype = None
 
 tree = c.c_void_p()
 # The second argument receives the allocated tree. The byte offset is optional.
-status = lib.crpx_tree_from_newick(b"((A,B),C);", c.byref(tree), None)
+status = lib.crpx_tree_new_from_newick(b"((A,B),C);", c.byref(tree), None)
 if status:
     raise ValueError(f"Newick reader returned status {status}")
 try:
@@ -250,7 +250,7 @@ For functions returning `crpx_status`, `CRPX_OK` (zero) means success. On failur
 
 ### Release memory and retain inputs
 
-Match each allocation to the corresponding C destructor. For example, both `crpx_tree_new()` and `crpx_tree_from_newick()` give you a tree to release with `crpx_tree_free()`. For longer analyses, a wrapper class with an explicit `close()` method and context-manager support can take care of this step.
+Match each allocation to the corresponding C destructor. For example, both `crpx_tree_new()` and `crpx_tree_new_from_newick()` give you a tree to release with `crpx_tree_free()`. For longer analyses, a wrapper class with an explicit `close()` method and context-manager support can take care of this step.
 
 Some accessors return a view of arrays that belong to a workspace. Copy these arrays into Python if they must survive another evaluation or destruction of that workspace. Keep Python arrays and callbacks alive for as long as C may use them. In particular, a tree sampler's callback must remain alive throughout the sampling call. The individual headers state whether an input is copied or retained.
 
@@ -354,6 +354,26 @@ Use [trees](trees.md) for identifiers, construction and validation. The [discret
 
 Use the notes for each release newer than the version you are upgrading from. Check both the function signatures used in source code and the application binary interface (ABI) used by existing executables. An ABI change can require rebuilding a client even when its source compiles unchanged.
 
+### Updating calls to the descriptive names
+
+The [symbol table](https://github.com/leomrtns/curupixa/blob/main/docs/api-migration.csv) pairs each earlier name with its current spelling. Search the `legacy_symbol` column. Rows marked `compatible_rename` preserve the arguments, return value, ownership and library. The corresponding earlier entry points still link. Clients can migrate one call at a time. Use the updated headers and libraries together when adopting the new names. Diagnostics can report the current function name.
+
+| Earlier call | Current call | Purpose |
+| --- | --- | --- |
+| `crpx_transition_estimate()` | `crpx_markov_fit_probabilities_from_pair_counts()` | Fit probabilities from pairs of observations. |
+| `crpx_ctmc_estimate_generator()` | `crpx_markov_fit_rates_from_jump_counts_and_times()` | Fit rates from fully observed paths. |
+| `crpx_ctmc_new()` | `crpx_markov_new()` | Copy the supplied rates and prepare a chain. The types `crpx_markov` and `crpx_ctmc` denote the same object. |
+| `crpx_ctmc_generator()` | `crpx_markov_get_rate_matrix()` | Borrow the chain’s rate matrix. |
+| `crpx_substitution_model_generator()` | `crpx_substitution_model_copy_rate_matrix()` | Write the rate matrix to caller storage. |
+| `crpx_rank_double()` | `crpx_argsort_double()` | Return the original indices in sorted order. |
+| `crpx_tree_from_newick()` | `crpx_tree_new_from_newick()` | Parse a string and return an owned tree. |
+| `crpx_likelihood_reconstruct()` | `crpx_likelihood_reconstruct_marginals()` | Compute state probabilities at each node. |
+| `crpx_likelihood_joint_states()` | `crpx_likelihood_reconstruct_joint_states()` | Find the most likely joint assignment or sample one conditional on the observations. |
+
+The [Markov examples](numerics.md#estimating-markov-matrices) show the two data requirements. The [reconstruction guide](traits.md) explains how marginal probabilities and joint assignments differ.
+
+The Runtime display names for generator IDs 9, 10 and 14 now read `9.xoroshiro128+_2016`, `10.xoroshiro128+_2018` and `14.xoroshiro128++`. Use the numeric IDs when saving configuration. The recurrences and seeds are unchanged.
+
 ### Parallel execution and random streams
 
 The [batch APIs](parallelism.md) add optional entry points. Existing scalar calls and public object layouts remain compatible. For a static OpenMP build, downstream programs need the [OpenMP runtime link](build-systems.md#optional-parallel-execution). The serial build keeps the same link requirements. File workers require explicit [stream options](files.md#codec-workers-and-memory).
@@ -370,7 +390,7 @@ Rebuild clients using General phylogenetics, Gene and species trees or Inference
 
 | Previous API | Replacement |
 | --- | --- |
-| `crpx_species_split_project()`, `crpx_species_splits_project()` | [`crpx_species_edge_projection()` and `crpx_species_splitset_projection()`](paralogs.md#species-splits). Drop the shared-species policy. Use `crpx_species_projection`, its shared `present` mask and each row’s `side`. Free with `crpx_species_projection_free()`. |
+| `crpx_species_split_project()`, `crpx_species_splits_project()` | [`crpx_species_projection_new_from_gene_split()` and `crpx_species_projection_new_from_gene_splitset()`](paralogs.md#species-splits). Drop the shared-species policy. Use `crpx_species_projection`, its shared `present` mask and each row’s `side`. Free with `crpx_species_projection_free()`. |
 | `amalgamation.h`, `treespace_sampling.h` | Include [`tree_distribution.h`](tree-distributions.md) or `inference.h`. One `crpx_tree_summary` owns the observations, marginal weights and binary divisions. Free with `crpx_tree_summary_free()`. |
 | `crpx_treespace_distribution_new()` | `crpx_tree_summary_new()` for linear factors or `crpx_tree_summary_new_from_log_factors()` for logs. Query `crpx_tree_summary_entries()`, `crpx_tree_summary_is_rooted()` and `crpx_tree_summary_has_ccp()`. |
 | `crpx_amalgamation_new()`, `crpx_amalgamation_new_weighted()` | `crpx_tree_summary_new_from_mapped_trees()` takes multiplicities and weights in adjacent arguments. Supply at most one non-null array for these two arguments. It accepts unrooted and unresolved trees. Check `crpx_tree_summary_has_ccp()` before using conditional clade probabilities (CCP). |
@@ -405,7 +425,7 @@ Version 0.4.0 introduced the prepared reconciliation APIs. The shared libraries 
 
 | Operation | Naming rule and current examples |
 | --- | --- |
-| Create/destroy | Match `*_new()` with `*_free()`. Use `*_clear()` to release workspace buffers for later reallocation. Some constructors specify the source, as in `*_new_from_index()` and `crpx_tree_from_newick()`. |
+| Create/destroy | Match `*_new()` with `*_free()`. Use `*_clear()` to release workspace buffers for later reallocation. Some constructors specify the source, as in `*_new_from_index()` and `crpx_tree_new_from_newick()`. |
 | Evaluate/score | Evaluate the supplied tree and model parameters. For instance, a parsimony score minimises over ancestral assignments on that fixed topology. |
 | Search/optimise | Identify what varies, for example topology in a nearest-neighbour interchange (NNI) search or child order in a tanglegram. Check the stopping rule, optimality guarantee and treatment of ties. |
 | Reconcile | `crpx_dli_reconcile()` and `crpx_dtl_reconcile()` use the supplied root for a rooted gene tree and search all edges for an unrooted gene tree. `crpx_dli_reconcile_all_roots()` searches every edge even on rooted input and warns when overriding a supplied root. |
@@ -435,7 +455,7 @@ The table maps the former entry points to their replacements. Historical benchma
 | `crpx_dtl_traceback()` / `crpx_dtl_optimum_mapping()` | `crpx_dtl_get_mapping(workspace, mapping, capacity, counts_or_NULL)`. |
 | `crpx_dtl_optimum_mapping_size()` | `crpx_dtl_mapping_size()`. |
 | `crpx_dtl_minimum_log_probability()` | Use `crpx_dtl_minimum_cost_history_log_probability()` with the same fixed gene root. |
-| `crpx_random_normal_fast()` | `crpx_random_normal_polar32()` uses the same polar calculation with 32-bit coordinates and consumes the same number of random words. The default `crpx_random_normal()` retains 53-bit coordinates. |
+| `crpx_random_normal_fast()` | `crpx_random_normal_polar32()` uses the same polar calculation with 32-bit coordinates and consumes the same number of random words. `crpx_random_normal_polar53()` uses two words per attempt. |
 | `crpx_index_permutation_swap_no_checks()` | Validate both indices before calling `crpx_index_permutation_swap_unchecked()`. |
 | `crpx_quasi_random_*_checked()` and void wrappers | Use the corresponding `crpx_quasi_random_*` operation. Check the returned status. The context logger still records errors. |
 | `crpx_quasi_random_reset*()` | `crpx_quasi_random_randomise()` draws new slopes and resets the current point and iteration. To revisit a deterministic point use `crpx_quasi_sequence_seek()` with the Core sequence type. |

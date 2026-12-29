@@ -114,8 +114,8 @@ check_tables (void)
     }
     assert (!s && m->width == 2 && m->scores[1] == -.5 && m->scores[2] == -1);
     uint8_t x, y;
-    assert (!crpx_score_matrix_code (m, "AAA", &x) && !crpx_score_matrix_code (m, "CTT", &y));
-    assert (crpx_score_matrix_code (m, "aaa", &x) == CRPX_ERROR_NOT_FOUND && x == 0);
+    assert (!crpx_score_matrix_find_code (m, "AAA", &x) && !crpx_score_matrix_find_code (m, "CTT", &y));
+    assert (crpx_score_matrix_find_code (m, "aaa", &x) == CRPX_ERROR_NOT_FOUND && x == 0);
     crpx_affine_input a = {0};
     a.n = a.m = 1;
     a.metric = CRPX_AFFINE_BYTE_TABLE;
@@ -174,8 +174,8 @@ check_estimates (void)
   assert (crpx_pair_counts_add (2, a, b, 4, NULL, false, c) == CRPX_ERROR_OUT_OF_RANGE && c[0] == 3);
   double prob[] = {.75, .25, .25, .75}, pi[] = {.5, .5};
   crpx_score_matrix *m, *r;
-  assert (!crpx_score_matrix_from_counts (2, labels, c, 0, 2, &m));
-  assert (!crpx_score_matrix_from_transition (2, labels, prob, pi, 2, &r));
+  assert (!crpx_score_matrix_new_from_pair_counts (2, labels, c, 0, 2, &m));
+  assert (!crpx_score_matrix_new_from_transition_probabilities (2, labels, prob, pi, 2, &r));
   for (size_t i = 0; i < 4; ++i) assert (fabs (m->scores[i] - r->scores[i]) < 1e-14);
   assert (m->scores[1] == -2 && fabs (m->scores[0] - 2 * log2 (1.5)) < 1e-14);
   crpx_score_matrix_free (r);
@@ -187,10 +187,12 @@ check_estimates (void)
   crpx_score_matrix_free (r);
   crpx_score_matrix_free (m);
   prob[0] = .5;
-  assert (crpx_score_matrix_from_transition (2, labels, prob, pi, 1, &m) == CRPX_ERROR_INVALID_ARGUMENT && !m);
+  assert (crpx_score_matrix_new_from_transition_probabilities (2, labels, prob, pi, 1, &m) ==
+              CRPX_ERROR_INVALID_ARGUMENT &&
+          !m);
   c[0] = 0;
-  assert (crpx_score_matrix_from_counts (2, labels, c, 0, 1, &m) == CRPX_ERROR_INVALID_ARGUMENT && !m);
-  assert (!crpx_score_matrix_from_counts (2, labels, c, .5, 1, &m));
+  assert (crpx_score_matrix_new_from_pair_counts (2, labels, c, 0, 1, &m) == CRPX_ERROR_INVALID_ARGUMENT && !m);
+  assert (!crpx_score_matrix_new_from_pair_counts (2, labels, c, .5, 1, &m));
   crpx_score_matrix_free (m);
   const char *duplicate[] = {"A", "A"};
   assert (crpx_score_matrix_new (2, duplicate, c, &m) == CRPX_ERROR_INVALID_ARGUMENT && !m);

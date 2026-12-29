@@ -212,12 +212,13 @@ compare_distance (const void *a, const void *b)
   return (x > y) - (x < y);
 }
 
-/* The distance of the next chosen point to the prefix updates its minimum separation.
-   The sum to that prefix counts each unordered pair exactly once. */
+/* Selection writes one score per prefix to curve[k]. With fixed IDs, score only the
+   final set in curve[0]. Each added point contributes its distance to all earlier
+   points, so each unordered pair enters the sum once. */
 static crpx_status
-distance_prefixes (size_t n, size_t k, size_t first, crpx_distance_objective objective, crpx_bounded_distance distance,
-                   void *data, size_t *ids, crpx_distance_scores *curve, const size_t *fixed, size_t outliers,
-                   double *nearest)
+accumulate_subset_distances (size_t n, size_t k, size_t first, crpx_distance_objective objective,
+                             crpx_bounded_distance distance, void *data, size_t *ids, crpx_distance_scores *curve,
+                             const size_t *fixed, size_t outliers, double *nearest)
 {
   if (n > SIZE_MAX / sizeof (double) || k > SIZE_MAX / sizeof (crpx_distance_scores)) return CRPX_ERROR_OVERFLOW;
   bool need_sum = curve || objective == CRPX_MAX_SUM;
@@ -259,6 +260,7 @@ distance_prefixes (size_t n, size_t k, size_t first, crpx_distance_objective obj
   if (fixed) {
     for (size_t i = 0; i < n; ++i)
       if (near[i] < 0) near[i] = 0;
+    /* Preserve observation order for the caller before sorting to trim the radius. */
     if (nearest) memcpy (nearest, near, n * sizeof (*near));
     if (outliers) {
       qsort (near, n, sizeof (*near), compare_distance);
@@ -273,12 +275,13 @@ done:
 }
 
 crpx_status
-crpx_distance_select (size_t n, size_t k, size_t first, crpx_distance_objective objective,
-                      crpx_bounded_distance distance, void *data, size_t *ids, crpx_distance_scores *curve)
+crpx_distance_select_subset (size_t n, size_t k, size_t first, crpx_distance_objective objective,
+                             crpx_bounded_distance distance, void *data, size_t *ids, crpx_distance_scores *curve)
 {
   if (!distance || !ids || !k || k > n || first >= n || (unsigned)objective > CRPX_MAX_SUM)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  return CRPX_REPORT_STATUS (distance_prefixes (n, k, first, objective, distance, data, ids, curve, NULL, 0, NULL));
+  return CRPX_REPORT_STATUS (
+      accumulate_subset_distances (n, k, first, objective, distance, data, ids, curve, NULL, 0, NULL));
 }
 
 crpx_status
@@ -288,7 +291,7 @@ crpx_distance_subset_score (size_t n, size_t k, const size_t *ids, size_t outlie
   if (!distance || !ids || !scores || !k || k > n || outliers > n - k)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   return CRPX_REPORT_STATUS (
-      distance_prefixes (n, k, 0, CRPX_MAXIMIN, distance, data, NULL, scores, ids, outliers, nearest));
+      accumulate_subset_distances (n, k, 0, CRPX_MAXIMIN, distance, data, NULL, scores, ids, outliers, nearest));
 }
 
 /* The packed matrix has already passed the pair-count and finite-value checks. */
@@ -378,3 +381,9 @@ done:
   free (centres);
   return CRPX_REPORT_STATUS (s);
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_distance_select (size_t n, size_t k, size_t first, crpx_distance_objective objective,
+                      crpx_bounded_distance distance, void *data, size_t *ids, crpx_distance_scores *curve)
+{ return crpx_distance_select_subset (n, k, first, objective, distance, data, ids, curve); }

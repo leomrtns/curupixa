@@ -52,7 +52,7 @@ test_projections (void)
   crpx_projection_summary s;
   crpx_projection_score d[2];
   OK (crpx_projection_reference_new (x, 5, 2, NULL, 2, &r));
-  OK (crpx_projection_evaluate (r, query, d, &s));
+  OK (crpx_projection_score_query (r, query, d, &s));
   assert (d[0].lower == 4 && d[0].upper == 2 && d[1].lower == 5 && d[1].upper == 5);
   CLOSE (d[0].mad, 1);
   CLOSE (s.outlyingness, 0.6744897501960817);
@@ -64,12 +64,12 @@ test_projections (void)
   query[1] = 3;
   OK (crpx_projection_histogram_score (r, query, 2, &histogram));
   assert (isinf (histogram));
-  OK (crpx_projection_evaluate (r, query, d, &s));
+  OK (crpx_projection_score_query (r, query, d, &s));
   assert (isinf (s.ecod) && isinf (s.outlyingness) && !s.depth);
   crpx_projection_reference_free (r);
   OK (crpx_projection_reference_new (x, 5, 2, v, 1, &r));
   v[0] = 0;
-  OK (crpx_projection_evaluate (r, query, d, &s));
+  OK (crpx_projection_score_query (r, query, d, &s));
   CLOSE (d[0].median, 1);
   CLOSE (s.outlyingness, 0);
   crpx_projection_reference_free (r);
@@ -80,7 +80,7 @@ test_projections (void)
     double balanced[10], ends[] = {shift, 8 + shift};
     for (size_t i = 0; i < 5; ++i) balanced[2 * i] = balanced[2 * i + 1] = 2 * i + shift;
     OK (crpx_projection_reference_new (balanced, 5, 2, NULL, 2, &r));
-    OK (crpx_projection_evaluate (r, ends, NULL, &s));
+    OK (crpx_projection_score_query (r, ends, NULL, &s));
     CLOSE (s.ecod, 2 * log (5));
     crpx_projection_reference_free (r);
   }
@@ -100,12 +100,12 @@ test_geometry (void)
   double x[] = {1, 0, 2, 0, 3, 0}, y[] = {4, 3}, z[1], t, q;
   crpx_pca_reference *model;
   OK (crpx_pca_reference_new (x, 3, 2, 1, &model));
-  OK (crpx_pca_evaluate (model, y, z, &t, &q));
+  OK (crpx_pca_score_query (model, y, z, &t, &q));
   CLOSE (t, 4);
   CLOSE (fabs (z[0]), 2);
   CLOSE (q, 9);
   y[0] = 1e10;
-  OK (crpx_pca_evaluate (model, y, z, &t, &q));
+  OK (crpx_pca_score_query (model, y, z, &t, &q));
   CLOSE (q, 9);
   crpx_pca_reference_free (model);
   assert (crpx_pca_reference_new (x, 3, 2, 2, &model) == CRPX_ERROR_RANK && !model);
@@ -131,7 +131,7 @@ test_geometry (void)
   CLOSE (c->lower[0], sqrt (2));
   crpx_covariance_free (c);
   OK (crpx_pca_reference_new (offset, 2, 1, 1, &model));
-  OK (crpx_pca_evaluate (model, offset, z, &t, &q));
+  OK (crpx_pca_score_query (model, offset, z, &t, &q));
   CLOSE (t, 0.5);
   crpx_pca_reference_free (model);
   double d[] = {0, 1};
@@ -183,12 +183,12 @@ test_forest (void)
     crpx_rng_stream_init (&rng, 17, 2);
     crpx_isolation_forest *f;
     OK (crpx_isolation_forest_new (x, 6, 1, 4, 32, &rng, &f));
-    OK (crpx_isolation_forest_evaluate (f, x, NULL, &centre));
-    OK (crpx_isolation_forest_evaluate (f, x + 5, i ? repeat : leaves, &score));
+    OK (crpx_isolation_forest_score_query (f, x, NULL, &centre));
+    OK (crpx_isolation_forest_score_query (f, x + 5, i ? repeat : leaves, &score));
     assert (score > centre);
     crpx_isolation_forest_free (f);
     OK (crpx_isolation_forest_new (x, 5, 1, 5, 1, &rng, &f));
-    OK (crpx_isolation_forest_evaluate (f, x, NULL, &score));
+    OK (crpx_isolation_forest_score_query (f, x, NULL, &score));
     CLOSE (score, 0.5);
     crpx_isolation_forest_free (f);
   }
@@ -202,13 +202,13 @@ test_glosh (void)
   crpx_spanning_forest mst = {5, 4, 1, edges, 15};
   crpx_hdbscan *fit;
   double s[5];
-  OK (crpx_hdbscan_from_mst (&mst, 2, CRPX_HDBSCAN_LEAF, false, &fit));
+  OK (crpx_hdbscan_fit_from_mst (&mst, 2, CRPX_HDBSCAN_LEAF, false, &fit));
   OK (crpx_hdbscan_glosh (fit, s));
   for (size_t i = 0; i < 4; ++i) CLOSE (s[i], 0);
   CLOSE (s[4], 0.875);
   crpx_hdbscan_free (fit);
   edges[0].weight = 0;
-  OK (crpx_hdbscan_from_mst (&mst, 2, CRPX_HDBSCAN_EOM, false, &fit));
+  OK (crpx_hdbscan_fit_from_mst (&mst, 2, CRPX_HDBSCAN_EOM, false, &fit));
   OK (crpx_hdbscan_glosh (fit, s));
   CLOSE (s[0], 0);
   CLOSE (s[4], 1);

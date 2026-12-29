@@ -22,7 +22,7 @@ static crpx_node_id
 named (const crpx_tree *tree, const char *name)
 {
   for (crpx_node_id n = 0; n < crpx_tree_node_count (tree); n++)
-    if (crpx_tree_label (tree, n) && !strcmp (name, crpx_tree_label (tree, n))) return n;
+    if (crpx_tree_get_label (tree, n) && !strcmp (name, crpx_tree_get_label (tree, n))) return n;
   assert (0);
   return CRPX_NODE_NONE;
 }
@@ -35,7 +35,7 @@ check_representations (size_t taxa)
   OK (crpx_tree_space_new (&space));
   OK (crpx_tree_space_new (&reversed));
   for (size_t i = 0; i < 5; i++) {
-    OK (crpx_tree_random_binary (taxa, NULL, word, &seed, trees + i));
+    OK (crpx_tree_new_random_binary (taxa, NULL, word, &seed, trees + i));
     OK (crpx_tree_unroot (trees[i]));
     OK (crpx_tree_space_add (space, trees[i], i + 1));
   }
@@ -52,8 +52,8 @@ check_representations (size_t taxa)
   for (unsigned method = CRPX_SUMMARY_EXTENDED; method <= CRPX_SUMMARY_MRHIPSTR; method++) {
     crpx_tree *first, *second;
     double x, y;
-    OK (crpx_tree_summary_estimate (a, method, &first, &x));
-    OK (crpx_tree_summary_estimate (b, method, &second, &y));
+    OK (crpx_tree_summary_build_tree (a, method, &first, &x));
+    OK (crpx_tree_summary_build_tree (b, method, &second, &y));
     size_t rf;
     OK (crpx_tree_rf_distance (first, second, false, &rf));
     assert (!rf && fabs (x - y) < 1e-11);
@@ -63,8 +63,8 @@ check_representations (size_t taxa)
   }
   crpx_tree *best, *combined;
   double observed, reconstructed;
-  OK (crpx_tree_summary_estimate (a, CRPX_SUMMARY_MCC, &best, &observed));
-  OK (crpx_tree_summary_estimate (a, CRPX_SUMMARY_HIPSTR, &combined, &reconstructed));
+  OK (crpx_tree_summary_build_tree (a, CRPX_SUMMARY_MCC, &best, &observed));
+  OK (crpx_tree_summary_build_tree (a, CRPX_SUMMARY_HIPSTR, &combined, &reconstructed));
   assert (reconstructed + 1e-11 >= observed);
   crpx_tree_free (best);
   crpx_tree_free (combined);
@@ -93,10 +93,10 @@ check_tie_and_overflow (void)
     OK (crpx_tree_space_new (space + i));
     OK (crpx_tree_space_add_newick (space[i], samples[i], NULL));
     OK (crpx_tree_summary_new (space[i], NULL, &model));
-    OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_QUARTET_OBSERVED, answer + i, NULL));
+    OK (crpx_tree_summary_build_tree (model, CRPX_SUMMARY_QUARTET_OBSERVED, answer + i, NULL));
     size_t first_feature = 0;
     crpx_tree *bad = (void *)(uintptr_t)1;
-    assert (crpx_tree_summary_from_features (model, &first_feature, SIZE_MAX / sizeof (size_t) + 1, &bad) ==
+    assert (crpx_tree_summary_build_tree_from_features (model, &first_feature, SIZE_MAX / sizeof (size_t) + 1, &bad) ==
                 CRPX_ERROR_OVERFLOW &&
             !bad);
     crpx_tree_summary_free (model);
@@ -126,7 +126,7 @@ quartet_score (const crpx_tree *tree, crpx_tree *const *samples, size_t count)
     crpx_quartet_index *sample;
     crpx_quartet_counts counts;
     OK (crpx_quartet_index_new (samples[i], tips, 6, &sample));
-    OK (crpx_quartet_compare (candidate, sample, &counts));
+    OK (crpx_quartet_index_compare (candidate, sample, &counts));
     score += (i + 1) * counts.resolved_agreement;
     total += i + 1;
     crpx_quartet_index_free (sample);
@@ -143,7 +143,7 @@ check_quartet_root_edge (void)
     crpx_tree *samples[4];
     OK (crpx_tree_space_new (&space));
     for (size_t i = 0; i < 4; i++) {
-      OK (crpx_tree_random_binary (6, NULL, word, &seed, samples + i));
+      OK (crpx_tree_new_random_binary (6, NULL, word, &seed, samples + i));
       OK (crpx_tree_set_rooted (samples[i], true));
       OK (crpx_tree_space_add (space, samples[i], i + 1));
     }
@@ -151,7 +151,7 @@ check_quartet_root_edge (void)
     OK (crpx_tree_summary_new (space, NULL, &model));
     crpx_tree *answer;
     double score;
-    OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_QUARTET, &answer, &score));
+    OK (crpx_tree_summary_build_tree (model, CRPX_SUMMARY_QUARTET, &answer, &score));
     assert (fabs (score - quartet_score (answer, samples, 4)) < 1e-11);
     crpx_node_id left = crpx_tree_first_child (answer, crpx_tree_root (answer));
     crpx_node_id right = crpx_tree_next_sibling (answer, left);

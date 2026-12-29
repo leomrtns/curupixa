@@ -13,13 +13,14 @@ struct crpx_dli_species {
   uint8_t *leaf;
 };
 typedef struct {
-  crpx_node_id map;
-  uint64_t d, l, lr;
+  /* The mapping and both loss counts describe the gene component on one side of an edge. */
+  crpx_node_id species;
+  uint64_t duplications, full_losses, represented_losses;
 } dli_message;
 struct crpx_dli_workspace {
   reconcile_graph graph;
   dli_message *messages;
-  uint32_t *presence, *depth;
+  uint32_t *presence, *represented_depth;
   size_t gene_capacity, species_capacity;
   crpx_dli_result result;
   crpx_dli_root_scores all_roots;
@@ -214,7 +215,7 @@ crpx_dli_workspace_clear (crpx_dli_workspace *w)
   free (w->candidate_maps);
   free (w->messages);
   free (w->presence);
-  free (w->depth);
+  free (w->represented_depth);
   memset (w, 0, sizeof (*w));
 }
 void
@@ -245,24 +246,29 @@ dli_reserve (crpx_dli_workspace *w, size_t g, size_t s)
     uint32_t *p = malloc (s * sizeof (*p)), *d = malloc (s * sizeof (*d));
     if (!p || !d) { free (p); free (d); return CRPX_ERROR_ALLOCATION; }
     free (w->presence);
-    free (w->depth);
+    free (w->represented_depth);
     w->presence = p;
-    w->depth = d;
+    w->represented_depth = d;
     w->species_capacity = s;
   }
   memset (w->presence, 0, s * sizeof (*w->presence));
   return CRPX_OK;
 }
-/* Paths across a speciation save two species edges; at a duplication no edge is saved. The represented depth contracts all missing sides. */
+/* At a speciation, the two outgoing species branches account for both child lineages.
+   At a duplication, every species edge on either path adds one loss. */
 static dli_message
-dli_combine (const crpx_dli_species *s, const crpx_dli_workspace *w, dli_message a, dli_message b)
+dli_combine (const crpx_dli_species *species, const crpx_dli_workspace *workspace, dli_message left, dli_message right)
 {
-  crpx_node_id m = dli_lca (s, a.map, b.map);
-  bool dup = m == a.map || m == b.map;
+  crpx_node_id ancestor = dli_lca (species, left.species, right.species);
+  bool duplication = ancestor == left.species || ancestor == right.species;
+  uint64_t inherited = duplication ? 0 : 2;
+  const uint32_t *full = species->depth, *represented = workspace->represented_depth;
   return (dli_message){
-      m, a.d + b.d + dup,
-      a.l + b.l + (uint64_t)s->depth[a.map] + s->depth[b.map] - 2 * (uint64_t)s->depth[m] - (dup ? 0 : 2),
-      a.lr + b.lr + (uint64_t)w->depth[a.map] + w->depth[b.map] - 2 * (uint64_t)w->depth[m] - (dup ? 0 : 2)};
+      ancestor, left.duplications + right.duplications + duplication,
+      left.full_losses + right.full_losses + (uint64_t)full[left.species] + full[right.species] -
+          2 * (uint64_t)full[ancestor] - inherited,
+      left.represented_losses + right.represented_losses + (uint64_t)represented[left.species] +
+          represented[right.species] - 2 * (uint64_t)represented[ancestor] - inherited};
 }
 static dli_message
 dli_component (const crpx_dli_species *s, crpx_dli_workspace *w, const crpx_node_id *map, crpx_node_id node,
@@ -273,27 +279,30 @@ dli_component (const crpx_dli_species *s, crpx_dli_workspace *w, const crpx_node
   return count ? dli_combine (s, w, w->messages[rows[0]], w->messages[rows[1]]) : (dli_message){map[node], 0, 0, 0};
 }
 static void
-dli_candidate (crpx_dli_workspace *w, dli_message m, crpx_node_id a, crpx_node_id b, size_t copies, size_t represented,
-               crpx_dli_loss_scope scope)
+dli_candidate (crpx_dli_workspace *w, dli_message message, crpx_node_id a, crpx_node_id b, size_t copies,
+               size_t represented, crpx_dli_loss_scope scope)
 {
   if (b != CRPX_NODE_NONE && a > b) { crpx_node_id t = a; a = b; b = t; }
-  crpx_dli_root_score r = {a, b, m.d, scope == CRPX_DLI_ALL_SPECIES ? m.l : m.lr,
-                           m.lr + 2 * (uint64_t)(copies - represented) - 2 * m.d};
+  /* Extra lineages always refer to the represented species, even when reporting full-tree losses. */
+  uint64_t losses = scope == CRPX_DLI_ALL_SPECIES ? message.full_losses : message.represented_losses;
+  uint64_t extra = message.represented_losses + 2 * (uint64_t)(copies - represented) - 2 * message.duplications;
+  crpx_dli_root_score candidate = {a, b, message.duplications, losses, extra};
   crpx_dli_root_score *best[3] = {&w->result.duplication, &w->result.loss, &w->result.ils};
-  uint64_t values[3] = {r.duplications, r.losses, r.extra_lineages};
+  uint64_t values[3] = {candidate.duplications, candidate.losses, candidate.extra_lineages};
   for (size_t k = 0; k < 3; k++) {
     uint64_t old = k == 0 ? best[k]->duplications : k == 1 ? best[k]->losses : best[k]->extra_lineages;
     bool tie = values[k] == old;
-    if (!w->result.rootings || values[k] < old || (tie && k == 0 && r.losses < best[k]->losses) ||
-        (tie && (k != 0 || r.losses == best[k]->losses) &&
-         (r.first < best[k]->first || (r.first == best[k]->first && r.second < best[k]->second)))) {
-      *best[k] = r;
-      w->root_maps[k] = m.map;
+    if (!w->result.rootings || values[k] < old || (tie && k == 0 && candidate.losses < best[k]->losses) ||
+        (tie && (k != 0 || candidate.losses == best[k]->losses) &&
+         (candidate.first < best[k]->first ||
+          (candidate.first == best[k]->first && candidate.second < best[k]->second)))) {
+      *best[k] = candidate;
+      w->root_maps[k] = message.species;
     }
   }
   if (w->store_roots) {
-    w->root_scores[w->result.rootings] = r;
-    w->candidate_maps[w->result.rootings] = m.map;
+    w->root_scores[w->result.rootings] = candidate;
+    w->candidate_maps[w->result.rootings] = message.species;
     w->all_roots.count = w->result.rootings + 1;
   }
   w->result.rootings++;
@@ -338,12 +347,13 @@ dli_reconcile (const crpx_tree *gene, const crpx_dli_species *s, const crpx_node
   }
   for (size_t i = 0; i < s->nodes; i++) {
     crpx_node_id x = s->pre[i], p = s->parent[x];
-    uint32_t base = p == CRPX_NODE_NONE ? 0 : w->depth[p];
+    uint32_t base = p == CRPX_NODE_NONE ? 0 : w->represented_depth[p];
     /* A retained internal vertex has two represented child sides. A unary retained path inherits its parent's depth. */
     bool branching = !s->leaf[x] && w->presence[s->left[x]] && w->presence[s->right[x]];
-    w->depth[x] = base + (w->presence[x] && (s->leaf[x] || branching));
+    w->represented_depth[x] = base + (w->presence[x] && (s->leaf[x] || branching));
   }
   memset (&w->result, 0, sizeof (w->result));
+  /* Descendants first. For a fixed root, each node needs only the message towards its parent. */
   for (size_t i = g->visited; i > 0;) {
     crpx_node_id x = g->order[--i];
     size_t slot = reconcile_graph_slot (g, x, g->v[x].parent);
@@ -355,6 +365,8 @@ dli_reconcile (const crpx_tree *gene, const crpx_dli_species *s, const crpx_node
     dli_candidate (w, g->rooted ? w->messages[g->root] : (dli_message){map[g->root], 0, 0, 0}, g->root, CRPX_NODE_NONE,
                    copies, represented, scope);
   else {
+    /* For each possible root edge combine the two opposing messages. Compute the complementary
+       directions in parent-first order so the work for a whole subtree is shared across roots. */
     for (size_t i = 0; i < g->visited; i++) {
       crpx_node_id x = g->order[i];
       reconcile_vertex *v = g->v + x;
@@ -414,8 +426,8 @@ crpx_dli_get_root_mapping (crpx_dli_workspace *w, crpx_node_id first, crpx_node_
   if (g->rooted || g->visited == 1) {
     if (first != g->root || second != CRPX_NODE_NONE) return CRPX_REPORT_STATUS (CRPX_ERROR_NOT_FOUND);
     if (g->rooted) {
-      for (size_t i = 0; i < g->nodes; i++) map[i] = w->messages[i].map;
-    } else map[g->root] = w->messages[0].map;
+      for (size_t i = 0; i < g->nodes; i++) map[i] = w->messages[i].species;
+    } else map[g->root] = w->messages[0].species;
     return CRPX_OK;
   }
   if (first > second) { crpx_node_id t = first; first = second; second = t; }
@@ -438,7 +450,7 @@ crpx_dli_get_root_mapping (crpx_dli_workspace *w, crpx_node_id first, crpx_node_
     crpx_node_id x = g->order[i];
     reconcile_vertex *v = g->v + x;
     size_t slot = reconcile_graph_slot (g, x, v->parent);
-    map[x] = w->messages[v->offset + slot].map;
+    map[x] = w->messages[v->offset + slot].species;
     for (size_t k = 0; k < v->degree; k++)
       if (v->adjacent[k] != v->parent) { g->v[v->adjacent[k]].parent = x; g->order[used++] = v->adjacent[k]; }
   }

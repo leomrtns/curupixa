@@ -171,7 +171,7 @@ crpx_alignment_sites (const crpx_alignment *a)
   return a ? a->sites : 0;
 }
 const char *
-crpx_alignment_name (const crpx_alignment *a, size_t taxon)
+crpx_alignment_get_taxon_name (const crpx_alignment *a, size_t taxon)
 {
   return a ? crpx_char_vector_get (a->names, taxon) : NULL;
 }
@@ -186,7 +186,7 @@ crpx_alignment_patterns (const crpx_alignment *a)
   return a ? a->patterns : 0;
 }
 const unsigned char *
-crpx_alignment_pattern_data (const crpx_alignment *a)
+crpx_alignment_get_pattern_symbols (const crpx_alignment *a)
 {
   return a ? a->pattern_data : NULL;
 }
@@ -196,7 +196,7 @@ crpx_alignment_pattern_weights (const crpx_alignment *a)
   return a ? a->weights : NULL;
 }
 const size_t *
-crpx_alignment_site_patterns (const crpx_alignment *a)
+crpx_alignment_get_site_pattern_indices (const crpx_alignment *a)
 {
   return a ? a->site_patterns : NULL;
 }
@@ -219,8 +219,8 @@ crpx_dna_state_mask (unsigned char symbol)
 }
 
 crpx_status
-crpx_alignment_pairwise_distance (const crpx_alignment *a, size_t x, size_t y, crpx_sequence_distance model,
-                                  double *distance, size_t *used)
+crpx_alignment_compute_pairwise_distance (const crpx_alignment *a, size_t x, size_t y, crpx_sequence_distance model,
+                                          double *distance, size_t *used)
 {
   size_t valid = 0, transitions = 0, transversions = 0;
   if (!a || !distance || !used || !a->aligned || model < CRPX_DISTANCE_P || model > CRPX_DISTANCE_K2P)
@@ -250,7 +250,8 @@ crpx_alignment_pairwise_distance (const crpx_alignment *a, size_t x, size_t y, c
 }
 
 crpx_status
-crpx_alignment_distance_matrix (const crpx_alignment *a, crpx_sequence_distance model, crpx_distance_matrix_t *out)
+crpx_alignment_compute_distance_matrix (const crpx_alignment *a, crpx_sequence_distance model,
+                                        crpx_distance_matrix_t *out)
 {
   crpx_distance_matrix_t matrix;
   crpx_status status;
@@ -264,7 +265,7 @@ crpx_alignment_distance_matrix (const crpx_alignment *a, crpx_sequence_distance 
     for (size_t j = 0; j < i; ++j) {
       double distance;
       size_t used;
-      status = crpx_alignment_pairwise_distance (a, i, j, model, &distance, &used);
+      status = crpx_alignment_compute_pairwise_distance (a, i, j, model, &distance, &used);
       if (status == CRPX_ERROR_NOT_FOUND) { status = CRPX_OK; distance = NAN; }
       if (status != CRPX_OK) break;
       /* Saturated model distances are retained as missing in a finite-distance matrix; use pairwise_distance to distinguish saturation from
@@ -278,18 +279,19 @@ crpx_alignment_distance_matrix (const crpx_alignment *a, crpx_sequence_distance 
 }
 
 crpx_status
-crpx_alignment_tip_states (const crpx_alignment *a, size_t taxon, double *states, size_t capacity)
+crpx_alignment_encode_dna_tip_states (const crpx_alignment *alignment, size_t taxon, double *states, size_t capacity)
 {
-  if (!a || !a->aligned || (!states && a->patterns)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  if (taxon >= a->taxa) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
-  if (a->patterns > SIZE_MAX / 4) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
-  if (capacity < a->patterns * 4) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
-  for (size_t p = 0; p < a->patterns; ++p)
-    if (!crpx_dna_state_mask (a->pattern_data[p * a->taxa + taxon]))
+  if (!alignment || !alignment->aligned || (!states && alignment->patterns))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (taxon >= alignment->taxa) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
+  if (alignment->patterns > SIZE_MAX / 4) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  if (capacity < alignment->patterns * 4) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
+  for (size_t pattern = 0; pattern < alignment->patterns; ++pattern)
+    if (!crpx_dna_state_mask (alignment->pattern_data[pattern * alignment->taxa + taxon]))
       return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  for (size_t p = 0; p < a->patterns; ++p) {
-    uint8_t mask = crpx_dna_state_mask (a->pattern_data[p * a->taxa + taxon]);
-    for (size_t state = 0; state < 4; ++state) states[p * 4 + state] = (mask & (1u << state)) ? 1 : 0;
+  for (size_t pattern = 0; pattern < alignment->patterns; ++pattern) {
+    uint8_t mask = crpx_dna_state_mask (alignment->pattern_data[pattern * alignment->taxa + taxon]);
+    for (size_t state = 0; state < 4; ++state) states[pattern * 4 + state] = (mask & (1u << state)) ? 1 : 0;
   }
   return CRPX_OK;
 }
@@ -711,14 +713,14 @@ done:
 
 /*! Preserve the established parser policy for callers using the original public entry point. */
 crpx_status
-crpx_alignment_from_text (const char *text, bool compact, crpx_alignment **out)
+crpx_alignment_new_from_text (const char *text, bool compact, crpx_alignment **out)
 {
-  return crpx_alignment_from_text_with_options (text, compact, 0, out);
+  return crpx_alignment_new_from_text_with_options (text, compact, 0, out);
 }
 
 /*! Parse one owned alignment with explicit optional input policies while preserving the historical zero-flag entry point. */
 crpx_status
-crpx_alignment_from_text_with_options (const char *text, bool compact, unsigned flags, crpx_alignment **out)
+crpx_alignment_new_from_text_with_options (const char *text, bool compact, unsigned flags, crpx_alignment **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
@@ -784,7 +786,8 @@ crpx_alignment_read_with_options (const char *path, bool compact, unsigned flags
   if (status == CRPX_ERROR_NOT_FOUND) status = CRPX_OK;
   crpx_status closed = crpx_file_close (file);
   if (status == CRPX_OK) status = closed;
-  if (status == CRPX_OK) status = crpx_alignment_from_text_with_options (crpx_char_vector_get (text, 0), compact, flags, out);
+  if (status == CRPX_OK)
+    status = crpx_alignment_new_from_text_with_options (crpx_char_vector_get (text, 0), compact, flags, out);
   free (line);
   crpx_char_vector_free (text);
   return CRPX_REPORT_STATUS (status);
@@ -798,7 +801,7 @@ crpx_alignment_write_fasta (const crpx_alignment *a, const char *path, size_t wi
   crpx_status status = crpx_file_open (path, "w", CRPX_FILE_AUTO, &file);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   for (size_t i = 0; i < a->taxa && status == CRPX_OK; ++i) {
-    const char *name = crpx_alignment_name (a, i), *sequence = crpx_alignment_sequence (a, i);
+    const char *name = crpx_alignment_get_taxon_name (a, i), *sequence = crpx_alignment_sequence (a, i);
     status = crpx_file_write (file, ">", 1);
     if (status == CRPX_OK) status = crpx_file_write (file, name, strlen (name));
     if (status == CRPX_OK) status = crpx_file_write (file, "\n", 1);
@@ -813,3 +816,38 @@ crpx_alignment_write_fasta (const crpx_alignment *a, const char *path, size_t wi
   crpx_status closed = crpx_file_close (file);
   return CRPX_REPORT_STATUS (status == CRPX_OK ? closed : status);
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_alignment_from_text (const char *text, bool compact_patterns, crpx_alignment **out)
+{ return crpx_alignment_new_from_text (text, compact_patterns, out); }
+
+crpx_status
+crpx_alignment_from_text_with_options (const char *text, bool compact_patterns, unsigned flags, crpx_alignment **out)
+{ return crpx_alignment_new_from_text_with_options (text, compact_patterns, flags, out); }
+
+crpx_status
+crpx_alignment_tip_states (const crpx_alignment *alignment, size_t taxon, double *states, size_t capacity)
+{ return crpx_alignment_encode_dna_tip_states (alignment, taxon, states, capacity); }
+
+crpx_status
+crpx_alignment_pairwise_distance (const crpx_alignment *alignment, size_t a, size_t b, crpx_sequence_distance model,
+                                  double *distance, size_t *used_sites)
+{ return crpx_alignment_compute_pairwise_distance (alignment, a, b, model, distance, used_sites); }
+
+crpx_status
+crpx_alignment_distance_matrix (const crpx_alignment *alignment, crpx_sequence_distance model,
+                                crpx_distance_matrix_t *out)
+{ return crpx_alignment_compute_distance_matrix (alignment, model, out); }
+
+const size_t *
+crpx_alignment_site_patterns (const crpx_alignment *alignment)
+{ return crpx_alignment_get_site_pattern_indices (alignment); }
+
+const unsigned char *
+crpx_alignment_pattern_data (const crpx_alignment *alignment)
+{ return crpx_alignment_get_pattern_symbols (alignment); }
+
+const char *
+crpx_alignment_name (const crpx_alignment *alignment, size_t taxon)
+{ return crpx_alignment_get_taxon_name (alignment, taxon); }

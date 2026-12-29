@@ -23,7 +23,9 @@ typedef struct {
 } crpx_tree_sampling_options;
 void crpx_tree_sampling_options_init (crpx_tree_sampling_options *options);
 
-/* Each probability is the entry's weight divided by the sum of entry weights. Duplicates remain separate. */
+/* Return the entry weight divided by the total weight. Duplicate entries remain
+   separate here. To sum over entries with the same topology, evaluate its log
+   probability with CRPX_TREE_SAMPLE_EMPIRICAL. */
 crpx_status crpx_tree_distribution_entry_probability (const crpx_tree_summary *model, size_t entry,
                                                       double *probability);
 

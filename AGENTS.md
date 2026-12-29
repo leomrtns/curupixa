@@ -32,6 +32,8 @@ Keep Markdown paragraphs on one source line and use real, compact headings rathe
 Do not add generated header copies, mandatory navigation annotations, freshness gates or regeneration duties. Entry READMEs must link actual headers and component guides and visibly show the small dependency hierarchy. Detailed include graphs are optional output in `build/`.
 
 ## API naming
+Function names must identify the object, operation and distinguishing method or input. Use explicit, consistent verbs. A developer should understand a function's purpose from its name alone, without knowing its header or reading its implementation. Apply the same clarity to variable names. Review new names against related APIs before committing.
+
 Use consistent, interpretable names across the whole library: the same operation gets the same verb and matching
 constructor, workspace, result and mapping names. Distinguish scoring fixed inputs from searching alternatives; name
 what varies and explain any dispatch from input metadata. Use `*_new()` / `*_free()` for owned object lifetimes and

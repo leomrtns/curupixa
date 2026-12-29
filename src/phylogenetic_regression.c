@@ -31,8 +31,8 @@ crpx_trait_covariance_options_init (crpx_trait_covariance_options *options)
 }
 
 crpx_status
-crpx_phylogenetic_covariance (const crpx_tree *tree, const crpx_node_id *tips, size_t count,
-                              const crpx_trait_covariance_options *options, crpx_covariance **out)
+crpx_phylogenetic_covariance_new (const crpx_tree *tree, const crpx_node_id *tips, size_t count,
+                                  const crpx_trait_covariance_options *options, crpx_covariance **out)
 { /* Separate tree/model preparation from the general regression calculation. */
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
@@ -44,8 +44,8 @@ crpx_phylogenetic_covariance (const crpx_tree *tree, const crpx_node_id *tips, s
 }
 
 crpx_status
-crpx_phylogenetic_prediction (const crpx_tree *tree, const crpx_node_id *tips, size_t count,
-                              const crpx_trait_covariance_options *options, crpx_gaussian_prediction **out)
+crpx_phylogenetic_prediction_new (const crpx_tree *tree, const crpx_node_id *tips, size_t count,
+                                  const crpx_trait_covariance_options *options, crpx_gaussian_prediction **out)
 { /* The same covariance entries condition latent node values on noisy observations. */
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
@@ -135,7 +135,7 @@ prepare_context (const crpx_tree *tree, const crpx_node_id *tips, size_t count,
     crpx_node_id node = order[i], parent = crpx_tree_parent (tree, node);
     if (parent == CRPX_NODE_NONE) continue;
     double length;
-    status = crpx_tree_branch_length (tree, node, &length);
+    status = crpx_tree_get_branch_length (tree, node, &length);
     if (status != CRPX_OK) break;
     if (!isfinite (length) || length < 0) { status = CRPX_ERROR_INVALID_ARGUMENT; break; }
     if (ou) {
@@ -238,7 +238,7 @@ observed_covariance (const trait_context *context, const crpx_node_id *tips, siz
 /* Convert the tree once to scalar Gaussian transitions in parent-before-child order.
    Repeating a tip reuses its latent value. Zero length branches are deterministic. */
 crpx_status
-crpx_phylogenetic_mixed_plan_new (const crpx_tree *tree, const crpx_node_id *tips, size_t n,
+crpx_phylogenetic_mixed_plan_new (const crpx_tree *tree, const crpx_node_id *tips, size_t observations,
                                   const crpx_trait_covariance_options *options, const crpx_random_term *terms,
                                   size_t term_count, crpx_node_id *node_order, crpx_mixed_plan **out)
 {
@@ -249,7 +249,7 @@ crpx_phylogenetic_mixed_plan_new (const crpx_tree *tree, const crpx_node_id *tip
   if (!options) options = &defaults;
   bool ou = options->kind == CRPX_TRAIT_OU_STATIONARY;
   double alpha = options->alpha, lambda = options->lambda;
-  if (!tree || !tips || !n || (!ou && options->kind != CRPX_TRAIT_BROWNIAN) ||
+  if (!tree || !tips || !observations || (!ou && options->kind != CRPX_TRAIT_BROWNIAN) ||
       (ou && (!(alpha > 0) || !isfinite (alpha))) || !(lambda >= 0 && lambda <= 1))
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (!ou && !crpx_tree_is_rooted (tree)) {
@@ -262,24 +262,32 @@ crpx_phylogenetic_mixed_plan_new (const crpx_tree *tree, const crpx_node_id *tip
                              "Leave tip_error_variances NULL. Gaussian weights specify relative residual precision.");
     return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
   }
-  size_t m = crpx_tree_node_count (tree);
-  if (!m) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  if (m > SIZE_MAX / sizeof (double) || n > SIZE_MAX / sizeof (size_t)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  size_t nodes = crpx_tree_node_count (tree);
+  if (!nodes) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (nodes > SIZE_MAX / sizeof (double) || observations > SIZE_MAX / sizeof (size_t))
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   crpx_tree_workspace *work = NULL;
   crpx_status status = crpx_tree_workspace_new (CRPX_TREE_WORKSPACE_TRAVERSAL, &work);
   if (!status) status = crpx_tree_workspace_refresh (work, tree);
   if (status) { crpx_tree_workspace_free (work); return status; }
   const crpx_node_id *order = crpx_tree_workspace_preorder (work);
-  size_t *parent = malloc (m * sizeof (*parent)), *rank = malloc (m * sizeof (*rank)), *map = malloc (n * sizeof (*map));
-  double *a = malloc (m * sizeof (*a)), *v = malloc (m * sizeof (*v)), *height = malloc (m * sizeof (*height));
-  if (!parent || !rank || !map || !a || !v || !height) { status = CRPX_ERROR_ALLOCATION; goto done; }
-  for (size_t j = 0; j < m; j++) {
+  size_t *parent = malloc (nodes * sizeof (*parent));
+  size_t *preorder_index = malloc (nodes * sizeof (*preorder_index));
+  size_t *tip_index = malloc (observations * sizeof (*tip_index));
+  double *coefficient = malloc (nodes * sizeof (*coefficient));
+  double *innovation = malloc (nodes * sizeof (*innovation));
+  double *marginal = malloc (nodes * sizeof (*marginal));
+  if (!parent || !preorder_index || !tip_index || !coefficient || !innovation || !marginal) {
+    status = CRPX_ERROR_ALLOCATION;
+    goto done;
+  }
+  for (size_t j = 0; j < nodes; j++) {
     crpx_node_id node = order[j], up = crpx_tree_parent (tree, node);
-    rank[node] = j;
-    parent[j] = up == CRPX_NODE_NONE ? SIZE_MAX : rank[up];
+    preorder_index[node] = j;
+    parent[j] = up == CRPX_NODE_NONE ? SIZE_MAX : preorder_index[up];
     double length = 0;
     if (up != CRPX_NODE_NONE) {
-      status = crpx_tree_branch_length (tree, node, &length);
+      status = crpx_tree_get_branch_length (tree, node, &length);
       if (status || !isfinite (length) || length < 0) {
         crpx_diagnostic_message (CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__,
                                  "Phylogenetic random effects require finite non-negative lengths on all edges.");
@@ -287,37 +295,50 @@ crpx_phylogenetic_mixed_plan_new (const crpx_tree *tree, const crpx_node_id *tip
         goto done;
       }
     }
-    /* OU variance conditional on the parent. expm1 retains short branches. */
+    /* coefficient multiplies the parent effect. innovation is the variance
+       left after conditioning on that effect. marginal includes all ancestors.
+       For a short OU branch expm1 preserves the small variance increment. */
     if (ou) {
       double decay = alpha * length;
-      a[j] = up == CRPX_NODE_NONE ? 0 : exp (-decay);
-      height[j] = .5 / alpha;
-      v[j] = up == CRPX_NODE_NONE ? height[j] : (decay == 0 ? length : -expm1 (-2 * decay) * height[j]);
+      coefficient[j] = up == CRPX_NODE_NONE ? 0 : exp (-decay);
+      marginal[j] = .5 / alpha;
+      innovation[j] = up == CRPX_NODE_NONE ? marginal[j] : (decay == 0 ? length : -expm1 (-2 * decay) * marginal[j]);
     } else {
-      a[j] = up == CRPX_NODE_NONE ? 0 : 1;
-      height[j] = up == CRPX_NODE_NONE ? 0 : height[parent[j]] + length;
-      v[j] = length;
+      coefficient[j] = up == CRPX_NODE_NONE ? 0 : 1;
+      marginal[j] = up == CRPX_NODE_NONE ? 0 : marginal[parent[j]] + length;
+      innovation[j] = length;
     }
-    if (!isfinite (height[j])) { status = CRPX_ERROR_OVERFLOW; goto done; }
+    if (!isfinite (marginal[j])) { status = CRPX_ERROR_OVERFLOW; goto done; }
     /* Restore the unscaled marginal variance once per tip, even for repeated observations. */
-    v[j] *= lambda;
-    if (crpx_tree_first_child (tree, node) == CRPX_NODE_NONE) v[j] += (1 - lambda) * height[j];
+    innovation[j] *= lambda;
+    if (crpx_tree_first_child (tree, node) == CRPX_NODE_NONE) innovation[j] += (1 - lambda) * marginal[j];
   }
-  for (size_t i = 0; i < n; i++) {
-    if (tips[i] >= m || crpx_tree_first_child (tree, tips[i]) != CRPX_NODE_NONE) {
+  for (size_t i = 0; i < observations; i++) {
+    if (tips[i] >= nodes || crpx_tree_first_child (tree, tips[i]) != CRPX_NODE_NONE) {
       crpx_diagnostic_message (CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__,
                                "Each observation requires a valid leaf identifier from this tree.");
       status = CRPX_ERROR_INVALID_ARGUMENT;
       goto done;
     }
-    map[i] = rank[tips[i]];
+    tip_index[i] = preorder_index[tips[i]];
   }
-  crpx_random_process process = {m, parent, a, v, map};
-  status = crpx_mixed_plan_new (n, &process, terms, term_count, out);
-  if (!status && node_order) for (size_t j = 0; j < m; j++) node_order[j] = order[j];
+  crpx_random_process process = {nodes, parent, coefficient, innovation, tip_index};
+  status = crpx_mixed_plan_new (observations, &process, terms, term_count, out);
+  if (!status && node_order) for (size_t j = 0; j < nodes; j++) node_order[j] = order[j];
 done:
-  free (parent); free (rank); free (map);
-  free (a); free (v); free (height);
+  free (parent); free (preorder_index); free (tip_index);
+  free (coefficient); free (innovation); free (marginal);
   crpx_tree_workspace_free (work);
   return CRPX_REPORT_STATUS (status);
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_phylogenetic_covariance (const crpx_tree *tree, const crpx_node_id *tips, size_t count,
+                              const crpx_trait_covariance_options *options, crpx_covariance **out)
+{ return crpx_phylogenetic_covariance_new (tree, tips, count, options, out); }
+
+crpx_status
+crpx_phylogenetic_prediction (const crpx_tree *tree, const crpx_node_id *tips, size_t count,
+                              const crpx_trait_covariance_options *options, crpx_gaussian_prediction **out)
+{ return crpx_phylogenetic_prediction_new (tree, tips, count, options, out); }

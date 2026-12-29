@@ -81,7 +81,7 @@ crpx_tree_space_get (const crpx_tree_space *space, size_t index)
 }
 
 crpx_status
-crpx_tree_space_weight (const crpx_tree_space *space, size_t index, uint64_t *weight)
+crpx_tree_space_get_entry_weight (const crpx_tree_space *space, size_t index, uint64_t *weight)
 {
   if (!space || !weight) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (index >= space->size) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
@@ -395,12 +395,12 @@ parse_nexus_statement (newick_stream *stream)
       }
       rooting = CRPX_TREE_ROOTING_UNROOTED;
     }
-    status = crpx_tree_from_newick_with_rooting (stream->text + position, rooting, &tree, &local_offset);
+    status = crpx_tree_new_from_newick_with_rooting (stream->text + position, rooting, &tree, &local_offset);
     if (status != CRPX_OK) { position += local_offset; goto finished; }
     if (stream->translation)
       for (i = 0; i < crpx_tree_node_count (tree); ++i) {
         if (crpx_tree_first_child (tree, (crpx_node_id)i) != CRPX_NODE_NONE) continue;
-        label = crpx_tree_label (tree, (crpx_node_id)i);
+        label = crpx_tree_get_label (tree, (crpx_node_id)i);
         if (!label) { status = CRPX_ERROR_PARSE; goto finished; }
         status = crpx_hashtable_get_string (stream->translation, label, &translation);
         if (status == CRPX_ERROR_NOT_FOUND) status = CRPX_ERROR_PARSE;
@@ -470,7 +470,7 @@ stream_feed (newick_stream *stream, const char *text, size_t length)
       status = parse_nexus_statement (stream);
       if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
     } else {
-      status = crpx_tree_from_newick_with_rooting (stream->text, stream->rooting, &tree, &local_offset);
+      status = crpx_tree_new_from_newick_with_rooting (stream->text, stream->rooting, &tree, &local_offset);
       if (status != CRPX_OK) {
         stream->error_offset = stream->start + local_offset;
         return CRPX_REPORT_STATUS (status);
@@ -618,7 +618,7 @@ crpx_tree_space_write_file (const crpx_tree_space *space, const char *path)
 }
 
 crpx_status
-crpx_tree_space_compact (crpx_tree_space *space, bool rooted)
+crpx_tree_space_merge_identical_topologies (crpx_tree_space *space, bool rooted)
 {
   crpx_tree_space *compacted;
   crpx_status status;
@@ -666,7 +666,8 @@ finished:
 }
 
 crpx_status
-crpx_tree_space_select (const crpx_tree_space *space, size_t burnin, size_t thin, crpx_tree_space **result)
+crpx_tree_space_select_by_burnin_and_thinning (const crpx_tree_space *space, size_t burnin, size_t thin,
+                                               crpx_tree_space **result)
 {
   crpx_tree_space *selected;
   size_t i;
@@ -716,10 +717,27 @@ crpx_tree_space_merge (crpx_tree_space *space, const crpx_tree_space *from, uint
 }
 
 crpx_status
-crpx_tree_space_frequency (const crpx_tree_space *space, size_t index, double *frequency)
+crpx_tree_space_get_entry_frequency (const crpx_tree_space *space, size_t index, double *frequency)
 {
   if (!space || !frequency) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (index >= space->size) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   *frequency = (double)space->entries[index].weight / (double)space->total_weight;
   return CRPX_OK;
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_tree_space_weight (const crpx_tree_space *space, size_t index, uint64_t *weight)
+{ return crpx_tree_space_get_entry_weight (space, index, weight); }
+
+crpx_status
+crpx_tree_space_frequency (const crpx_tree_space *space, size_t index, double *frequency)
+{ return crpx_tree_space_get_entry_frequency (space, index, frequency); }
+
+crpx_status
+crpx_tree_space_select (const crpx_tree_space *space, size_t burnin, size_t thin, crpx_tree_space **result)
+{ return crpx_tree_space_select_by_burnin_and_thinning (space, burnin, thin, result); }
+
+crpx_status
+crpx_tree_space_compact (crpx_tree_space *space, bool rooted)
+{ return crpx_tree_space_merge_identical_topologies (space, rooted); }

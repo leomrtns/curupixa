@@ -114,16 +114,24 @@ typedef struct {
 
 /* Initialise all controls including NULL starting values. */
 void crpx_mixed_options_init (crpx_mixed_options *options, crpx_glm_family family);
-/* At given scales, Gaussian models profile out coefficients and residual variance (pass coefficients=NULL).
-   For other families supply p fixed coefficients. Only the latent modes are solved internally. */
-crpx_status crpx_mixed_evaluate (const crpx_mixed_plan *plan, const crpx_regression_data *data,
-                                 const crpx_mixed_options *options, const double *coefficients, const double *scales,
-                                 crpx_mixed_result **out);
-/* Maximise the same objective over scales and fixed effects. Local optimisation. Inspect zero
-   scales and compare starts. No significance test. See Bates et al. (2015), doi:10.18637/jss.v067.i01. */
+/* Score one set of non-negative scales, one per component in plan order. For Gaussian responses
+   pass coefficients=NULL. At these scales, estimate the coefficients and residual variance and
+   return the ML or REML log likelihood. For other families supply p fixed coefficients. The
+   inner solve finds the random-effect modes used to approximate the marginal log likelihood. */
+crpx_status crpx_mixed_score_at_scales (const crpx_mixed_plan *plan, const crpx_regression_data *data,
+                                        const crpx_mixed_options *options, const double *coefficients,
+                                        const double *scales, crpx_mixed_result **out);
+/* Search over scales, also varying fixed coefficients for non-Gaussian families. Nelder–Mead
+   gives a local solution. Inspect zero scales and compare starts. Release either result with
+   crpx_mixed_result_free(). See Bates et al. (2015), doi:10.18637/jss.v067.i01. */
 crpx_status crpx_mixed_fit (const crpx_mixed_plan *plan, const crpx_regression_data *data,
                             const crpx_mixed_options *options, crpx_mixed_result **out);
 void crpx_mixed_result_free (crpx_mixed_result *result);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
+crpx_status crpx_mixed_evaluate (const crpx_mixed_plan *plan, const crpx_regression_data *data,
+                                 const crpx_mixed_options *options, const double *coefficients, const double *scales,
+                                 crpx_mixed_result **out);
 
 #ifdef __cplusplus
 }

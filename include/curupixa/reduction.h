@@ -28,7 +28,7 @@ crpx_status crpx_random_projection_transform (const crpx_random_projection *proj
 
 typedef struct crpx_pca_reference crpx_pca_reference;
 /* Centre n*p observations without rescaling. Retain r positive principal variances, 1<=r<=min(n-1,p).
-   Uses crpx_svd_array with default controls. Returns RANK on a null retained direction. */
+   Uses crpx_svd_decompose_array with default controls. Returns RANK on a null retained direction. */
 crpx_status crpx_pca_reference_new (const double *x, size_t n, size_t p, size_t r, crpx_pca_reference **out);
 void crpx_pca_reference_free (crpx_pca_reference *reference);
 /* Borrow the r*p unit axes and r sample standard deviations until release. NULL reference returns NULL. */
@@ -42,8 +42,8 @@ crpx_status crpx_pca_reconstruct (const crpx_pca_reference *reference, const dou
    power_steps subspace iterations. Require 1<=rank<=l<=min(n,p). Return U[n*rank], s[rank]
    in decreasing order, Vt[rank*p]. RANK if fewer than rank directions resolve. Work per pass
    O(n*p*l+(n+p)*l^2), storage O((n+p)*l). Halko et al. (2011), doi:10.1137/090771806. */
-crpx_status crpx_svd_randomised (const double *a, size_t n, size_t p, size_t rank, size_t l, size_t power_steps,
-                                 crpx_rng_stream *rng, double *u, double *s, double *vt);
+crpx_status crpx_svd_decompose_randomised (const double *a, size_t n, size_t p, size_t rank, size_t l,
+                                           size_t power_steps, crpx_rng_stream *rng, double *u, double *s, double *vt);
 
 /* Diagonalise a symmetric n*n matrix by cyclic Jacobi rotations. Signed eigenvalues[n] in
    decreasing order, eigenvectors in columns of vectors[n*n]. O(n^3) per sweep, at most 100. */
@@ -63,6 +63,11 @@ const double *crpx_mds_eigenvalues (const crpx_mds_reference *reference);
    Write n*r coordinates, O(n*m*r). De Silva and Tenenbaum (2004), Landmark MDS. */
 crpx_status crpx_mds_transform (const crpx_mds_reference *reference, const double *distances, size_t n,
                                 double *coordinates);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
+crpx_status crpx_svd_randomised (const double *a, size_t n, size_t p, size_t rank, size_t l, size_t power_steps,
+                                 crpx_rng_stream *rng, double *u, double *s, double *vt);
+
 #ifdef __cplusplus
 }
 #endif

@@ -139,6 +139,8 @@ crpx_discrete_sampler_new (const double *weights, size_t size, crpx_discrete_sam
     if (scaled[i] < 1) small[small_count++] = i;
     else large[large_count++] = i;
   }
+  /* Each column carries 1/size of the probability. Fill the spare part of a light
+     column with a heavy category and reclassify that category by its remainder. */
   while (small_count && large_count) {
     size_t low = small[--small_count], high = large[--large_count];
     sampler->thresholds[low] = scaled[low];
@@ -182,10 +184,15 @@ crpx_discrete_sampler_sample (const struct crpx_discrete_sampler_struct *sampler
 }
 
 crpx_status
-crpx_discrete_sampler_pdf (const struct crpx_discrete_sampler_struct *sampler, size_t index, double *out)
+crpx_discrete_sampler_get_probability (const struct crpx_discrete_sampler_struct *sampler, size_t index, double *out)
 {
   if (!sampler || !out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (index >= sampler->size) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
   *out = sampler->probabilities[index];
   return CRPX_OK;
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_discrete_sampler_pdf (const struct crpx_discrete_sampler_struct *sampler, size_t index, double *out)
+{ return crpx_discrete_sampler_get_probability (sampler, index, out); }

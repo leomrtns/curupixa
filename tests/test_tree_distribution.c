@@ -34,7 +34,7 @@ make_space (bool rooted)
   const char *text[] = {"(((A,B),C),((D,E),F));", "(((A,C),B),((D,F),E));"};
   for (size_t i = 0; i < 2; i++) {
     crpx_tree *tree;
-    OK (crpx_tree_from_newick (text[i], &tree, NULL));
+    OK (crpx_tree_new_from_newick (text[i], &tree, NULL));
     OK (crpx_tree_set_rooted (tree, rooted));
     if (!i) OK (crpx_tree_space_set_rooted (space, rooted));
     OK (crpx_tree_space_add (space, tree, i ? 1 : 3));
@@ -126,7 +126,7 @@ check_unrooted_orientation (void)
     OK (crpx_tree_clone (crpx_tree_space_get (first, i), &tree));
     crpx_node_id child = CRPX_NODE_NONE, root;
     for (size_t node = 0; node < crpx_tree_node_count (tree); node++) {
-      const char *label = crpx_tree_label (tree, (crpx_node_id)node);
+      const char *label = crpx_tree_get_label (tree, (crpx_node_id)node);
       if (label && !strcmp (label, "F")) child = (crpx_node_id)node;
     }
     assert (child != CRPX_NODE_NONE);
@@ -160,7 +160,7 @@ check_duplicates_and_polytomies (void)
   crpx_tree_space *space;
   crpx_tree *tree;
   OK (crpx_tree_space_new (&space));
-  OK (crpx_tree_from_newick ("[&U] ((A,B),(C,D));", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("[&U] ((A,B),(C,D));", &tree, NULL));
   OK (crpx_tree_space_add (space, tree, 2));
   OK (crpx_tree_space_add (space, tree, 7));
   crpx_tree_free (tree);
@@ -176,7 +176,7 @@ check_duplicates_and_polytomies (void)
   crpx_tree_summary_free (model);
 
   OK (crpx_tree_space_new (&space));
-  OK (crpx_tree_from_newick ("[&U] (A,B,C,D);", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("[&U] (A,B,C,D);", &tree, NULL));
   OK (crpx_tree_space_add (space, tree, 1));
   crpx_tree_free (tree);
   OK (crpx_tree_summary_new (space, NULL, &model));
@@ -191,7 +191,7 @@ check_duplicates_and_polytomies (void)
   crpx_tree_space_free (space);
 
   OK (crpx_tree_space_new (&space));
-  OK (crpx_tree_from_newick ("[&U] A;", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("[&U] A;", &tree, NULL));
   OK (crpx_tree_space_add (space, tree, 1));
   crpx_tree_free (tree);
   OK (crpx_tree_summary_new (space, NULL, &model));
@@ -292,11 +292,11 @@ check_bipartitions_only (void)
   for (size_t i = 0; i < 3; ++i) crpx_bipartition_free (splits[i]);
   assert (!crpx_tree_summary_entries (model) && !crpx_tree_summary_has_ccp (model));
   assert (crpx_tree_summary_feature_count (model) == 2);
-  assert (crpx_tree_summary_label_index (model, "C") == 0);
+  assert (crpx_tree_summary_find_label_index (model, "C") == 0);
   double score;
   crpx_tree *tree, *expected;
-  OK (crpx_tree_from_newick ("[&U]((A,B),C,D,E);", &expected, NULL));
-  OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_EXTENDED, &tree, &score));
+  OK (crpx_tree_new_from_newick ("[&U]((A,B),C,D,E);", &expected, NULL));
+  OK (crpx_tree_summary_build_tree (model, CRPX_SUMMARY_EXTENDED, &tree, &score));
   size_t rf;
   OK (crpx_tree_rf_distance (tree, expected, false, &rf));
   assert (!rf && score == .75);
@@ -304,11 +304,12 @@ check_bipartitions_only (void)
   uint64_t seed = 31;
   double priorities[2];
   for (size_t i = 0; i < 2; ++i) priorities[i] = -crpx_tree_summary_feature_support (model, i);
-  OK (crpx_tree_summary_greedy_consensus (model, priorities, &tree, &score));
+  OK (crpx_tree_summary_build_greedy_consensus (model, priorities, &tree, &score));
   assert (score == .25);
   crpx_tree_free (tree);
   priorities[1] = NAN;
-  assert (crpx_tree_summary_greedy_consensus (model, priorities, &tree, NULL) == CRPX_ERROR_INVALID_ARGUMENT && !tree);
+  assert (crpx_tree_summary_build_greedy_consensus (model, priorities, &tree, NULL) == CRPX_ERROR_INVALID_ARGUMENT &&
+          !tree);
   size_t matches = 0;
   for (size_t i = 0; i < 1000; ++i) {
     OK (crpx_tree_distribution_sample (model, CRPX_TREE_SAMPLE_SPLITS, NULL, uniform_draw, &seed, &tree, NULL));
@@ -324,7 +325,7 @@ check_bipartitions_only (void)
                   CRPX_ERROR_UNSUPPORTED &&
               !tree);
   for (int m = CRPX_SUMMARY_MCC; m <= CRPX_SUMMARY_CCP_MAP; ++m)
-    assert (crpx_tree_summary_estimate (model, (crpx_tree_summary_method)m, &tree, NULL) == CRPX_ERROR_UNSUPPORTED &&
+    assert (crpx_tree_summary_build_tree (model, (crpx_tree_summary_method)m, &tree, NULL) == CRPX_ERROR_UNSUPPORTED &&
             !tree);
   crpx_tree_summary_diagnostics stats;
   assert (crpx_tree_summary_diagnose (model, 1, &stats) == CRPX_ERROR_UNSUPPORTED);
@@ -345,11 +346,11 @@ check_conditional_optimum (void)
     OK (crpx_tree_summary_new (space, factors, &model));
     double score, evaluated;
     crpx_tree *tree;
-    OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_CCP_MAP, &tree, &score));
+    OK (crpx_tree_summary_build_tree (model, CRPX_SUMMARY_CCP_MAP, &tree, &score));
     OK (crpx_tree_distribution_log_probability (model, CRPX_TREE_SAMPLE_CCP, tree, &evaluated));
     assert (fabs (score - log (.75)) < 1e-12 && fabs (score - evaluated) < 1e-12);
     crpx_tree_free (tree);
-    OK (crpx_tree_summary_estimate (model, CRPX_SUMMARY_HIPSTR, &tree, &score));
+    OK (crpx_tree_summary_build_tree (model, CRPX_SUMMARY_HIPSTR, &tree, &score));
     assert (fabs (score - (rooted ? 2 : 1) * log (.75)) < 1e-12);
     crpx_tree_free (tree);
     crpx_tree_summary_free (model);

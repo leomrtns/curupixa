@@ -7,16 +7,16 @@ Choose the input that represents your observations. For example, use coordinates
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
 | [Complete missing pairs](#incomplete-distances) | [distance_matrix.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/distance_matrix.h) | `crpx_distance_matrix_complete()` |
-| [Centroids and exemplars](#centroids-and-exemplars) | [partition.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/partition.h) | `crpx_kmeans_run()`, `crpx_kmeans_run_batch()`, `crpx_kmeans_bisect()`, `crpx_affinity_propagation()` |
+| [Centroids and exemplars](#centroids-and-exemplars) | [partition.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/partition.h) | `crpx_kmeans_fit()`, `crpx_kmeans_fit_batch()`, `crpx_kmeans_bisect()`, `crpx_affinity_propagation_fit()` |
 | [Nearest neighbours and landmarks](#nearest-neighbours-and-landmarks) | [neighbours.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/neighbours.h) | `crpx_queue_new()`, `crpx_neighbours_scan()`, `crpx_landmark_row()` |
-| [Neighbour scores and prediction](#neighbour-scores-and-prediction) | [neighbours.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/neighbours.h) | `crpx_knn_training_rows()`, `crpx_knn_reference_new()`, `crpx_knn_score()`, `crpx_knn_classify()` |
-| [Minimum-cost pairing](#assignment) · [Ordered subsequences](#ordered-subsequences) | [assignment.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/assignment.h), [lowlevel_algorithms.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/lowlevel_algorithms.h) | `crpx_assignment_jv()`, `crpx_assignment_solve()` |
+| [Neighbour scores and prediction](#neighbour-scores-and-prediction) | [neighbours.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/neighbours.h) | `crpx_knn_find_training_neighbours()`, `crpx_knn_reference_new()`, `crpx_knn_score()`, `crpx_knn_classify()` |
+| [Minimum-cost pairing](#assignment) · [Ordered subsequences](#ordered-subsequences) | [assignment.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/assignment.h), [lowlevel_algorithms.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/lowlevel_algorithms.h) | `crpx_assignment_solve_jv()`, `crpx_assignment_solve_hungarian()` |
 | [Cached pair queries](#distance-callbacks) | [distance_generator.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/distance_generator.h) | `crpx_distance_generator_new()`, `crpx_distance_generator_get()` |
-| [Paths and spanning forests](#shortest-paths-and-spanning-forests) | [graph.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/graph.h) | `crpx_graph_new()`, `crpx_dijkstra()`, `crpx_prim()`, `crpx_kruskal()` |
+| [Paths and spanning forests](#shortest-paths-and-spanning-forests) | [graph.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/graph.h) | `crpx_graph_new()`, `crpx_graph_find_shortest_paths_dijkstra()`, `crpx_graph_find_minimum_spanning_forest_prim()`, `crpx_graph_find_minimum_spanning_forest_kruskal()` |
 | [Binary merges and linkage](#binary-merges-and-linkage) | [distance_matrix.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/distance_matrix.h), [dendrogram.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/dendrogram.h) | `crpx_dendrogram_new()`, `crpx_dendrogram_merges()`, `crpx_dendrogram_new_from_mst()` |
-| [Density ordering](#optics) | [clustering_goptics.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/clustering_goptics.h) | `crpx_optics_run()`, `crpx_optics_extract_clusters()` |
-| [Density hierarchy](#hdbscan) | [hdbscan.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/hdbscan.h) | `crpx_hdbscan_run()`, `crpx_hdbscan_from_mst()`, `crpx_hdbscan_glosh()` |
-| [Partition around medoids](#k-medoids) | [kmedoids.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/kmedoids.h) | `crpx_kmedoids_run()` |
+| [Density ordering](#optics) | [clustering_goptics.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/clustering_goptics.h) | `crpx_optics_order_from_distances()`, `crpx_optics_extract_clusters()` |
+| [Density hierarchy](#hdbscan) | [hdbscan.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/hdbscan.h) | `crpx_hdbscan_fit_from_distances()`, `crpx_hdbscan_fit_from_mst()`, `crpx_hdbscan_glosh()` |
+| [Partition around medoids](#k-medoids) | [kmedoids.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/kmedoids.h) | `crpx_kmedoids_fit()` |
 
 ## Distance callbacks
 
@@ -24,7 +24,9 @@ A distance generator computes distances between numbered samples as you request 
 
 `crpx_distance_generator_new()` takes sample and component counts, a callback, its data pointer and a cache flag. The callback receives indices `first < second` and fills all components with finite values. A diagonal query gives zero. Negative values are permitted by the generator, though individual clustering methods may require non-negative distances.
 
-With `cache=true` the generator reserves one pointer per unordered pair and allocates the corresponding vector on the first query. This index alone takes quadratic space. Uncached queries reuse one vector. Use `crpx_distance_generator_get_all()` for a complete vector and `crpx_distance_generator_reset()` when the underlying data change. Keep the data alive until all uses finish and release the generator with `crpx_distance_generator_free()`.
+With `cache=true` the generator reserves one pointer per unordered pair and allocates the corresponding vector on the first query. This index alone takes quadratic space. Uncached queries reuse one vector. Sample IDs run from zero to `crpx_distance_generator_samples(generator) - 1`. For a complete vector, allocate `crpx_distance_generator_components(generator)` doubles and pass that capacity to `crpx_distance_generator_get_all()`.
+
+When the data change in place, clear cached distances with `crpx_distance_generator_reset()`. To compare another dataset of the same dimensions, use `crpx_distance_generator_set_callback()` to replace the callback and its data pointer together. This also clears the cache. Keep the data alive until all uses finish and release the generator with `crpx_distance_generator_free()`.
 
 A lock serialises callbacks, cache access, resets and callback changes on each generator. A callback that tries to acquire the same generator again on its thread, even through a chain of other callbacks, receives `CRPX_ERROR_INVALID_ARGUMENT`. When using several generators, acquire them in a consistent order across threads and return normally from each callback. Waiting for another thread that needs the current generator can deadlock. The generator reports its own failure after releasing the lock.
 
@@ -52,7 +54,7 @@ For $n$ observations supply three separate arrays of $n$ entries, one for output
 
 ## Assignment
 
-Assignment is minimum-cost bipartite matching. Each row must match one column and each column can be used at most once. A square problem gives a perfect matching. The Jonker–Volgenant (`crpx_assignment_jv()`) and Hungarian (`crpx_assignment_solve()`) solvers read a finite non-negative row-major cost matrix with $r$ rows and $c\ge r$ columns. Both return a distinct column for each row and the minimum total cost. Ties can give different assignments. Worst-case time is $O(r^2c)$ with $O(r+c)$ scratch space.
+Assignment is minimum-cost bipartite matching. Each row must match one column and each column can be used at most once. A square problem gives a perfect matching. The Jonker–Volgenant (`crpx_assignment_solve_jv()`) and Hungarian (`crpx_assignment_solve_hungarian()`) solvers read a finite non-negative row-major cost matrix with $r$ rows and $c\ge r$ columns. Supply an array `assignment[r]` and a pointer to the total cost. On success `assignment[i]` is the zero-based column matched to row $i$. The column IDs are distinct and the sum of the matched costs is minimal. Ties can give different assignments. Worst-case time is $O(r^2c)$ with $O(r+c)$ scratch space.
 
 ```c
 #include <curupixa/core.h>
@@ -61,25 +63,25 @@ crpx_status match_rows (size_t assignment[2], double *total)
 {
   /* Match two rows to distinct columns. Columns 1 and 0 cost 1 + 2. */
   const double costs[] = {4, 1, 8,  2, 6, 9};
-  return crpx_assignment_jv (costs, 2, 3, assignment, total);
+  return crpx_assignment_solve_jv (costs, 2, 3, assignment, total);
 }
 ```
 
-For repeated calculations allocate a `crpx_assignment_workspace` with `crpx_assignment_workspace_new()` for the largest required dimensions. Call `crpx_assignment_jv_with_workspace()` for each matrix. Each call resets the matching and the row and column adjustments used to compare costs. You can reuse the storage for unrelated matrices of equal or smaller size. Release it with `crpx_assignment_workspace_free()`. Invalid input or an unrepresentable total leaves the supplied outputs unchanged.
+For repeated calculations allocate a `crpx_assignment_workspace` with `crpx_assignment_workspace_new()` for the largest required dimensions. Call `crpx_assignment_solve_jv_with_workspace()` for each matrix. Each call resets the matching and the row and column adjustments used to compare costs. You can reuse the storage for unrelated matrices of equal or smaller size. Release it with `crpx_assignment_workspace_free()`. Invalid input or an unrepresentable total leaves the supplied outputs unchanged.
 
-The implementation adapts PM Larsen's BSD-licensed SciPy `rectangular_lsap.cpp`, commit `2dd345a7824adb2af902d939a7ba9385c4de4351`, to C17 and reusable storage. It follows [Crouse (2016)](https://doi.org/10.1109/TAES.2016.140952). The retained notice is `LICENSES/Assignment-SciPy-BSD-3-Clause.txt`.
+The Jonker–Volgenant implementation adapts PM Larsen's BSD-licensed SciPy `rectangular_lsap.cpp`, commit `2dd345a7824adb2af902d939a7ba9385c4de4351`, to C17 and reusable storage. It follows [Crouse (2016)](https://doi.org/10.1109/TAES.2016.140952). The retained notice is `LICENSES/Assignment-SciPy-BSD-3-Clause.txt`.
 
 ## Shortest paths and spanning forests
 
-Use shortest paths to find the cheapest route to each destination from a source. Use a minimum spanning tree (MST) to connect all the vertices of an undirected graph at the smallest total cost. These objectives may favour different edges.
+Use shortest paths to find the cheapest route to each destination from a source. Use a minimum spanning tree (MST) to connect all the vertices of an undirected graph at the smallest total cost. For example, suppose edges AB and BC each cost 2 and AC costs 3. The shortest route from A to C is the direct edge. The minimum spanning tree uses AB and BC, so the route through the tree costs 4.
 
 Construct a graph with `crpx_graph_new()` from edges whose endpoints are integer IDs starting at zero. The constructor copies the edges into arrays listing the neighbours of each vertex. You can supply directed or undirected edges, repeated edges between a pair, loops and zero weights. All weights must be finite. Release the graph with `crpx_graph_free()`.
 
-Call `crpx_dijkstra()` with the source ID and arrays `distances` and `predecessors` of length $V$ for $V$ vertices. Unreachable distances are `INFINITY`. The source and unreachable vertices have predecessor `SIZE_MAX`. Follow predecessors backwards from a destination to recover a path. Negative weights anywhere in the graph give an error. For $E$ edges, the search takes $O((V+E)\log V)$ time and $O(V)$ temporary space.
+Call `crpx_graph_find_shortest_paths_dijkstra()` with the source ID and arrays `distances` and `predecessors` of length $V$ for $V$ vertices. Unreachable distances are `INFINITY`. The source and unreachable vertices have predecessor `SIZE_MAX`. Follow predecessors backwards from a destination to recover a path. Negative weights anywhere in the graph give an error. For $E$ edges, the search takes $O((V+E)\log V)$ time and $O(V)$ temporary space.
 
-For a disconnected graph the minimum spanning forest contains one minimum spanning tree per connected component. Both `crpx_prim()` and `crpx_kruskal()` allow negative weights. The returned `crpx_spanning_forest` contains its edges, component count and total weight. Release it with `crpx_spanning_forest_free()`. Prim’s algorithm uses a priority queue and takes $O((V+E)\log V)$ time. Kruskal’s algorithm sorts the edges in $O(E\log E)$ time.
+For a disconnected graph the minimum spanning forest contains one minimum spanning tree per connected component. Both `crpx_graph_find_minimum_spanning_forest_prim()` and `crpx_graph_find_minimum_spanning_forest_kruskal()` allow negative weights. The returned `crpx_spanning_forest` contains its edges, component count and total weight. Release it with `crpx_spanning_forest_free()`. Prim’s algorithm uses a priority queue and takes $O((V+E)\log V)$ time. Kruskal’s algorithm sorts the edges in $O(E\log E)$ time.
 
-Use `crpx_prim_dense()` for a symmetric weight function that computes pair weights on demand. It takes $O(V^2)$ queries and $O(V)$ extra memory. Return `INFINITY` for an absent edge. Finite negative weights are accepted. [HDBSCAN*](#hdbscan) uses this interface to build a minimum spanning tree with weights that reflect local density. For expensive distances, consider [caching pairs](#distance-callbacks).
+Use `crpx_graph_find_minimum_spanning_forest_prim_dense()` for a symmetric weight function that computes pair weights on demand. It takes $O(V^2)$ queries and $O(V)$ extra memory. Return `INFINITY` for an absent edge. Finite negative weights are accepted. [HDBSCAN*](#hdbscan) uses this interface to build a minimum spanning tree with weights that reflect local density. For expensive distances, consider [caching pairs](#distance-callbacks).
 
 - [Dijkstra (1959)](https://doi.org/10.1007/BF01386390). Single-source shortest paths.
 - [Prim (1957)](https://doi.org/10.1002/j.1538-7305.1957.tb01515.x) and [Kruskal (1956)](https://doi.org/10.1090/S0002-9939-1956-0078686-7). Minimum spanning trees.
@@ -88,7 +90,11 @@ Use `crpx_prim_dense()` for a symmetric weight function that computes pair weigh
 
 A dendrogram records how clusters join, starting with individual observations. Each merge joins two clusters. The linkage rule specifies how to measure the distance from the new cluster to the remaining ones.
 
-Build a `crpx_distance_matrix_t` with `crpx_distance_matrix_new()`. Supply each unordered pair once with `crpx_distance_matrix_set()`. For $n$ observations the packed matrix stores only one triangle, using $n(n-1)/2$ doubles. Every pair must have a finite non-negative value for `crpx_dendrogram_new()`. The diagonal is zero.
+Build a `crpx_distance_matrix_t` with `crpx_distance_matrix_new()`. Supply each unordered pair once with `crpx_distance_matrix_set()`. For $n$ observations the packed matrix stores only one triangle, using $n(n-1)/2$ doubles. The diagonal is zero. Other entries start as `NAN` and must be finite and non-negative before calling `crpx_dendrogram_new()`.
+
+Use `crpx_distance_matrix_size()` for the number of observations and `crpx_distance_matrix_get()` to look up one pair. To scan all pairs, borrow the lower triangle with `crpx_distance_matrix_data()`. Entries follow row order, starting with $(1,0),(2,0),(2,1)$. Its optional count gives the number of stored doubles. The matrix owns this array.
+
+To try changes on an independent copy, use `crpx_distance_matrix_clone()`. To reuse storage, `crpx_distance_matrix_fill()` assigns the same value to every off-diagonal entry. For example, fill with `NAN` before entering a new set of measurements.
 
 ```c
 #include <curupixa/core.h>
@@ -143,14 +149,14 @@ crpx_status single_linkage (size_t n, crpx_graph_weight_callback distance,
   /* Evaluate distances as needed. The connected graph must have nonnegative weights. */
   crpx_spanning_forest *mst = NULL;
   *out = NULL;
-  crpx_status s = crpx_prim_dense (n, distance, data, &mst);
+  crpx_status s = crpx_graph_find_minimum_spanning_forest_prim_dense (n, distance, data, &mst);
   if (s == CRPX_OK) s = crpx_dendrogram_new_from_mst (mst, out);
   crpx_spanning_forest_free (mst);
   return s;  /* Release a successful result with crpx_dendrogram_free(). */
 }
 ```
 
-Dense Prim uses $O(n^2)$ queries and $O(n)$ scratch space. Conversion takes $O(n\log n)$ time and $O(n)$ space. You can also pass the result of `crpx_prim()` or `crpx_kruskal()`. The converter checks connectivity, edge indices, cycles and weights. Verifying minimality requires the original graph.
+Dense Prim uses $O(n^2)$ queries and $O(n)$ scratch space. Conversion takes $O(n\log n)$ time and $O(n)$ space. You can also pass the result of `crpx_graph_find_minimum_spanning_forest_prim()` or `crpx_graph_find_minimum_spanning_forest_kruskal()`. The converter checks connectivity, edge indices, cycles and weights. Verifying minimality requires the original graph.
 
 ### Neighbour joining
 
@@ -169,19 +175,21 @@ OPTICS (Ordering Points To Identify the Clustering Structure) orders observation
 
 The core distance is the smallest radius reaching that count. From a core point $i$, the reachability distance to a neighbour $j$ is the larger of the core distance at $i$ and the distance between $i$ and $j$. OPTICS visits a point with the smallest reachability distance from previously visited core points, starting a new search when there are no reachable neighbours.
 
-`crpx_optics_run()` scans a distance generator and maintains a heap of reachability values. The scan makes $O(n^2)$ distance queries and uses $O(n)$ scratch space. Heap updates add $O(M\log n)$ work for $M$ neighbourhood links.
+`crpx_optics_order_from_distances()` scans a distance generator and maintains a heap of reachability values. The scan makes $O(n^2)$ distance queries and uses $O(n)$ scratch space. Heap updates add $O(M\log n)$ work for $M$ neighbourhood links.
 
-To use a spatial index, call `crpx_optics_run_neighbours()` with a function that lists nearby observations. Supply all other samples within the inclusive radius, once each, as sample IDs and distances. The query point itself is implicit and counts towards `min_points`. This permits a downstream k-d tree, metric index or precomputed neighbourhood graph to avoid the full scan. The callback need not sort its output. Equal reachability values use sample ID, so callback output order does not change the ordering. Borrow the sequence of original IDs with `crpx_optics_order()`. Use those IDs to index the core and reachability distances. An undefined distance is `INFINITY`.
+To use a spatial index, call `crpx_optics_order_from_neighbours()` with a function that lists nearby observations. Supply all other samples within the inclusive radius, once each, as sample IDs and distances. The query point itself is implicit and counts towards `min_points`. This permits a downstream k-d tree, metric index or precomputed neighbourhood graph to avoid the full scan. The callback need not sort its output. Equal reachability values use sample ID, so callback output order does not change the ordering.
+
+To draw a reachability plot, read `crpx_optics_size()` entries from `crpx_optics_order()`. At position $i$, use the original sample ID `order[i]` to index the array from `crpx_optics_reachability_distances()`. The same ID indexes `crpx_optics_core_distances()` and `crpx_optics_predecessors()`. Undefined distances are `INFINITY` and a missing predecessor is `SIZE_MAX`. The ordering owns all four arrays.
 
 For density-based spatial clustering of applications with noise (DBSCAN), call `crpx_optics_extract_clusters()` at any radius up to the search radius. Clusters connect neighbouring core points and include adjacent border points. A border point can join even when it occurs before its first adjacent core point in the ordering. The output labels follow the original sample order, beginning at zero with `SIZE_MAX` for noise. Release the ordering with `crpx_optics_free()`. Radius-query failures propagate to the caller. [Ankerst et al. (1999)](https://doi.org/10.1145/304182.304187) describe the OPTICS ordering.
 
 ## HDBSCAN*
 
-Use hierarchical density-based clustering (HDBSCAN*) to extract groups that persist over a range of neighbourhood radii. Call `crpx_hdbscan_run()` with a distance generator and component, `min_points` for the density calculation, a minimum cluster size between 2 and $n$, a selection method and `allow_single_cluster`.
+Use hierarchical density-based clustering (HDBSCAN*) to extract groups that persist over a range of neighbourhood radii. Call `crpx_hdbscan_fit_from_distances()` with a distance generator and component, `min_points` for the density calculation, a minimum cluster size between 2 and $n$, a selection method and `allow_single_cluster`.
 
-For each sample, rank all observations by distance, counting the sample itself at rank 1. The core distance is the distance at rank `min_points`. The mutual reachability distance between two samples is the maximum of their ordinary distance and both core distances. Curupixá obtains a minimum spanning tree (MST) of those weights using `crpx_prim_dense()`. As the distance threshold decreases, removing heavier edges divides the tree into smaller components. The condensed hierarchy records clusters meeting the minimum size and the points that leave them. This takes $O(n^2)$ distance queries and $O(n)$ extra memory. Optional distance caching adds quadratic storage.
+For each sample, rank all observations by distance, counting the sample itself at rank 1. The core distance is the distance at rank `min_points`. The mutual reachability distance between two samples is the maximum of their ordinary distance and both core distances. Curupixá obtains a minimum spanning tree (MST) of those weights using `crpx_graph_find_minimum_spanning_forest_prim_dense()`. As the distance threshold decreases, removing heavier edges divides the tree into smaller components. The condensed hierarchy records clusters meeting the minimum size and the points that leave them. This takes $O(n^2)$ distance queries and $O(n)$ extra memory. Optional distance caching adds quadratic storage.
 
-`crpx_hdbscan_from_mst()` accepts a connected mutual-reachability MST computed elsewhere. You can reuse a stored MST or build one using an external nearest-neighbour index. The function checks the tree's structure and weights. The supplied MST and core-distance convention must describe the intended calculation. An MST of the original distances generally gives a different hierarchy.
+`crpx_hdbscan_fit_from_mst()` accepts a connected mutual-reachability MST computed elsewhere. You can reuse a stored MST or build one using an external nearest-neighbour index. The function checks the tree's structure and weights. The supplied MST and core-distance convention must describe the intended calculation. An MST of the original distances generally gives a different hierarchy.
 
 At a positive distance threshold $d$, define density as $\lambda=1/d$. The stability of a cluster sums, over its members, the increase in density from the cluster’s formation until each member leaves. Excess-of-mass selection (`CRPX_HDBSCAN_EOM`) chooses non-overlapping clusters that maximise their summed stability. Leaf selection (`CRPX_HDBSCAN_LEAF`) chooses non-root leaves of the condensed hierarchy. EOM can select the root only when `allow_single_cluster` is true. In that case points that left before its last density level remain noise. Labels index the returned `selected_clusters` and `stabilities` arrays. Noise is `SIZE_MAX` with membership zero. Membership strength is survival density relative to the selected cluster's maximum density, capped at one. Interpret this value as relative persistence within the cluster.
 
@@ -193,7 +201,7 @@ All equal-weight edges are processed as one split before the minimum-size rule i
 
 ## K-medoids
 
-A medoid is a representative chosen from the observations. Partitioning Around Medoids (PAM) seeks $k$ representatives that minimise the sum of distances from each observation to its nearest representative. Supply `crpx_kmedoids_run()` with a distance generator, component index, $k$, optional initial medoid IDs and a limit on accepted swaps. For `NULL` starting IDs the deterministic BUILD procedure adds the candidate giving the greatest reduction in total distance at each step.
+A medoid is a representative chosen from the observations. Partitioning Around Medoids (PAM) seeks $k$ representatives that minimise the sum of distances from each observation to its nearest representative. Supply `crpx_kmedoids_fit()` with a distance generator, component index, $k$, optional initial medoid IDs and a limit on accepted swaps. For `NULL` starting IDs the deterministic BUILD procedure adds the candidate giving the greatest reduction in total distance at each step.
 
 ```c
 #include <curupixa/core.h>
@@ -215,7 +223,7 @@ int main (void)
   crpx_kmedoids *fit = NULL;
   /* Six observations. Recompute these inexpensive distances as needed. */
   crpx_status s = crpx_distance_generator_new (6, 1, separation, x, false, &pairs);
-  if (!s) s = crpx_kmedoids_run (pairs, 0, 2, NULL, 20, &fit);
+  if (!s) s = crpx_kmedoids_fit (pairs, 0, 2, NULL, 20, &fit);
   if (!s) {
     /* The representatives are at 1 and 11, with total distance 4. */
     for (size_t i = 0; i < fit->clusters; ++i)
@@ -277,7 +285,7 @@ Use the $k$ nearest neighbours of an observation to estimate how isolated it is,
 
 ### Training observations and new queries
 
-With `crpx_knn_training_rows()`, each reference observation has a row of neighbours. Its own ID is excluded. With `crpx_knn_query_rows()`, each new query is compared with the full, fixed reference set. A query and a reference can share the same numeric ID because their IDs index separate collections. Supply a [bounded distance callback](#nearest-neighbours-and-landmarks) or use `crpx_matrix_distance()` with a packed matrix for training.
+With `crpx_knn_find_training_neighbours()`, each reference observation has a row of neighbours. Its own ID is excluded. With `crpx_knn_find_query_neighbours()`, each new query is compared with the full, fixed reference set. A query and a reference can share the same numeric ID because their IDs index separate collections. Supply a [bounded distance callback](#nearest-neighbours-and-landmarks) or use `crpx_matrix_distance()` with a packed matrix for training.
 
 ```c
 #include <curupixa/core.h>
@@ -296,11 +304,11 @@ crpx_status local_scores (crpx_knn_scores *training, crpx_knn_scores *query)
   double x[] = {0, 1, 2, 10, 0};  /* The final position is an independent query. */
   crpx_neighbour rows[4 * 3], held_out[2];
   crpx_knn_reference *ref = NULL;
-  crpx_status s = crpx_knn_training_rows (4, 3, line_distance, x, rows);
+  crpx_status s = crpx_knn_find_training_neighbours (4, 3, line_distance, x, rows);
   /* Borrow the first two neighbours of each row. Reuse the scan later for k=3. */
   if (!s) s = crpx_knn_reference_new (4, 3, 2, rows, &ref);
   if (!s) s = crpx_knn_score (ref, rows + 3 * 3, training);  /* Position 10. */
-  if (!s) s = crpx_knn_query_rows (4, 2, 4, 1, line_distance, x, held_out);
+  if (!s) s = crpx_knn_find_query_neighbours (4, 2, 4, 1, line_distance, x, held_out);
   if (!s) s = crpx_knn_score (ref, held_out, query);  /* Includes the zero distance. */
   crpx_knn_reference_free (ref);
   return s;
@@ -344,7 +352,7 @@ For additional geometry, `crpx_knn_geometry()` needs a symmetric distance betwee
 
 For [e-means, spherical and mini-batch clustering](centroids.md) use `crpx_centroids_fit()`. To improve an existing Euclidean partition one transfer at a time, use `crpx_centroids_refine()`.
 
-Use `crpx_kmeans_run()` to partition coordinate rows around group means (centroids). Store finite Euclidean coordinates row by row. Supply distinct starting row IDs or pass `NULL` with an initialised random stream for k-means++. With this option the first centre is drawn uniformly and each subsequent centre is drawn in proportion to squared distance from the nearest existing centre. Each Lloyd iteration assigns points to nearest centres and replaces each centre by its cluster mean. Tied assignments retain their label. Empty groups take the largest residual from a group with several points. The cost is the sum of squared residuals. The result is a local solution. Check `converged` before interpreting an iteration-limited partition. With $n$ rows, $k$ groups and $d$ coordinates the cost per iteration is $O(nkd)$ with $O(n+kd)$ working space.
+Use `crpx_kmeans_fit()` to partition coordinate rows around group means (centroids). Store finite Euclidean coordinates row by row. Supply distinct starting row IDs or pass `NULL` with an initialised random stream for k-means++. With this option the first centre is drawn uniformly and each subsequent centre is drawn in proportion to squared distance from the nearest existing centre. Each Lloyd iteration assigns points to nearest centres and replaces each centre by its cluster mean. Tied assignments retain their label. Empty groups take the largest residual from a group with several points. The cost is the sum of squared residuals. The result is a local solution. Check `converged` before interpreting an iteration-limited partition. With $n$ rows, $k$ groups and $d$ coordinates the cost per iteration is $O(nkd)$ with $O(n+kd)$ working space.
 
 ```c
 #include <curupixa/core.h>
@@ -361,11 +369,11 @@ crpx_status split_rows (const double *x, size_t n, size_t d, crpx_partition **gr
 
 For bisecting k-means, `crpx_kmeans_bisect()` repeatedly splits the largest eligible group. Each bisection fits two centres in a temporary row block. Reject a proposed split if either child is too small or the reduction in squared error is below the threshold. The size threshold triggers an attempt, so terminal groups can exceed it. For $k$ output groups and at most $I$ iterations per split, worst-case work is $O(kn d I)$ and storage $O(nd)$. Use the returned labels for further independent analyses. Ordinary and bisecting k-means and affinity propagation return owned partitions with zero-based labels indexing centre rows or exemplar IDs. Release them with `crpx_partition_free()`.
 
-Use `crpx_kmeans_run_batch()` for independent k-means++ starts on the same rows. Supply a seed, first stream ID, number of starts and an array of that many `crpx_partition *` pointers initialised to `NULL`. Start $i$ uses stream `first_id + i` regardless of [thread budget](parallelism.md). Compare `cost` among successful starts and free each returned partition with `crpx_partition_free()`, including successful outputs from a partially failed batch. Keeping every partition stores one label per row and start.
+Use `crpx_kmeans_fit_batch()` for independent k-means++ starts on the same rows. Supply a seed, first stream ID, number of starts and an array of that many `crpx_partition *` pointers initialised to `NULL`. Start $i$ uses stream `first_id + i` regardless of [thread budget](parallelism.md). Compare `cost` among successful starts and free each returned partition with `crpx_partition_free()`, including successful outputs from a partially failed batch. Keeping every partition stores one label per row and start.
 
 ### Affinity propagation
 
-Affinity propagation finds representative observations (exemplars) by exchanging numerical messages between candidates. Call `crpx_affinity_propagation()` with a packed distance matrix, one finite preference per observation, `NULL` neighbourhood arrays for dense search, damping (e.g. 0.6), a required run of stable exemplar sets and an iteration limit. Similarities are negative distances with preferences on the diagonal. Larger preferences generally favour more exemplars. A responsibility measures how strongly a row favours a candidate. Compute it by subtracting the largest competing sum of similarity and availability from that candidate’s similarity. Availability sums positive incoming responsibilities excluding the recipient, includes the candidate's self-responsibility for other recipients and caps off-diagonal values at zero. Damping retains the specified fraction of the old message. Select a candidate when its diagonal responsibility plus its diagonal availability is positive. Each exemplar represents itself. Remaining rows take their nearest permitted exemplar. Cost sums assigned distances.
+Affinity propagation finds representative observations (exemplars) by exchanging numerical messages between candidates. Call `crpx_affinity_propagation_fit()` with a packed distance matrix, one finite preference per observation, `NULL` neighbourhood arrays for dense search, damping (e.g. 0.6), a required run of stable exemplar sets and an iteration limit. Similarities are negative distances with preferences on the diagonal. Larger preferences generally favour more exemplars. A responsibility measures how strongly a row favours a candidate. Compute it by subtracting the largest competing sum of similarity and availability from that candidate’s similarity. Availability sums positive incoming responsibilities excluding the recipient, includes the candidate's self-responsibility for other recipients and caps off-diagonal values at zero. Damping retains the specified fraction of the old message. Select a candidate when its diagonal responsibility plus its diagonal availability is positive. Each exemplar represents itself. Remaining rows take their nearest permitted exemplar. Cost sums assigned distances.
 
 For restricted search provide row offsets and sorted distinct candidate IDs, including each row itself and at least one other candidate. The restriction can change the solution. Two row maxima and column sums reduce each iteration to $O(E)$ work for $E$ allowed entries. Messages occupy $16E$ bytes with eight-byte doubles, plus linear scratch and the caller's packed matrix. If no exemplars cover the data the call returns `CRPX_ERROR_CONVERGENCE`. Stable exemplars do not certify global optimality.
 

@@ -45,8 +45,16 @@ static int
 test_random (void)
 {
   uint64_t star_state[4] = {1, 2, 3, 4}, plus_state[4] = {1, 2, 3, 4};
-  CHECK (crpx_xoroshiro_star_seed256 (star_state) == UINT64_C (11520));
-  CHECK (crpx_xoroshiro_pp_seed256 (plus_state) == UINT64_C (41943041));
+  CHECK (crpx_rng_xoshiro256_starstar (star_state) == UINT64_C (11520));
+  CHECK (crpx_rng_xoshiro256_plusplus (plus_state) == UINT64_C (41943041));
+  /* The historical names contain "xoroshiro" but advance four-word xoshiro states. */
+  uint64_t old_star[4] = {1, 2, 3, 4}, old_plus[4] = {1, 2, 3, 4};
+  CHECK (crpx_xoroshiro_star_seed256 (old_star) == UINT64_C (11520));
+  CHECK (crpx_xoroshiro_pp_seed256 (old_plus) == UINT64_C (41943041));
+  for (unsigned draw = 0; draw < 64; ++draw) {
+    CHECK (crpx_rng_xoshiro256_starstar (star_state) == crpx_xoroshiro_star_seed256 (old_star));
+    CHECK (crpx_rng_xoshiro256_plusplus (plus_state) == crpx_xoroshiro_pp_seed256 (old_plus));
+  }
   crpx_global_t a = crpx_global_new (123456789, NULL);
   crpx_global_t b = crpx_global_new (123456789, "fatal");
   CHECK (a && b);
@@ -72,7 +80,7 @@ test_random (void)
     CHECK (crpx_random_range_checked (a, 7, &output) == CRPX_OK && output < 7);
     double x = crpx_random_double (a);
     CHECK (x >= 0 && x < 1);
-    CHECK (isfinite (crpx_random_normal (a, NULL)));
+    CHECK (isfinite (crpx_random_normal_polar53 (a, NULL)));
   }
   crpx_logger_set_level (a, CRPX_LOGLEVEL_FATAL);
   crpx_logger_error (a, "suppressed error still records failure");
@@ -212,14 +220,14 @@ test_legacy_failures (void)
   CHECK (isnan (crpx_random_double_include_one (NULL)));
   CHECK (isnan (crpx_random_double_positive (NULL)));
   CHECK (isnan (crpx_random_double_positive_include_one (NULL)));
-  CHECK (isnan (crpx_random_normal (NULL, NULL)));
+  CHECK (isnan (crpx_random_normal_polar53 (NULL, NULL)));
   CHECK (isnan (crpx_random_normal_polar32 (NULL, NULL)));
   /* A failed/unconfigured generator must fail rather than enter an infinite rejection loop. */
   uint64_t (*generator) (void *) = context->rng_get;
   context->rng_get = NULL;
   CHECK (crpx_random_range_checked (context, 7, &value) == CRPX_ERROR_INVALID_ARGUMENT && value == 99);
   CHECK (isnan (crpx_random_double_positive (context)));
-  CHECK (isnan (crpx_random_normal (context, NULL)));
+  CHECK (isnan (crpx_random_normal_polar53 (context, NULL)));
   CHECK (isnan (crpx_random_normal_polar32 (context, NULL)));
   context->rng_get = generator;
   CHECK (crpx_random_64bits_checked (context, &value) == CRPX_OK);

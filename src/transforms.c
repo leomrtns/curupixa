@@ -55,7 +55,7 @@ phase (double angle)
 /* Iterative Cooley-Tukey FFT. Permute into bit-reversed order, then
    combine adjacent transforms of length half in place. */
 static void
-radix (crpx_complex *x, size_t n, const crpx_complex *roots, size_t period, bool inverse)
+fft_radix2 (crpx_complex *x, size_t n, const crpx_complex *roots, size_t period, bool inverse)
 {
   for (size_t i = 1, j = 0; i < n; i++) {
     size_t bit = n / 2;
@@ -137,7 +137,7 @@ prepare (crpx_transform_workspace *w, size_t length, bool pair)
       if (k) kernel[width - k] = kernel[k];
       square = (square + 2 * k + 1) % (2 * length);
     }
-    radix (kernel, width, roots, width, false);
+    fft_radix2 (kernel, width, roots, width, false);
     w->chirp_n = length;
   }
   return CRPX_OK;
@@ -149,7 +149,7 @@ fourier (crpx_transform_workspace *w, size_t n, bool inverse)
   size_t width = w->width;
   crpx_complex *x = w->data, *roots = x + width;
   if (width == n) {
-    radix (x, n, roots, n, inverse);
+    fft_radix2 (x, n, roots, n, inverse);
     return;
   }
   /* For arbitrary lengths use Bluestein's convolution. Conjugation
@@ -160,9 +160,9 @@ fourier (crpx_transform_workspace *w, size_t n, bool inverse)
     x[i] = multiply (x[i], chirp[i]);
   }
   memset (x + n, 0, (width - n) * sizeof (*x));
-  radix (x, width, roots, width, false);
+  fft_radix2 (x, width, roots, width, false);
   for (size_t i = 0; i < width; i++) x[i] = multiply (x[i], kernel[i]);
-  radix (x, width, roots, width, true);
+  fft_radix2 (x, width, roots, width, true);
   for (size_t i = 0; i < n; i++) {
     x[i] = multiply (x[i], chirp[i]);
     if (inverse) x[i] = (crpx_complex){x[i].re / n, -x[i].im / n};
@@ -220,7 +220,7 @@ crpx_fft (const crpx_complex *input, size_t n, bool inverse, crpx_transform_work
    packed into one complex input. In a real FFT the signals are the even
    and odd samples. In a correlation they are the two inputs. */
 static inline void
-unpack (crpx_complex a, crpx_complex b, crpx_complex *x, crpx_complex *y)
+unpack_real_spectra (crpx_complex a, crpx_complex b, crpx_complex *x, crpx_complex *y)
 {
   *x = (crpx_complex){.5 * a.re + .5 * b.re, .5 * a.im - .5 * b.im};
   *y = (crpx_complex){.5 * a.im + .5 * b.im, .5 * b.re - .5 * a.re};
@@ -240,10 +240,10 @@ crpx_fft_real (const double *input, size_t n, crpx_transform_workspace *work, cr
       /* A half-length FFT uses every second root of the original transform. */
       size_t half = n / 2;
       for (size_t i = 0; i < half; i++) z[i] = (crpx_complex){input[2 * i], input[2 * i + 1]};
-      radix (z, half, z + n, n, false);
+      fft_radix2 (z, half, z + n, n, false);
       for (size_t k = 0; k < half; k++) {
         crpx_complex even, odd;
-        unpack (z[k], z[k ? half - k : 0], &even, &odd);
+        unpack_real_spectra (z[k], z[k ? half - k : 0], &even, &odd);
         odd = multiply (odd, z[n + k]);
         spectrum[k] = (crpx_complex){even.re + odd.re, even.im + odd.im};
       }
@@ -280,11 +280,11 @@ crpx_fft_real_inverse (const crpx_complex *spectrum, size_t n, crpx_transform_wo
       size_t half = n / 2;
       for (size_t k = 0; k < half; k++) {
         crpx_complex even, rotated;
-        unpack (spectrum[k], spectrum[half - k], &even, &rotated);
+        unpack_real_spectra (spectrum[k], spectrum[half - k], &even, &rotated);
         rotated = multiply (rotated, (crpx_complex){z[n + k].re, -z[n + k].im});
         z[k] = (crpx_complex){even.re - rotated.re, even.im - rotated.im};
       }
-      radix (z, half, z + n, n, true);
+      fft_radix2 (z, half, z + n, n, true);
       for (size_t j = 0; j < half; j++) {
         output[2 * j] = z[j].re;
         output[2 * j + 1] = z[j].im;
@@ -320,10 +320,10 @@ accumulate_spectrum (crpx_transform_workspace *w, const double *x, size_t n, con
   memset (z, 0, width * sizeof (*z));
   for (size_t i = 0; i < n; i++) z[i].re = shift ? scalbn (x[i * stride], -shift) : x[i * stride];
   for (size_t i = 0; i < m; i++) z[i].im = shift ? scalbn (y[i * stride], shift) : y[i * stride];
-  radix (z, width, z + width, width, false);
+  fft_radix2 (z, width, z + width, width, false);
   for (size_t k = 0; k <= width / 2; k++) {
     crpx_complex u, v;
-    unpack (z[k], z[k ? width - k : 0], &u, &v);
+    unpack_real_spectra (z[k], z[k ? width - k : 0], &u, &v);
     if (correlate) u.im = -u.im;
     crpx_complex product = multiply (u, v);
     w->extra[k].re += product.re;
@@ -372,7 +372,7 @@ linear_product (const double *x, size_t n, const double *y, size_t m, size_t d, 
   /* Sum before inversion. Even for many features only one inverse FFT is needed. */
   memcpy (z, w->extra, (width / 2 + 1) * sizeof (*z));
   for (size_t k = width / 2 + 1; k < width; k++) z[k] = (crpx_complex){z[width - k].re, -z[width - k].im};
-  radix (z, width, z + width, width, true);
+  fft_radix2 (z, width, z + width, width, true);
   if (!finite_complex (z, width)) status = CRPX_ERROR_NUMERIC;
   else {
     /* The negative lags wrap to the end of the zero-padded array. */

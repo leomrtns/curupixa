@@ -25,7 +25,8 @@ typedef struct crpx_tree_builder crpx_tree_builder;
 /* An empty tree has no root. Node indices remain stable for the lifetime of a tree. All allocation failures return a status; destruction
    accepts NULL. Trees own their labels and branch lengths. No global context is required. A read-only tree may be shared by threads;
    mutation and destruction require caller synchronisation. An active optional tree_edit handle requires its explicit mutation wrappers.
-   Close that edit before destruction; free() reports INVALID_ARGUMENT and retains an actively edited tree. */
+   Close the edit before destruction. During an edit crpx_tree_free() reports INVALID_ARGUMENT
+   through the status callback and leaves the tree allocated. */
 crpx_status crpx_tree_new (crpx_tree **result);
 void crpx_tree_free (crpx_tree *tree);
 crpx_status crpx_tree_clone (const crpx_tree *tree, crpx_tree **result);
@@ -104,17 +105,19 @@ crpx_status crpx_tree_swap_subtrees (crpx_tree *tree, crpx_node_id first, crpx_n
    follows the new root. Regrafting onto prune's parent/sister is rejected. Internal labels remain node-attached; callers must reassess
    support values after rearrangement. */
 crpx_status crpx_tree_spr (crpx_tree *tree, crpx_node_id prune, crpx_node_id regraft, double graft_fraction);
+/* Set a label by copying its text. Pass NULL to remove it. A lookup returns a borrowed pointer,
+   or NULL for an unlabelled or invalid node. Copy the text before editing the label or freeing the tree. */
 crpx_status crpx_tree_set_label (crpx_tree *tree, crpx_node_id node, const char *label);
-const char *crpx_tree_label (const crpx_tree *tree, crpx_node_id node);
+const char *crpx_tree_get_label (const crpx_tree *tree, crpx_node_id node);
 /* Branch lengths may be any finite value. Missing lengths return CRPX_ERROR_NOT_FOUND. On failure, output arguments remain unchanged,
    except constructor outputs which become NULL. */
 crpx_status crpx_tree_set_branch_length (crpx_tree *tree, crpx_node_id node, double length);
 crpx_status crpx_tree_clear_branch_length (crpx_tree *tree, crpx_node_id node);
-crpx_status crpx_tree_branch_length (const crpx_tree *tree, crpx_node_id node, double *length);
-/* Side-effect-free presence query, including a present root stem. */
+crpx_status crpx_tree_get_branch_length (const crpx_tree *tree, crpx_node_id node, double *length);
 /* Read an optional annotation without treating absence as an error: return fallback for an absent edge, otherwise its stored value.
    fallback may be NaN to retain missingness, or finite to explicitly impute a value. Invalid nodes/pointers/infinite fallback are errors. */
-crpx_status crpx_tree_branch_length_or (const crpx_tree *tree, crpx_node_id node, double fallback, double *length);
+crpx_status crpx_tree_get_branch_length_or (const crpx_tree *tree, crpx_node_id node, double fallback, double *length);
+/* True if any stored length is present, including a root stem. Check all required edges separately. */
 bool crpx_tree_has_branch_lengths (const crpx_tree *tree);
 
 /* Reading policy only; tree objects continue to expose a single logical-rootedness boolean. FROM_INPUT honours an explicit leading
@@ -131,11 +134,11 @@ typedef enum {
    default rooted regardless of root degree; this does not resolve polytomies. Underscores are preserved. Error offsets are zero-based byte
    positions. Numbers use a decimal point irrespective of the process locale. Parsing/writing use iterative traversal. An unannotated
    successful parse emits a WARNING explaining the rooted default. Construction takes O(input bytes + nodes) time and O(nodes) memory. */
-crpx_status crpx_tree_from_newick (const char *newick, crpx_tree **result, size_t *error_offset);
-/* As from_newick, using the supplied reading policy. Explicit ROOTED/UNROOTED policies avoid the default-assumption warning. Conflicting
+crpx_status crpx_tree_new_from_newick (const char *newick, crpx_tree **result, size_t *error_offset);
+/* As crpx_tree_new_from_newick(), using the supplied reading policy. Explicit ROOTED/UNROOTED policies avoid the default-assumption warning. Conflicting
    declarations return INVALID_ARGUMENT at the conflicting comment offset. All failures set *result=NULL; successful results are owned. */
-crpx_status crpx_tree_from_newick_with_rooting (const char *newick, crpx_tree_read_rooting rooting, crpx_tree **result,
-                                                size_t *error_offset);
+crpx_status crpx_tree_new_from_newick_with_rooting (const char *newick, crpx_tree_read_rooting rooting,
+                                                    crpx_tree **result, size_t *error_offset);
 crpx_status crpx_tree_to_newick (const crpx_tree *tree, char **result);
 void crpx_tree_string_free (char *string);
 
@@ -170,6 +173,14 @@ crpx_status crpx_tree_workspace_set_updated (crpx_tree_workspace *workspace, con
                                              uint8_t flags);
 crpx_status crpx_tree_workspace_get_updated (const crpx_tree_workspace *workspace, const crpx_tree *tree,
                                              crpx_node_id node, uint8_t *flags);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
+const char *crpx_tree_label (const crpx_tree *tree, crpx_node_id node);
+crpx_status crpx_tree_branch_length (const crpx_tree *tree, crpx_node_id node, double *length);
+crpx_status crpx_tree_branch_length_or (const crpx_tree *tree, crpx_node_id node, double fallback, double *length);
+crpx_status crpx_tree_from_newick (const char *newick, crpx_tree **result, size_t *error_offset);
+crpx_status crpx_tree_from_newick_with_rooting (const char *newick, crpx_tree_read_rooting rooting, crpx_tree **result,
+                                                size_t *error_offset);
 
 #ifdef __cplusplus
 }

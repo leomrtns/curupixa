@@ -48,17 +48,17 @@ exhaustive_case (const char *newick, size_t states, bool hky, crpx_branch_mode m
   crpx_character_data *data;
   crpx_substitution_model *model;
   crpx_likelihood_workspace *w;
-  OK (crpx_tree_from_newick (newick, &tree, NULL));
+  OK (crpx_tree_new_from_newick (newick, &tree, NULL));
   OK (crpx_tree_set_rooted (tree, true));
   const char *names[] = {"A", "B", "C"};
   size_t nodes = crpx_tree_node_count (tree), observations[27], weight[] = {1, 2, 3, 4, 5, 6, 7, 8, 9};
   for (size_t site = 0; site < 9; ++site)
     for (size_t taxon = 0; taxon < 3; ++taxon) observations[site * 3 + taxon] = (site + site / 3 + taxon * 2) % states;
   observations[3] = SIZE_MAX;
-  OK (crpx_character_data_from_states (names, 3, 9, states, observations, weight, false, &data));
+  OK (crpx_character_data_new_from_states (names, 3, 9, states, observations, weight, false, &data));
   double frequencies[] = {.13, .29, .31, .27};
-  if (hky) OK (crpx_substitution_model_hky (frequencies, 2.7, &model));
-  else OK (crpx_substitution_model_poisson (states, &model));
+  if (hky) OK (crpx_substitution_model_new_hky (frequencies, 2.7, &model));
+  else OK (crpx_substitution_model_new_poisson (states, &model));
   OK (crpx_likelihood_workspace_new (&w));
   double *matrices = calloc (nodes * states * states, sizeof (double)), *edges = malloc (nodes * sizeof (double));
   size_t *tip_index = malloc (nodes * sizeof (size_t));
@@ -68,7 +68,8 @@ exhaustive_case (const char *newick, size_t states, bool hky, crpx_branch_mode m
   for (size_t i = 0; i < nodes; ++i) { tip_index[i] = SIZE_MAX; edges[i] = .1 + .03 * i; }
   for (size_t i = 0; i < 3; ++i) tip_index[mapped[i]] = i;
   for (size_t i = 0; i < nodes; ++i)
-    OK (crpx_substitution_model_transition (model, edges[i], mode, matrices + i * states * states, states * states));
+    OK (crpx_substitution_model_compute_transition_matrix (model, edges[i], mode, matrices + i * states * states,
+                                                           states * states));
   crpx_likelihood_options o;
   crpx_likelihood_options_init (&o);
   o.branch_mode = mode;
@@ -77,7 +78,7 @@ exhaustive_case (const char *newick, size_t states, bool hky, crpx_branch_mode m
   edges[crpx_tree_root (tree)] = NAN; /* stem ignored */
   double total;
   OK (crpx_likelihood_evaluate (tree, data, model, &o, w, &total));
-  const double *patterns = crpx_character_data_pattern_data (data);
+  const double *patterns = crpx_character_data_get_tip_likelihoods (data);
   const double *logs = crpx_likelihood_workspace_pattern_log_likelihoods (w, NULL);
   double reference = 0;
   for (size_t p = 0; p < 9; ++p) {
@@ -119,10 +120,10 @@ test_reference_semantics (void)
   crpx_likelihood_workspace *w;
   const char *names[] = {"A", "B"};
   uint8_t observations[] = {0, 0, 0, 0};
-  OK (crpx_tree_from_newick ("(A,B);", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("(A,B);", &tree, NULL));
   OK (crpx_tree_set_rooted (tree, true));
-  OK (crpx_character_data_from_binary (names, 2, 2, observations, NULL, true, &data));
-  OK (crpx_substitution_model_poisson (2, &model));
+  OK (crpx_character_data_new_from_binary (names, 2, 2, observations, NULL, true, &data));
+  OK (crpx_substitution_model_new_poisson (2, &model));
   OK (crpx_likelihood_workspace_new (&w));
   crpx_likelihood_options o;
   crpx_likelihood_options_init (&o);
@@ -146,23 +147,23 @@ test_reference_semantics (void)
   crpx_character_data_free (data);
   uint8_t conflict[] = {0, 1};
   size_t zero = 0;
-  OK (crpx_character_data_from_binary (names, 2, 1, conflict, &zero, true, &data));
-  OK (crpx_substitution_model_poisson (2, &model));
+  OK (crpx_character_data_new_from_binary (names, 2, 1, conflict, &zero, true, &data));
+  OK (crpx_substitution_model_new_poisson (2, &model));
   OK (crpx_likelihood_workspace_new (&w));
   o.root_edge_value = 0;
   OK (crpx_likelihood_evaluate (tree, data, model, &o, w, &score));
   assert (score == 0);
   assert (crpx_likelihood_workspace_pattern_log_likelihoods (w, NULL)[0] == -INFINITY);
   crpx_character_data_free (data);
-  OK (crpx_character_data_from_binary (names, 2, 1, conflict, NULL, true, &data));
+  OK (crpx_character_data_new_from_binary (names, 2, 1, conflict, NULL, true, &data));
   OK (crpx_likelihood_evaluate (tree, data, model, &o, w, &score));
   assert (score == -INFINITY);
   crpx_character_data_free (data);
   crpx_substitution_model_free (model);
   const double pi[] = {.25, .25, .25, .25};
   size_t dna[] = {0, 1};
-  OK (crpx_character_data_from_states (names, 2, 1, 4, dna, NULL, true, &data));
-  OK (crpx_substitution_model_hky (pi, 1, &model));
+  OK (crpx_character_data_new_from_states (names, 2, 1, 4, dna, NULL, true, &data));
+  OK (crpx_substitution_model_new_hky (pi, 1, &model));
   o.root_edge_value = DBL_TRUE_MIN;
   OK (crpx_likelihood_evaluate (tree, data, model, &o, w, &score));
   assert (isfinite (score));
@@ -198,8 +199,8 @@ test_deep_probability (void)
   crpx_character_data *data;
   crpx_substitution_model *model;
   crpx_likelihood_workspace *w;
-  OK (crpx_character_data_from_binary ((const char *const *)names, taxa, 1, states, NULL, true, &data));
-  OK (crpx_substitution_model_poisson (2, &model));
+  OK (crpx_character_data_new_from_binary ((const char *const *)names, taxa, 1, states, NULL, true, &data));
+  OK (crpx_substitution_model_new_poisson (2, &model));
   OK (crpx_likelihood_workspace_new (&w));
   double score;
   OK (crpx_likelihood_evaluate (tree, data, model, NULL, w, &score));

@@ -45,8 +45,8 @@ crpx_status crpx_genetic_code_get (unsigned table, crpx_genetic_code *out);
    translates internal residues as in crpx_dna_translate. For a complete CDS require whole
    codons after the frame offset, a valid start and stop for every IUPAC resolution, and no
    definite internal stops. Emit M and a terminal '*'. Supply floor(length/3)+1 bytes. */
-crpx_status crpx_dna_translate_code (const char *dna, size_t length, unsigned frame, bool reverse, unsigned table,
-                                     bool complete_cds, char *protein);
+crpx_status crpx_dna_translate_with_ncbi_code (const char *dna, size_t length, unsigned frame, bool reverse,
+                                               unsigned table, bool complete_cds, char *protein);
 
 /* Non-overlapping output buffers need length+1 or floor(length/3)+1 bytes respectively.
    Frame 0..2 starts at the selected strand's 5' end. Ignore incomplete final codon.
@@ -63,6 +63,10 @@ crpx_status crpx_gff3_cds_new (const crpx_gff3 *document, const size_t *features
 crpx_status crpx_dna_compare_batch (const char *reference, const char *const *rows, size_t count, size_t length,
                                     crpx_dna_policy policy, bool gaps_as_state, double bound, crpx_dna_score *results,
                                     const crpx_execution_options *options, crpx_status *statuses);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
+crpx_status crpx_dna_translate_code (const char *dna, size_t length, unsigned frame, bool reverse, unsigned table,
+                                     bool complete_cds, char *protein);
 
 #ifdef __cplusplus
 }

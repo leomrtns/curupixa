@@ -153,7 +153,7 @@ input_new (const crpx_tree_space *space, const double *likelihoods, bool prepare
   size_t named = 0;
   for (size_t node = 0; node < crpx_tree_node_count (first); ++node)
     if (crpx_tree_first_child (first, (crpx_node_id)node) == CRPX_NODE_NONE)
-      input->names[named++] = crpx_tree_label (first, (crpx_node_id)node);
+      input->names[named++] = crpx_tree_get_label (first, (crpx_node_id)node);
   for (size_t i = 0; i < named; ++i)
     if (!input->names[i] || !*input->names[i]) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   qsort (input->names, input->taxa, sizeof (*input->names), compare_names);
@@ -194,7 +194,7 @@ input_new (const crpx_tree_space *space, const double *likelihoods, bool prepare
     }
     for (size_t node = 0; node < s->nodes; ++node)
       if (crpx_tree_first_child (s->tree, (crpx_node_id)node) == CRPX_NODE_NONE) {
-        const char *label = crpx_tree_label (s->tree, (crpx_node_id)node);
+        const char *label = crpx_tree_get_label (s->tree, (crpx_node_id)node);
         const char **found = bsearch (&label, input->names, input->taxa, sizeof (*input->names), compare_names);
         if (!found) { status = CRPX_ERROR_INVALID_ARGUMENT; break; }
         size_t taxon = (size_t)(found - input->names);
@@ -219,7 +219,7 @@ input_new (const crpx_tree_space *space, const double *likelihoods, bool prepare
       }
     }
     uint64_t multiplicity;
-    status = crpx_tree_space_weight (space, i, &multiplicity);
+    status = crpx_tree_space_get_entry_weight (space, i, &multiplicity);
     double factor = likelihoods ? likelihoods[i] : 1;
     if (status != CRPX_OK) break;
     if (!isfinite (factor) || factor < 0) { status = CRPX_ERROR_INVALID_ARGUMENT; break; }
@@ -326,13 +326,13 @@ restricted_tree (rep_input *input, size_t sample, crpx_tree **out)
     if (!branching[node]) continue;
     status = crpx_tree_add_node (tree, parent == CRPX_NODE_NONE ? CRPX_NODE_NONE : mapped[parent], mapped + node);
     if (status != CRPX_OK) goto done;
-    status = crpx_tree_set_label (tree, mapped[node], crpx_tree_label (s->tree, node));
+    status = crpx_tree_set_label (tree, mapped[node], crpx_tree_get_label (s->tree, node));
     /* The edge above a retained vertex represents the entire contracted source path. At the new root it is the inherited stem. */
     double length = 0;
     crpx_node_id walk = node;
     while (status == CRPX_OK && walk != parent) {
       double edge;
-      status = crpx_tree_branch_length_or (s->tree, walk, NAN, &edge);
+      status = crpx_tree_get_branch_length_or (s->tree, walk, NAN, &edge);
       length += edge;
       if (isinf (length)) { status = CRPX_ERROR_OVERFLOW; break; }
       walk = crpx_tree_parent (s->tree, walk);
@@ -734,12 +734,12 @@ done:
   return CRPX_REPORT_STATUS (status);
 }
 crpx_status
-crpx_tree_space_mast (const crpx_tree_space *space, const crpx_representative_options *options,
-                      crpx_tree_representatives **out)
+crpx_tree_space_find_mast (const crpx_tree_space *space, const crpx_representative_options *options,
+                           crpx_tree_representatives **out)
 { return CRPX_REPORT_STATUS (agreement_search (space, options, false, out)); }
 crpx_status
-crpx_tree_space_kast (const crpx_tree_space *space, const crpx_representative_options *options,
-                      crpx_tree_representatives **out)
+crpx_tree_space_find_kast (const crpx_tree_space *space, const crpx_representative_options *options,
+                           crpx_tree_representatives **out)
 { return CRPX_REPORT_STATUS (agreement_search (space, options, true, out)); }
 
 /* Return a capped binomial coefficient without overflowing; it is used only to select exact versus heuristic search. */
@@ -803,9 +803,9 @@ project_all (rep_input *input, size_t retained)
 }
 
 crpx_status
-crpx_tree_space_mapminer (const crpx_tree_space *space, double minimum_frequency, size_t maximum_removed,
-                          const bool *protected_taxa, const double *likelihoods,
-                          const crpx_representative_options *options, crpx_tree_representatives **out)
+crpx_tree_space_find_mapminer_subtrees (const crpx_tree_space *space, double minimum_frequency, size_t maximum_removed,
+                                        const bool *protected_taxa, const double *likelihoods,
+                                        const crpx_representative_options *options, crpx_tree_representatives **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
@@ -980,7 +980,7 @@ prepare_medoid (const rep_input *input, size_t i, crpx_medoid_distance method, m
     return crpx_triplet_index_new (s->tree, s->tips, input->taxa, &index->triplets);
   case CRPX_MEDOID_SPLIT_ASSIGNMENT:
   case CRPX_MEDOID_DSPR:
-    return crpx_splitset_from_tree (s->tree, s->tips, input->taxa, &index->splits);
+    return crpx_splitset_new_from_tree (s->tree, s->tips, input->taxa, &index->splits);
   default: {
     bool lengths = method == CRPX_MEDOID_WEIGHTED_RF || method == CRPX_MEDOID_BRANCH_SCORE ||
                    method == CRPX_MEDOID_PATRISTIC || method == CRPX_MEDOID_COPHENETIC_LENGTH;
@@ -1001,7 +1001,7 @@ compare_medoids (crpx_medoid_distance method, const medoid_index *a, const medoi
   case CRPX_MEDOID_WEIGHTED_RF:
   case CRPX_MEDOID_BRANCH_SCORE: {
     crpx_tree_distance_result result;
-    status = crpx_tree_comparison_distance (a->coordinates, b->coordinates, &result);
+    status = crpx_tree_comparison_compute_split_distances (a->coordinates, b->coordinates, &result);
     if (status == CRPX_OK) *distance = method == CRPX_MEDOID_WEIGHTED_RF ? result.weighted_rf : result.branch_score;
     return status;
   }
@@ -1016,8 +1016,8 @@ compare_medoids (crpx_medoid_distance method, const medoid_index *a, const medoi
   case CRPX_MEDOID_QUARTET:
   case CRPX_MEDOID_TRIPLET: {
     crpx_quartet_counts counts;
-    status = method == CRPX_MEDOID_QUARTET ? crpx_quartet_compare (a->quartets, b->quartets, &counts)
-                                           : crpx_triplet_compare (a->triplets, b->triplets, &counts);
+    status = method == CRPX_MEDOID_QUARTET ? crpx_quartet_index_compare (a->quartets, b->quartets, &counts)
+                                           : crpx_triplet_index_compare (a->triplets, b->triplets, &counts);
     if (status == CRPX_OK) *distance = (double)crpx_quartet_disagreements (&counts);
     return status;
   }
@@ -1092,8 +1092,8 @@ medoid_cost (const double *distance, const double *weights, size_t samples, cons
   return (double)cost;
 }
 crpx_status
-crpx_tree_space_medoids (const crpx_tree_space *space, size_t k, const double *likelihoods,
-                         const crpx_representative_options *options, crpx_tree_representatives **out)
+crpx_tree_space_find_medoids (const crpx_tree_space *space, size_t k, const double *likelihoods,
+                              const crpx_representative_options *options, crpx_tree_representatives **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
@@ -1242,8 +1242,8 @@ done:
 }
 
 crpx_status
-crpx_tree_space_credible_set (const crpx_tree_space *space, double requested_coverage, const double *likelihoods,
-                              const crpx_representative_options *options, crpx_tree_representatives **out)
+crpx_tree_space_select_credible_set (const crpx_tree_space *space, double requested_coverage, const double *likelihoods,
+                                     const crpx_representative_options *options, crpx_tree_representatives **out)
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
@@ -1296,3 +1296,33 @@ done:
   crpx_tree_representatives_free (r);
   return CRPX_REPORT_STATUS (status);
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_tree_space_medoids (const crpx_tree_space *space, size_t k, const double *likelihoods,
+                         const crpx_representative_options *options, crpx_tree_representatives **out)
+{ return crpx_tree_space_find_medoids (space, k, likelihoods, options, out); }
+
+crpx_status
+crpx_tree_space_mast (const crpx_tree_space *space, const crpx_representative_options *options,
+                      crpx_tree_representatives **out)
+{ return crpx_tree_space_find_mast (space, options, out); }
+
+crpx_status
+crpx_tree_space_kast (const crpx_tree_space *space, const crpx_representative_options *options,
+                      crpx_tree_representatives **out)
+{ return crpx_tree_space_find_kast (space, options, out); }
+
+crpx_status
+crpx_tree_space_mapminer (const crpx_tree_space *space, double minimum_frequency, size_t maximum_removed,
+                          const bool *protected_taxa, const double *likelihoods,
+                          const crpx_representative_options *options, crpx_tree_representatives **out)
+{
+  return crpx_tree_space_find_mapminer_subtrees (space, minimum_frequency, maximum_removed, protected_taxa, likelihoods,
+                                                 options, out);
+}
+
+crpx_status
+crpx_tree_space_credible_set (const crpx_tree_space *space, double requested_coverage, const double *likelihoods,
+                              const crpx_representative_options *options, crpx_tree_representatives **out)
+{ return crpx_tree_space_select_credible_set (space, requested_coverage, likelihoods, options, out); }

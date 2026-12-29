@@ -76,7 +76,7 @@ metric (const crpx_tree *t, crpx_tree_length_policy policy, bool *unit, double *
   for (size_t i = 0; i < crpx_tree_node_count (t); i++) if (i != crpx_tree_root (t)) {
     double v;
     edges++;
-    status = crpx_tree_branch_length_or (t, (crpx_node_id)i, NAN, &v);
+    status = crpx_tree_get_branch_length_or (t, (crpx_node_id)i, NAN, &v);
     if (status == CRPX_OK && isnan (v)) continue;
     if (status != CRPX_OK) return status;
     if (!isfinite (v) || v < 0) return CRPX_ERROR_INVALID_ARGUMENT;
@@ -124,7 +124,7 @@ crpx_tree_lengths_normalise (const crpx_tree *tree, crpx_tree **out, double *ori
   for (size_t i = 0; copy && status == CRPX_OK && i < crpx_tree_node_count (copy); i++)
     if (i != crpx_tree_root (copy)) {
       double value;
-      status = crpx_tree_branch_length (copy, (crpx_node_id)i, &value);
+      status = crpx_tree_get_branch_length (copy, (crpx_node_id)i, &value);
       if (status == CRPX_OK) status = crpx_tree_set_branch_length (copy, (crpx_node_id)i, value / total);
     }
   if (status == CRPX_OK) {
@@ -161,7 +161,7 @@ extract (const crpx_tree_length_model *m, const crpx_tree *t, bool rooted, featu
     f->group[v] = SIZE_MAX;
     uint64_t *bits = desc + (size_t)v * m->words;
     if (crpx_tree_first_child (t, v) == CRPX_NODE_NONE) {
-      size_t a = taxon (m, crpx_tree_label (t, v));
+      size_t a = taxon (m, crpx_tree_get_label (t, v));
       if (a == SIZE_MAX) { status = CRPX_ERROR_INVALID_ARGUMENT; goto done; }
       bits[a / 64] |= UINT64_C (1) << (a % 64);
     }
@@ -231,7 +231,7 @@ add_distances (crpx_tree_length_model *m, const struct crpx_distance_matrix_stru
   if (!id) return CRPX_ERROR_ALLOCATION;
   crpx_status status = CRPX_OK;
   for (size_t i = 0; i < m->taxa; ++i) {
-    id[i] = taxon (m, labels ? labels[i] : crpx_tree_label (tree, order[i]));
+    id[i] = taxon (m, labels ? labels[i] : crpx_tree_get_label (tree, order[i]));
     if (id[i] == SIZE_MAX) { status = CRPX_ERROR_INVALID_ARGUMENT; break; }
     for (size_t j = 0; j < i; ++j) {
       double value, previous;
@@ -309,8 +309,9 @@ crpx_tree_length_model_new_from_distances (const struct crpx_distance_matrix_str
 }
 
 crpx_status
-crpx_tree_length_model_new_from_observations (const struct crpx_distance_matrix_struct *d, const char *const *labels,
-                                              crpx_tree_length_method method, crpx_tree_length_model **out)
+crpx_tree_length_model_new_from_incomplete_distances (const struct crpx_distance_matrix_struct *d,
+                                                      const char *const *labels, crpx_tree_length_method method,
+                                                      crpx_tree_length_model **out)
 {
   return prepare_matrix_model (true, d, labels, method, out);
 }
@@ -343,7 +344,7 @@ crpx_tree_length_model_new (const crpx_tree_space *space, const double *likeliho
   size_t at = 0;
   for (size_t v = 0; status == CRPX_OK && v < crpx_tree_node_count (first); v++)
     if (crpx_tree_first_child (first, (crpx_node_id)v) == CRPX_NODE_NONE) {
-      const char *s = crpx_tree_label (first, (crpx_node_id)v);
+      const char *s = crpx_tree_get_label (first, (crpx_node_id)v);
       m->names[at] = malloc (strlen (s) + 1);
       if (!m->names[at]) status = CRPX_ERROR_ALLOCATION;
       else strcpy (m->names[at++], s);
@@ -355,7 +356,7 @@ crpx_tree_length_model_new (const crpx_tree_space *space, const double *likeliho
   double maxlog = -INFINITY;
   for (size_t i = 0; status == CRPX_OK && i < crpx_tree_space_size (space); i++) {
     uint64_t w;
-    status = crpx_tree_space_weight (space, i, &w);
+    status = crpx_tree_space_get_entry_weight (space, i, &w);
     if (status != CRPX_OK) break;
     double factor = likelihoods ? likelihoods[i] : 1;
     if (!isfinite (factor) || factor < 0) { status = CRPX_ERROR_INVALID_ARGUMENT; break; }
@@ -364,7 +365,7 @@ crpx_tree_length_model_new (const crpx_tree_space *space, const double *likeliho
   double total_weight = 0;
   for (size_t i = 0; status == CRPX_OK && i < crpx_tree_space_size (space); i++) {
     uint64_t multiplicity;
-    status = crpx_tree_space_weight (space, i, &multiplicity);
+    status = crpx_tree_space_get_entry_weight (space, i, &multiplicity);
     if (status != CRPX_OK) break;
     double factor = likelihoods ? likelihoods[i] : 1;
     double weight = multiplicity && factor ? exp (log ((double)multiplicity) + log (factor) - maxlog) : 0;
@@ -383,7 +384,7 @@ crpx_tree_length_model_new (const crpx_tree_space *space, const double *likeliho
       if (status != CRPX_OK) break;
       for (size_t v = 0; v < f.nodes; v++) if (f.group[v] != SIZE_MAX) {
         double value = 1;
-        if (!unit) status = crpx_tree_branch_length (t, (crpx_node_id)v, &value);
+        if (!unit) status = crpx_tree_get_branch_length (t, (crpx_node_id)v, &value);
         if (status != CRPX_OK) break;
         f.length[f.group[v]] += value / scale;
       }
@@ -411,7 +412,7 @@ crpx_tree_length_model_new (const crpx_tree_space *space, const double *likeliho
       if (status == CRPX_OK && crpx_tree_leaf_count (t) != m->taxa) status = CRPX_ERROR_INVALID_ARGUMENT;
       for (size_t v = 0; status == CRPX_OK && v < crpx_tree_node_count (t); v++)
         if (crpx_tree_first_child (t, (crpx_node_id)v) == CRPX_NODE_NONE &&
-            taxon (m, crpx_tree_label (t, (crpx_node_id)v)) == SIZE_MAX)
+            taxon (m, crpx_tree_get_label (t, (crpx_node_id)v)) == SIZE_MAX)
           status = CRPX_ERROR_INVALID_ARGUMENT;
     }
     if (status == CRPX_OK && method != CRPX_LENGTHS_FEATURE_MEAN) {
@@ -486,8 +487,8 @@ crpx_tree_length_model_assign (const crpx_tree_length_model *m, const crpx_tree 
         ++row;
       }
     if (observed) y = observed;
-    status = m->method == CRPX_LENGTHS_NNLS ? crpx_nnls (a, rows, f.groups, y, fit)
-                                            : crpx_lstsq (a, rows, f.groups, y, fit);
+    status = m->method == CRPX_LENGTHS_NNLS ? crpx_least_squares_solve_nonnegative (a, rows, f.groups, y, fit)
+                                            : crpx_least_squares_solve (a, rows, f.groups, y, fit);
     free (observed);
     if (status != CRPX_OK) goto done;
     bool negative = false;
@@ -542,7 +543,7 @@ crpx_tree_lengths_transform (const crpx_tree *tree, crpx_tree_scale mode, double
   for (crpx_node_id i = 0; i < nodes; i++)
     if (i != root) {
       if (unit) values[i] = i == a || i == b ? 0.5 : 1;
-      else if ((s = crpx_tree_branch_length (tree, i, values + i))) goto done;
+      else if ((s = crpx_tree_get_branch_length (tree, i, values + i))) goto done;
     }
   double scale = 1;
   if (mode == CRPX_SCALE_TOTAL) scale = total;
@@ -635,7 +636,7 @@ crpx_tree_tip_diversity_loss (const crpx_tree *tree, crpx_tree_length_policy mis
     if (v == root || (!rooted && below[v].count == tips)) continue;
     double length = !rooted && degree == 2 && crpx_tree_parent (tree, v) == root ? 0.5 : 1.0;
     if (!unit) {
-      status = crpx_tree_branch_length (tree, v, &length);
+      status = crpx_tree_get_branch_length (tree, v, &length);
       if (status != CRPX_OK) break;
     }
     if (below[v].count == 1) loss[below[v].id] += length;
@@ -689,7 +690,7 @@ crpx_tree_diversity_new (const crpx_tree *tree, crpx_tree_length_policy missing,
     v->next = crpx_tree_next_sibling (tree, i);
     v->length = !p->rooted && degree == 2 && v->parent == p->root ? 0.5 : 1;
     if (unit || i == p->root) continue;
-    status = crpx_tree_branch_length (tree, i, &v->length);
+    status = crpx_tree_get_branch_length (tree, i, &v->length);
     if (status != CRPX_OK) {
       free (p);
       return CRPX_REPORT_STATUS (status);
@@ -868,3 +869,10 @@ done:
   free (rules);
   return CRPX_REPORT_STATUS (s);
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_tree_length_model_new_from_observations (const struct crpx_distance_matrix_struct *distances,
+                                              const char *const *labels, crpx_tree_length_method method,
+                                              crpx_tree_length_model **out)
+{ return crpx_tree_length_model_new_from_incomplete_distances (distances, labels, method, out); }

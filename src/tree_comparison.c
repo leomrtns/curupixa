@@ -155,7 +155,7 @@ crpx_tree_comparison_new (const crpx_tree *tree, const crpx_node_id *tips, size_
     crpx_node_id node = preorder[i], parent = crpx_tree_parent (tree, node);
     if (parent == CRPX_NODE_NONE) continue;
     if (with_lengths) {
-      status = crpx_tree_branch_length (tree, node, lengths + node);
+      status = crpx_tree_get_branch_length (tree, node, lengths + node);
       if (status != CRPX_OK) goto done;
       if (!isfinite (lengths[node]) || lengths[node] < 0) { status = CRPX_ERROR_INVALID_ARGUMENT; goto done; }
     }
@@ -221,8 +221,8 @@ done:
   return CRPX_REPORT_STATUS (status);
 }
 crpx_status
-crpx_tree_comparison_distance (const crpx_tree_comparison *first, const crpx_tree_comparison *second,
-                               crpx_tree_distance_result *result)
+crpx_tree_comparison_compute_split_distances (const crpx_tree_comparison *first, const crpx_tree_comparison *second,
+                                              crpx_tree_distance_result *result)
 {
   if (!first || !second || !result || first->taxa != second->taxa || first->rooted != second->rooted)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
@@ -444,7 +444,7 @@ crpx_cophenetic_index_new (const crpx_tree *tree, const crpx_node_id *tips, size
     node->last = i;
     node->edge = bridge && !parent ? 0.5 : 1;
     if (lengths) {
-      s = crpx_tree_branch_length (tree, v, &node->edge);
+      s = crpx_tree_get_branch_length (tree, v, &node->edge);
       if (s != CRPX_OK) goto done;
       if (!isfinite (node->edge) || node->edge < 0) {
         s = CRPX_ERROR_INVALID_ARGUMENT;
@@ -633,12 +633,12 @@ crpx_tree_comparison_path_removal_scores (const crpx_tree_comparison *a, const c
 }
 
 crpx_status
-crpx_tree_weighted_distances (const crpx_tree *first, const crpx_tree *second, bool rooted,
-                              crpx_tree_distance_result *result)
+crpx_tree_compute_weighted_split_distances (const crpx_tree *first, const crpx_tree *second, bool rooted,
+                                            crpx_tree_distance_result *result)
 {
   crpx_tree_comparison *left = NULL, *right = NULL;
   crpx_status status = prepare_pair (first, second, rooted, true, &left, &right);
-  if (status == CRPX_OK) status = crpx_tree_comparison_distance (left, right, result);
+  if (status == CRPX_OK) status = crpx_tree_comparison_compute_split_distances (left, right, result);
   crpx_tree_comparison_free (left);
   crpx_tree_comparison_free (right);
   return CRPX_REPORT_STATUS (status);
@@ -704,14 +704,14 @@ compare_prepared (void *data, size_t i, unsigned worker)
 {
   (void)worker;
   const comparison_batch *b = data;
-  return crpx_tree_comparison_distance (b->reference, b->trees[i], b->results + i);
+  return crpx_tree_comparison_compute_split_distances (b->reference, b->trees[i], b->results + i);
 }
 
 crpx_status
-crpx_tree_comparison_distance_batch (const crpx_tree_comparison *reference,
-                                     const crpx_tree_comparison *const *trees, size_t count,
-                                     crpx_tree_distance_result *results, const crpx_execution_options *options,
-                                     crpx_status *statuses)
+crpx_tree_comparison_compute_split_distances_batch (const crpx_tree_comparison *reference,
+                                                    const crpx_tree_comparison *const *trees, size_t count,
+                                                    crpx_tree_distance_result *results,
+                                                    const crpx_execution_options *options, crpx_status *statuses)
 {
   if (!count) return CRPX_OK;
   if (!reference || !trees || !results) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
@@ -720,3 +720,20 @@ crpx_tree_comparison_distance_batch (const crpx_tree_comparison *reference,
   comparison_batch batch = {reference, trees, results};
   return crpx_batch_run (count, compare_prepared, &batch, &plan, statuses);
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_tree_comparison_distance (const crpx_tree_comparison *first, const crpx_tree_comparison *second,
+                               crpx_tree_distance_result *result)
+{ return crpx_tree_comparison_compute_split_distances (first, second, result); }
+
+crpx_status
+crpx_tree_comparison_distance_batch (const crpx_tree_comparison *reference, const crpx_tree_comparison *const *trees,
+                                     size_t count, crpx_tree_distance_result *results,
+                                     const crpx_execution_options *options, crpx_status *statuses)
+{ return crpx_tree_comparison_compute_split_distances_batch (reference, trees, count, results, options, statuses); }
+
+crpx_status
+crpx_tree_weighted_distances (const crpx_tree *first, const crpx_tree *second, bool rooted,
+                              crpx_tree_distance_result *result)
+{ return crpx_tree_compute_weighted_split_distances (first, second, rooted, result); }

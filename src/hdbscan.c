@@ -55,8 +55,9 @@ crpx_hdbscan_free (crpx_hdbscan *result)
 }
 
 crpx_status
-crpx_hdbscan_run (crpx_distance_generator_t generator, size_t component, size_t min_points, size_t min_cluster_size,
-                  crpx_hdbscan_selection selection, bool allow_single_cluster, crpx_hdbscan **out)
+crpx_hdbscan_fit_from_distances (crpx_distance_generator_t generator, size_t component, size_t min_points,
+                                 size_t min_cluster_size, crpx_hdbscan_selection selection, bool allow_single_cluster,
+                                 crpx_hdbscan **out)
 { // Core distances feed the generic dense Prim kernel; no quadratic distance matrix is constructed here.
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
@@ -79,8 +80,9 @@ crpx_hdbscan_run (crpx_distance_generator_t generator, size_t component, size_t 
   }
   struct density_distances data = {generator, component, core};
   crpx_spanning_forest *mst = NULL;
-  status = crpx_prim_dense (size, mutual_reachability, &data, &mst);
-  if (status == CRPX_OK) status = crpx_hdbscan_from_mst (mst, min_cluster_size, selection, allow_single_cluster, out);
+  status = crpx_graph_find_minimum_spanning_forest_prim_dense (size, mutual_reachability, &data, &mst);
+  if (status == CRPX_OK)
+    status = crpx_hdbscan_fit_from_mst (mst, min_cluster_size, selection, allow_single_cluster, out);
   crpx_spanning_forest_free (mst);
 done:
   free (core);
@@ -89,8 +91,8 @@ done:
 }
 
 crpx_status
-crpx_hdbscan_from_mst (const crpx_spanning_forest *mst, size_t min_cluster_size, crpx_hdbscan_selection selection,
-                       bool allow_single_cluster, crpx_hdbscan **out)
+crpx_hdbscan_fit_from_mst (const crpx_spanning_forest *mst, size_t min_cluster_size, crpx_hdbscan_selection selection,
+                           bool allow_single_cluster, crpx_hdbscan **out)
 { // Condense a density hierarchy independently of how its MST was obtained.
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
@@ -354,3 +356,17 @@ crpx_hdbscan_glosh (const crpx_hdbscan *result, double *scores)
   free (peak);
   return CRPX_OK;
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_hdbscan_run (crpx_distance_generator_t generator, size_t component, size_t min_points, size_t min_cluster_size,
+                  crpx_hdbscan_selection selection, bool allow_single_cluster, crpx_hdbscan **out)
+{
+  return crpx_hdbscan_fit_from_distances (generator, component, min_points, min_cluster_size, selection,
+                                          allow_single_cluster, out);
+}
+
+crpx_status
+crpx_hdbscan_from_mst (const crpx_spanning_forest *mst, size_t min_cluster_size, crpx_hdbscan_selection selection,
+                       bool allow_single_cluster, crpx_hdbscan **out)
+{ return crpx_hdbscan_fit_from_mst (mst, min_cluster_size, selection, allow_single_cluster, out); }

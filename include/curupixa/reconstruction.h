@@ -28,24 +28,26 @@ void crpx_reconstruction_workspace_free (crpx_reconstruction_workspace *workspac
    is zero. Polytomies are supported. These are marginal probabilities, not a joint MAP assignment or samples. Poisson/F81 passes cost
    O(patterns*nodes*states), HKY has four states. Full output and retained downward partials cost O(patterns*nodes*states); additional
    worker scratch costs O(nodes*states). Explicit generators may cache states^2 transitions per edge. Constructors set *out=NULL on failure; earlier owned results remain valid through later calls. */
-crpx_status crpx_likelihood_reconstruct (const crpx_tree *tree, const crpx_character_data *data,
-                                         const crpx_substitution_model *model, const crpx_likelihood_options *options,
-                                         crpx_reconstruction_workspace *workspace,
-                                         crpx_likelihood_reconstruction **out);
-/* As above with one optional model per incoming edge. See crpx_likelihood_evaluate_branches(). */
-crpx_status crpx_likelihood_reconstruct_branches (const crpx_tree *tree, const crpx_character_data *data,
-                                                  const crpx_branch_models *models,
-                                                  const crpx_likelihood_options *options,
-                                                  crpx_reconstruction_workspace *workspace,
-                                                  crpx_likelihood_reconstruction **out);
+crpx_status crpx_likelihood_reconstruct_marginals (const crpx_tree *tree, const crpx_character_data *data,
+                                                   const crpx_substitution_model *model,
+                                                   const crpx_likelihood_options *options,
+                                                   crpx_reconstruction_workspace *workspace,
+                                                   crpx_likelihood_reconstruction **out);
+/* As above with one optional model per incoming edge. See crpx_likelihood_evaluate_branch_models(). */
+crpx_status crpx_likelihood_reconstruct_marginals_branch_models (const crpx_tree *tree, const crpx_character_data *data,
+                                                                 const crpx_branch_models *models,
+                                                                 const crpx_likelihood_options *options,
+                                                                 crpx_reconstruction_workspace *workspace,
+                                                                 crpx_likelihood_reconstruction **out);
 
 void crpx_likelihood_reconstruction_free (crpx_likelihood_reconstruction *result);
 size_t crpx_likelihood_reconstruction_nodes (const crpx_likelihood_reconstruction *result);
 size_t crpx_likelihood_reconstruction_patterns (const crpx_likelihood_reconstruction *result);
 size_t crpx_likelihood_reconstruction_states (const crpx_likelihood_reconstruction *result);
-double crpx_likelihood_reconstruction_score (const crpx_likelihood_reconstruction *result);
-/* Read-only states-vector in character_data/model order, or NULL for invalid indices. Valid until freeing this result. Sites map through
-   site_patterns(). */
+double crpx_likelihood_reconstruction_get_log_likelihood (const crpx_likelihood_reconstruction *result);
+/* Borrow one probability per state, in model order, until result destruction.
+   Use crpx_character_data_site_patterns() to convert original site indices to patterns.
+   Invalid node or pattern indices return NULL. */
 const double *crpx_likelihood_reconstruction_probabilities (const crpx_likelihood_reconstruction *result,
                                                             crpx_node_id node, size_t pattern);
 /* Retain both sides of each edge for repeated single-branch length changes. The snapshot
@@ -84,7 +86,7 @@ crpx_status crpx_likelihood_evaluate_branch_length (const crpx_likelihood_direct
    call per pattern and weight the resulting log integrals. Prior weights are
    nonnegative, finite, not all zero, or NULL for uniform. count must equal the
    number of grid points. Output log_scores[count] contains log likelihoods.
-   Optional log_posterior[count] is normalised for crpx_sample_log_weights().
+   Optional log_posterior[count] is normalised for crpx_sample_index_from_log_weights().
    Optional log_integral averages likelihoods under the normalised prior before
    taking the log. Disjoint caller buffers are valid on success only. An impossible
    integral returns -INFINITY, or NUMERIC if a posterior was requested. Uses
@@ -116,10 +118,11 @@ size_t crpx_parsimony_reconstruction_patterns (const crpx_parsimony_reconstructi
 size_t crpx_parsimony_reconstruction_states (const crpx_parsimony_reconstruction *result);
 double crpx_parsimony_reconstruction_score (const crpx_parsimony_reconstruction *result);
 const double *crpx_parsimony_reconstruction_pattern_scores (const crpx_parsimony_reconstruction *result);
-/* Returns SIZE_MAX for an invalid index. Assignment is jointly optimal; choosing states independently from optimal_states() need not be
-   optimal. */
-size_t crpx_parsimony_reconstruction_assignment (const crpx_parsimony_reconstruction *result, crpx_node_id node,
-                                                 size_t pattern);
+/* Read one state of a jointly optimal assignment. Invalid indices return SIZE_MAX.
+   The next accessor returns a byte per state indicating membership in any global
+   optimum, or NULL on invalid indices. Independent choices can disagree across nodes. */
+size_t crpx_parsimony_reconstruction_get_assigned_state (const crpx_parsimony_reconstruction *result, crpx_node_id node,
+                                                         size_t pattern);
 const unsigned char *crpx_parsimony_reconstruction_optimal_states (const crpx_parsimony_reconstruction *result,
                                                                    crpx_node_id node, size_t pattern);
 typedef struct {
@@ -133,19 +136,44 @@ typedef struct {
    histories are sampled here. Pattern logs include tip observation weights and root prior.
    Max-product with explicit generators caches states^2 transitions per edge. Conditional sampling
    can compute one row per parent for matrix-free kernels. */
+crpx_status crpx_likelihood_reconstruct_joint_states (const crpx_tree *tree, const crpx_character_data *data,
+                                                      const crpx_substitution_model *model,
+                                                      const crpx_likelihood_options *options, bool sample,
+                                                      crpx_uniform_function uniform, void *state,
+                                                      crpx_reconstruction_workspace *workspace,
+                                                      crpx_joint_reconstruction **out);
+/* Joint traceback under the same branch assignments as marginal reconstruction. */
+crpx_status crpx_likelihood_reconstruct_joint_states_branch_models (
+    const crpx_tree *tree, const crpx_character_data *data, const crpx_branch_models *models,
+    const crpx_likelihood_options *options, bool sample, crpx_uniform_function uniform, void *state,
+    crpx_reconstruction_workspace *workspace, crpx_joint_reconstruction **out);
+
+void crpx_joint_reconstruction_free (crpx_joint_reconstruction *result);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
+crpx_status crpx_likelihood_reconstruct (const crpx_tree *tree, const crpx_character_data *data,
+                                         const crpx_substitution_model *model, const crpx_likelihood_options *options,
+                                         crpx_reconstruction_workspace *workspace,
+                                         crpx_likelihood_reconstruction **out);
+crpx_status crpx_likelihood_reconstruct_branches (const crpx_tree *tree, const crpx_character_data *data,
+                                                  const crpx_branch_models *models,
+                                                  const crpx_likelihood_options *options,
+                                                  crpx_reconstruction_workspace *workspace,
+                                                  crpx_likelihood_reconstruction **out);
 crpx_status crpx_likelihood_joint_states (const crpx_tree *tree, const crpx_character_data *data,
                                           const crpx_substitution_model *model, const crpx_likelihood_options *options,
                                           bool sample, crpx_uniform_function uniform, void *state,
                                           crpx_reconstruction_workspace *workspace, crpx_joint_reconstruction **out);
-/* Joint traceback under the same branch assignments as marginal reconstruction. */
 crpx_status crpx_likelihood_joint_states_branches (const crpx_tree *tree, const crpx_character_data *data,
                                                    const crpx_branch_models *models,
                                                    const crpx_likelihood_options *options, bool sample,
                                                    crpx_uniform_function uniform, void *state,
                                                    crpx_reconstruction_workspace *workspace,
                                                    crpx_joint_reconstruction **out);
+double crpx_likelihood_reconstruction_score (const crpx_likelihood_reconstruction *result);
+size_t crpx_parsimony_reconstruction_assignment (const crpx_parsimony_reconstruction *result, crpx_node_id node,
+                                                 size_t pattern);
 
-void crpx_joint_reconstruction_free (crpx_joint_reconstruction *result);
 #ifdef __cplusplus
 }
 #endif

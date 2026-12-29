@@ -46,9 +46,9 @@ void crpx_regression_workspace_free (crpx_regression_workspace *workspace);
    Constant residuals give variance=0 and log_likelihood=+INFINITY (boundary fit). Require 0<predictors<n=covariance->size, response[n],
    design[n*predictors], covariance and workspace. Reuse workspace for many responses/designs; each result owns its arrays.
    ALLOCATION/OVERFLOW may arise during scratch growth or arithmetic; *out=NULL on every failure. Workspace contents may change on error. */
-crpx_status crpx_gaussian_regression (const crpx_covariance *covariance, const double *design, size_t predictors,
-                                      const double *response, bool reml, crpx_regression_workspace *workspace,
-                                      crpx_regression_result **out);
+crpx_status crpx_gaussian_regression_fit (const crpx_covariance *covariance, const double *design, size_t predictors,
+                                          const double *response, bool reml, crpx_regression_workspace *workspace,
+                                          crpx_regression_result **out);
 /* Destroy owned coefficients, covariance and metadata; NULL is accepted. */
 void crpx_regression_result_free (crpx_regression_result *result);
 /* Solve C*x=input using the retained factor; input/output may alias exactly. Require count=covariance->size and count readable/writable
@@ -65,8 +65,8 @@ typedef struct {
 } crpx_logistic_result;
 /* Binary logistic mixed regression by penalised quasi-likelihood (PQL), with
    supplied positive-definite Gaussian random-effect covariance. A phylogenetic
-   covariance gives phylogenetic logistic regression; its scale is a parameter,
-   not estimated here. This approximation is not an exact marginal likelihood.
+   covariance gives phylogenetic logistic regression. The covariance and its scale
+   remain fixed throughout the fit. The result reports a penalised conditional log likelihood.
    X includes any intercept. Outputs remain NULL on non-convergence/separation.
    Require 0<predictors<n, finite design[n*predictors], binary response[n],
    tolerance>0 finite and max_iterations>0. Stop when the maximum observation-wise
@@ -74,11 +74,12 @@ typedef struct {
    This parameter-change rule is not an objective-monotonicity guarantee.
    CONVERGENCE reports exhaustion; INVALID_ARGUMENT also covers singular working
    designs. ALLOCATION/OVERFLOW propagate preparation/arithmetic failures.
-   Dense O(n^3) working fits reuse Gaussian regression; no posterior draws or
-   exact marginal likelihood are produced. Workspace is required and mutable. */
-crpx_status crpx_logistic_mixed_fit (const crpx_covariance *random_covariance, const double *design, size_t predictors,
-                                     const uint8_t *response, double tolerance, size_t max_iterations,
-                                     crpx_regression_workspace *workspace, crpx_logistic_result **out);
+   Each working fit uses O(n^3) time for dense Gaussian regression. Supply a separate
+   mutable workspace per worker. Release the result with crpx_logistic_result_free(). */
+crpx_status crpx_logistic_mixed_fit_pql (const crpx_covariance *random_covariance, const double *design,
+                                         size_t predictors, const uint8_t *response, double tolerance,
+                                         size_t max_iterations, crpx_regression_workspace *workspace,
+                                         crpx_logistic_result **out);
 /* Destroy all owned result arrays; NULL is accepted. */
 void crpx_logistic_result_free (crpx_logistic_result *result);
 typedef struct {
@@ -101,6 +102,15 @@ void crpx_gaussian_prediction_free (crpx_gaussian_prediction *prediction);
 crpx_status crpx_gaussian_predict (const crpx_gaussian_prediction *prediction, const double *response,
                                    const double *observed_means, const double *target_means, double *means,
                                    double *variances);
+
+/* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
+crpx_status crpx_gaussian_regression (const crpx_covariance *covariance, const double *design, size_t predictors,
+                                      const double *response, bool reml, crpx_regression_workspace *workspace,
+                                      crpx_regression_result **out);
+crpx_status crpx_logistic_mixed_fit (const crpx_covariance *random_covariance, const double *design, size_t predictors,
+                                     const uint8_t *response, double tolerance, size_t max_iterations,
+                                     crpx_regression_workspace *workspace, crpx_logistic_result **out);
+
 #ifdef __cplusplus
 }
 #endif

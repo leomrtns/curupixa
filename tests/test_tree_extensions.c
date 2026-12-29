@@ -12,7 +12,7 @@ static void
 edge_cases (const char *text, crpx_tree_edge_root_policy policy)
 {
   crpx_tree *source;
-  OK (crpx_tree_from_newick (text, &source, NULL));
+  OK (crpx_tree_new_from_newick (text, &source, NULL));
   size_t n = crpx_tree_node_count (source);
   for (size_t child = 0; child < n; ++child) if (child != crpx_tree_root (source)) {
     for (size_t f = 0; f < 3; ++f) {
@@ -30,10 +30,10 @@ edge_cases (const char *text, crpx_tree_edge_root_policy policy)
       assert (crpx_tree_leaf_count (tree) == crpx_tree_leaf_count (source));
       OK (crpx_tree_validate (tree));
       double stem;
-      OK (crpx_tree_branch_length (tree, root, &stem));
+      OK (crpx_tree_get_branch_length (tree, root, &stem));
       assert (stem == 23);
       for (size_t i = 0; i < n; ++i) {
-        const char *a = crpx_tree_label (source, (crpx_node_id)i), *b = crpx_tree_label (tree, (crpx_node_id)i);
+        const char *a = crpx_tree_get_label (source, (crpx_node_id)i), *b = crpx_tree_get_label (tree, (crpx_node_id)i);
         assert ((!a && !b) || (a && b && !strcmp (a, b)));
         if (crpx_tree_first_child (source, (crpx_node_id)i) != CRPX_NODE_NONE) continue;
         assert (crpx_tree_first_child (tree, (crpx_node_id)i) == CRPX_NODE_NONE);
@@ -61,7 +61,7 @@ root_policies (void)
   edge_cases ("((A:1,B:2):3,(C:4,D:0):5)R:23;", CRPX_TREE_KEEP_OLD_ROOT);
   edge_cases ("(A:-1,(B:2,C:3):-4)R:23;", CRPX_TREE_REUSE_BINARY_ROOT);
   crpx_tree *tree;
-  OK (crpx_tree_from_newick ("(A:1,B:2,C:7)R:23;", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("(A:1,B:2,C:7)R:23;", &tree, NULL));
   crpx_node_id result = 77;
   char *before, *after;
   OK (crpx_tree_to_newick (tree, &before));
@@ -78,15 +78,15 @@ root_policies (void)
   OK (crpx_tree_patristic_distance (tree, result, 3, NAN, &b));
   assert (fabs (a - 4.5) < 1e-12 && fabs (b - 4.5) < 1e-12);
   crpx_tree_free (tree);
-  OK (crpx_tree_from_newick ("(((A:1,B:2):3):4):5;", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("(((A:1,B:2):3):4):5;", &tree, NULL));
   assert (crpx_tree_reroot_edge (tree, 3, .5, CRPX_TREE_KEEP_OLD_ROOT, &result) == CRPX_ERROR_UNSUPPORTED);
   crpx_tree_free (tree);
-  OK (crpx_tree_from_newick ("(A,B);", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("(A,B);", &tree, NULL));
   OK (crpx_tree_reroot_edge (tree, 1, .5, CRPX_TREE_REUSE_BINARY_ROOT, &result));
-  assert (crpx_tree_branch_length (tree, 1, &a) == CRPX_ERROR_NOT_FOUND);
+  assert (crpx_tree_get_branch_length (tree, 1, &a) == CRPX_ERROR_NOT_FOUND);
   OK (crpx_tree_validate (tree));
   crpx_tree_free (tree);
-  OK (crpx_tree_from_newick ("(A:1e308,B:1e308);", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("(A:1e308,B:1e308);", &tree, NULL));
   assert (crpx_tree_reroot_edge (tree, 1, .5, CRPX_TREE_REUSE_BINARY_ROOT, &result) == CRPX_ERROR_OVERFLOW);
   crpx_tree_free (tree);
 }
@@ -126,12 +126,12 @@ validation (void)
   const uint32_t names = CRPX_TREE_REQUIRE_NAMED_TIPS | CRPX_TREE_REQUIRE_UNIQUE_TIPS;
   const uint32_t lengths = CRPX_TREE_REQUIRE_COMPLETE_LENGTHS | CRPX_TREE_REQUIRE_NONNEGATIVE_LENGTHS;
   crpx_tree *tree;
-  OK (crpx_tree_from_newick ("((A:0,B:2):3,C:4):-10;", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("((A:0,B:2):3,C:4):-10;", &tree, NULL));
   OK (crpx_tree_validate_policy (tree, names | lengths | CRPX_TREE_REQUIRE_BINARY));
   assert (crpx_tree_validate_policy (tree, lengths | CRPX_TREE_INCLUDE_ROOT_STEM) == CRPX_ERROR_INVALID_ARGUMENT);
   assert (crpx_tree_validate_policy (tree, CRPX_TREE_REQUIRE_POSITIVE_LENGTHS) == CRPX_ERROR_INVALID_ARGUMENT);
   crpx_tree_free (tree);
-  OK (crpx_tree_from_newick ("[&U] (A,A,);", &tree, NULL));
+  OK (crpx_tree_new_from_newick ("[&U] (A,A,);", &tree, NULL));
   OK (crpx_tree_validate_policy (tree, 0));
   assert (crpx_tree_validate_policy (tree, CRPX_TREE_REQUIRE_ROOTED) == CRPX_ERROR_UNSUPPORTED);
   assert (crpx_tree_validate_policy (tree, CRPX_TREE_REQUIRE_NAMED_TIPS) == CRPX_ERROR_INVALID_ARGUMENT);

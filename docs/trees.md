@@ -6,9 +6,9 @@ Start with the [first program](README.md#first-program) for one tree. A tree spa
 
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
-| [Read and check a tree](#logical-rootedness-and-downstream-migration) | [tree.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree.h) | `crpx_tree_from_newick()`, `crpx_tree_validate_policy()` |
-| [Names and edge lengths](#names-and-edge-lengths) | [tree.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree.h) | `crpx_tree_label()`, `crpx_tree_branch_length_or()` |
-| [Read a sample](#newick-and-nexus) | [newick_space.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/newick_space.h) | `crpx_tree_space_read_file()`, `crpx_tree_space_select()` |
+| [Read and check a tree](#logical-rootedness-and-downstream-migration) | [tree.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree.h) | `crpx_tree_new_from_newick()`, `crpx_tree_validate_policy()` |
+| [Names and edge lengths](#names-and-edge-lengths) | [tree.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree.h) | `crpx_tree_get_label()`, `crpx_tree_get_branch_length_or()` |
+| [Read a sample](#newick-and-nexus) | [newick_space.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/newick_space.h) | `crpx_tree_space_read_file()`, `crpx_tree_space_select_by_burnin_and_thinning()` |
 | [Visit nodes](#traversal) | [tree.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree.h) | `crpx_tree_workspace_refresh()`, `crpx_tree_workspace_postorder()` |
 | [Query ancestors](#ancestry) | [ancestry_index.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/ancestry_index.h), [topology_distance.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/topology_distance.h) | `crpx_tree_lca()`, `crpx_ancestry_index_new()`, `crpx_ancestry_index_lca()` |
 | [Build a tree](#building-a-star) | [tree.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree.h) | `crpx_tree_builder_append()` |
@@ -24,7 +24,7 @@ Use `crpx_tree_is_rooted()` to inspect the flag and `crpx_tree_set_rooted()` to 
 
 Leading `[R]` or `[&R]` comments declare a root. Leading `[U]` or `[&U]` comments and NEXUS `UTREE` declare unrooted input. The reader ignores such text inside nested comments. It warns when applying the default and rejects conflicting declarations such as `UTREE` with `[&R]`. Newick output records `[&R]` or `[&U]`.
 
-Use `crpx_tree_from_newick_with_rooting()` for a single tree and `crpx_tree_space_add_trees_with_rooting()` or `crpx_tree_space_read_file_with_rooting()` for a collection. The `crpx_tree_read_rooting` policy is `CRPX_TREE_ROOTING_FROM_INPUT`, `CRPX_TREE_ROOTING_ROOTED` or `CRPX_TREE_ROOTING_UNROOTED`. Choose a declared policy when the source defines the interpretation, for example a file of unrooted samples.
+Use `crpx_tree_new_from_newick_with_rooting()` for a single tree and `crpx_tree_space_add_trees_with_rooting()` or `crpx_tree_space_read_file_with_rooting()` for a collection. The `crpx_tree_read_rooting` policy is `CRPX_TREE_ROOTING_FROM_INPUT`, `CRPX_TREE_ROOTING_ROOTED` or `CRPX_TREE_ROOTING_UNROOTED`. Choose a declared policy when the source defines the interpretation, for example a file of unrooted samples.
 
 ```c
 #include <curupixa/phylogenetics.h>
@@ -32,7 +32,7 @@ Use `crpx_tree_from_newick_with_rooting()` for a single tree and `crpx_tree_spac
 crpx_status read_unrooted (const char *text, crpx_tree **out)
 {
   /* An explicit rooted annotation conflicts with this input policy. */
-  return crpx_tree_from_newick_with_rooting (text, CRPX_TREE_ROOTING_UNROOTED, out, NULL);
+  return crpx_tree_new_from_newick_with_rooting (text, CRPX_TREE_ROOTING_UNROOTED, out, NULL);
 }
 ```
 
@@ -81,9 +81,9 @@ Directed calculations such as [clocks](priors.md) require rooted inputs. [Unroot
 
 | Read | Change | Meaning |
 | --- | --- | --- |
-| `crpx_tree_label()` | `crpx_tree_set_label()` | The tree copies a label. Borrow it until replacement or destruction. |
-| `crpx_tree_branch_length()` | `crpx_tree_set_branch_length()`, `crpx_tree_clear_branch_length()` | Incoming edge at a node ID. The root entry is a stem. An absent length gives `CRPX_ERROR_NOT_FOUND`. |
-| `crpx_tree_branch_length_or()` | Supply a fallback for this read | Pass `NAN` to preserve missingness or a finite value for an explicit replacement. |
+| `crpx_tree_get_label()` | `crpx_tree_set_label()` | The tree copies each label. Pass `NULL` to clear it. A lookup returns a borrowed string until replacement or destruction, or `NULL` for a missing label or invalid node. |
+| `crpx_tree_get_branch_length()` | `crpx_tree_set_branch_length()`, `crpx_tree_clear_branch_length()` | Incoming edge at a node ID. The root entry is a stem. An absent length gives `CRPX_ERROR_NOT_FOUND`. |
+| `crpx_tree_get_branch_length_or()` | Supply a fallback for this read | Pass `NAN` to preserve missingness or a finite value for an explicit replacement. |
 | `crpx_tree_has_branch_lengths()` | [Assign lengths to a copy](rooting.md#assigning-branch-lengths) | True if any length exists, including a stem. To test every edge use `crpx_tree_validate_policy()`. |
 
 ```c
@@ -109,13 +109,15 @@ Use a decimal point regardless of process locale. `crpx_tree_to_newick()` writes
 
 Use `crpx_tree_space_read_file()` to read a collection incrementally, including compressed input when the relevant codec is available. In NEXUS the reader handles `TREES` blocks, `TREE`, `UTREE` and `TRANSLATE` statements, quoted names and nested comments. Other blocks are skipped. The collection retains the supplied rooting and translated tip labels. Save tree names and posterior weights separately when importing NEXUS. For alignments use the [alignment reader](sequences.md).
 
-Create a collection with `crpx_tree_space_new()` and call `crpx_tree_space_add()` to copy a tree with a positive integer weight. `crpx_tree_space_get()` borrows an entry. `crpx_tree_space_size()` counts entries and `crpx_tree_space_total_weight()` sums their weights. Divide each weight by the total to obtain an empirical frequency.
+Create a collection with `crpx_tree_space_new()` and call `crpx_tree_space_add()` to copy a tree with a positive integer weight. To append trees from text, use `crpx_tree_space_add_trees()` for automatic Newick or NEXUS detection. The convenience call `crpx_tree_space_add_newick()` uses the same reader.
 
-For a sample from a Markov chain, discard the initial entries (burn-in) and optionally keep every $k$th entry (thinning) with `crpx_tree_space_select()`. Do this before merging duplicates because selection counts entries regardless of weight.
+`crpx_tree_space_get()` returns a borrowed tree. Use it before modifying or freeing the collection. `crpx_tree_space_size()` counts entries and `crpx_tree_space_total_weight()` sums their weights. Read the integer weight with `crpx_tree_space_get_entry_weight()` or the weight divided by the total with `crpx_tree_space_get_entry_frequency()`. Each value describes a single entry. For the frequency of a topology, first combine the weights of all matching entries.
 
-Use `crpx_tree_space_compact(space, true)` to merge trees with identical rooted clades or pass `false` to compare unrooted splits. All trees need the same unique tip names. Merging sums the weights and retains the first matching tree's labels and lengths. Keep the full sample to study length variation within a topology.
+For a sample from a Markov chain, discard the initial entries (burn-in) and optionally keep every $k$th entry (thinning) with `crpx_tree_space_select_by_burnin_and_thinning()`. Do this before merging duplicates because selection counts entries regardless of weight.
 
-Compaction can require a quadratic number of exact Robinson–Foulds comparisons. Appending text, merging and compaction leave the collection unchanged on failure. Newick output writes each representative once, so save its weight separately.
+Use `crpx_tree_space_merge_identical_topologies(space, true)` to merge trees with identical rooted clades or pass `false` to compare unrooted splits. All trees need the same unique tip names. Merging sums the weights and retains the first matching tree's labels and lengths. To study length variation within a topology, preserve the original sample and merge an independent copy made with `crpx_tree_space_clone()`. Release each collection with `crpx_tree_space_free()`.
+
+Grouping by topology can require a quadratic number of exact Robinson–Foulds comparisons. To append copies of entries from another collection while multiplying their integer weights, use `crpx_tree_space_merge()`. Appending text, merging collections and grouping identical topologies leave the destination unchanged on failure. `crpx_tree_space_write_file()` writes one Newick tree per entry. Save its weight separately.
 
 ```c
 #include <curupixa/phylogenetics.h>
@@ -126,7 +128,7 @@ crpx_status read_sample (const char *path, crpx_tree_space **kept)
   *kept = NULL;
   crpx_status status = crpx_tree_space_read_file (path, &all, NULL);
   /* Skip ten entries and take every second entry, preserving weights. */
-  if (status == CRPX_OK) status = crpx_tree_space_select (all, 10, 2, kept);
+  if (status == CRPX_OK) status = crpx_tree_space_select_by_burnin_and_thinning (all, 10, 2, kept);
   crpx_tree_space_free (all);  /* The caller owns the independent selection. */
   return status;
 }
@@ -152,7 +154,7 @@ Retain the tree and its node IDs across reallocations. An ID continues to identi
 
 ## Traversal
 
-Use `crpx_tree_root()` to obtain the root ID. Visit its children with `crpx_tree_first_child()` and `crpx_tree_next_sibling()` until `CRPX_NODE_NONE`. A full traversal costs $O(V)$ for $V$ vertices. In postorder, each child's result is ready when its parent is visited.
+Use `crpx_tree_root()` to obtain the storage root ID. Follow `crpx_tree_parent()` from any node towards this root, whose parent is `CRPX_NODE_NONE`. Visit its children with `crpx_tree_first_child()` and `crpx_tree_next_sibling()` until `CRPX_NODE_NONE`. A full traversal costs $O(V)$ for $V$ vertices. In postorder, each child's result is ready when its parent is visited.
 
 ```c
 #include <curupixa/phylogenetics.h>
@@ -177,9 +179,16 @@ crpx_status count_tips (const crpx_tree *tree, size_t *out)
 
 ### Optional analysis objects
 
-Choose the arrays to allocate when creating a `crpx_tree_workspace`. Traversal order costs two indices per node. Depth and binary sister lookup each cost one. Flags for updating calculations in both directions share one byte per node. A node with several siblings has no unique sister, so the sister array contains `CRPX_NODE_NONE` there. Visit the sibling list to see all children.
+Choose the arrays when creating a `crpx_tree_workspace`. Combine flags with bitwise OR. After refresh, use `crpx_tree_workspace_node_count()` for the number of valid entries and `crpx_tree_workspace_storage_size()` for the bytes retained, including spare capacity.
 
-Each change to tree data increments a 64-bit revision. Refreshing a workspace preserves analysis flags if its tree and revision are unchanged. Otherwise it rebuilds the selected arrays and clears the flags. Incremental likelihood sessions track affected calculations separately.
+| Flag | When to use it |
+| --- | --- |
+| `CRPX_TREE_WORKSPACE_TRAVERSAL` | Visit parents before children with `crpx_tree_workspace_preorder()` or children before parents with `crpx_tree_workspace_postorder()`. The two arrays store node IDs in traversal order. |
+| `CRPX_TREE_WORKSPACE_DEPTH` | Index `crpx_tree_workspace_depth()` by node ID to count edges from the storage root. |
+| `CRPX_TREE_WORKSPACE_SISTERS` | Index `crpx_tree_workspace_sisters()` by node ID for its only sibling. If there is no unique sibling the value is `CRPX_NODE_NONE`. |
+| `CRPX_TREE_WORKSPACE_UPDATED` | Record which directions of a calculation are current. Use `crpx_tree_workspace_set_updated()` to replace a node’s flags and `crpx_tree_workspace_get_updated()` to read them. Both directions share one byte per node. |
+
+Read the 64-bit revision with `crpx_tree_revision()`. Refreshing a workspace preserves the flags if its tree and revision are unchanged. Otherwise it rebuilds the selected arrays and clears the flags. Incremental likelihood sessions track affected calculations separately.
 
 Keep the tree alive until you destroy the workspace, bind it to another live tree or call `crpx_tree_workspace_reset()`. Reset releases the reference to the tree and retains the allocated arrays. Check `crpx_tree_workspace_is_current()` before using cached arrays after any mutation. The workspace owns those arrays.
 
@@ -194,6 +203,10 @@ For [language bindings](developer.md#calling-curupixa-from-python-and-other-lang
 Use `crpx_tree_lca()` to find the lowest common ancestor (LCA), the deepest node on both paths from the root to a pair of nodes. Like `crpx_tree_is_ancestor()`, this calculation follows the stored parent links even on a logically unrooted tree. In that case the result depends on the storage root and has no biological direction. Use `crpx_ancestry_index_is_rooted()` to check the interpretation recorded at index creation.
 
 A parent walk takes $O(h)$ time for height $h$. For many queries, `crpx_ancestry_index_new()` stores the ancestor at each power-of-two distance in an immutable `crpx_ancestry_index`. This technique, called binary lifting, takes $O(V\log V)$ time and storage. `crpx_ancestry_index_lca()` then takes $O(\log V)$ time. Share the index across readers, rebuild after topology or interpretation changes and release with `crpx_ancestry_index_free()`. Branch lengths and labels play no part in these queries.
+
+Use `crpx_ancestry_index_nodes()` as the upper bound on node IDs. For each ID, `crpx_ancestry_index_parent()` gives the stored parent and `crpx_ancestry_index_depth()` counts edges from the storage root. To restrict a calculation to tips, test `crpx_ancestry_index_is_leaf()`.
+
+`crpx_ancestry_index_is_binary()` checks that every stored internal node has two children. It returns false for an unrooted binary tree stored at a vertex with three children. Use `crpx_ancestry_index_storage_size()` to budget the bytes retained per snapshot.
 
 ## Building a star
 
@@ -224,7 +237,7 @@ crpx_status build_star (crpx_tree **out)
 
 The builder validates the tree and records the last child of each node in $O(V)$ time. Appending then takes amortised constant time and preserves child order. A 64-bit topology counter tracks changes to connectivity. Reparenting, rerooting or rearranging the tree triggers a refresh. Adding labels or lengths between appends leaves the cached positions valid.
 
-Keep the tree alive until you reset, rebind or free the builder. Reset releases the borrowed tree and retains the builder's arrays for reuse. `crpx_tree_builder_storage_size()` reports the storage they occupy.
+Keep the tree alive until you reset, rebind or free the builder. Call `crpx_tree_builder_reset()` to release the reference to the tree while retaining the builder's arrays for reuse. `crpx_tree_builder_storage_size()` reports the storage they occupy.
 
 A star and a binary tree use the same three-index representation. Resolving a polytomy changes the topology, even when the inserted edges have length zero. Check the [binary requirement](#reusable-policy-validation) before using independent contrasts, binary reconciliation or a binary proposal.
 

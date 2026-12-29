@@ -195,13 +195,22 @@ done:
 }
 
 crpx_status
-crpx_lstsq (const double *a, size_t m, size_t n, const double *y, double *x)
+crpx_least_squares_solve (const double *a, size_t m, size_t n, const double *y, double *x)
 {
   return least_squares (a, m, n, y, x, false);
 }
 
 crpx_status
-crpx_nnls (const double *a, size_t m, size_t n, const double *y, double *x)
+crpx_least_squares_solve_nonnegative (const double *a, size_t m, size_t n, const double *y, double *x)
 {
   return least_squares (a, m, n, y, x, true);
 }
+
+/* Forward the original ABI to the same implementation as the public names above. */
+crpx_status
+crpx_lstsq (const double *a, size_t m, size_t n, const double *y, double *x)
+{ return crpx_least_squares_solve (a, m, n, y, x); }
+
+crpx_status
+crpx_nnls (const double *a, size_t m, size_t n, const double *y, double *x)
+{ return crpx_least_squares_solve_nonnegative (a, m, n, y, x); }
