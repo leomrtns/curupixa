@@ -130,6 +130,13 @@ endif()
 set(curupixa_libraries curupixa_core)
 add_library(curupixa_core ${curupixa_core_sources})
 add_library(curupixa::core ALIAS curupixa_core)
+# Embedded builds (e.g. FetchContent) usually run without an install step.
+if(CURUPIXA_INSTALL)
+  set(curupixa_matrix_path "${CMAKE_INSTALL_FULL_DATADIR}/curupixa/matrices")
+else()
+  set(curupixa_matrix_path "${CMAKE_CURRENT_SOURCE_DIR}/matrices")
+endif()
+target_compile_definitions(curupixa_core PRIVATE CRPX_MATRIX_DIR="${curupixa_matrix_path}")
 set_target_properties(curupixa_core PROPERTIES EXPORT_NAME core WINDOWS_EXPORT_ALL_SYMBOLS ON)
 if(CURUPIXA_BUILD_PHYLOGENETICS)
   add_library(curupixa_runtime ${curupixa_runtime_sources})
@@ -324,6 +331,7 @@ if(CURUPIXA_BUILD_TESTS)
     endif()
     add_test(NAME ${test_name} COMMAND test_${test_name})
   endforeach()
+  set_tests_properties(sequence_models PROPERTIES ENVIRONMENT "CURUPIXA_MATRIX_DIR=${CMAKE_CURRENT_SOURCE_DIR}/matrices")
   endif()
 endif()
 
@@ -337,6 +345,13 @@ endif()
 if(CURUPIXA_INSTALL)
   install(FILES matrices/BLOSUM45 matrices/BLOSUM50 matrices/BLOSUM62 matrices/BLOSUM80 matrices/BLOSUM90
     matrices/PAM30 matrices/PAM70 matrices/PAM250 DESTINATION ${CMAKE_INSTALL_DATADIR}/curupixa/matrices)
+  if(CURUPIXA_BUILD_PHYLOGENETICS)
+    install(FILES
+      matrices/JTT.dat matrices/DAYHOFF.dat matrices/VT.dat matrices/MTREV24.dat
+      matrices/Q.PFAM.dat matrices/Q.PFAM_GB.dat matrices/Q.LG.dat matrices/Q.BIRD.dat
+      matrices/Q.INSECT.dat matrices/Q.MAMMAL.dat matrices/Q.PLANT.dat matrices/Q.YEAST.dat
+      DESTINATION ${CMAKE_INSTALL_DATADIR}/curupixa/matrices)
+  endif()
   install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/curupixa)
   install(FILES
     LICENSES/Assignment-SciPy-BSD-3-Clause.txt

@@ -54,12 +54,11 @@ create_data (const char *const *names, size_t taxa, size_t sites, size_t states,
   crpx_status status = CRPX_OK;
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!names || !taxa || !states || (sites && !observations) || (type == INPUT_MASKS && states > 64))
-    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!names || !taxa || !states || (sites && !observations)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (taxa > SIZE_MAX / states || taxa * states > SIZE_MAX / sizeof (double) ||
       (sites && taxa * states > SIZE_MAX / sites / sizeof (double)) || sites > SIZE_MAX / sizeof (size_t))
     return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
-  size_t width = taxa * states;
+  size_t width = taxa * states, words = 1 + (states - 1) / 64;
   data = calloc (1, sizeof (*data));
   if (!data) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
   atomic_init (&data->references, 1);
@@ -90,7 +89,7 @@ create_data (const char *const *names, size_t taxa, size_t sites, size_t states,
     for (size_t taxon = 0; taxon < taxa; ++taxon) {
       size_t offset = site * taxa + taxon;
       bool positive = false;
-      uint64_t mask = type == INPUT_MASKS ? ((const uint64_t *)observations)[offset] : 0;
+      const uint64_t *mask = type == INPUT_MASKS ? (const uint64_t *)observations + offset * words : NULL;
       size_t code = type == INPUT_STATES   ? ((const size_t *)observations)[offset]
                     : type == INPUT_BINARY ? ((const uint8_t *)observations)[offset]
                                            : SIZE_MAX;
@@ -99,13 +98,13 @@ create_data (const char *const *names, size_t taxa, size_t sites, size_t states,
         status = CRPX_ERROR_INVALID_ARGUMENT;
         goto done;
       }
-      if (type == INPUT_MASKS && (!mask || (states < 64 && mask >> states))) {
+      if (mask && states % 64 && mask[words - 1] >> (states % 64)) {
         status = CRPX_ERROR_INVALID_ARGUMENT;
         goto done;
       }
       for (size_t state = 0; state < states; ++state) {
         double value = type == INPUT_VALUES                ? ((const double *)observations)[offset * states + state]
-                       : type == INPUT_MASKS               ? ((mask & (UINT64_C (1) << state)) ? 1 : 0)
+                       : type == INPUT_MASKS               ? (double)((mask[state / 64] >> (state % 64)) & 1)
                        : code == SIZE_MAX || code == state ? 1
                                                            : 0;
         if (!isfinite (value) || value < 0) { status = CRPX_ERROR_INVALID_ARGUMENT; goto done; }
@@ -151,6 +150,17 @@ crpx_character_data_from_states (const char *const *names, size_t taxa, size_t s
 crpx_status
 crpx_character_data_from_masks (const char *const *names, size_t taxa, size_t sites, size_t states,
                                 const uint64_t *values, const size_t *weights, bool compact, crpx_character_data **out)
+{
+  if (states > 64) {
+    if (out) *out = NULL;
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  }
+  return crpx_character_data_from_mask_words (names, taxa, sites, states, values, weights, compact, out);
+}
+crpx_status
+crpx_character_data_from_mask_words (const char *const *names, size_t taxa, size_t sites, size_t states,
+                                     const uint64_t *values, const size_t *weights, bool compact,
+                                     crpx_character_data **out)
 {
   return CRPX_REPORT_STATUS (create_data (names, taxa, sites, states, values, weights, compact, INPUT_MASKS, out));
 }

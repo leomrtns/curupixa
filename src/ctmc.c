@@ -681,3 +681,64 @@ crpx_ctmc_apply_log (const crpx_ctmc *m, double t, bool transpose, const double 
   memcpy (out, v, m->n * sizeof (*out));
   return CRPX_OK;
 }
+
+/* Conditional counts identify P at their observation lag. The paths between
+   endpoints may contain any number of jumps, including returns to the initial state. */
+crpx_status
+crpx_transition_estimate (size_t n, const double *counts, double alpha, double *p)
+{
+  if (!counts || !p || !n || n > CRPX_CTMC_MAX_STATES || !isfinite (alpha) || alpha < 0)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  for (size_t i = 0; i < n; ++i) {
+    double sum = 0;
+    for (size_t j = 0; j < n; ++j) {
+      double c = counts[i * n + j];
+      if (!isfinite (c) || c < 0) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+      sum += c + alpha;
+    }
+    if (!isfinite (sum)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+    if (sum == 0) {
+      crpx_diagnostic_message (CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__,
+                               "An empty row has no ML transition estimate. Supply counts or a positive pseudocount.");
+      return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+    }
+    for (size_t j = 0; j < n; ++j) p[i * n + j] = (counts[i * n + j] + alpha) / sum;
+  }
+  return CRPX_OK;
+}
+
+crpx_status
+crpx_ctmc_estimate_generator (size_t n, const double *jumps, const double *dwell, const double *pi, double *q)
+{
+  if (!jumps || !dwell || !q || !n || n > CRPX_CTMC_MAX_STATES) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  for (size_t i = 0; i < n; ++i) {
+    if (!(dwell[i] > 0) || !isfinite (dwell[i]) || (pi && (!(pi[i] > 0) || !isfinite (pi[i]))) ||
+        jumps[i * n + i] != 0) {
+      crpx_diagnostic_message (CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__,
+                               "Supply positive dwell times and weights and a jump count matrix with zero diagonal.");
+      return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+    }
+    for (size_t j = 0; j < n; ++j)
+      if (!isfinite (jumps[i * n + j]) || jumps[i * n + j] < 0) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  }
+  for (size_t i = 0; i < n; ++i) {
+    double exit_rate = 0;
+    for (size_t j = 0; j < n; ++j) {
+      if (j == i) continue;
+      long double changes = jumps[i * n + j], exposure = dwell[i];
+      if (pi) {
+        /* A shared exchangeability pools jumps and their weighted exposures in
+           both directions. The arbitrary overall scale of pi cancels. */
+        changes += jumps[j * n + i];
+        exposure += (long double)dwell[j] * pi[i] / pi[j];
+      }
+      double rate = (double)(changes / exposure);
+      if (!isfinite (rate) || (changes > 0 && rate == 0)) return CRPX_REPORT_STATUS (CRPX_ERROR_NUMERIC);
+      q[i * n + j] = rate;
+      exit_rate += rate;
+    }
+    if (!isfinite (exit_rate)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+    q[i * n + i] = -exit_rate;
+  }
+  return CRPX_OK;
+}

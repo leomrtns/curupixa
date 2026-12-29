@@ -299,9 +299,30 @@ check_invalid (void)
   crpx_ctmc_free (NULL);
 }
 
+static void
+check_estimates (void)
+{
+  double counts[] = {6, 2, 1, 3}, p[4];
+  OK (crpx_transition_estimate (2, counts, 0, p));
+  assert (p[0] == .75 && p[1] == .25 && p[2] == .25 && p[3] == .75);
+  counts[0] = counts[1] = 0;
+  assert (crpx_transition_estimate (2, counts, 0, p) == CRPX_ERROR_INVALID_ARGUMENT);
+  OK (crpx_transition_estimate (2, counts, 1, counts));
+  assert (counts[0] == .5 && counts[1] == .5 && counts[2] == 2. / 6);
+  double jumps[] = {0, 6, 2, 0}, time[] = {3, 1}, pi[] = {1, 3}, q[4];
+  OK (crpx_ctmc_estimate_generator (2, jumps, time, NULL, q));
+  assert (q[0] == -2 && q[1] == 2 && q[2] == 2 && q[3] == -2);
+  OK (crpx_ctmc_estimate_generator (2, jumps, time, pi, q));
+  assert (fabs (q[1] - 2.4) < 1e-14 && fabs (q[2] - .8) < 1e-14);
+  assert (q[0] == -q[1] && q[3] == -q[2]);
+  time[1] = 0;
+  assert (crpx_ctmc_estimate_generator (2, jumps, time, pi, q) == CRPX_ERROR_INVALID_ARGUMENT);
+}
+
 int
 main (void)
 {
+  check_estimates ();
   check_invalid ();
   check_binary ();
   check_gamma ();

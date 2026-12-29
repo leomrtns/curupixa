@@ -10,6 +10,7 @@ Use a flat array of doubles for a single fit or prepare a reusable object for re
 | [Non-negative least squares](#non-negative-least-squares) | [numerics.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/numerics.h) | `crpx_nnls()` |
 | [Dense and sparse matrices](#linear-algebra) | [svd.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/svd.h) | `crpx_matrix_from_array()`, `crpx_sparse_matrix_new()`, `crpx_svd_decompose()` |
 | [Finite Markov chains](#finite-markov-chains) | [ctmc.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/ctmc.h) | `crpx_ctmc_new()`, `crpx_ctmc_apply()`, `crpx_ctmc_transition()`, `crpx_ctmc_transition_gamma()` |
+| [Estimate transitions or rates](#estimating-markov-matrices) | [ctmc.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/ctmc.h) | `crpx_transition_estimate()`, `crpx_ctmc_estimate_generator()` |
 | [Gaussian regression and prediction](#covariance-and-regression) | [gaussian.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/gaussian.h) | `crpx_covariance_new()`, `crpx_gaussian_regression()`, `crpx_gaussian_predict()` |
 | [Generalised linear and mixed models](regression.md) | [regression.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/regression.h) | `crpx_glm_fit()`, `crpx_mixed_plan_new()`, `crpx_mixed_evaluate()`, `crpx_mixed_fit()` |
 | [Tails and effect shrinkage](#empirical-statistics) | [empirical_statistics.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/empirical_statistics.h) | `crpx_pareto_tail_fit()`, `crpx_normal_shrinkage()` |
@@ -92,6 +93,40 @@ crpx_status probability_in_state_one (double time, double answer[2])
 For fixed duration $t$, `crpx_ctmc_apply()` evaluates $P x$ with $P=\exp(tQ)$. Set `transpose=true` for $P^\top x$, for example to advance a column of initial state probabilities. Set `exponential=true` to average transitions over an exponential duration with mean $t$, giving $P=(I-tQ)^{-1}$. Both require finite $t\ge0$ and give the identity at zero. Use `crpx_ctmc_generator_apply()` for $Qx$, including $Q(Px)$ for the fixed-time derivative. These products accept finite signed vectors and permit in-place operation. Use `crpx_ctmc_transition()` for the complete row-major $P$ when many inputs share the same duration.
 
 Preparation copies $Q$ in $O(K^2)$ time and space. Share the result across readers and call `crpx_ctmc_free()` after the last use. `crpx_ctmc_generator()` borrows the retained matrix. `crpx_ctmc_states()` and `crpx_ctmc_nonzeros()` return $K$ and the count $E$ of positive off-diagonal rates. Invalid rates return `CRPX_ERROR_INVALID_ARGUMENT`, excessive dimensions `CRPX_ERROR_OUT_OF_RANGE` and a duration that overflows when multiplied by the largest exit rate `CRPX_ERROR_OVERFLOW`. Use results only on success.
+
+### Estimating Markov matrices
+
+Choose the estimator from what you observed. Both take row-major arrays with 1–512 states. Each runs in $O(K^2)$ time with constant scratch and requires an output array of $K^2$ doubles. Use outputs only on success.
+
+For paired observations at a common time interval, count starts in state $i$ and ends in state $j$ as $C_{ij}$. Include unchanged pairs. Maximising $\sum_{ij}C_{ij}\log P_{ij}$ under unit row sums gives $P_{ij}=C_{ij}/\sum_k C_{ik}$. Each row needs positive support. A positive pseudocount adds the same weight to every cell before normalisation and gives a smoothed estimate. Fractional counts may represent weighted observations. The input and output may coincide. For [pair counts and log-odds scores](affine.md#estimating-score-tables) use the same state order in both tables.
+
+For completely observed paths, supply actual jump counts $N_{ij}$ with zero diagonal and the total time $T_i>0$ spent in each state. A path returning to its starting state can contribute several jumps. Conditional on the starting states, the log likelihood up to a constant is
+$$
+\ell(Q)=\sum_{i\ne j} \big(N_{ij}\log q_{ij}-T_i q_{ij}\big).
+$$
+Unrestricted maximum likelihood gives $q_{ij}=N_{ij}/T_i$. With fixed positive stationary weights $\pi$ and detailed balance, write $q_{ij}=r_{ij}\pi_j$ and maximise jointly for each unordered pair. This gives $r_{ij}=(N_{ij}+N_{ji})/(T_i\pi_j+T_j\pi_i)$. Each diagonal equals the negative sum of outgoing rates. Supply separate output storage for $Q$.
+
+```c
+#include <curupixa/core.h>
+#include <stdio.h>
+
+int main(void)
+{
+  /* Two independent examples with the same state names. */
+  double pairs[] = {6,2, 1,3}, p[4];
+  crpx_status s = crpx_transition_estimate(2, pairs, 0, p);
+  /* Counts of jumps pooled over observed paths, with dwell times in hours. */
+  double jumps[] = {0,6, 2,0}, hours[] = {3,1}, pi[] = {0.25,0.75}, q[4];
+  if (!s) s = crpx_ctmc_estimate_generator(2, jumps, hours, pi, q);
+  if (!s) printf("P(0,1) %.2f, q(0,1) %.2f per hour\n", p[1], q[1]);
+  return s != CRPX_OK;
+}
+```
+
+This gives a probability of 0.25 and a rate of 2.40 per hour for the two separate datasets. Pass `NULL` instead of `pi` for unrestricted rates. Feed the result to `crpx_ctmc_new()` to evaluate other durations. With tip observations alone, jump counts and dwell times are latent. Fitting a generator in that setting requires accounting for unobserved histories. A transition matrix at one lag need not even have a valid continuous-time generator.
+
+- Anderson and Goodman (1957), [Statistical Inference about Markov Chains](https://doi.org/10.1214/aoms/1177707039), derive transition estimates from observed counts.
+- Bladt and Sørensen (2005), [Statistical inference for discretely observed Markov jump processes](https://doi.org/10.1111/j.1467-9868.2005.00508.x), discuss complete-path statistics and missing paths.
 
 ### Computation and approximation
 

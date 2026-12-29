@@ -49,6 +49,7 @@ test_ccp_LDADD = ../src/libcurupixa_inference.la $(LDADD)
 test_inference_LDADD = ../src/libcurupixa_inference.la $(LDADD)
 endif
 endif
+AM_TESTS_ENVIRONMENT = CURUPIXA_MATRIX_DIR="$(abs_top_srcdir)/matrices"; export CURUPIXA_MATRIX_DIR;
 TESTS = $(check_PROGRAMS)
 
 test_tree_distribution_LDADD = ../src/libcurupixa_inference.la $(LDADD)

@@ -7,10 +7,12 @@ For large FASTA or FASTQ files, [read one record at a time](#streaming-records).
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
 | [Stream FASTA or FASTQ](#streaming-records) | [sequence_io.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/sequence_io.h) | `crpx_sequence_reader_next()` |
-| [Compare and translate IUPAC DNA](#iupac-comparison-and-translation) | [dna.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/dna.h) | `crpx_dna_compare()`, `crpx_dna_translate()` |
+| [Compare and translate IUPAC DNA](#iupac-comparison-and-translation) | [dna.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/dna.h) | `crpx_dna_compare()`, `crpx_dna_translate()`, [NCBI codes](#choosing-a-genetic-code) · `crpx_dna_translate_code()` |
 | [Read FASTA and NEXUS](#alignments) | [alignment.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/alignment.h), [nexus_common.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/nexus_common.h) | `crpx_alignment_read()`, `crpx_alignment_from_text()` |
 | [Calculate DNA distances](#alignments) | [alignment.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/alignment.h) | `crpx_alignment_pairwise_distance()`, `crpx_alignment_distance_matrix()` |
 | [Proteins, codons and gaps](#sequence-models) · [Poisson indels](#poisson-indel-process) | [sequence_models.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/sequence_models.h) | `crpx_substitution_model_protein()`, `crpx_substitution_model_gy94()`, `crpx_alignment_gap_blocks()`, `crpx_poisson_indel_evaluate()` |
+| [Read or save a reversible model](#paml-matrix-files) | [substitution_model.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/substitution_model.h) | `crpx_substitution_model_read_paml()`, `crpx_substitution_model_write_paml()` |
+| [Choose a codon alphabet](#codon-model) | [sequence_models.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/sequence_models.h) | `crpx_codon_states()`, `crpx_character_data_from_alignment_codons_code()`, `crpx_substitution_model_gy94_code()` |
 | [Read GFF3 or compressed streams](#gff3-annotations-and-compressed-input) | [gff3_format.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/gff3_format.h), [file_compression.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/file_compression.h) | `crpx_gff3_read()`, `crpx_gff3_query()`, `crpx_file_open()` |
 | [Enumerate k-mers and hash windows](#rolling-sequence-hashes) | [kmerhash.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/kmerhash.h), [rolling_hash.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/rolling_hash.h), [sequence_hash.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/sequence_hash.h) | `crpx_kmer_iterator_new()`, `crpx_rolling_hash_new()`, `crpx_sequence_hash_new()` |
 
@@ -73,6 +75,36 @@ int main (void)
 Use `crpx_dna_reverse_complement()` with a separate buffer of `length+1` bytes. For `crpx_dna_translate()` reserve `length/3 + 1` bytes using integer division. Choose either strand and a frame from 0 to 2 counted from its 5′ end. Translation omits an incomplete final codon. Gaps and question marks are invalid. A codon with several possible products yields X. Supply a 64-character TCAG-ordered table to change genetic code. Translation takes linear time and constant scratch space.
 
 For a spliced coding sequence (CDS) pass the indices of its segments in transcription order to `crpx_gff3_cds_new()`. Select one transcript using the Parent attributes. Provide embedded or attached sequence data. The function checks intervals, strand and phases, trims the initial phase and keeps bases completing codons at later junctions. Free the joined coding sequence with `free()`.
+
+### Choosing a genetic code
+
+Pass the NCBI translation table number to `crpx_dna_translate_code()`. The genetic code for an annotated coding sequence is often recorded under `transl_table`. Table 11 illustrates why the first codon matters. In this bacterial example, GTG at the beginning of a complete coding sequence translates to methionine. Internal GTG translates to valine.
+
+```c
+#include <curupixa/phylogenetics.h>
+#include <stdio.h>
+
+int main(void)
+{
+  char whole[4], fragment[4]; /* Three residues including the stop, plus NUL. */
+  const char *dna = "GTGGTGTAA";
+  crpx_status s = crpx_dna_translate_code(dna, 9, 0, false, 11, true, whole);
+  if (!s) s = crpx_dna_translate_code(dna, 9, 0, false, 11, false, fragment);
+  if (!s) printf("%s %s\n", whole, fragment);
+  return s != CRPX_OK;
+}
+```
+
+The result is `MV* VV*`. With `complete_cds=true`, the selected strand after the frame offset must contain a whole number of codons, a valid initiator and a terminal stop. Every resolution of an ambiguous start or end must satisfy the corresponding condition. An unambiguous internal stop gives `CRPX_ERROR_PARSE`. Mixed internal translations give X. Use the output only on success. For fragments and codon alignments, the internal interpretation applies throughout. Tables 27, 28 and 31 have triplets with both a sense and a termination role. Only an explicitly complete end invokes their termination role.
+
+| NCBI table | Examples and distinguishing features |
+| --- | --- |
+| 1, 11 | Standard and bacterial, archaeal and plant plastid codes. Same internal residues, different allowed starts |
+| 4, 25, 34 | Mycoplasma/Spiroplasma and some mitochondria (TGA to W), candidate division SR1 and Gracilibacteria (TGA to G), alternative archaeal (TAG to pyrrolysine O) |
+| 2, 3, 5, 9, 13, 14, 21–24, 33 | Additional mitochondrial codes |
+| 6, 10, 12, 15, 16, 26–32 | Alternative nuclear and plastid codes |
+
+Use `crpx_genetic_code_get(table, &code)` to inspect the assignments. The output is a caller-owned `crpx_genetic_code`. For bases numbered T=0, C=1, A=2, G=3, triplet $(i,j,k)$ has index $16i+4j+k$. Look up its internal amino acid in `code.residues` and its initiation and termination flags in the corresponding bits of `code.starts` and `code.stops`. An unsupported number gives `CRPX_ERROR_NOT_FOUND`. Translation uses linear time and constant scratch. The 20-state empirical protein models require an explicit decision about residues outside their alphabet, including O.
 
 ## Alignments
 
@@ -154,6 +186,10 @@ The constructors copy the observations. With `compact=true` identical observatio
 
 For fixed alignment scores such as BLOSUM62, PAM250 or structural 3Di scores, see [labelled score tables in Core](affine.md#labelled-score-tables). For a probability of change along a branch, choose one of the evolutionary models below. Its exchangeabilities and frequencies determine a rate matrix $Q$ and the transition probabilities $P(t)=\exp(Qt)$ depend on branch length $t$.
 
+LG and WAG are built into the library. Existing calls for the remaining models load the corresponding [PAML file](#paml-matrix-files) each time a model is constructed. Construct the model once and share it read-only. A missing file gives `CRPX_ERROR_IO`. The model identifier and frequency argument retain their original meanings. See [construction timings and storage in the technical appendix](developer.md#protein-matrix-storage-and-construction).
+
+In Q.LG and Q.PFAM, $Q$ denotes the instantaneous rate matrix estimated with QMaker. Q.LG is a new fit using the LG dataset, so the suffix identifies training data. LG and Q.LG have different exchangeabilities and frequencies. Likewise, Q.BIRD and Q.PLANT use data from their respective taxonomic groups.
+
 First convert the alignment with `crpx_character_data_from_alignment_protein()`. Then match the substitution process to the same alphabet. `crpx_substitution_model_protein(matrix, frequencies, &model)` uses the published stationary frequencies when `frequencies` is `NULL`. To change composition, supply 20 positive weights in `CRPX_PROTEIN_ALPHABET` order, `ARNDCQEGHILKMFPSTWYV`. The same order identifies reconstructed states. B permits D or N, Z permits E or Q, J permits I or L, and X, `?` and `-` permit any residue. Other symbols, including a stop, give `CRPX_ERROR_PARSE`.
 
 The model uses symmetric exchangeabilities $r_{ij}$ with off-diagonal rates $Q_{ij}=c\,r_{ij}\pi_j$. The normalisation $-\sum_i\pi_i Q_{ii}=1$ puts lengths in expected substitutions per residue. For fixed lengths, reversible substitution models support rooted and unrooted trees, including multifurcations. This example obtains the probability of alanine at a specified internal node on a rooted tree.
@@ -203,6 +239,41 @@ crpx_status alanine_probability (double *probability)
 
 For reproducibility, the numerical estimates use the precision of the [IQ-TREE reference tables](https://github.com/iqtree/iqtree2/blob/a00094e03d1ae984e1497e16738f91514df8c366/model/modelprotein.cpp). For each pair $i<j$ the lower triangle entry at $j(j-1)/2+i$ becomes the upper triangle entry $(i,j)$ in row order. Each table contains 190 exchangeabilities and 20 frequencies. A separate check of the six earlier matrices against [Pyvolve](https://github.com/sjspielman/pyvolve/blob/6145db82049941d559c9d7ba9756525fa6419ea1/src/empirical_matrices.py) after reordering residues and matching the overall WAG scale found absolute differences below $3\times10^{-13}$ for exchangeabilities and $10^{-8}$ for frequencies.
 
+### PAML matrix files
+
+Choose `crpx_substitution_model_read_paml()` for a reversible evolutionary model with 2–512 states. The [matrix directory](https://github.com/leomrtns/curupixa/tree/main/matrices) contains `JTT.dat`, `DAYHOFF.dat`, `VT.dat`, `MTREV24.dat`, `Q.PFAM.dat`, `Q.PFAM_GB.dat`, `Q.LG.dat`, `Q.BIRD.dat`, `Q.INSECT.dat`, `Q.MAMMAL.dat`, `Q.PLANT.dat` and `Q.YEAST.dat`. The extension distinguishes these models from the labelled [alignment score tables](affine.md#labelled-score-tables) in the same directory.
+
+For deployment, install the data files with the library. CMake and Autotools default to `<prefix>/share/curupixa/matrices` using the prefix chosen at configuration. For an uninstalled build or a relocated package, set `CURUPIXA_MATRIX_DIR` to the actual directory before starting the application. Leave the environment unchanged during threaded execution. With `CURUPIXA_INSTALL=OFF` CMake defaults to the source matrix directory. The borrowed string from `crpx_matrix_directory()` gives the selected directory. An explicit file path bypasses directory lookup.
+
+The file lists the strict lower triangle by row followed by the stationary frequencies. For states A, B and C, the first three numbers are the exchangeabilities BA, CA and CB. Every exchangeability must be non-negative with at least one positive entry. All frequencies must be positive. Supply `NULL` to keep the file frequencies or a vector of positive weights to replace them. The reader accepts whitespace, decimal points, `#` comments and trailing alphabet notes. State labels belong to the application. Agree on their order before reading a file.
+
+This example estimates a reversible generator from observed jumps and dwell times with fixed stationary weights. It saves the fitted relative rates and loads them for phylogenetic use. The file name is supplied on the command line and will be replaced.
+
+```c
+#include <curupixa/phylogenetics.h>
+#include <stdio.h>
+
+int main(int argc, char **argv)
+{
+  if (argc != 2) return 1;
+  double jumps[] = {0,6, 2,0}, hours[] = {3,1}, pi[] = {.25,.75}, q[4];
+  crpx_substitution_model *fit = NULL, *copy = NULL;
+  crpx_status s = crpx_ctmc_estimate_generator(2, jumps, hours, pi, q);
+  /* The first model retains the original time unit. */
+  if (!s) s = crpx_substitution_model_rates(2, q, pi, &fit);
+  if (!s) s = crpx_substitution_model_write_paml(argv[1], fit);
+  if (!s) s = crpx_substitution_model_read_paml(argv[1], 2, NULL, &copy);
+  /* The reloaded model has stationary mean exit rate one. */
+  if (!s) s = crpx_substitution_model_generator(copy, q, 4);
+  if (!s) printf("Relative rates %.3f and %.3f\n", q[1], q[2]);
+  crpx_substitution_model_free(copy);
+  crpx_substitution_model_free(fit);
+  return s != CRPX_OK;
+}
+```
+
+The fitted rates are 2.4 and 0.8 per hour. Dividing by the stationary mean rate 1.2 gives 2.000 and 0.667 after reading. Keep the original scale separately if absolute time matters. The writer recovers each exchangeability as $Q_{ij}/\pi_j$. A nonreversible process or a transition table without a generator returns `CRPX_ERROR_UNSUPPORTED`. Both operations take $O(K^2)$ time and memory. See [Core's estimators](numerics.md#estimating-markov-matrices) for the data assumptions and [PAML's LG file](https://github.com/abacus-gene/paml/blob/master/dat/lg.dat) for a standard example.
+
 ### Codon model
 
 A codon represents three consecutive aligned nucleotides. `crpx_character_data_from_alignment_codons()` reads complete triplets from the first column. `crpx_codon_state(i)` returns a borrowed triplet for $i=0,\ldots,60$ in TCAG order under the standard code, skipping TAA, TAG and TGA. Other indices return `NULL`. U denotes T. Each IUPAC ambiguity code or `?` expands to compatible sense codons. For example, TGN permits TGT, TGC and TGG. A whole `---` is unknown. A partial gap or triplet permitting only stops gives `CRPX_ERROR_PARSE`. A row length indivisible by three gives `CRPX_ERROR_INVALID_ARGUMENT`.
@@ -224,6 +295,36 @@ crpx_status codon_rates (double *ratio)
   return s;
 }
 ```
+
+For alternative codes, use the same [NCBI table number](#choosing-a-genetic-code) for the data, model and reconstructed labels. Remove annotated terminal stops before fitting a model of internal codons. The number $K$ of internal sense codons varies from 60 to 64. Frequency arrays must follow the order returned by `crpx_codon_states()`. Pass `NULL` as the label array if you need only the count.
+
+```c
+#include <curupixa/phylogenetics.h>
+#include <stdio.h>
+
+int main(void)
+{
+  const unsigned table = 4; /* TGA codes for tryptophan in this example. */
+  const char *names[] = {"a","b"}, *rows[] = {"TGA","TGG"}, *labels[64];
+  crpx_alignment *a = NULL;
+  crpx_character_data *data = NULL;
+  crpx_substitution_model *model = NULL;
+  size_t k;
+  crpx_status s = crpx_codon_states(table, labels, &k);
+  if (!s) s = crpx_alignment_new(names, rows, 2, true, &a);
+  /* No separate gap state. Compact repeated columns. */
+  if (!s) s = crpx_character_data_from_alignment_codons_code(a, table, false, true, &data);
+  /* Equal frequencies, transition multiplier 2, nonsynonymous multiplier 0.3. */
+  if (!s) s = crpx_substitution_model_gy94_code(table, 2, .3, NULL, 0, &model);
+  if (!s) printf("%zu states, %s and %s\n", k, labels[12], labels[13]);
+  crpx_substitution_model_free(model);
+  crpx_character_data_free(data);
+  crpx_alignment_free(a);
+  return s != CRPX_OK;
+}
+```
+
+This prints `62 states, TGA and TGG`. The TGA to TGG change is synonymous in table 4. Set `gap=true` to append absence after the $K$ sense codons for the [Poisson indel process](#poisson-indel-process). Then `---` indicates absence alone, `NNN` allows the $K$ sense codons and `???` permits all $K+1$ states. If $K=64$, the input uses [two mask words](characters.md#constructing-data) per observation.
 
 ### Gap observations
 
@@ -401,5 +502,5 @@ Tests compare incremental updates with freshly initialised windows for all three
 - [Kimura (1980)](https://doi.org/10.1007/BF01731581). Separate transition and transversion corrections.
 - [Maddison, Swofford and Maddison (1997)](https://doi.org/10.1093/sysbio/46.4.590). NEXUS format.
 - [File formats and sequence indexing](references.md). Format specifications, method sources and attributions.
-- [NCBI genetic codes](https://www.ncbi.nlm.nih.gov/Taxonomy/Utils/wprintgc.cgi) gives the standard and alternative translation tables.
+- [NCBI genetic codes](https://www.ncbi.nlm.nih.gov/Taxonomy/Utils/wprintgc.cgi) describes the organisms and translation rules. The [NCBI gc.prt snapshot](https://github.com/ncbi/ncbi-cxx-toolkit-public/blob/d9681de4c838b69f1f1b5e81f05df67190371bd3/src/objects/seqfeat/gc.prt) supplies the 28 internal, initiation and termination tables.
 - [GFF3 specification](https://github.com/The-Sequence-Ontology/Specifications/blob/master/gff3.md) defines strand-relative CDS phase.

@@ -8,21 +8,48 @@
 #include "status.h"
 #include <stddef.h>
 #include <stdint.h>
+#include <stdbool.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
+/* Borrow the configured data directory. CURUPIXA_MATRIX_DIR in the program environment
+   overrides the build default. Configure it before starting threads and leave it unchanged. */
+const char *crpx_matrix_directory (void);
+
 /* Labelled square alignment scores in header order. Read-only after loading. Pass an explicit
    path, e.g. <prefix>/share/curupixa/matrices/BLOSUM62. The first data line lists 1..256 unique
    case-sensitive tokens (1..15 bytes), followed by one labelled row per token, in any order.
-   Use whitespace separators, # comments and finite numeric scores in the current numeric locale.
+   Use whitespace separators, # comments and finite numeric scores with decimal points.
    On failure *out is NULL. Borrow labels and scores until free. */
 typedef struct {
   size_t width;
   char (*labels)[16];
   double *scores;
 } crpx_score_matrix;
+/* Add observations to a caller-owned, initially zero, row-major width*width count table.
+   Codes are in [0,width), width 1..256. weights=NULL gives one per pair. Zero weight skips
+   both codes, e.g. gaps. Symmetric mode splits each observation equally across orientations.
+   O(length) time and constant scratch. On arithmetic overflow discard the partial counts. */
+crpx_status crpx_pair_counts_add (size_t width, const uint8_t *first, const uint8_t *second, size_t length,
+                                  const double *weights, bool symmetric, double *counts);
+
+/* Copy a finite square table, or estimate one from pairs or a transition matrix. Supply
+   width distinct labels as in the file format. Matrices are row-major. Each constructor
+   uses O(width^2) time and output storage, returns NULL in *out on error. */
+crpx_status crpx_score_matrix_new (size_t width, const char *const *labels, const double *values,
+                                   crpx_score_matrix **out);
+/* Joint vs independent frequencies using both empirical marginals. Add pseudocount >= 0
+   per ordered cell. Every smoothed count must be positive. units_per_bit=2 gives half bits. */
+crpx_status crpx_score_matrix_from_counts (size_t width, const char *const *labels, const double *counts,
+                                           double pseudocount, double units_per_bit, crpx_score_matrix **out);
+/* units_per_bit * log2(P[i,j]/background[j]). Positive stochastic rows and positive
+   background probabilities each summing to one within 1e-10. Scores are unrounded. */
+crpx_status crpx_score_matrix_from_transition (size_t width, const char *const *labels, const double *transition,
+                                               const double *background, double units_per_bit, crpx_score_matrix **out);
+/* Replace path with a labelled text table. Optional compression follows the file suffix. */
+crpx_status crpx_score_matrix_write (const char *path, const crpx_score_matrix *matrix);
 crpx_status crpx_score_matrix_read (const char *path, crpx_score_matrix **out);
 void crpx_score_matrix_free (crpx_score_matrix *matrix);
 /* Look up a token such as "A" or "TTC". Unknown labels return NOT_FOUND and leave *code unchanged. */

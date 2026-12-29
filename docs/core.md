@@ -8,7 +8,7 @@ Use Core for general calculations on arrays, byte strings and numbered observati
 
 | Topic | Methods |
 | --- | --- |
-| [Numerics and statistics](numerics.md) | Finite Markov chains, ordinary and non-negative least squares, singular value decomposition, Gaussian regression, tail estimation and empirical Bayes shrinkage |
+| [Numerics and statistics](numerics.md) | Estimation of transition probabilities and rates for finite Markov chains, ordinary and non-negative least squares, singular value decomposition, Gaussian regression, tail estimation and empirical Bayes shrinkage |
 | [Generalised linear and mixed models](regression.md) | Logistic and count regression, Gamma responses, ridge and Firth penalties, random slopes, variance components and marginal likelihoods |
 | [Outliers and distribution changes](outliers.md) | Robust scales, projections, empirical tails, Mahalanobis distance, principal components, density, isolation forests, conformal calibration, energy and kernel distances |
 | [Probability and random streams](probability.md) | Densities, tail probabilities, quantiles, simulation and reproducible parallel streams |
@@ -20,7 +20,7 @@ Use Core for general calculations on arrays, byte strings and numbered observati
 | [Centroid clustering and vector quantisation](centroids.md) | Mini-batch k-means, e-means, spherical clustering, approximate balancing, individual transfers and online updates |
 | [Dimensionality reduction](reduction.md) | Principal components, dense and sparse random projections, randomised singular value decomposition and landmark multidimensional scaling |
 | [Signal transforms and cross-correlation](transforms.md) | Real and complex fast Fourier transforms, convolution, lag scores for vector series, cosine and Walsh–Hadamard transforms |
-| [Affine alignment](affine.md) | BLOSUM, PAM and custom score tables, repeated vector comparisons, global, local and semi-global alignment, bands and traceback |
+| [Affine alignment](affine.md) | BLOSUM, PAM, estimating and saving custom score tables, repeated vector comparisons, global, local and semi-global alignment, bands and traceback |
 
 ## Data structures, execution and files
 

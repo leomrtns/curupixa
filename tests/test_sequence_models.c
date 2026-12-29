@@ -9,6 +9,7 @@
 #include <assert.h>
 #include <math.h>
 #include <string.h>
+#include <stdio.h>
 
 #define OK(call) assert ((call) == CRPX_OK)
 
@@ -127,6 +128,16 @@ test_protein (void)
     assert (fabs (q[1] - first[id]) < 1e-13);
     for (size_t i = 0; i < 20; ++i) mean -= pi[i] * q[21 * i];
     assert (fabs (mean - 1) < 1e-13);
+    /* A reversed triangular ordering would also preserve row sums and reversibility. */
+    const char *path = "test-reversible.tmp";
+    OK (crpx_substitution_model_write_paml (path, m));
+    crpx_substitution_model *copy;
+    OK (crpx_substitution_model_read_paml (path, 20, NULL, &copy));
+    assert (!remove (path));
+    double other[400];
+    OK (crpx_substitution_model_generator (copy, other, 400));
+    for (size_t k = 0; k < 400; ++k) assert (fabs (other[k] - q[k]) < 1e-12);
+    crpx_substitution_model_free (copy);
     crpx_substitution_model_free (m);
   }
   double weights[20];
@@ -135,6 +146,101 @@ test_protein (void)
   assert (crpx_substitution_model_frequencies (m)[0] == 0.05);
   crpx_substitution_model_free (m);
   assert (crpx_substitution_model_protein ((crpx_protein_matrix)100, NULL, &m) == CRPX_ERROR_INVALID_ARGUMENT && !m);
+}
+
+static void
+test_matrix_files (void)
+{
+  const char *path = "test-custom-rate.tmp";
+  const char *tables[] = {"1\n2 3\n.25 .25 .5;\nA B C\n",
+                          "1 2 3 1 1",
+                          "1 2 -3 1 1 1",
+                          "1 2 nan 1 1 1",
+                          "1 2 3 1 1 0",
+                          "1 2 3 1 1 1\n3 2 1"};
+  for (size_t i = 0; i < sizeof tables / sizeof *tables; ++i) {
+    FILE *file = fopen (path, "w");
+    assert (file && fputs (tables[i], file) >= 0 && !fclose (file));
+    crpx_substitution_model *m;
+    crpx_status status = crpx_substitution_model_read_paml (path, 3, NULL, &m);
+    assert (!remove (path));
+    if (i) assert (status == CRPX_ERROR_PARSE && !m);
+    else {
+      double q[9];
+      OK (status);
+      OK (crpx_substitution_model_generator (m, q, 9));
+      assert (fabs (q[2] / q[1] - 4) < 1e-14 && fabs (q[5] / q[1] - 6) < 1e-14);
+      crpx_substitution_model_free (m);
+    }
+  }
+  crpx_substitution_model *m;
+  assert (crpx_substitution_model_read_paml (path, 3, NULL, &m) == CRPX_ERROR_IO && !m);
+  double rates[] = {-1, 1, 2, -2}, pi[] = {.5, .5};
+  OK (crpx_substitution_model_rates (2, rates, pi, &m));
+  assert (crpx_substitution_model_write_paml (path, m) == CRPX_ERROR_UNSUPPORTED);
+  crpx_substitution_model_free (m);
+}
+
+static void
+test_codes (void)
+{
+  const unsigned ids[] = {1,  2,  3,  4,  5,  6,  9,  10, 11, 12, 13, 14, 15, 16,
+                          21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34};
+  const char *states[64];
+  char protein[65]; /* Up to 64 residues plus the string terminator. */
+  size_t n;
+  crpx_genetic_code code;
+  assert (crpx_genetic_code_get (7, &code) == CRPX_ERROR_NOT_FOUND);
+  for (size_t t = 0; t < sizeof ids / sizeof *ids; ++t) {
+    unsigned id = ids[t];
+    OK (crpx_genetic_code_get (id, &code));
+    OK (crpx_codon_states (id, states, &n));
+    assert (n >= 60 && n <= 64 && strlen (code.residues) == 64);
+    crpx_substitution_model *m;
+    OK (crpx_substitution_model_gy94_code (id, 2, 0, NULL, 0, &m));
+    double q[64 * 64];
+    assert (crpx_substitution_model_states (m) == n);
+    OK (crpx_substitution_model_generator (m, q, 64 * 64));
+    crpx_substitution_model_free (m);
+    for (size_t i = 0; i < n; ++i) {
+      OK (crpx_dna_translate_code (states[i], 3, 0, false, id, false, protein + i));
+      assert (protein[i] != '*');
+      if (id == 1) assert (!strcmp (states[i], crpx_codon_state (i)));
+      for (size_t j = 0; j < i; ++j)
+        if (protein[i] != protein[j]) assert (!q[i * n + j]);
+    }
+  }
+  OK (crpx_dna_translate_code ("GTGGTGTAA", 9, 0, false, 11, true, protein));
+  assert (!strcmp (protein, "MV*"));
+  OK (crpx_dna_translate_code ("TTACACCAC", 9, 0, true, 11, true, protein));
+  assert (!strcmp (protein, "MV*"));
+  assert (crpx_dna_translate_code ("GTGGTGTAA", 9, 0, false, 1, true, protein) == CRPX_ERROR_PARSE);
+  OK (crpx_dna_translate_code ("TGRTGA", 6, 0, false, 4, false, protein));
+  assert (!strcmp (protein, "WW"));
+  OK (crpx_dna_translate_code ("ATGTGATGA", 9, 0, false, 27, true, protein));
+  assert (!strcmp (protein, "MW*"));
+  OK (crpx_dna_translate_code ("TAG", 3, 0, false, 34, false, protein));
+  assert (!strcmp (protein, "O"));
+  crpx_alignment *a = alignment ("TGA---???", "TGGNNN???");
+  crpx_character_data *d;
+  OK (crpx_character_data_from_alignment_codons_code (a, 4, true, true, &d));
+  assert (crpx_character_data_states (d) == 63 && allowed (d, 1, 0) == (UINT64_C (1) << 62));
+  crpx_character_data_free (d);
+  OK (crpx_character_data_from_alignment_codons_code (a, 28, true, false, &d));
+  assert (crpx_character_data_states (d) == 65);
+  const double *v = crpx_character_data_pattern_data (d);
+  for (size_t i = 0; i < 65; i++) {
+    assert (v[130 + i] == (i == 64) && v[195 + i] == (i != 64));
+    assert (v[260 + i] == 1);
+  }
+  crpx_character_data_free (d);
+  crpx_alignment_free (a);
+  const char *names[] = {"t"};
+  uint64_t words[] = {0, 2};
+  assert (crpx_character_data_from_mask_words (names, 1, 1, 65, words, NULL, false, &d) == CRPX_ERROR_INVALID_ARGUMENT);
+  OK (crpx_character_data_from_mask_words (names, 1, 1, 66, words, NULL, false, &d));
+  assert (crpx_character_data_pattern_data (d)[65] == 1);
+  crpx_character_data_free (d);
 }
 
 static void
@@ -412,6 +518,8 @@ main (void)
   test_symbols ();
   test_blocks ();
   test_protein ();
+  test_codes ();
+  test_matrix_files ();
   test_codons ();
   crpx_alignment *a = alignment ("A", "R");
   crpx_substitution_model *m;

@@ -5,6 +5,9 @@ ACLOCAL_AMFLAGS = -I m4
 SUBDIRS = src tests
 matrixdir = $(datadir)/curupixa/matrices
 dist_matrix_DATA = matrices/BLOSUM45 matrices/BLOSUM50 matrices/BLOSUM62 matrices/BLOSUM80 matrices/BLOSUM90 matrices/PAM30 matrices/PAM70 matrices/PAM250
+if BUILD_PHYLOGENETICS
+dist_matrix_DATA += matrices/JTT.dat matrices/DAYHOFF.dat matrices/VT.dat matrices/MTREV24.dat matrices/Q.PFAM.dat matrices/Q.PFAM_GB.dat matrices/Q.LG.dat matrices/Q.BIRD.dat matrices/Q.INSECT.dat matrices/Q.MAMMAL.dat matrices/Q.PLANT.dat matrices/Q.YEAST.dat
+endif
 pkgconfigdir = $(libdir)/pkgconfig
 pkgconfig_DATA = curupixa.pc curupixa-core.pc
 if BUILD_PHYLOGENETICS

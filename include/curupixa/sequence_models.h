@@ -84,9 +84,24 @@ crpx_status crpx_character_data_from_alignment_protein (const crpx_alignment *al
 crpx_status crpx_character_data_from_alignment_protein_gap (const crpx_alignment *alignment, bool compact,
                                                             crpx_character_data **out);
 /*! Empirical exchangeabilities. frequencies=NULL selects the published frequencies. Otherwise supply
-   20 positive weights in CRPX_PROTEIN_ALPHABET order. Lengths are expected changes per residue. */
+   20 positive weights in CRPX_PROTEIN_ALPHABET order. Lengths are expected changes per residue.
+   LG and WAG are built in. Other models load a .dat file in crpx_matrix_directory() on each
+   construction. A missing file returns IO. Reuse the immutable model for repeated evaluations. */
 crpx_status crpx_substitution_model_protein (crpx_protein_matrix matrix, const double *frequencies,
                                              crpx_substitution_model **out);
+
+/*! NCBI code by number. Enumerate internal sense codons in TCAG order. *count is 60..64.
+   Optional states receives up to 64 borrowed static triplet strings. Dual-use stops have
+   their internal amino acid meaning. Use the same table for all three calls. */
+crpx_status crpx_codon_states (unsigned table, const char **states, size_t *count);
+/*! Apply the ambiguity rules below with the chosen alphabet. With gap=true append absence
+   as state *count. Only '---' and '???' permit absence. */
+crpx_status crpx_character_data_from_alignment_codons_code (const crpx_alignment *alignment, unsigned table, bool gap,
+                                                            bool compact, crpx_character_data **out);
+/*! GY94 on the chosen internal sense codons. Supply NULL and zero for equal weights or
+   exactly the number of positive weights returned by crpx_codon_states(). */
+crpx_status crpx_substitution_model_gy94_code (unsigned table, double kappa, double omega, const double *frequencies,
+                                               size_t count, crpx_substitution_model **out);
 
 /*! Standard genetic code. State indices 0..60 enumerate triplets in TCAG order skipping stops.
    Returns a static three-letter string or NULL outside that range. */

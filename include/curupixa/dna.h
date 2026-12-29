@@ -33,6 +33,21 @@ crpx_status crpx_dna_queries_compare (const crpx_dna_queries *queries, const cha
                                       crpx_dna_policy policy, bool gaps_as_state, double bound, crpx_dna_score *out);
 /* Hamming distance on the low k two-bit pairs (k=0..32). */
 crpx_status crpx_dna_packed_distance (uint64_t a, uint64_t b, size_t k, unsigned *distance);
+/* NCBI translation tables. Indices use TCAG order at each position. Residues are the
+   internal translation (including '*' for a fixed stop), with a terminating NUL. Bit i
+   records whether triplet i can initiate or terminate a complete coding sequence. */
+typedef struct {
+  char residues[65];
+  uint64_t starts, stops;
+} crpx_genetic_code;
+crpx_status crpx_genetic_code_get (unsigned table, crpx_genetic_code *out);
+/* Translate in the selected frame and strand with an NCBI table number. complete_cds=false
+   translates internal residues as in crpx_dna_translate. For a complete CDS require whole
+   codons after the frame offset, a valid start and stop for every IUPAC resolution, and no
+   definite internal stops. Emit M and a terminal '*'. Supply floor(length/3)+1 bytes. */
+crpx_status crpx_dna_translate_code (const char *dna, size_t length, unsigned frame, bool reverse, unsigned table,
+                                     bool complete_cds, char *protein);
+
 /* Non-overlapping output buffers need length+1 or floor(length/3)+1 bytes respectively.
    Frame 0..2 starts at the selected strand's 5' end. Ignore incomplete final codon.
    code=NULL uses standard code. Alternatively provide 64 amino acids in NCBI TCAG order, '*' for stop.

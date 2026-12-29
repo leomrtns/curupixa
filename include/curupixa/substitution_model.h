@@ -35,6 +35,15 @@ crpx_status crpx_substitution_model_rates (size_t states, const double *generato
    upper triangle order (01,02,...,12,...), at least one positive. Mean stationary rate is one. */
 crpx_status crpx_substitution_model_reversible (size_t states, const double *frequencies,
                                                 const double *exchangeabilities, crpx_substitution_model **out);
+/* PAML lower triangle followed by positive stationary weights. Supply 2..512 states and agree
+   on their order externally. Optional positive weights override the file frequencies. Read returns
+   an owned reversible model with mean exit rate one. Write requires a reversible generator with
+   positive frequencies and nonzero stationary rate. The absolute rate scale is lost on reloading.
+   O(states^2) time and memory. An existing file is replaced on write. */
+crpx_status crpx_substitution_model_read_paml (const char *path, size_t states, const double *frequencies,
+                                               crpx_substitution_model **out);
+crpx_status crpx_substitution_model_write_paml (const char *path, const crpx_substitution_model *model);
+
 /* Ordered states 0..states-1. upward[i] is i -> i+1 and downward[i] is i+1 -> i.
    Both arrays have states-1 entries. Zero rates permit irreversible transitions. */
 crpx_status crpx_substitution_model_ordered (size_t states, const double *upward, const double *downward,

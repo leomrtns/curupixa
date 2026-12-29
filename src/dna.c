@@ -162,6 +162,66 @@ crpx_dna_reverse_complement (const char *dna, size_t n, char *out)
   out[n] = 0;
   return CRPX_OK;
 }
+/* NCBI gc.prt, TCAG order. Store only the changed (triplet index, residue) pairs.
+   Initiation and termination are independent of the internal meaning of a codon. */
+static const char standard_code[] = "FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG";
+
+crpx_status
+crpx_genetic_code_get (unsigned table, crpx_genetic_code *out)
+{
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  static const struct {
+    unsigned char id;
+    uint64_t starts, stops;
+    struct {
+      unsigned char index;
+      char residue;
+    } changes[6];
+  } codes[] = {
+      /* clang-format off */
+    { 1, UINT64_C(0x0000000800080008), UINT64_C(0x0000000000004c00), {{0,0}}},
+    { 2, UINT64_C(0x0008000f00000000), UINT64_C(0x0000c00000000c00), {{14,'W'}, {34,'M'}, {46,'*'}, {47,'*'}}},
+    { 3, UINT64_C(0x0008000c00000000), UINT64_C(0x0000000000000c00), {{14,'W'}, {16,'T'}, {17,'T'}, {18,'T'}, {19,'T'}, {34,'M'}}},
+    { 4, UINT64_C(0x0008000f0008000c), UINT64_C(0x0000000000000c00), {{14,'W'}}},
+    { 5, UINT64_C(0x0008000f00000008), UINT64_C(0x0000000000000c00), {{14,'W'}, {34,'M'}, {46,'S'}, {47,'S'}}},
+    { 6, UINT64_C(0x0000000800000000), UINT64_C(0x0000000000004000), {{10,'Q'}, {11,'Q'}}},
+    { 9, UINT64_C(0x0008000800000000), UINT64_C(0x0000000000000c00), {{14,'W'}, {42,'N'}, {46,'S'}, {47,'S'}}},
+    {10, UINT64_C(0x0000000800000000), UINT64_C(0x0000000000000c00), {{14,'C'}}},
+    {11, UINT64_C(0x0008000f00080008), UINT64_C(0x0000000000004c00), {{0,0}}},
+    {12, UINT64_C(0x0000000800080000), UINT64_C(0x0000000000004c00), {{19,'S'}}},
+    {13, UINT64_C(0x0008000c00000008), UINT64_C(0x0000000000000c00), {{14,'W'}, {34,'M'}, {46,'G'}, {47,'G'}}},
+    {14, UINT64_C(0x0000000800000000), UINT64_C(0x0000000000000800), {{10,'Y'}, {14,'W'}, {42,'N'}, {46,'S'}, {47,'S'}}},
+    {15, UINT64_C(0x0000000800000000), UINT64_C(0x0000000000004400), {{11,'Q'}}},
+    {16, UINT64_C(0x0000000800000000), UINT64_C(0x0000000000004400), {{11,'L'}}},
+    {21, UINT64_C(0x0008000800000000), UINT64_C(0x0000000000000c00), {{14,'W'}, {34,'M'}, {42,'N'}, {46,'S'}, {47,'S'}}},
+    {22, UINT64_C(0x0000000800000000), UINT64_C(0x0000000000004440), {{6,'*'}, {11,'L'}}},
+    {23, UINT64_C(0x0008000900000000), UINT64_C(0x0000000000004c04), {{2,'*'}}},
+    {24, UINT64_C(0x0008000800080008), UINT64_C(0x0000000000000c00), {{14,'W'}, {46,'S'}, {47,'K'}}},
+    {25, UINT64_C(0x0008000800000008), UINT64_C(0x0000000000000c00), {{14,'G'}}},
+    {26, UINT64_C(0x0000000800080000), UINT64_C(0x0000000000004c00), {{19,'A'}}},
+    {27, UINT64_C(0x0000000800000000), UINT64_C(0x0000000000004000), {{10,'Q'}, {11,'Q'}, {14,'W'}}},
+    {28, UINT64_C(0x0000000800000000), UINT64_C(0x0000000000004c00), {{10,'Q'}, {11,'Q'}, {14,'W'}}},
+    {29, UINT64_C(0x0000000800000000), UINT64_C(0x0000000000004000), {{10,'Y'}, {11,'Y'}}},
+    {30, UINT64_C(0x0000000800000000), UINT64_C(0x0000000000004000), {{10,'E'}, {11,'E'}}},
+    {31, UINT64_C(0x0000000800000000), UINT64_C(0x0000000000000c00), {{10,'E'}, {11,'E'}, {14,'W'}}},
+    {32, UINT64_C(0x0008000f00080008), UINT64_C(0x0000000000004400), {{11,'W'}}},
+    {33, UINT64_C(0x0008000800080008), UINT64_C(0x0000000000000800), {{10,'Y'}, {14,'W'}, {46,'S'}, {47,'K'}}},
+    {34, UINT64_C(0x0008000f00080008), UINT64_C(0x0000000000004400), {{11,'O'}}},
+      /* clang-format on */
+  };
+  for (size_t t = 0; t < sizeof codes / sizeof *codes; ++t) {
+    if (table != codes[t].id) continue;
+    memcpy (out->residues, standard_code, sizeof standard_code);
+    out->starts = codes[t].starts;
+    out->stops = codes[t].stops;
+    for (size_t j = 0; j < 6 && codes[t].changes[j].residue; ++j)
+      out->residues[codes[t].changes[j].index] = codes[t].changes[j].residue;
+    return CRPX_OK;
+  }
+  crpx_diagnostic_message (CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__, "Unknown NCBI genetic code number.");
+  return CRPX_REPORT_STATUS (CRPX_ERROR_NOT_FOUND);
+}
+
 static char
 translate_codon (const unsigned *x, const char *code)
 {
@@ -179,15 +239,12 @@ translate_codon (const unsigned *x, const char *code)
             }
   return aa;
 }
-crpx_status
-crpx_dna_translate (const char *dna, size_t n, unsigned frame, bool reverse, const char *code, char *out)
+static crpx_status
+translate (const char *dna, size_t n, unsigned frame, bool reverse, const char *code, const crpx_genetic_code *cds,
+           char *out)
 {
   if (!dna || !out || frame > 2) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  if (!code)
-    code = "FFLLSSSSYY**CC*W"
-           "LLLLPPPPHHQQRRRR"
-           "IIIMTTTTNNKKSSRR"
-           "VVVVAAAADDEEGGGG";
+  if (cds && (n < frame + 6 || (n - frame) % 3)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   unsigned codon[3];
   size_t count = 0;
   for (size_t i = 0; i < n; i++) {
@@ -196,11 +253,40 @@ crpx_dna_translate (const char *dna, size_t n, unsigned frame, bool reverse, con
     if (i < frame) continue;
     size_t t = (i - frame) % 3;
     codon[t] = reverse ? complement (x) : x;
-    if (t == 2) out[count++] = translate_codon (codon, code);
+    if (t != 2) continue;
+    char aa = translate_codon (codon, code);
+    if (cds && (!count || i == n - 1)) {
+      /* Resolve an ambiguous boundary only if all expansions qualify. */
+      uint64_t mask = !count ? cds->starts : cds->stops;
+      char boundary[64];
+      for (unsigned j = 0; j < 64; ++j) boundary[j] = (mask >> j) & 1 ? 'Y' : 'N';
+      if (translate_codon (codon, boundary) != 'Y') goto invalid_cds;
+      aa = !count ? 'M' : '*';
+    } else if (cds && aa == '*') goto invalid_cds;
+    out[count++] = aa;
   }
   out[count] = 0;
   return CRPX_OK;
+invalid_cds:
+  crpx_diagnostic_message (CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__,
+                           "Check the start, stop and internal codons against the selected NCBI table.");
+  return CRPX_REPORT_STATUS (CRPX_ERROR_PARSE);
 }
+
+crpx_status
+crpx_dna_translate (const char *dna, size_t n, unsigned frame, bool reverse, const char *code, char *out)
+{ return translate (dna, n, frame, reverse, code ? code : standard_code, NULL, out); }
+
+crpx_status
+crpx_dna_translate_code (const char *dna, size_t n, unsigned frame, bool reverse, unsigned table, bool complete_cds,
+                         char *out)
+{
+  crpx_genetic_code code;
+  crpx_status status = crpx_genetic_code_get (table, &code);
+  if (status) return status;
+  return translate (dna, n, frame, reverse, code.residues, complete_cds ? &code : NULL, out);
+}
+
 crpx_status
 crpx_gff3_cds_new (const crpx_gff3 *doc, const size_t *ids, size_t n, char **out)
 {

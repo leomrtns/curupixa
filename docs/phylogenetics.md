@@ -25,7 +25,7 @@ Include [`<curupixa/phylogenetics.h>`](https://github.com/leomrtns/curupixa/blob
 
 | Topic | Methods |
 | --- | --- |
-| [Sequences, annotations and files](sequences.md) | Read FASTA, FASTQ, NEXUS and GFF3. Extract and translate coding sequences, compare ambiguous bases (IUPAC) and alignments, score protein, codon and indel models or enumerate k-mers and calculate rolling hashes. |
+| [Sequences, annotations and files](sequences.md) | Read FASTA, FASTQ, NEXUS and GFF3. Translate with NCBI genetic codes, read and write PAML matrices, compare ambiguous bases (IUPAC) and alignments, score protein, codon and indel models or enumerate k-mers and calculate rolling hashes. |
 | [Discrete character models](characters.md) | Score nominal and ordered traits, copy counts and hidden classes by likelihood or parsimony. Calculate derivatives and specify branch rates, [length grids and independent gamma lengths](characters.md#branch-length-grids-and-independent-gamma-lengths), site mixtures and ascertainment corrections. |
 | [Ancestral states and comparative methods](traits.md) | Reconstruct ancestral states and sample histories. Fit Brownian motion, use Ornstein–Uhlenbeck covariances, calculate independent contrasts and study associations by phylogenetic regression. Fit mixed models to repeated measurements, binary outcomes or counts on related species. |
 | [Duplication, transfer and loss](dtl.md) | Map a gene family onto a species tree, choose a root and calculate event costs or a partition function. See [Gene and species trees](gene_species.md) for incomplete lineage sorting. |

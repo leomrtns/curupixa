@@ -9,6 +9,7 @@ Align two ordered series when corresponding observations occur at different offs
 | A score for each candidate target | [Score and traceback](#score-and-traceback) · `crpx_affine_score()` |
 | The actual row pairs and gaps | [Score and traceback](#score-and-traceback) · `crpx_affine_align()` |
 | BLOSUM, PAM, 3Di or a custom alphabet | [Labelled score tables](#labelled-score-tables) · `crpx_score_matrix_read()` |
+| Estimate and save log-odds scores | [Estimating score tables](#estimating-score-tables) · `crpx_pair_counts_add()`, `crpx_score_matrix_from_counts()`, `crpx_score_matrix_write()` |
 | Many comparisons against one vector series | [Repeated vector comparisons](#repeated-vector-comparisons) · `crpx_affine_pack_target()` |
 | A substitution table, vector score or custom function | [Pair scores](#pair-scores) · `crpx_affine_input` |
 | A specific interval or a restricted search | [Endpoints and bands](#endpoints-and-bands) · `crpx_affine_options_init()` |
@@ -121,7 +122,7 @@ With `CRPX_AFFINE_SPAN`, supply `a.span` in place of `a.pair`. Curupixá calls `
 
 ## Labelled score tables
 
-For a fixed reward or penalty for each pair of symbols, pass a file path to `crpx_score_matrix_read()`. The default installation directory is `<prefix>/share/curupixa/matrices/`. The [source tables](https://github.com/leomrtns/curupixa/tree/main/matrices) contain five BLOSUM (blocks substitution matrix) tables (BLOSUM45, BLOSUM50, BLOSUM62, BLOSUM80 and BLOSUM90) and three point accepted mutation matrices (PAM30, PAM70 and PAM250). Choose the gap costs in the same units as the table. BLOSUM45, BLOSUM50 and PAM250 use thirds of a bit and the others use half bits. A score of 4 in BLOSUM62 corresponds to a log odds of two bits, or about four times the background odds.
+For a fixed reward or penalty for each pair of symbols, pass a file path to `crpx_score_matrix_read()`. The default installation directory is `<prefix>/share/curupixa/matrices/`. Call `crpx_matrix_directory()` for the directory and append the file name to form a path. Set `CURUPIXA_MATRIX_DIR` in the application environment before starting threads to override the directory. The returned string is borrowed. Explicit paths work independently of the setting. The [source tables](https://github.com/leomrtns/curupixa/tree/main/matrices) contain five BLOSUM (blocks substitution matrix) tables (BLOSUM45, BLOSUM50, BLOSUM62, BLOSUM80 and BLOSUM90) and three point accepted mutation matrices (PAM30, PAM70 and PAM250). Choose the gap costs in the same units as the table. BLOSUM45, BLOSUM50 and PAM250 use thirds of a bit and the others use half bits. A score of 4 in BLOSUM62 corresponds to a log odds of two bits, or about four times the background odds.
 
 Pass the path to `BLOSUM62` as the first argument to this example. The two input sequences are `AW` and `AR`. The example chooses gap costs of 11 and 1 table units.
 
@@ -165,7 +166,7 @@ BLOSUM62 gives $4-3=1$. Keep the loaded table for all comparisons, sharing it re
 
 ### File format
 
-Put 1 to 256 unique, case-sensitive labels of up to 15 bytes on the first data line. Supply one row per label in any order, with scores in header order. Separate fields with whitespace. A `#` begins a comment. Use finite numbers in the current numeric locale. The reader accepts asymmetric scores and rejects duplicate, missing, extra or malformed rows with `CRPX_ERROR_PARSE`. A failed read leaves the output pointer null. Reading takes linear time in the file size plus $O(q^2)$ label comparisons. For example, a custom table for two codons could contain
+Put 1 to 256 unique, case-sensitive labels of up to 15 bytes on the first data line. Supply one row per label in any order, with scores in header order. Separate fields with whitespace. A `#` begins a comment. Use finite numbers with a decimal point. The reader accepts asymmetric scores and rejects duplicate, missing, extra or malformed rows with `CRPX_ERROR_PARSE`. A failed read leaves the output pointer null. Reading takes linear time in the file size plus $O(q^2)$ label comparisons. For example, a custom table for two codons could contain
 
 ```text
     AAA AAG
@@ -174,6 +175,44 @@ AAG   1   4
 ```
 
 DNA ambiguity codes require explicit labels and scores if they occur in the input. For the 3Di structural alphabet, supply Foldseek's [mat3di.out](https://github.com/steineggerlab/foldseek/blob/master/data/mat3di.out) separately. Each symbol represents a structural environment even when its letter also names an amino acid. The reader uses the printed scores and ignores calibration comments. A probability of substitution over a branch requires an [evolutionary model in Phylogenetics](sequences.md#protein-matrices).
+
+### Estimating score tables
+
+To score matches between two alphabets with the same labels, count paired observations and compare their joint frequencies with the frequencies expected under independence. For example, each column below contains one pair of binary states. With symmetric counting the total weight for an unequal pair is shared equally between its two orientations.
+
+```c
+#include <curupixa/core.h>
+#include <stdio.h>
+
+int main(void)
+{
+  const char *labels[] = {"A", "B"};
+  uint8_t first[]  = {0,0,0,0,1,1,1,1};
+  uint8_t second[] = {0,0,0,1,0,1,1,1};
+  double counts[4] = {0};
+  crpx_score_matrix *m = NULL;
+  /* Repeat this call to accumulate evidence across aligned blocks. */
+  crpx_status s = crpx_pair_counts_add(2, first, second, 8, NULL, true, counts);
+  /* Every pair has support, so use zero pseudocount and two units per bit. */
+  if (!s) s = crpx_score_matrix_from_counts(2, labels, counts, 0, 2, &m);
+  if (!s) s = crpx_score_matrix_write("pairs.txt", m);
+  if (!s) printf("AA %.3f, AB %.3f\n", m->scores[0], m->scores[1]);
+  crpx_score_matrix_free(m);
+  return s != CRPX_OK;
+}
+```
+
+The expected output is `AA 1.170, AB -2.000`. The counts are 3, 1, 1 and 3 in row order. Under independence the expected count is 2 per cell. For counts $C_{ij}$, pseudocount $a$ per ordered cell and units per bit $u$, set $D_{ij}=C_{ij}+a$. A dot in a subscript denotes summation over that index. The unrounded score is
+$$
+S_{ij}=u\log_2\frac{D_{ij}D_{\cdot\cdot}}{D_{i\cdot}D_{\cdot j}}.
+$$
+Each smoothed count must be positive for finite scores. Choose $a>0$ for sparse samples and report it with the scale. Use one count array per worker. The optional weights array has one non-negative value per pair. Zero skips the position, including any placeholder codes for gaps. Set `symmetric=false` for directed observations. Accumulating $L$ pairs takes $O(L)$ time and constant scratch. Discard partial counts on arithmetic failure.
+
+To reproduce a BLOSUM-style weighting for one aligned block, group closely related rows first. For each pair of different groups of sizes $r$ and $s$, count each of the $rs$ cross-group sequence pairs with weight $1/(rs)$ per retained column. Omit comparisons inside a group. The same calculation works for paired structural states from a 3Di alignment. The caller chooses the blocks, grouping, gap treatment and reference pairs. These decisions determine which population the scores describe.
+
+For an existing transition matrix $P$ and positive background probabilities $b$, `crpx_score_matrix_from_transition()` computes $u\log_2(P_{ij}/b_j)$. Pass positive stochastic rows and a probability vector. For PAM-style scores at a chosen distance, evaluate a fitted substitution process at that distance and use its equilibrium frequencies as the background. For example, the Dayhoff process at 2.5 expected changes per site gives a comparison at 250 PAM units. Historical tables can use different rounding and frequency conventions. For empirical transitions from observed pairs see [estimating Markov matrices](numerics.md#estimating-markov-matrices).
+
+Use `crpx_score_matrix_new(q, labels, values, &m)` to copy any finite square table, including raw transition probabilities. All three constructors accept 1–256 distinct labels in file order and take $O(q^2)$ time and storage. A failed constructor sets the result to `NULL`. The writer replaces the named file, selecting compression by suffix. Loading a table preserves its numerical values. Record its interpretation and units separately because the text format carries labels and numbers only.
 
 ## Repeated vector comparisons
 

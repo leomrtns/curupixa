@@ -24,6 +24,11 @@ crpx_status crpx_character_data_from_states (const char *const *names, size_t ta
 crpx_status crpx_character_data_from_masks (const char *const *names, size_t taxa, size_t sites, size_t states,
                                             const uint64_t *masks, const size_t *weights, bool compact,
                                             crpx_character_data **out);
+/* Generalisation to arbitrary state counts. Each [site][taxon] has ceil(states/64) consecutive
+   words. Bit s%64 of word s/64 permits state s. Unused high bits must be zero. */
+crpx_status crpx_character_data_from_mask_words (const char *const *names, size_t taxa, size_t sites, size_t states,
+                                                 const uint64_t *words, const size_t *weights, bool compact,
+                                                 crpx_character_data **out);
 crpx_status crpx_character_data_from_binary (const char *const *names, size_t taxa, size_t sites,
                                              const uint8_t *observations, const size_t *weights, bool compact,
                                              crpx_character_data **out);

@@ -5,7 +5,7 @@ SUBDIRS =
 if BUILD_PHYLOGENETICS
 SUBDIRS += global
 endif
-AM_CPPFLAGS = -I$(top_builddir)/src/global -I$(top_srcdir)/include/curupixa -I$(top_srcdir)/include/curupixa/global
+AM_CPPFLAGS = -DCRPX_MATRIX_DIR='"$(datadir)/curupixa/matrices"' -I$(top_builddir)/src/global -I$(top_srcdir)/include/curupixa -I$(top_srcdir)/include/curupixa/global
 AM_CFLAGS = @AM_CFLAGS@ @OPENMP_CFLAGS@
 
 phylogenetics_headers = $(top_srcdir)/include/curupixa/rooting.h $(top_srcdir)/include/curupixa/index_arrangement.h \
@@ -41,7 +41,7 @@ gene_species_sources = reconciliation.c reconciliation_dli.c taxon_map.c gene_sp
 inference_headers = $(top_srcdir)/include/curupixa/inference.h $(top_srcdir)/include/curupixa/tree_search.h $(top_srcdir)/include/curupixa/tree_prior.h $(top_srcdir)/include/curupixa/molecular_clock.h
 inference_headers += $(top_srcdir)/include/curupixa/tree_distribution.h
 inference_sources = tree_distribution.c  inference.c tree_search.c tree_prior.c molecular_clock.c
-noinst_HEADERS = execution_internal.h dna_internal.h priority_queue_internal.h union_find_internal.h clustering_internal.h probability_special_internal.h probability_coefficients_internal.h parsimony_internal.h substitution_model_internal.h likelihood_kernel_internal.h \
+noinst_HEADERS = matrix_io_internal.h execution_internal.h dna_internal.h priority_queue_internal.h union_find_internal.h clustering_internal.h probability_special_internal.h probability_coefficients_internal.h parsimony_internal.h substitution_model_internal.h likelihood_kernel_internal.h \
   topology_counts_internal.h gaussian_internal.h regression_internal.h numerics_internal.h
 
 otherincludedir = $(includedir)/curupixa

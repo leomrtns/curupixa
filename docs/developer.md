@@ -145,6 +145,21 @@ To remove unused functions within a selected object, check whether your compiler
 
 The four [vector and signal APIs](core.md#vectors-and-ordered-observations) increased the combined text, data and zero-initialised sections of the Core shared object by 62,744 bytes (61.3 KiB) relative to [ad039d5](https://github.com/leomrtns/curupixa/commit/ad039d5). GNU `size` reported 397,206 and 459,950 bytes on Linux x86-64 with GCC 14.2, CMake Release, `BUILD_SHARED_LIBS=ON` and default hardware options. Scratch space and fitted parameters are allocated on demand. The [clustering benchmark](centroids.md#measurements-and-references) measures heap storage for actual fits.
 
+### Protein matrix storage and construction
+
+Moving 12 of the 14 [protein matrices](sequences.md#paml-matrix-files) to text files removed 20,160 bytes of embedded doubles and left 3,360 bytes for LG and WAG. Relative to [cae3de5](https://github.com/leomrtns/curupixa/commit/cae3de5), the complete change including genetic codes, estimation and file handling reduced the Phylogenetics sections from 598,309 to 589,619 bytes and increased Core from 470,076 to 478,081 bytes. These are sums of text, data and zero-initialised sections measured with GNU `size` on Linux x86-64, GCC 14.2, CMake Release with shared libraries. The external PAML files occupy 26,244 bytes of text. Each matrix constructor returns an independent model. File buffers and the temporary exchangeabilities are released before it returns.
+
+The table gives median CPU microseconds per construction and release, over five batches of 1,000 calls on an AMD EPYC 9V74. For each model, call `crpx_substitution_model_protein(id, NULL, &m)` and `crpx_substitution_model_free(m)` once before timing. Use `clock()` around each batch of the same two calls. These measurements include parsing and allocation with a warm filesystem cache. First access and network storage can cost more.
+
+| Model | Previously embedded | Current | Current source |
+| --- | ---: | ---: | --- |
+| LG | 3.74 | 3.85 | Built in |
+| WAG | 3.57 | 4.10 | Built in |
+| JTT | 4.68 | 24.40 | File |
+| Q.PFAM | 5.46 | 34.88 | File |
+
+Reusing the model removes this construction cost from repeated likelihood evaluations. All 400 generator entries and 20 frequencies per model matched the previous build byte for byte across all 14 models. For a separate comparison of the 190 exchangeabilities per model, Pearson correlations range from 0.707 (Dayhoff and Q.BIRD) to 0.995 (Q.PFAM and Q.PFAM_GB). LG and WAG give 0.961. This comparison omits the equilibrium frequencies and the effect of branch lengths on transition probabilities.
+
 ### Trait-API update measurement
 
 An earlier build with the branchtraits additions retained the 12-byte node layout and added a 64-bit revision counter per tree. In that build the single Release shared library measured 381,760 bytes on disk (about 373 KiB), mapping 336 KiB virtual, 120 KiB resident and 8 KiB private dirty immediately after loading in the measured process. These figures exclude optional codec libraries and other process dependencies.
@@ -472,6 +487,8 @@ For [mixed models](regression.md#elimination-and-numerical-checks), compare spar
 Compare the [current two-stage draw](tree-algorithms.md#four-ways-to-propose-the-same-tree) for nearest-neighbour interchange (NNI) with drawing an internal edge uniformly and then choosing one of its two alternatives uniformly. Specify how branch lengths change under each move.
 
 Test whether using the edit record to locate affected ancestors can shorten the scan before a likelihood trial. In multiple-try Metropolis, several proposals compete for acceptance. Compare replaying recorded moves with retaining intermediate trees and their partial likelihoods.
+
+For empirical substitution models, compare estimation from observed pairs or complete paths with maximum likelihood over latent histories on fixed trees. Consider an expectation step for jumps and dwell times, then a reversible rate update. Benchmark the effect of sharing a rate matrix across families with different branch lengths and base compositions. Keep block selection, homology grouping and structural state assignment in applications.
 
 For likelihood calculations, investigate how to integrate over lengths shared across sites, compute branch derivatives under mixture models and use [libPLL](https://github.com/xflouris/libpll-2) as an optional numerical library. Extend multivariate diffusion to incomplete observations. Investigate direction numbers for more dimensions in the Sobol sequence.
 

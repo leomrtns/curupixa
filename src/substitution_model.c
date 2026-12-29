@@ -3,6 +3,7 @@
  * Derived analytic HKY process: biomcmc-recomb/src/likelihood.c and guenomu/lib/phylogeny.c. */
 /* Construct finite-state substitution models used by likelihood and ancestral reconstruction. */
 #include "substitution_model_internal.h"
+#include "matrix_io_internal.h"
 #include <math.h>
 #include <float.h>
 #include <stdbool.h>
@@ -694,4 +695,113 @@ crpx_substitution_model_max_exit_rate (const crpx_substitution_model *m)
     largest = fmax (largest, rate);
   }
   return largest;
+}
+
+/* PAML lists the strict lower triangle row by row. Pack the transposed entries
+   directly in the upper-triangle order used by the reversible constructor. */
+crpx_status
+crpx_substitution_model_read_paml (const char *path, size_t n, const double *frequencies, crpx_substitution_model **out)
+{
+  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  *out = NULL;
+  if (!path || n < 2 || n > CRPX_CTMC_MAX_STATES) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  crpx_file *file;
+  crpx_status s = crpx_file_open (path, "r", CRPX_FILE_AUTO, &file);
+  if (s) {
+    char message[512];
+    snprintf (message, sizeof message, "Cannot open the PAML matrix file %s", path);
+    crpx_diagnostic_message (CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__, message);
+    return s;
+  }
+  double *exchange = malloc (n * (n - 1) / 2 * sizeof *exchange), pi[CRPX_CTMC_MAX_STATES];
+  if (!exchange) s = CRPX_ERROR_ALLOCATION;
+  size_t row = 1, column = 0, capacity = 0, length;
+  bool notes = false;
+  char *line = NULL;
+  const char *spaces = " \t\r\n\v\f";
+  while (!s) {
+    s = crpx_file_getline (file, &line, &capacity, &length);
+    if (s == CRPX_ERROR_NOT_FOUND) {
+      s = row == n + 1 ? CRPX_OK : CRPX_ERROR_PARSE;
+      break;
+    }
+    if (s) break;
+    /* Standard .dat files often append an alphabet key and literature notes. */
+    if (notes) continue;
+    if (memchr (line, 0, length)) {
+      s = CRPX_ERROR_PARSE;
+      break;
+    }
+    line[strcspn (line, "#")] = 0;
+    char *p = line + strspn (line, spaces);
+    if (row > n && *p && !strchr ("0123456789.+-", *p)) {
+      notes = true;
+      continue;
+    }
+    while (*p) {
+      char *end = p + strcspn (p, spaces);
+      if (*end) *end++ = 0;
+      /* Some PAML tables terminate the last frequency with a semicolon. */
+      if (row == n && column + 1 == n && p[strlen (p) - 1] == ';') p[strlen (p) - 1] = 0;
+      double x;
+      if (row > n || !matrix_number (p, &x) || x < 0 || (row == n && x == 0)) {
+        s = CRPX_ERROR_PARSE;
+        break;
+      }
+      if (row == n) pi[column] = x;
+      else exchange[column * (2 * n - column - 1) / 2 + row - column - 1] = x;
+      if (++column == row) {
+        ++row;
+        column = 0;
+      }
+      p = end + strspn (end, spaces);
+    }
+  }
+  free (line);
+  crpx_status closed = crpx_file_close (file);
+  if (!s) s = closed;
+  if (s == CRPX_ERROR_PARSE)
+    crpx_diagnostic_message (CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__,
+                             "Expected a PAML lower triangle and positive frequencies in the same state order.");
+  if (!s) s = crpx_substitution_model_reversible (n, frequencies ? frequencies : pi, exchange, out);
+  free (exchange);
+  return CRPX_REPORT_STATUS (s);
+}
+
+crpx_status
+crpx_substitution_model_write_paml (const char *path, const crpx_substitution_model *m)
+{
+  if (!path || !m || m->states < 2 || m->states > CRPX_CTMC_MAX_STATES)
+    return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (!crpx_substitution_model_is_reversible (m)) {
+    crpx_diagnostic_message (CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__,
+                             "PAML exchangeabilities require a reversible process.");
+    return CRPX_REPORT_STATUS (CRPX_ERROR_UNSUPPORTED);
+  }
+  size_t n = m->states;
+  double *q = malloc (n * n * sizeof *q);
+  if (!q) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+  crpx_status s = crpx_substitution_model_generator (m, q, n * n);
+  /* Validate before truncating a file. Divide each rate by the destination frequency. */
+  bool positive = false;
+  for (size_t i = 0; !s && i < n; ++i) {
+    if (!(m->pi[i] > 0)) s = CRPX_ERROR_INVALID_ARGUMENT;
+    for (size_t j = 0; j < i; ++j) {
+      q[i * n + j] /= m->pi[j];
+      if (!isfinite (q[i * n + j])) s = CRPX_ERROR_NUMERIC;
+      if (q[i * n + j] > 0) positive = true;
+    }
+  }
+  if (!s && !positive) s = CRPX_ERROR_INVALID_ARGUMENT;
+  crpx_file *file = NULL;
+  if (!s) s = crpx_file_open (path, "w", CRPX_FILE_AUTO, &file);
+  for (size_t i = 1; !s && i <= n; ++i)
+    for (size_t j = 0; !s && j < i; ++j)
+      s = matrix_write_number (file, i == n ? m->pi[j] : q[i * n + j], j + 1 == i ? '\n' : ' ');
+  free (q);
+  if (file) {
+    crpx_status closed = crpx_file_close (file);
+    if (!s) s = closed;
+  }
+  return CRPX_REPORT_STATUS (s);
 }

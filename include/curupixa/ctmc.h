@@ -13,6 +13,20 @@ extern "C" {
 #define CRPX_CTMC_MAX_STATES 512u
 typedef struct crpx_ctmc crpx_ctmc;
 
+/* Row-major n*n endpoint counts at one lag. Normalise each row after adding pseudocount
+   to every cell. Zero gives the multinomial ML estimate. Each row needs positive support.
+   Counts can be fractional. Supply a separate output or overwrite counts in place.
+   On failure the output can contain a prefix of normalised rows. */
+crpx_status crpx_transition_estimate (size_t n, const double *counts, double pseudocount, double *transition);
+
+/* ML generator from fully observed paths. jumps[i*n+j] counts actual changes, diagonal zero.
+   dwell[i] is positive time in state i. NULL stationary fits unrestricted rates. Otherwise
+   fix the stationary distribution (n positive weights) and impose detailed balance.
+   Both estimators take O(n*n) time, O(1) scratch, n=1..512. Supply a separate n*n generator.
+   Use the output only on success. This retains the input time unit. */
+crpx_status crpx_ctmc_estimate_generator (size_t n, const double *jumps, const double *dwell, const double *stationary,
+                                          double *generator);
+
 /*! Copy a row-major states-by-states generator Q with 1..CRPX_CTMC_MAX_STATES states. Entries
    must be finite. Off-diagonals are nonnegative rates, each diagonal the negative row exit rate
    within 1e-12 times the row's absolute sum. The copy recomputes the diagonal. Absorbing states
