@@ -19,7 +19,7 @@ We used two controls. Permuting the tip labels of the partition-1 tree preserves
 | Permuted tip labels | 68.23% | 65.81% | 66.67% |
 | Doubled lengths | 0% | 0% | 0% |
 
-Each percentage is the fraction of all four-tip subsets with a different resolution, calculated independently with tqDist. Curupixá enumerated every quartet at 24 and 96 tips and agreed on all 12 counts. At 500 tips there are 2,573,031,125 quartets. Curupixá used the same 8,192 uniformly sampled distinct quartets for each comparison at that size. The largest difference from the exact unweighted fraction was 0.41 percentage points. Exact unweighted tqDist took a median of 5.57 ms at 500 tips, including parsing the two topology strings. Its counting algorithm is a practical alternative when only the resolutions matter. [Exact counts and timings](tqdist.tsv)
+Each percentage is the fraction of all four-tip subsets with a different resolution, calculated independently with tqDist. Curupixá enumerated every quartet at 24 and 96 tips and agreed on all 12 counts. At 500 tips there are 2,573,031,125 quartets. Curupixá used the same 8,192 uniformly sampled distinct quartets for each comparison at that size. The largest difference from the exact unweighted fraction was 0.41 percentage points. Exact unweighted tqDist took a median of 7.51 ms at 500 tips, including parsing the two topology strings. Its counting algorithm is a practical alternative when only the resolutions matter. [Exact counts and timings](tqdist.tsv)
 
 ### What changed the rankings?
 
@@ -30,13 +30,24 @@ For a weighted quartet, we gave its observed resolution a single coordinate of w
 | Unit | 2 | 2 | 4 | 4 in seven samples, 2 in one |
 | Internal length | 3 | 3 | 3 | 3 in all eight |
 | Internal length / total length | 3 | 3 | 3 | 3 in all eight |
+| Internal length / longest pendant | 3 | 4 | 4 | 4 in six samples, 2 in two |
 | Total length | 2 | 2 | 2 | 2 in all eight |
 
-Each additional sample contains 8,192 quartets drawn using a different recorded seed. These repetitions assess uncertainty from quartet selection conditional on the same trees. The internal-length to longest-pendant-length ratio was undefined in every primary comparison and every additional sample. At least one included quartet had a positive internal length and four zero pendant lengths in an input tree. Curupixá reported that condition. Dropping such quartets would change the population being compared. [Additional sampled scores](quartet-panels.tsv)
+Each additional sample contains 8,192 quartets drawn using a different recorded seed. These repetitions assess uncertainty from quartet selection conditional on the same trees. [Additional sampled scores](quartet-panels.tsv)
 
 The unit-topology and length endpoints of rooted KC also ranked the 96-tip trees differently. The topological scores against partitions 2, 3 and 4 were 77.92, 84.13 and 79.98 respectively. Their length scores were 1.100, 0.774 and 0.899. In the unrooted calculation both endpoints chose partition 3 at that size. In the doubled-length control, the topological scores and internal/total quartet distance stayed at zero, while the 500-tip unrooted cophenetic length distance reached 43.50. Absolute length units and relative length within a quartet answer different questions.
 
 For H-distance we minimised the total matching cost between the nontrivial splits. The three choices were the count of tip disagreements alone, that count plus the squared difference of matched edge lengths, and a third cost that also included squared differences in mean endpoint-to-tip length on the two sides. Both length coefficients were one. At 96 tips the topological scores against partitions 2–4 were 257, 265 and 273. Adding the edge penalty changed each by less than 0.002. In the units of these BioNJ trees a typical squared edge-length difference is small beside one tip disagreement. Increasing the length coefficient or rescaling the tree defines a different matching objective. [Matching cost](../../../docs/distances.md#matching-splits-with-branch-lengths)
+
+### What the zero pendant paths revealed
+
+In partition 1 at 24 tips, T2 and T16 match at all 1,135 sites with unambiguous bases in both sequences. T7 and T23 match at all 1,136 such sites. Within each pair, two columns have different but compatible IUPAC symbols. T2 and T7 differ at 294 of 1,115 comparable sites. BioNJ assigned four zero terminal lengths. The induced quartet groups T2 with T16 and T7 with T23, with an internal path of length 0.2660043377582462. Thus its internal/total weight is one. Its internal/longest-pendant weight reaches the finite limit $10^{12}$.
+
+The earlier library rejected the whole comparison on encountering a positive internal path and zero longest pendant. The previous tests explicitly expected that error. Internal/total was an available workaround with a different weighting rule. The current library includes every quartet, using $b/\max(p,10^{-12}b)$ when the internal length $b$ is positive and $p$ is the longest pendant path. A zero internal path gives weight zero. The relative floor preserves the ratio when a tree’s length unit changes. [Original results and methodology](https://github.com/leomrtns/curupixa/tree/cbbaad6d5702b795338cb1fe64ff35592d31e355/tests/benchmarks/branch-length-distances)
+
+Between partitions 1 and 2 at 24 tips, 13 of 10,626 quartets reach the limit in at least one tree. Together they contribute approximately $10^{25}$ to the squared distance. The other 10,613 contribute $2.80\times10^6$. Bounding the ratio makes the calculation finite but still gives these few quartets almost all the weight.
+
+We repeated inference on all 18 alignments with a minimum exported branch length of $10^{-12}$. The labelled topologies matched exactly and every output length equalled the larger of the original estimate and the specified minimum. At 24 tips the longest-pendant weighting now ranked partition 2 closest to partition 1, compared with partition 3 for the original estimates. The inference floor is an absolute length in distance units. The quartet ratio limit is dimensionless. The scores in the table above use the original BioNJ estimates. [Counts and contributions before and after applying the inference floor](pendant-ratios.tsv)
 
 ## Timing and memory
 
@@ -44,29 +55,30 @@ Each row below gives the median across six pairs and three fresh processes per p
 
 | Prepared distance | Score at 24 tips (ms) | Score at 96 tips (ms) | Score at 500 tips (ms) | Prepare both, 500 tips (ms) | Peak process memory, 500 tips (MiB) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Rooted KC, topology | 0.00022 | 0.0041 | 0.158 | 6.90 | 3.59 |
-| Unrooted cophenetic, topology | 0.00033 | 0.0052 | 0.137 | 6.33 | 2.62 |
-| Rooted KC, length | 0.00095 | 0.0149 | 0.553 | 11.87 | 7.35 |
-| Unrooted cophenetic, length | 0.00165 | 0.0274 | 1.10 | 7.18 | 4.50 |
-| H, topology | 0.027 | 1.08 | 94.1 | 4.08 | 4.56 |
-| H, matched edge lengths | 0.052 | 2.15 | 125 | 8.87 | 6.47 |
-| H, edge and mean tip-path lengths | 0.068 | 1.94 | 196 | 8.09 | 6.69 |
-| Unrooted tip-to-tip length distance | 0.00126 | 0.0135 | 0.581 | 8.04 | 4.56 |
-| Quartets, internal length | 0.632 | 241 | 1.53 sampled | 14.00 | 10.10 |
+| Rooted KC, topology | 0.000263 | 0.00404 | 0.0983 | 5.13 | 3.48 |
+| Unrooted cophenetic, topology | 0.000407 | 0.00349 | 0.101 | 4.71 | 2.54 |
+| Rooted KC, length | 0.000756 | 0.0142 | 0.477 | 11.57 | 7.30 |
+| Unrooted cophenetic, length | 0.00117 | 0.025 | 0.909 | 8.29 | 4.45 |
+| H, topology | 0.0329 | 1.01 | 117 | 4.51 | 4.50 |
+| H, matched edge lengths | 0.04 | 1.1 | 139 | 9.48 | 6.41 |
+| H, edge and mean tip-path lengths | 0.0434 | 1.54 | 166 | 7.77 | 6.57 |
+| Unrooted tip-to-tip length distance | 0.00105 | 0.0201 | 0.497 | 8.36 | 4.45 |
+| Quartets, internal length | 0.945 | 252 | 1.56 sampled | 11.29 | 10.11 |
+| Quartets, internal / longest pendant | 1.63 | 449 | 2.99 sampled | 11.98 | 10.11 |
 
-At 500 tips the rooted length score took about half the time of the unrooted length score once the trees had been prepared. The rooted index took longer to construct and used more memory. The topology endpoints were close enough for the faster orientation to change with input size. H-distance showed a different sensitivity. For partitions 1 and 2, scoring took a median of 106 ms with topology alone and 130 ms with edge lengths. After label permutation these medians rose to 170 ms and 769 ms. Across three processes the latter ranged from 315 to 908 ms. Profiling split assignment separately on close and distant trees would target a larger cost than speeding up cophenetic scoring.
+At 500 tips H-distance with matched edge lengths took a median of 165 ms for partitions 1 and 2 and 345 ms after label permutation. The latter pair preserves every branch length and requires a different assignment between splits.
 
 We pinned the serial driver to one available CPU on a shared Linux host and shuffled the order of jobs with a fixed seed. After one untimed score each process repeated scoring for at least 3 ms or 4,096 calls, whichever came first. The scoring column records elapsed time divided by completed calls. Peak memory is the maximum Linux process resident high-water mark per method, including the executable, both prepared indices and temporary allocations. The 96-tip quartet timings cover all 3,321,960 quartets. The 500-tip weighted timings cover 8,192. An exact weighted run on 500 tips was outside this experiment.
 
 ## Correctness and scope
 
-An independent Python calculation enumerated the three unrooted binary topologies on four labelled tips, all five edge rootings of each, and all 15 unrooted binary topologies on five tips. Additional fixtures included stars, a partially resolved five-tip tree, zero pendant lengths and doubled lengths. Every ordered pair was checked within each size. The calculation walks paths explicitly, tries every assignment of internal edges and their two orientations, and constructs the quartet coordinate from the induced edge partition. Across 685 ordered pairs, all 9,518 numeric results and all 72 expected undefined ratios agreed with the C API. These cases cover multiple optimal assignments, symmetry and invariance to the storage root for unrooted comparisons. [Oracle](verify.py) · [Check totals](correctness.tsv)
+An independent Python calculation enumerated the three unrooted binary topologies on four labelled tips, all five edge rootings of each, and all 15 unrooted binary topologies on five tips. Additional fixtures included stars, a partially resolved five-tip tree, zero pendant paths, all-zero trees and doubled lengths. Every ordered pair was checked within each size. The calculation walks paths explicitly, tries every assignment of internal edges and their two orientations, and constructs the quartet coordinate from the induced edge partition. Across 761 ordered pairs, all 10,654 numerical results agreed with the C API. The driver exits with an error if any valid fixture produces an undefined score. These cases cover multiple optimal assignments, symmetry and invariance to the storage root for unrooted comparisons. [Oracle](verify.py) · [Check totals](correctness.tsv)
 
 The empirical trees have one tip per genome. The study tests regular tree pairs and one alignment, with related genomes at three nested sample sizes. It measures the consequences of length weighting and preparation for these inputs. Further tests across independent gene families, paralog mappings, branch-length units and coefficients would address generalisation.
 
 ## Reproduce
 
-The saved Newick trees suffice for all distance calculations. Set the shell variable `apps` to the curupixa-apps checkout if repeating inference. The checked release build used GCC 14.2, the public phylogenetics API from Curupixá revision `0524984` and `dna-tree` from curupixa-apps revision `5c69014`. From the Curupixá checkout, with an installed shared library on the pkg-config and loader paths, run the following commands on Linux.
+The saved Newick trees suffice for all distance calculations. Set the shell variable `apps` to the curupixa-apps checkout if repeating inference. The checked release build used GCC 14.2, the public phylogenetics API from Curupixá revision `a2357ee` and the originally published BioNJ trees from curupixa-apps revision `5c69014`. The sensitivity analysis used `dna-tree` revision `1e4926c` to reproduce those trees and repeat inference with its positive floor. From the Curupixá checkout, with an installed shared library on the pkg-config and loader paths, run the following commands on Linux.
 
 ```sh
 study="$PWD/tests/benchmarks/branch-length-distances"
@@ -76,16 +88,19 @@ mkdir -p "$out"
 cc -std=c17 -O3 "$study/measure.c" $(pkg-config --cflags --libs curupixa-phylogenetics) -o "$out/measure"
 python3 "$study/verify.py" "$out/measure" > "$out/correctness.tsv"
 # Each timed run writes new observations under build/.
-python3 "$study/run.py" "$out/measure" "$out" --library-revision 0524984 \
+python3 "$study/run.py" "$out/measure" "$out" --library-revision a2357ee \
   --build-flags 'CMake Release (-O3 -DNDEBUG), serial; study driver -std=c17 -O3'
 ```
 
-To repeat tree inference, pass the original compressed alignment, the `dna-tree` executable and an output directory to [infer.py](infer.py). The script verifies the input digest. All empirical branch lengths come from BioNJ or the disclosed twofold rescaling. The labelled permutation and the scale control are constructed from a saved empirical tree by [run.py](run.py). The four- and five-tip trees are exhaustive mathematical fixtures.
+To repeat tree inference, pass the original compressed alignment, the `dna-tree` executable and an output directory to [infer.py](infer.py). The script verifies the input digest. The principal timings use the original estimates. The sensitivity analysis varies only the inference floor and uses the same quartets and seeds. The labelled permutation and the scale control are constructed from a saved empirical tree by [run.py](run.py). The four- and five-tip trees are exhaustive mathematical fixtures.
 
 ```sh
 python3 "$study/infer.py" "$apps/data/70s-resolution/16S23S5S_consensus.fasta.gz" dna-tree "$out"
 cmp "$out/trees.tsv" "$study/trees.tsv"
-# If skipping inference, use this instead of the preceding two commands.
+# Check every topology and edge against a fresh inference with the positive floor.
+python3 "$study/infer.py" "$apps/data/70s-resolution/16S23S5S_consensus.fasta.gz" dna-tree "$out/positive" --min-length 1e-12
+python3 "$study/verify.py" "$out/measure" --floor-sensitivity "$study" "$out/positive" --output "$out/pendant-ratios.tsv"
+# To replay the principal comparisons from archived trees, copy the saved inputs.
 # cp "$study/trees.tsv" "$out/trees.tsv"
 # Use a study environment with Python tqdist==1.0 and matplotlib for these two checks.
 python3 "$study/verify.py" "$out/measure" --empirical "$out" --output "$out"
