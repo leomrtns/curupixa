@@ -81,7 +81,7 @@ crpx_status score_family (const crpx_tree *gene, const crpx_tree *species,
 }
 ```
 
-For a representative 500-tip paralogous family, prepared DLI took 27 µs at the supplied root and 58 µs over all roots, compared with 46 µs and 80 µs for the previous routines on the same inputs. The [saved experiment](https://github.com/leomrtns/curupixa/blob/main/benchmarks/reconciliation-alternatives/README.md) includes other shapes, repeated runs and memory costs.
+For a representative 500-tip paralogous family, prepared DLI took 27 µs at the supplied root and 58 µs over all roots, compared with 46 µs and 80 µs for the previous routines on the same inputs. The [saved experiment](https://github.com/leomrtns/curupixa/blob/main/tools/benchmarks/reconciliation-alternatives/README.md) includes other shapes, repeated runs and memory costs.
 
 ### Losses and lineages for missing species
 
@@ -192,7 +192,7 @@ For a one-off calculation with two supplied roots, use `crpx_dli_reconcile_detai
 
 Use gene node IDs to index `crpx_dli_details_mapping()`, `crpx_dli_details_duplication_nodes()` and `crpx_dli_details_node_losses()`. Each array contains `crpx_dli_details_gene_nodes()` entries. For the number of lineages crossing each species edge, use `crpx_dli_details_species_lineages()`, indexed by the species node at the lower end of that edge.
 
-This method uses full-species losses and explicit edge crossings below the mapped gene root. Its extra-lineage count includes occupied unary paths through unrepresented species, so it can differ from the prepared API's contracted represented-species ILS convention. The stateless routine locates each gene-node ancestor by walking species parent links. The prepared routine reuses the mappings from the two-pass search. Both accumulate branch crossings in one species postorder. See the [fixed-species comparison](https://github.com/leomrtns/curupixa/tree/main/benchmarks/reconciliation-alternatives#fixed-species-comparison-with-dynadup) for repeated calls on random and caterpillar trees.
+This method uses full-species losses and explicit edge crossings below the mapped gene root. Its extra-lineage count includes occupied unary paths through unrepresented species, so it can differ from the prepared API's contracted represented-species ILS convention. The stateless routine locates each gene-node ancestor by walking species parent links. The prepared routine reuses the mappings from the two-pass search. Both accumulate branch crossings in one species postorder. See the [fixed-species comparison](https://github.com/leomrtns/curupixa/tree/main/tools/benchmarks/reconciliation-alternatives#fixed-species-comparison-with-dynadup) for repeated calls on random and caterpillar trees.
 
 ## References
 

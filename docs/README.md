@@ -112,4 +112,4 @@ If a previous example uses a different function name, consult the [migration tab
 - [Build and installation](build-systems.md) covers CMake, pkg-config, Autotools, OpenMP and optional compression libraries.
 - [Source references and attribution](references.md) connects methods to their publications and records code provenance.
 - [Development and migration](developer.md) covers linking, memory, Python bindings, API changes, the development roadmap and technical appendices on subset selection, tree algorithms, parallelism and vectorisation.
-- [Historical validation and licence records](history.md) documents earlier numerical tests, [benchmarks](https://github.com/leomrtns/curupixa/tree/main/benchmarks) and licence reviews.
+- [Historical validation and licence records](history.md) documents earlier numerical tests, [benchmarks](https://github.com/leomrtns/curupixa/tree/main/tools/benchmarks) and licence reviews.

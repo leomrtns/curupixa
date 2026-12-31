@@ -83,7 +83,7 @@ The Zstandard window limits how far back in the frame the codec can look for mat
 
 ### Choosing a stream budget
 
-The [measurements](https://github.com/leomrtns/curupixa/blob/main/benchmarks/codec-workers.tsv) record median wall time over three complete transfers, including open and close. Each read verifies the bytes. The [driver](https://github.com/leomrtns/curupixa/blob/main/benchmarks/codec-workers.c) repeats one fixed-seed 1 MiB DNA block to 64 MiB and uses its first 128 KiB for the small case. Each read comparison uses the same stream recorded with the largest requested budget. Peak resident set size (RSS) measures the maximum physical memory occupied by the process, including codec buffers and input data. The allocation columns count only Core's direct `calloc` requests.
+The [measurements](https://github.com/leomrtns/curupixa/blob/main/tools/benchmarks/codec-workers.tsv) record median wall time over three complete transfers, including open and close. Each read verifies the bytes. The [driver](https://github.com/leomrtns/curupixa/blob/main/tools/benchmarks/codec-workers.c) repeats one fixed-seed 1 MiB DNA block to 64 MiB and uses its first 128 KiB for the small case. Each read comparison uses the same stream recorded with the largest requested budget. Peak resident set size (RSS) measures the maximum physical memory occupied by the process, including codec buffers and input data. The allocation columns count only Core's direct `calloc` requests.
 
 Writing 128 KiB was fastest serially with both codecs. For 64 MiB, increasing the XZ thread budget from one to four reduced write time from 56.4 to 21.1 s. Peak RSS rose from 94 to 346 MiB, and the extra block boundaries increased output from 297,588 to 873,200 bytes. Requesting eight threads still gave an XZ write ceiling of four under the default memory budget. The same four-thread request slowed XZ reading from 39 to 67 ms and Zstandard writing from 34 to 43 ms. Prefer serial operation for short streams and for this highly repetitive Zstandard input.
 
@@ -95,7 +95,7 @@ cmake -S . -B "$B" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
   -DCURUPIXA_BUILD_PHYLOGENETICS=OFF -DCURUPIXA_ENABLE_BZIP2=ON \
   -DCURUPIXA_ENABLE_ZLIB=ON -DCURUPIXA_ENABLE_ZSTD=ON -DCURUPIXA_ENABLE_LZMA=ON
 cmake --build "$B" --target curupixa_core
-cc -std=c17 -O3 -Iinclude benchmarks/codec-workers.c "$B/libcurupixa_core.a" \
+cc -std=c17 -O3 -Iinclude tools/benchmarks/codec-workers.c "$B/libcurupixa_core.a" \
   -Wl,--wrap=calloc -llzma -lzstd -lz -lbz2 -o "$B/codec-workers"
 "$B/codec-workers" "$B/tmp-stream" > "$B/codec-workers.tsv"
 ```

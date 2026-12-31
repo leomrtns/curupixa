@@ -58,7 +58,7 @@ For a mapping, query `crpx_dtl_mapping_size()` after success, allocate that many
 
 To recover the chosen events, the implementation repeats the comparisons using the stored costs in $O(GK)$ work. Keep the species preparation alive while extracting mappings. The input gene tree and tip map can be released after reconciliation. Call `crpx_dtl_workspace_clear()` to release retained buffers between analyses. Use `crpx_dtl_species_storage_size()` and `crpx_dtl_workspace_storage_size()` for storage in bytes.
 
-The [saved benchmark](https://github.com/leomrtns/curupixa/blob/main/benchmarks/reconciliation-alternatives/README.md) compares minimum costs with explicit rerooting and the original recurrence that examined every possible recipient. Tests include paralogs and missing species. The current implementation uses recipient minima for optimisation and sums over recipients for the partition below.
+The [saved benchmark](https://github.com/leomrtns/curupixa/blob/main/tools/benchmarks/reconciliation-alternatives/README.md) compares minimum costs with explicit rerooting and the original recurrence that examined every possible recipient. Tests include paralogs and missing species. The current implementation uses recipient minima for optimisation and sums over recipients for the partition below.
 
 ### Fixed-root log partition
 

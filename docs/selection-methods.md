@@ -105,13 +105,13 @@ Choosing an internal vertex as the origin gives each tip with a positive termina
 
 ## Measurements
 
-The [driver](https://github.com/leomrtns/curupixa/blob/main/benchmarks/diversity.c) and [saved results](https://github.com/leomrtns/curupixa/blob/main/benchmarks/diversity.tsv) use GCC 14.2, an AMD EPYC 9V74 and a static Release build on Linux. Reproduce from the repository root with a GNU-compatible linker.
+The [driver](https://github.com/leomrtns/curupixa/blob/main/tools/benchmarks/diversity.c) and [saved results](https://github.com/leomrtns/curupixa/blob/main/tools/benchmarks/diversity.tsv) use GCC 14.2, an AMD EPYC 9V74 and a static Release build on Linux. Reproduce from the repository root with a GNU-compatible linker.
 
 ```sh
 B=build/diversity
 cmake -S . -B "$B" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DCURUPIXA_BUILD_PHYLOGENETICS=OFF
 cmake --build "$B" --target curupixa_core
-cc -std=c17 -O3 -Iinclude -I"$B/include/curupixa/global" benchmarks/diversity.c \
+cc -std=c17 -O3 -Iinclude -I"$B/include/curupixa/global" tools/benchmarks/diversity.c \
   "$B/libcurupixa_core.a" -lm -Wl,--wrap=malloc,--wrap=calloc -o "$B/diversity"
 "$B/diversity" > "$B/diversity.tsv"
 ```

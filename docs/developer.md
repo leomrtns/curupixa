@@ -571,6 +571,10 @@ Empirical topology entropy, effective topology counts and credible-set sizes des
 
 ### Performance experiments
 
+Library experiments and their saved measurements live in [tools/benchmarks](https://github.com/leomrtns/curupixa/tree/main/tools/benchmarks). An evaluation of a particular application fits alongside that program in [curupixa-apps](https://github.com/leomrtns/curupixa-apps). A comparison spanning several packages can become an independent study once another researcher can reproduce its tables from identified data, pinned software and documented commands. When that happens, link its archived release from the relevant method guide and keep small correctness cases in the library tests.
+
+One candidate study asks when branch lengths change which tree a distance ranks closest. Compare the split-matching H-distance, quartet weights and cophenetic endpoints on the same tree pairs. Vary topology, branch scale, unresolved edges and paralog counts independently. Check established definitions against external implementations and new variants against exhaustive small examples. Report agreement of rankings, preparation cost, time per subsequent comparison, peak memory and input sizes that exceed the experiment’s budget.
+
 The [tree appendix](tree-algorithms.md) records measurements of traversal, tree distances, reconciliation and taxon selection. Profile approximate subtree prune and regraft distance (dSPR) on independently generated 500-tip trees separately from pairs differing by few moves. Measure repeated allocation and computation for splits, taxon correspondence and assignment.
 
 Test reusable buffers and fixed taxon orders for patristic distances. For traversal, compare a temporary view of a validated binary tree and inlined calls with the archived build using link-time optimisation. For MCMC, measure repeated traversals of one tree, rollback and likelihood updates on several independent datasets. Record hardware counters alongside elapsed time.

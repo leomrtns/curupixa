@@ -91,7 +91,7 @@ def main():
                 if job['case']=='split_dspr' and library=='biomcmc': continue
                 run_jobs.append((0,library,True,job))
     rng.shuffle(run_jobs)
-    cpu=min(os.sched_getaffinity(0)); root=Path(__file__).resolve().parents[3]
+    cpu=min(os.sched_getaffinity(0))
     flag_paths=['CMakeFiles/biomcmc_native.dir/flags.make','curupixa/CMakeFiles/curupixa_phylogenetics.dir/flags.make','CMakeFiles/tree_pairs.dir/flags.make']
     flags={x:(a.build/x).read_text() for x in flag_paths}
     if not all('-O3' in value and '-DNDEBUG' in value for value in flags.values()):
@@ -99,7 +99,7 @@ def main():
     with tarfile.open(out/'benchmark-source.tar.gz','w:gz') as archive:
         for path in sorted(Path(__file__).resolve().parent.iterdir()):
             if path.is_file(): archive.add(path,arcname=path.name)
-    metadata=dict(compile_flags=flags,created_utc=datetime.datetime.now(datetime.timezone.utc).isoformat(),curupixa_commit=git(root),biomcmc_commit=git(a.biomcmc),
+    metadata=dict(compile_flags=flags,created_utc=datetime.datetime.now(datetime.timezone.utc).isoformat(),curupixa_commit=git(Path(__file__).resolve().parent),biomcmc_commit=git(a.biomcmc),
                   platform=platform.platform(),cpu=cpu,cpuinfo=Path('/proc/cpuinfo').read_text(),arguments=vars(a).copy(),
                   compiler=subprocess.check_output(['cc','--version'],text=True),clock='CLOCK_MONOTONIC',memory='Separate GNU ld wrapper executable; glibc usable bytes, allocator rounding included',
                   cmake_cache=(a.build/'CMakeCache.txt').read_text())

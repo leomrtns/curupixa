@@ -225,7 +225,7 @@ crpx_status compare_lengths (const crpx_cophenetic_index *reference,
 }
 ```
 
-In the [500-tip benchmark](https://github.com/leomrtns/curupixa/blob/main/benchmarks/taxon-scores.tsv), preparing one unrooted length index requested 43 kB in total for the linear representation and 1.71 MB for the packed comparison. The packed index also includes split and topology coordinates. These are cumulative allocation requests, including scratch. Comparing two prepared length indices took 2.62 ms and 0.58 ms respectively. For a single unrooted length comparison including preparation, the linear implementation reduced the previous 4.85 ms to 2.43 ms. For repeated unrooted topology scores the packed implementation reduced 518 µs to 65 µs. Prepared length scoring alone showed no consistent speed gain.
+In the [500-tip benchmark](https://github.com/leomrtns/curupixa/blob/main/tools/benchmarks/taxon-scores.tsv), preparing one unrooted length index requested 43 kB in total for the linear representation and 1.71 MB for the packed comparison. The packed index also includes split and topology coordinates. These are cumulative allocation requests, including scratch. Comparing two prepared length indices took 2.62 ms and 0.58 ms respectively. For a single unrooted length comparison including preparation, the linear implementation reduced the previous 4.85 ms to 2.43 ms. For repeated unrooted topology scores the packed implementation reduced 518 µs to 65 µs. Prepared length scoring alone showed no consistent speed gain.
 
 ### Triplet and quartet indices
 
@@ -247,7 +247,7 @@ Prepared comparisons and stationary Ornstein–Uhlenbeck covariance use the same
 
 Each operation still validates the stored lengths. An explicit fallback for missing lengths counts as a successful read. Standalone patristic matrices write directly to the output because this was faster in benchmarks. A unary prefix above the first branching node triggers the selected-node traversal to avoid overflow on that prefix.
 
-Comparison indices pack off-diagonal pair coordinates, omit rooted KC coordinates for unrooted preparations, and omit weighted coordinates when `with_lengths=false`. The classification of trivial splits is stored once with each prepared split, so repeated RF/branch-score calls do not recount mask bits. See the [calculation review measurements](https://github.com/leomrtns/curupixa/blob/main/benchmarks/tree-pairs-2026-12-21/REPORT.md#calculation-review) for timings, allocations and limitations.
+Comparison indices pack off-diagonal pair coordinates, omit rooted KC coordinates for unrooted preparations, and omit weighted coordinates when `with_lengths=false`. The classification of trivial splits is stored once with each prepared split, so repeated RF/branch-score calls do not recount mask bits. See the [calculation review measurements](https://github.com/leomrtns/curupixa/blob/main/tools/benchmarks/tree-pairs-2026-12-21/REPORT.md#calculation-review) for timings, allocations and limitations.
 
 ### Choosing a distance
 

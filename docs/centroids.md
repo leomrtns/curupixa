@@ -150,7 +150,7 @@ This implementation uses the dual idea of balanced e-means with a simpler step r
 
 ## Measurements and references
 
-The [benchmark](https://github.com/leomrtns/curupixa/blob/main/benchmarks/centroids.c) uses one overlapping Gaussian mixture at each size. The first source supplies $\lfloor n/3\rfloor$ rows and the others share the rest. Source $j$ has mean 2.5 along coordinate $j$ and zero elsewhere, with unit independent Gaussian noise. The code uses SplitMix64 with seed $19+n$ for the observations. Each comparison starts at the same k-means++ rows, with seed 7126 and stream identifiers 0 to 6.
+The [benchmark](https://github.com/leomrtns/curupixa/blob/main/tools/benchmarks/centroids.c) uses one overlapping Gaussian mixture at each size. The first source supplies $\lfloor n/3\rfloor$ rows and the others share the rest. Source $j$ has mean 2.5 along coordinate $j$ and zero elsewhere, with unit independent Gaussian noise. The code uses SplitMix64 with seed $19+n$ for the observations. Each comparison starts at the same k-means++ rows, with seed 7126 and stream identifiers 0 to 6.
 
 Each cell gives the median CPU time in microseconds and median SSE per row across seven starts. Smaller values indicate faster fits and less distortion respectively. The first row uses `crpx_kmeans_fit()` with a limit of 50 passes, the second uses the new full-pass option with a limit of five. The batch fits use five passes. The refinement allows up to ten additional transfer passes.
 
@@ -166,12 +166,12 @@ At 50 rows, shuffling and updating many small batches cost more than ordinary Ll
 
 On the largest sample, e-means with `balance_rate=0.1` and five extra price updates reduced the median coefficient of variation of group sizes from 0.264 to 0.005. This coefficient divides the population standard deviation of the $k$ counts by $n/k$. Median SSE per row rose to 23.341. Equal workloads and recovery of the deliberately unequal generating groups are different goals.
 
-The [saved measurements](https://github.com/leomrtns/curupixa/blob/main/benchmarks/centroids.tsv) include passes, allocation counts and peak requested heap bytes per fit including the result. At 10,000 rows e-means requested 169,944 bytes at peak in 11 allocation calls over the fit, compared with 163,280 bytes and five calls for original Lloyd. The table excludes storage for inputs and starting indices. Timing includes allocation, fitting, final scoring and release. Each start uses the median of five blocks, following an untimed check of objective and allocation counts. The number of fits in each block appears in `repeats`. CPU timings used one AMD EPYC 9V74 worker and GCC 14.2 with a static Release build.
+The [saved measurements](https://github.com/leomrtns/curupixa/blob/main/tools/benchmarks/centroids.tsv) include passes, allocation counts and peak requested heap bytes per fit including the result. At 10,000 rows e-means requested 169,944 bytes at peak in 11 allocation calls over the fit, compared with 163,280 bytes and five calls for original Lloyd. The table excludes storage for inputs and starting indices. Timing includes allocation, fitting, final scoring and release. Each start uses the median of five blocks, following an untimed check of objective and allocation counts. The number of fits in each block appears in `repeats`. CPU timings used one AMD EPYC 9V74 worker and GCC 14.2 with a static Release build.
 
 To repeat the measurements on Linux with GNU ld, set `prefix` to the installation directory. The optional linker wrappers track allocations during the untimed check. Without them both allocation fields contain zero.
 
 ```sh
-cc -std=c17 -O3 -DTRACK_ALLOCATIONS -I"$prefix/include" benchmarks/centroids.c \
+cc -std=c17 -O3 -DTRACK_ALLOCATIONS -I"$prefix/include" tools/benchmarks/centroids.c \
   "$prefix/lib/libcurupixa_core.a" -Wl,--wrap=malloc,--wrap=calloc,--wrap=free \
   -lm -o centroids
 ./centroids > measurements.tsv

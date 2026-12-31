@@ -5,18 +5,18 @@ Use a separate upstream checkout and a Release build. No installation or system 
 ```sh
 git clone https://github.com/leomrtns/biomcmc-lib.git build/biomcmc-lib
 # Check out the exact biomcmc revision recorded in the result metadata when reproducing a saved run.
-cmake -S benchmarks/tree-pairs-2026-12-21/native-library-comparison -B build/tree-pairs \
+cmake -S tools/benchmarks/tree-pairs-2026-12-21/native-library-comparison -B build/tree-pairs \
   -DCMAKE_BUILD_TYPE=Release -DBIOMCMC_SOURCE="$PWD/build/biomcmc-lib"
 cmake --build build/tree-pairs --target tree_pairs tree_pairs_memory --parallel
-python3 benchmarks/tree-pairs-2026-12-21/native-library-comparison/run.py --build build/tree-pairs \
+python3 tools/benchmarks/tree-pairs-2026-12-21/native-library-comparison/run.py --build build/tree-pairs \
   --biomcmc build/biomcmc-lib --output build/tree-pair-results/O3
-cmake -S benchmarks/tree-pairs-2026-12-21/native-library-comparison -B build/tree-pairs-lto \
+cmake -S tools/benchmarks/tree-pairs-2026-12-21/native-library-comparison -B build/tree-pairs-lto \
   -DCMAKE_BUILD_TYPE=Release -DBENCH_LTO=ON -DBIOMCMC_SOURCE="$PWD/build/biomcmc-lib"
 cmake --build build/tree-pairs-lto --target tree_pairs tree_pairs_memory --parallel
-python3 benchmarks/tree-pairs-2026-12-21/native-library-comparison/run.py --build build/tree-pairs-lto \
+python3 tools/benchmarks/tree-pairs-2026-12-21/native-library-comparison/run.py --build build/tree-pairs-lto \
   --biomcmc build/biomcmc-lib --output build/tree-pair-results/LTO \
   --skip-distance --no-memory --label LTO --repetitions 5
-python3 benchmarks/tree-pairs-2026-12-21/native-library-comparison/analyse.py build/tree-pair-results
+python3 tools/benchmarks/tree-pairs-2026-12-21/native-library-comparison/analyse.py build/tree-pair-results
 ```
 Run the two measurement commands sequentially, without concurrent builds or other benchmark processes. Both libraries must have `-O3 -DNDEBUG`; the runner verifies their actual compiler flags before accepting a run. LTO is enabled for both libraries and adapters together. Optional compression, OpenMP and architecture-specific library features are disabled. The biomcmc source list is read from its maintained `lib/Makefile.am`; a minimal Linux configuration header supplies standard header/type information without modifying that checkout. Linux type-size assumptions are 4-byte int and 8-byte double/long long.
 ## Workloads
@@ -36,7 +36,7 @@ Pair workspace retention is the sum of live changes during `pair_prepare` and `c
 
 Each subprocess is pinned to one available CPU. Library/job order is deterministically shuffled across five process repetitions, and `CLOCK_MONOTONIC` measures batches. Median, median absolute deviation, range and raw values are retained. The environment is a shared cloud host; CPU isolation, fixed frequency and hardware performance counters are not guaranteed. Small ratios need cautious interpretation. A 20-second per-process budget is recorded as a censored run, with its completed phase measurements and timeout event retained. Later repetitions of an identical timed-out configuration are skipped and logged; no timeout is converted into a completed comparison or a numerical distance.
 
-Traversal checksums and final SPR RF checks run outside timed regions. Exact RF and reconciliation outputs can be compared across libraries in `paired-scores.csv`. dSPR, crossing-prune diagnostics and assignment results are recorded separately: heuristic tie handling and the historical one-pair assignment defect can produce differences. See the [dSPR conventions](../../../docs/distances.md#greedy-dspr-and-hdist-conventions) and the saved analysis before interpreting these differences as bugs.
+Traversal checksums and final SPR RF checks run outside timed regions. Exact RF and reconciliation outputs can be compared across libraries in `paired-scores.csv`. dSPR, crossing-prune diagnostics and assignment results are recorded separately: heuristic tie handling and the historical one-pair assignment defect can produce differences. See the [dSPR conventions](../../../../docs/distances.md#greedy-dspr-and-hdist-conventions) and the saved analysis before interpreting these differences as bugs.
 ## Saved files
 Each build directory contains `raw.csv`, `scores/`, exact `inputs/`, `input-hashes.json`, `commands.jsonl`, `timeouts.json`, `metadata.json` and a benchmark-source archive. Metadata records both Git revisions, actual compiler flags, CPU information, affinity and configuration. The analysis writes `summary.csv`, `ratios.csv`, `memory.csv`, `paired-scores.csv`, `lto-effects.csv` and standalone SVG/PNG figures. Saved runs may store the exact input and score directories as `inputs.tar.gz` and `scores.tar.gz`. Extract them in their build-result directory with `tar -xzf inputs.tar.gz` and `tar -xzf scores.tar.gz` before replaying the saved C commands; the analysis reads either loose scores or their archive directly. Keep these files together. The saved source archive is authoritative if the harness evolves after a run. Optional instrumented gprof output lives under `profiles/`; those times are excluded from performance summaries.
 ## Comparing patristic matrices across Curupixa revisions

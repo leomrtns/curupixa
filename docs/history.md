@@ -291,7 +291,7 @@ All 59 suites passed in Release shared and static builds and under ASan/UBSan wi
 
 ### Native tree-pair benchmark
 
-The [benchmark report](https://github.com/leomrtns/curupixa/blob/main/benchmarks/tree-pairs-2026-12-21/REPORT.md) compares Curupixá with biomcmc-lib on trees of 50 and 500 tips. Five Release repetitions measured construction, traversal, 1,000 controlled subtree prune and regraft (SPR) moves, Robinson–Foulds (RF) distance, approximate SPR distance (dSPR) and two-pass reconciliation. Separate runs measured the effect of link-time optimisation, counted allocations and collected `gprof` profiles. The comparison excluded preliminary runs without optimisation.
+The [benchmark report](https://github.com/leomrtns/curupixa/blob/main/tools/benchmarks/tree-pairs-2026-12-21/REPORT.md) compares Curupixá with biomcmc-lib on trees of 50 and 500 tips. Five Release repetitions measured construction, traversal, 1,000 controlled subtree prune and regraft (SPR) moves, Robinson–Foulds (RF) distance, approximate SPR distance (dSPR) and two-pass reconciliation. Separate runs measured the effect of link-time optimisation, counted allocations and collected `gprof` profiles. The comparison excluded preliminary runs without optimisation.
 
 The two libraries agreed on all 292 RF values and all 292 reconciliation minima. The report lists dSPR differences for each completed pair. For some independently generated 500-tip pairs, Curupixá exceeded the 20-second process limit. The corresponding records give a lower bound on the elapsed time and leave the distance unknown. The experiment left the library code unchanged.
 
@@ -299,7 +299,7 @@ The two libraries agreed on all 292 RF values and all 292 reconciliation minima.
 
 Commit `ccce5f2` consolidated the scientific notes into four guides and removed generated copies of headers, module-map annotations and mandatory graph checks. The [dependency diagram](README.md#dependencies) shows public includes. The [developer guide](developer.md) explains how to generate the complete graph.
 
-The [optimisation trials](https://github.com/leomrtns/curupixa/blob/main/benchmarks/tree-pairs-2026-12-21/REPORT.md#retained-optimisation-trials) compared three changes with revision `ede4b67` on the same inputs. All 59 suites passed with static, shared and ASan/UBSan builds. The 90 installed headers passed 186 C17 and C++17 checks.
+The [optimisation trials](https://github.com/leomrtns/curupixa/blob/main/tools/benchmarks/tree-pairs-2026-12-21/REPORT.md#retained-optimisation-trials) compared three changes with revision `ede4b67` on the same inputs. All 59 suites passed with static, shared and ASan/UBSan builds. The 90 installed headers passed 186 C17 and C++17 checks.
 
 - In the approximate SPR distance calculation, each step merges two tips that share a parent in both trees, a pair known as a common cherry. Waiting until a sequence of these merges is complete reduces the number of times the remaining splits must be restricted and sorted.
 - During construction of a patristic distance matrix, merging lists of descendant tips at their common ancestor allows each pairwise distance to be computed once.

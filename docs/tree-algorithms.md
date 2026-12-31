@@ -23,7 +23,7 @@ Keeping labels, branch lengths and working arrays separate saves space across a 
 
 When caching a score, track changes to each input that can affect it. A change in biological rooting can invalidate a score even with identical links. A change in a branch length can invalidate weighted scores while preserving every split.
 
-The [native benchmark](https://github.com/leomrtns/curupixa/blob/main/benchmarks/tree-pairs-2026-12-21/REPORT.md) called Curupixá `7fe76b1` and biomcmc-lib `d3cfbfe` from one executable. Both libraries built 1,000 binary trees from the same random histories and traversed the collection ten times. For subtree pruning and regrafting (SPR), we chose the same tip to prune and the same edge to regraft onto in both libraries for each of 1,000 moves. Times are median microseconds per tree or operation over five runs pinned to a processor, compiled with GCC `-O3`. They exclude input generation.
+The [native benchmark](https://github.com/leomrtns/curupixa/blob/main/tools/benchmarks/tree-pairs-2026-12-21/REPORT.md) called Curupixá `7fe76b1` and biomcmc-lib `d3cfbfe` from one executable. Both libraries built 1,000 binary trees from the same random histories and traversed the collection ten times. For subtree pruning and regrafting (SPR), we chose the same tip to prune and the same edge to regraft onto in both libraries for each of 1,000 moves. Times are median microseconds per tree or operation over five runs pinned to a processor, compiled with GCC `-O3`. They exclude input generation.
 
 | Operation | 50 tips, Curupixá / biomcmc | 500 tips, Curupixá / biomcmc |
 | --- | ---: | ---: |
@@ -42,7 +42,7 @@ To measure the length of the path between tips $i,j$, let $h_i,h_j$ be their dis
 
 Adding the two paths below $u$ preserves the small difference. This matters for stationary Ornstein–Uhlenbeck covariance, proportional to $\exp(-\alpha d_{ij})$ for decay rate $\alpha$. A test with scale $1/2$ and $\alpha d_{ij}=3$ distinguishes $0.5e^{-3}$ from $0.5$.
 
-At an internal node, pair the descendant lists of different children. Every unordered pair appears once, at its lowest common ancestor. This avoids repeated ancestor searches. At 500 tips, the [saved trials](https://github.com/leomrtns/curupixa/blob/main/benchmarks/tree-pairs-2026-12-21/improvements/summary.csv) reduced the time to build a matrix of tip distances from 3,504 to 439 µs on a random tree. For a caterpillar, a tree with all internal vertices along one path, the corresponding times were 3,420 and 794 µs.
+At an internal node, pair the descendant lists of different children. Every unordered pair appears once, at its lowest common ancestor. This avoids repeated ancestor searches. At 500 tips, the [saved trials](https://github.com/leomrtns/curupixa/blob/main/tools/benchmarks/tree-pairs-2026-12-21/improvements/summary.csv) reduced the time to build a matrix of tip distances from 3,504 to 439 µs on a random tree. For a caterpillar, a tree with all internal vertices along one path, the corresponding times were 3,420 and 794 µs.
 
 Passing each distance through a callback for arbitrary subsets slowed construction of complete matrices. For this reason the direct matrix writer coexists with a shared traversal for prepared comparisons and covariance. For stationary Ornstein–Uhlenbeck covariance, scaling positive paths by the decay rate before combining them reduces cancellation. Storing only the required entries reduced the heap retained by two weighted unrooted comparison indices from about 16.18 to 4.14 MB in the later native trial.
 
@@ -117,7 +117,7 @@ This guarantee applies to absolute transition probabilities under linear interpo
 
 #### Measurements and references
 
-The [benchmark](https://github.com/leomrtns/curupixa/blob/main/benchmarks/length-grid.c) and [64 saved measurements](https://github.com/leomrtns/curupixa/blob/main/benchmarks/length-grid.tsv) compare likelihood calculations on prepared trees with and without tables. The synthetic rooted binary trees have either three lengths ($0.001,0.01,0.1$) or independent log-uniform lengths between the extremes. Observations stay fixed across length regimes. The models include Hasegawa–Kishino–Yano (HKY) for DNA, Le–Gascuel (LG) for proteins, Goldman–Yang (GY94) for codons and an ordered trait with 512 states.
+The [benchmark](https://github.com/leomrtns/curupixa/blob/main/tools/benchmarks/length-grid.c) and [64 saved measurements](https://github.com/leomrtns/curupixa/blob/main/tools/benchmarks/length-grid.tsv) compare likelihood calculations on prepared trees with and without tables. The synthetic rooted binary trees have either three lengths ($0.001,0.01,0.1$) or independent log-uniform lengths between the extremes. Observations stay fixed across length regimes. The models include Hasegawa–Kishino–Yano (HKY) for DNA, Le–Gascuel (LG) for proteins, Goldman–Yang (GY94) for codons and an ordered trait with 512 states.
 
 Each time below is the median CPU time per score over three blocks after warm-up, with one worker, full partial retention disabled, GCC 14.2 and an AMD EPYC 9V74 on a shared host. Setup measures table construction separately. These measurements cover fixed-time reuse and approximation. A gamma table has the same lookup cost but a different construction cost.
 
@@ -142,7 +142,7 @@ The grids at successive resolutions have different interior points. Increasing t
 To reproduce timings with an installed Release build, run the following from the repository root. For allocation counts use a static installation and GNU ld with `-DCOUNT_ALLOCATIONS -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc`.
 
 ```sh
-cc -O3 -std=c17 benchmarks/length-grid.c \
+cc -O3 -std=c17 tools/benchmarks/length-grid.c \
   $(pkg-config --cflags --libs --static curupixa-phylogenetics) -o /tmp/length-grid
 /tmp/length-grid > /tmp/length-grid.tsv
 ```
@@ -224,7 +224,7 @@ At 500 tips the improved version reduced the comparison time for trees separated
 
 ### Distance kernel experiments
 
-The [distance driver](https://github.com/leomrtns/curupixa/blob/main/benchmarks/distance-kernels.c) and [results](https://github.com/leomrtns/curupixa/blob/main/benchmarks/distance-kernels.tsv) cover three choices about what work to omit. The driver measures process CPU seconds in a Linux x86-64 GCC release build and counts explicit allocations in the timed loops. A single-copy family makes within-species-pair means and minima identical. The direct route took 0.197 CPU seconds for 500 repetitions against 0.239 through general aggregation, with agreement across six aggregation policies. Bounded DNA comparison found the same ten nearest sequences in 0.051 seconds against 1.199 for 20 scans with early good matches. The gain depends on when a tight cutoff becomes available.
+The [distance driver](https://github.com/leomrtns/curupixa/blob/main/tools/benchmarks/distance-kernels.c) and [results](https://github.com/leomrtns/curupixa/blob/main/tools/benchmarks/distance-kernels.tsv) cover three choices about what work to omit. The driver measures process CPU seconds in a Linux x86-64 GCC release build and counts explicit allocations in the timed loops. A single-copy family makes within-species-pair means and minima identical. The direct route took 0.197 CPU seconds for 500 repetitions against 0.239 through general aggregation, with agreement across six aggregation policies. Bounded DNA comparison found the same ten nearest sequences in 0.051 seconds against 1.199 for 20 scans with early good matches. The gain depends on when a tight cutoff becomes available.
 
 For a missing distance $d_{ij}$, choose two other taxa $k,l$ with all five remaining distances known. Calculate the cross sums $A=d_{ik}+d_{jl}$ and $B=d_{il}+d_{jk}$. On an additive tree the largest two of $A,B,d_{ij}+d_{kl}$ coincide. When $A\ne B$, this determines $d_{ij}=\max(A,B)-d_{kl}$. Equal cross sums give an upper bound.
 
@@ -248,13 +248,13 @@ On the full species tree, let $H$ be the number of occupied edges below the fami
 
 For example, take the species tree `((((A,B),X),Y),(C,D))` and the unrooted gene `((A,A_2),(((C_2,C),D),B))`, where a suffix denotes a second copy in that species. Roots on the A and C_2 terminal edges each have three extra lineages on the represented tree. They have seven and three respectively on the full tree. The difference comes from the two species branches suppressed when X and Y are absent.
 
-For an event reconstruction at one root edge, orient the gene edges away from that point and read the species mappings from the retained directional summaries. For each gene edge, add one at its child's species mapping and subtract one at its parent's mapping. During a species postorder, the sum over a subtree counts exactly the gene edges entering it. A mapped gene edge with both endpoints in that subtree contributes zero to its incoming edge. This yields the explicit per-branch counts even on long unary paths, with one signed accumulator per species node during reconstruction. The [DynaDup comparison](https://github.com/leomrtns/curupixa/tree/main/benchmarks/reconciliation-alternatives#fixed-species-comparison-with-dynadup) gives the experimental inputs and replay commands.
+For an event reconstruction at one root edge, orient the gene edges away from that point and read the species mappings from the retained directional summaries. For each gene edge, add one at its child's species mapping and subtract one at its parent's mapping. During a species postorder, the sum over a subtree counts exactly the gene edges entering it. A mapped gene edge with both endpoints in that subtree contributes zero to its incoming edge. This yields the explicit per-branch counts even on long unary paths, with one signed accumulator per species node during reconstruction. The [DynaDup comparison](https://github.com/leomrtns/curupixa/tree/main/tools/benchmarks/reconciliation-alternatives#fixed-species-comparison-with-dynadup) gives the experimental inputs and replay commands.
 
 Allowing transfers requires considering several species placements for each gene component. The [duplication, transfer and loss (DTL) recurrence](dtl.md#dtl-reconciliation) retains a score for each possible placement. Undated transfers use minima outside the donor's ancestral line and descendants. For dated transfers, the two best recipients in each interval suffice to exclude the donor. Reconstructing choices from scores saves a full choice matrix. The cost is $O(GK)$ time and storage for $G$ gene nodes and $K$ prepared species states. Dividing time into intervals can make $K$ large. Exactness applies to histories starting on the root stem and excluding hidden duplications and transfer-loss chains.
 
 ### Measured effect of reuse
 
-The [reconciliation archive](https://github.com/leomrtns/curupixa/blob/main/benchmarks/reconciliation-alternatives/README.md) compares both generations before API consolidation. These are median µs per evaluation on random seed 123 with species counts half the gene counts, including paralogs and missing species. Preparation is excluded. Costs for duplication, transfer and loss are 2, 3 and 1.
+The [reconciliation archive](https://github.com/leomrtns/curupixa/blob/main/tools/benchmarks/reconciliation-alternatives/README.md) compares both generations before API consolidation. These are median µs per evaluation on random seed 123 with species counts half the gene counts, including paralogs and missing species. Preparation is excluded. Costs for duplication, transfer and loss are 2, 3 and 1.
 
 | Criterion and root | Gene tips | Comparison implementation | Prepared implementation |
 | --- | ---: | ---: | ---: |
@@ -298,7 +298,7 @@ Ties can permit equally good orderings with different tips. To classify a tip at
 
 ### Taxon score measurements
 
-Median CPU time in microseconds at 500 tips, from five timed blocks on an AMD EPYC 9V74 with GCC 14.2 and `-O3`. The [benchmark source](https://github.com/leomrtns/curupixa/blob/main/benchmarks/taxon-scores.c) includes reproduction commands. The [measurements](https://github.com/leomrtns/curupixa/blob/main/benchmarks/taxon-scores.tsv) include 50 tips, allocation requests and checksums. Each size uses one fixed-seed pair of independent histories. These are implementation comparisons on those inputs.
+Median CPU time in microseconds at 500 tips, from five timed blocks on an AMD EPYC 9V74 with GCC 14.2 and `-O3`. The [benchmark source](https://github.com/leomrtns/curupixa/blob/main/tools/benchmarks/taxon-scores.c) includes reproduction commands. The [measurements](https://github.com/leomrtns/curupixa/blob/main/tools/benchmarks/taxon-scores.tsv) include 50 tips, allocation requests and checksums. Each size uses one fixed-seed pair of independent histories. These are implementation comparisons on those inputs.
 
 | Calculation | Comparison method | Current method |
 | --- | ---: | ---: |
@@ -332,7 +332,7 @@ With an unrooted side, moving a tip from the beginning to the end of a circular 
 
 ### Tanglegram measurements
 
-The table gives median search time in microseconds per pair, excluding preparation, across five passes on an AMD EPYC 9V74 with GCC 14.2 and `-O3`. The [driver and reproduction commands](https://github.com/leomrtns/curupixa/blob/main/benchmarks/tanglegram.c) generate binary trees from a fixed seed. The [measurements](https://github.com/leomrtns/curupixa/blob/main/benchmarks/tanglegram.tsv) include preparation, allocation requests, totals and pairwise comparisons with commit `db85aaf`. Mean rank sorts by average position in the other tree. Alternate repeatedly optimises one side at a time. Certify also attempts a proof of optimality.
+The table gives median search time in microseconds per pair, excluding preparation, across five passes on an AMD EPYC 9V74 with GCC 14.2 and `-O3`. The [driver and reproduction commands](https://github.com/leomrtns/curupixa/blob/main/tools/benchmarks/tanglegram.c) generate binary trees from a fixed seed. The [measurements](https://github.com/leomrtns/curupixa/blob/main/tools/benchmarks/tanglegram.tsv) include preparation, allocation requests, totals and pairwise comparisons with commit `db85aaf`. Mean rank sorts by average position in the other tree. Alternate repeatedly optimises one side at a time. Certify also attempts a proof of optimality.
 
 | First tips / reference tips | Pairs | Previous | Mean rank | Alternate | Certify |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -346,14 +346,14 @@ The table gives median search time in microseconds per pair, excluding preparati
 
 The Certify column records the former AUTO policy. CERTIFY and the previous exhaustive solver agreed on all 64 seven-tip optima. The other runs used a budget of eight times the first tree’s tip count. Mean rank was fastest overall but gave higher counts than the previous method on 17 of 20 random 500-tip pairs. ALTERNATE reproduced all 224 larger baseline counts. CERTIFY improved 169 and tied 55. These larger comparisons establish heuristic quality on this sample. Their global minima remain unknown.
 
-A separate [fixed-order benchmark](https://github.com/leomrtns/curupixa/blob/main/benchmarks/taxon-scores.tsv) used a fixed permutation of 500 links. Scoring the supplied rooted layout took 4.5 µs and gave 61,575 crossings. Alternating to convergence took 182 µs and reduced the count to 56,330. Neither call allocated memory after preparation.
+A separate [fixed-order benchmark](https://github.com/leomrtns/curupixa/blob/main/tools/benchmarks/taxon-scores.tsv) used a fixed permutation of 500 links. Scoring the supplied rooted layout took 4.5 µs and gave 61,575 crossings. Alternating to convergence took 182 µs and reduced the count to 56,330. Neither call allocated memory after preparation.
 
 For 500 copies against 250 species, a fresh pair requested about 99.5 kB versus 67.7 kB previously. Sharing the reference and rebinding the workspace reduced amortised requests to 25.0 kB and 4.8 allocations per family over 20 families. These figures sum requested bytes, excluding allocator overhead and internal library allocations. Live memory and elapsed time can vary independently of allocation volume.
 
 ## Sources and revision history
 
 - [Tree design before consolidation](https://github.com/leomrtns/curupixa/blob/ede4b67/docs/tree-design.md) and [the later preparation changes](https://github.com/leomrtns/curupixa/commit/dd75ba5) document the separation of connectivity, traversal state and packed comparisons.
-- [The native trials](https://github.com/leomrtns/curupixa/blob/main/benchmarks/tree-pairs-2026-12-21/REPORT.md) include compiler flags, medians, allocation definitions, censored runs and rejected variants.
-- [The reconciliation archive](https://github.com/leomrtns/curupixa/tree/main/benchmarks/reconciliation-alternatives) preserves the input trees, mappings, earlier implementation, timing tables and validation outcomes.
+- [The native trials](https://github.com/leomrtns/curupixa/blob/main/tools/benchmarks/tree-pairs-2026-12-21/REPORT.md) include compiler flags, medians, allocation definitions, censored runs and rejected variants.
+- [The reconciliation archive](https://github.com/leomrtns/curupixa/tree/main/tools/benchmarks/reconciliation-alternatives) preserves the input trees, mappings, earlier implementation, timing tables and validation outcomes.
 - [Baele et al. (2025)](https://doi.org/10.1093/bioinformatics/btaf488) describe HIPSTR. The [distribution chapter](tree-distributions.md) gives the conditional clade references and Curupixá's unrooted conventions.
 - [Taxon score references](taxon-scores.md#measurements-and-references) cover phylogenetic diversity, greedy optimality, pruning and agreement. [Tanglegram references](tanglegrams.md#references) cover inversion counting and search complexity.
