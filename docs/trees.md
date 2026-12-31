@@ -71,6 +71,8 @@ Validate each requirement that matters to your calculation. `crpx_tree_validate(
 
 A degree-three storage root fails this binary check even if the underlying unrooted tree is fully resolved. Choose a policy that matches the algorithm's requirements.
 
+`crpx_tree_get_branch_length_range(tree, &range)` counts present and missing edges and returns the minimum and maximum observed lengths, including zero and signed estimates. A tree with only a stem has no observed edges and both extrema are `NAN`. The query scans the current tree once without allocating storage.
+
 Sign checks and completeness are independent. For example, combine the complete and non-negative checks for a discrete likelihood using tree lengths. For a Brownian calculation requiring positive edges, combine completeness and positivity. The root stem is excluded by default.
 
 Missing required lengths return `CRPX_ERROR_NOT_FOUND`, invalid names or signs return `CRPX_ERROR_INVALID_ARGUMENT` and unsupported degrees under the binary policy return `CRPX_ERROR_UNSUPPORTED`. Structural errors retain their original status. Check the signs of lengths estimated from a distance matrix before using them as evolutionary times.

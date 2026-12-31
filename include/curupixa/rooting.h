@@ -18,7 +18,8 @@ typedef struct {
    workspace in a calculation uses temporary storage. */
 crpx_status crpx_rooting_workspace_new (crpx_rooting_workspace **out);
 void crpx_rooting_workspace_free (crpx_rooting_workspace *workspace);
-/* All methods require a valid tree with at least two tips and complete finite nonnegative edge lengths. The root stem is ignored.
+/* All methods require a valid tree with at least two tips and finite nonnegative observed edges. Missing edges receive unit lengths with a warning,
+   halved at a binary storage root when the input is logically unrooted. The root stem is ignored.
    Polytomies and non-root unary vertices are supported; a unary storage root is rejected because it would introduce a non-taxon terminal
    vertex. Existing binary storage roots merely subdivide an edge. child identifies an input edge, fraction is measured from its parent in
    [0,1]. Results are invalidated by tree edits. Apply with crpx_tree_reroot_edge(), choosing the old-root policy explicitly. Input is never

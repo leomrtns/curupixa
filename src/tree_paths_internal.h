@@ -2,8 +2,7 @@
 /* Private positive-path accumulator. Callers own validation/preparation and provide a current traversal workspace. Selected nodes must be
    distinct, but may be tips or internal vertices. Each off-diagonal pair is visited once with its storage LCA and direct path length. Edge
    values, when present, are node-indexed nonnegative weights. Otherwise read stored values with the explicit missing-length default.
-   CRPX_PATH_LENGTHS enables metric arithmetic; CRPX_PATH_ALL_TIPS promises the selected array lists every leaf, allowing checks for empty
-   selected subtrees and early pair completion to be omitted. This mode visits all edges, including any unary prefix. Callback errors stop
+   CRPX_PATH_LENGTHS enables metric arithmetic. The unscaled path pass checks every stored edge including any unary prefix. Callback errors stop
    the walk; caller decides whether partly written output is publishable. All scratch is local, inputs are borrowed only during this call.
    O(nodes*count + count^2) work, O(nodes+count) scratch. */
 #ifndef CURUPIXA_TREE_PATHS_INTERNAL_H
@@ -12,6 +11,7 @@
 enum { CRPX_PATH_LENGTHS = 1u, CRPX_PATH_SATURATE = 2u };
 typedef crpx_status (*crpx_tree_path_visitor) (void *state, size_t a, size_t b, crpx_node_id ancestor, double length);
 #include <stdlib.h>
+#include <stdio.h>
 #include <math.h>
 #include <float.h>
 /* Pack only off-diagonal coordinates: scoring never uses duplicated upper triangles or diagonal MRCA entries. */
@@ -26,15 +26,65 @@ crpx_private_path_pair_index (size_t a, size_t b)
   return a % 2 ? a * ((a - 1) / 2) + b : (a / 2) * (a - 1) + b;
 }
 
-/* An explicit fallback is an ordinary optional read; only final missingness is an error. */
-static inline crpx_status
-crpx_private_tree_edge (const crpx_tree *tree, crpx_node_id node, double fallback, double *value)
+/* In an unrooted comparison a binary storage root divides one biological edge.
+   Its two records each receive half the fallback. Observed values, including zero, take precedence. */
+typedef struct {
+  crpx_node_id first_half, second_half;
+  bool warned;
+} crpx_metric_edges;
+static inline crpx_metric_edges
+crpx_private_metric_edges (const crpx_tree *tree, bool rooted)
 {
-  crpx_status status = crpx_tree_get_branch_length_or (tree, node, fallback, value);
-  return status == CRPX_OK && isnan (*value) ? CRPX_ERROR_NOT_FOUND : status;
+  crpx_metric_edges edges = {CRPX_NODE_NONE, CRPX_NODE_NONE, false};
+  if (!rooted) {
+    crpx_node_id a = crpx_tree_first_child (tree, crpx_tree_root (tree));
+    crpx_node_id b = a == CRPX_NODE_NONE ? CRPX_NODE_NONE : crpx_tree_next_sibling (tree, a);
+    if (b != CRPX_NODE_NONE && crpx_tree_next_sibling (tree, b) == CRPX_NODE_NONE) {
+      edges.first_half = a;
+      edges.second_half = b;
+    }
+  }
+  return edges;
 }
+static inline double
+crpx_private_unit_edge (const crpx_metric_edges *edges, crpx_node_id v)
+{ return v == edges->first_half || v == edges->second_half ? 0.5 : 1; }
+
+static inline crpx_status
+crpx_private_read_path_edge (const crpx_tree *tree, crpx_node_id v, crpx_metric_edges *edges, double fallback,
+                            double *length)
+{
+  crpx_status status = crpx_tree_get_branch_length_or (tree, v, NAN, length);
+  if (status != CRPX_OK) return status;
+  if (isnan (*length)) {
+    if (isnan (fallback)) return CRPX_ERROR_NOT_FOUND;
+    if (!edges->warned) {
+      char message[160];
+      snprintf (message, sizeof message,
+                "Using %.17g for missing branch lengths, halved at an unrooted binary storage root", fallback);
+      crpx_diagnostic_message (CRPX_DIAGNOSTIC_WARNING, __FILE__, __LINE__, __func__, message);
+    }
+    edges->warned = true;
+    *length = fallback * crpx_private_unit_edge (edges, v);
+  }
+  return CRPX_OK;
+}
+static inline crpx_status
+crpx_private_metric_length (const crpx_tree *tree, crpx_node_id v, crpx_metric_edges *edges, double fallback,
+                            double *length)
+{
+  crpx_status status = crpx_private_read_path_edge (tree, v, edges, fallback, length);
+  if (status != CRPX_OK) return status;
+  if (!isfinite (*length) || *length < 0) {
+    crpx_diagnostic_message (CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__,
+                             "A branch used as a distance must have a finite nonnegative length");
+    return CRPX_ERROR_INVALID_ARGUMENT;
+  }
+  return CRPX_OK;
+}
+
 /* Header-local specialization lets each caller inline its pair visitor; one algorithm is maintained without a callback in the hot loop.
-   saturate is reserved for dimensionless OU decay distances: exp(-DBL_MAX) is already numerically zero. Metric outputs use checked sums. */
+   Saturation is used only for OU decay or for short paths paired with a second, rescaled quartet table. */
 /* Join descendant lists in postorder. Local paths are formed before adding shared ancestral edges, avoiding cancellation in
    h(a)+h(b)-2h(LCA). List tails bound each child even after lists are concatenated. Internal selected nodes start with their own
    zero-distance entry. */
@@ -51,10 +101,11 @@ crpx_private_tree_paths (const crpx_tree *tree, const crpx_tree_workspace *trave
       count > SIZE_MAX / count)
     return CRPX_ERROR_OVERFLOW;
   /* Stored annotations are validated even above the selected MRCA, where they do not contribute to any pair. */
+  crpx_metric_edges edges = crpx_private_metric_edges (tree, crpx_tree_is_rooted (tree));
   if (with_lengths && !edge_values)
     for (size_t v = 0; v < nodes; v++) if (v != crpx_tree_root (tree)) {
       double edge;
-      crpx_status checked = crpx_private_tree_edge (tree, (crpx_node_id)v, missing_length, &edge);
+      crpx_status checked = crpx_private_metric_length (tree, (crpx_node_id)v, &edges, missing_length, &edge);
       if (checked != CRPX_OK) return checked;
       if (!isfinite (edge) || edge < 0) return CRPX_ERROR_INVALID_ARGUMENT;
     }
@@ -84,7 +135,7 @@ crpx_private_tree_paths (const crpx_tree *tree, const crpx_tree_workspace *trave
         double edge;
         if (edge_values) edge = edge_values[child];
         else {
-          status = crpx_private_tree_edge (tree, child, missing_length, &edge);
+          status = crpx_private_metric_length (tree, child, &edges, missing_length, &edge);
           if (status != CRPX_OK) goto done;
         }
         if (!isfinite (edge) || edge < 0) { status = CRPX_ERROR_INVALID_ARGUMENT; goto done; }

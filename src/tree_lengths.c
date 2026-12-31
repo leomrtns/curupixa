@@ -1,6 +1,7 @@
 /* Copyright (C) 2026 Leonardo de Oliveira Martins; SPDX-License-Identifier: MIT */
 /* Edge weights are handled independently of topology scoring and biological units. */
 #include "tree_lengths.h"
+#include "tree_paths_internal.h"
 #include "hashtable.h"
 #include "topology_distance.h"
 #include "numerics.h"
@@ -63,38 +64,26 @@ taxon (const crpx_tree_length_model *m, const char *name)
 void
 crpx_tree_length_options_init (crpx_tree_length_options *o)
 {
-  if (o) *o = (crpx_tree_length_options){true, CRPX_LENGTHS_REQUIRE};
+  if (o) *o = (crpx_tree_length_options){true, CRPX_LENGTHS_UNIT_IF_MISSING};
 }
-/* Unit fallback is all-or-none, so a partially annotated metric never silently changes scale. */
+/* Check the policy before using a mixture of observed and unit lengths. */
 static crpx_status
-metric (const crpx_tree *t, crpx_tree_length_policy policy, bool *unit, double *total)
+check_metric_edges (const crpx_tree *tree, crpx_tree_length_policy policy, crpx_branch_length_range *range)
 {
-  crpx_status status = crpx_tree_validate (t);
-  if (status != CRPX_OK) return status;
-  size_t known = 0, edges = 0;
-  long double sum = 0;
-  for (size_t i = 0; i < crpx_tree_node_count (t); i++) if (i != crpx_tree_root (t)) {
-    double v;
-    edges++;
-    status = crpx_tree_get_branch_length_or (t, (crpx_node_id)i, NAN, &v);
-    if (status == CRPX_OK && isnan (v)) continue;
-    if (status != CRPX_OK) return status;
-    if (!isfinite (v) || v < 0) return CRPX_ERROR_INVALID_ARGUMENT;
-    known++;
-    sum += v;
-  }
-  *unit = false;
-  if (known != edges) {
-    if (known || policy != CRPX_LENGTHS_UNIT_IF_ABSENT) return CRPX_ERROR_NOT_FOUND;
-    *unit = true;
-    sum = edges;
-    crpx_diagnostic_message (CRPX_DIAGNOSTIC_INFO, __FILE__, __LINE__, __func__,
-                             "Using the requested unit-length fallback for a tree without edge lengths");
-  }
-  if (sum > DBL_MAX) return CRPX_ERROR_OVERFLOW;
-  *total = (double)sum;
+  crpx_status s = crpx_tree_validate (tree);
+  if (s != CRPX_OK) return s;
+  s = crpx_tree_get_branch_length_range (tree, range);
+  if (s != CRPX_OK) return s;
+  if (range->minimum < 0) return CRPX_ERROR_INVALID_ARGUMENT;
+  if (range->missing && (policy == CRPX_LENGTHS_REQUIRE ||
+                         (range->present && policy == CRPX_LENGTHS_UNIT_IF_ABSENT)))
+    return CRPX_ERROR_NOT_FOUND;
+  if (range->missing)
+    crpx_diagnostic_message (CRPX_DIAGNOSTIC_WARNING, __FILE__, __LINE__, __func__,
+                             "Using unit lengths on missing edges, halved at an unrooted binary storage root");
   return CRPX_OK;
 }
+
 crpx_status
 crpx_tree_lengths_uniform (const crpx_tree *tree, double length, crpx_tree **out)
 {
@@ -113,25 +102,7 @@ crpx_tree_lengths_uniform (const crpx_tree *tree, double length, crpx_tree **out
 crpx_status
 crpx_tree_lengths_normalise (const crpx_tree *tree, crpx_tree **out, double *original)
 {
-  if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  *out = NULL;
-  bool unit;
-  double total;
-  crpx_status status = metric (tree, CRPX_LENGTHS_REQUIRE, &unit, &total);
-  if (status == CRPX_OK && total <= 0) status = CRPX_ERROR_INVALID_ARGUMENT;
-  crpx_tree *copy = NULL;
-  if (status == CRPX_OK) status = crpx_tree_clone (tree, &copy);
-  for (size_t i = 0; copy && status == CRPX_OK && i < crpx_tree_node_count (copy); i++)
-    if (i != crpx_tree_root (copy)) {
-      double value;
-      status = crpx_tree_get_branch_length (copy, (crpx_node_id)i, &value);
-      if (status == CRPX_OK) status = crpx_tree_set_branch_length (copy, (crpx_node_id)i, value / total);
-    }
-  if (status == CRPX_OK) {
-    *out = copy;
-    if (original) *original = total;
-  } else crpx_tree_free (copy);
-  return CRPX_REPORT_STATUS (status);
+  return crpx_tree_lengths_transform (tree, CRPX_SCALE_TOTAL, 0, CRPX_LENGTHS_UNIT_IF_MISSING, out, original);
 }
 /* Hash exact descendant masks; canonical complements merge both halves of an artificial unrooted root edge. */
 static crpx_status
@@ -225,7 +196,7 @@ reserve (crpx_tree_length_model *m)
 static crpx_status
 add_distances (crpx_tree_length_model *m, const struct crpx_distance_matrix_struct *d,
                const char *const *labels, const crpx_tree *tree, const crpx_node_id *order,
-               double fraction, double scale)
+               double fraction)
 {
   size_t *id = malloc (m->taxa * sizeof (*id));
   if (!id) return CRPX_ERROR_ALLOCATION;
@@ -245,7 +216,7 @@ add_distances (crpx_tree_length_model *m, const struct crpx_distance_matrix_stru
       if (!isfinite (value)) { status = CRPX_ERROR_INVALID_ARGUMENT; break; }
       status = crpx_distance_matrix_get (m->distances, id[i], id[j], &previous);
       if (status != CRPX_OK) break;
-      double mean = previous + fraction * (value / scale - previous);
+      double mean = previous + fraction * (value - previous);
       if (!isfinite (mean)) { status = CRPX_ERROR_OVERFLOW; break; }
       status = crpx_distance_matrix_set (m->distances, id[i], id[j], mean);
       if (status != CRPX_OK) break;
@@ -295,7 +266,7 @@ prepare_matrix_model (bool incomplete, const struct crpx_distance_matrix_struct 
       if (!strcmp (m->names[i - 1], m->names[i])) { status = CRPX_ERROR_INVALID_ARGUMENT; break; }
   }
   if (status == CRPX_OK) status = prepare_distances (m);
-  if (status == CRPX_OK) status = add_distances (m, d, labels, NULL, NULL, 1, 1);
+  if (status == CRPX_OK) status = add_distances (m, d, labels, NULL, NULL, 1);
   if (status == CRPX_OK) *out = m;
   else crpx_tree_length_model_free (m);
   return CRPX_REPORT_STATUS (status);
@@ -326,7 +297,7 @@ crpx_tree_length_model_new (const crpx_tree_space *space, const double *likeliho
   crpx_tree_length_options_init (&defaults);
   if (!options) options = &defaults;
   if (!space || !crpx_tree_space_size (space) || method < CRPX_LENGTHS_FEATURE_MEAN || method > CRPX_LENGTHS_NNLS ||
-      options->missing < CRPX_LENGTHS_REQUIRE || options->missing > CRPX_LENGTHS_UNIT_IF_ABSENT)
+      options->missing < CRPX_LENGTHS_REQUIRE || options->missing > CRPX_LENGTHS_UNIT_IF_MISSING)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_tree_length_model *m = calloc (1, sizeof (*m));
   if (!m) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
@@ -371,22 +342,26 @@ crpx_tree_length_model_new (const crpx_tree_space *space, const double *likeliho
     double weight = multiplicity && factor ? exp (log ((double)multiplicity) + log (factor) - maxlog) : 0;
     if (!weight) continue;
     const crpx_tree *t = crpx_tree_space_get (space, i);
-    bool unit;
-    double total;
     if (crpx_tree_is_rooted (t) != m->rooted) { status = CRPX_ERROR_INVALID_ARGUMENT; break; }
-    status = metric (t, options->missing, &unit, &total);
-    if (status != CRPX_OK) break;
-    if (options->normalise_inputs && total <= 0) { status = CRPX_ERROR_INVALID_ARGUMENT; break; }
-    double scale = options->normalise_inputs ? total : 1;
+    crpx_tree *scaled = NULL;
+    crpx_branch_length_range range;
+    if (options->normalise_inputs) {
+      status = crpx_tree_lengths_transform (t, CRPX_SCALE_TOTAL, 0, options->missing, &scaled, NULL);
+      if (status != CRPX_OK) break;
+      t = scaled;
+    } else {
+      status = check_metric_edges (t, options->missing, &range);
+      if (status != CRPX_OK) break;
+    }
+    crpx_metric_edges edges = crpx_private_metric_edges (t, m->rooted);
     if (method == CRPX_LENGTHS_FEATURE_MEAN) {
       features f = {0};
       status = extract (m, t, m->rooted, &f);
-      if (status != CRPX_OK) break;
-      for (size_t v = 0; v < f.nodes; v++) if (f.group[v] != SIZE_MAX) {
-        double value = 1;
-        if (!unit) status = crpx_tree_get_branch_length (t, (crpx_node_id)v, &value);
+      for (size_t v = 0; status == CRPX_OK && v < f.nodes; v++) if (f.group[v] != SIZE_MAX) {
+        double value;
+        status = crpx_tree_get_branch_length_or (t, (crpx_node_id)v, crpx_private_unit_edge (&edges, v), &value);
         if (status != CRPX_OK) break;
-        f.length[f.group[v]] += value / scale;
+        f.length[f.group[v]] += value;
       }
       for (size_t g = 0; status == CRPX_OK && g < f.groups; g++) {
         uint64_t id;
@@ -418,11 +393,12 @@ crpx_tree_length_model_new (const crpx_tree_space *space, const double *likeliho
     if (status == CRPX_OK && method != CRPX_LENGTHS_FEATURE_MEAN) {
       crpx_distance_matrix_t d = NULL;
       crpx_node_id *order = NULL;
-      status = crpx_tree_patristic_matrix (t, unit ? 1 : NAN, &d, &order);
-      if (status == CRPX_OK) status = add_distances (m, d, NULL, t, order, weight / (total_weight + weight), scale);
+      status = crpx_tree_patristic_matrix (t, 1, &d, &order);
+      if (status == CRPX_OK) status = add_distances (m, d, NULL, t, order, weight / (total_weight + weight));
       crpx_distance_matrix_free (d);
       crpx_tree_node_ids_free (order);
     }
+    crpx_tree_free (scaled);
     total_weight += weight;
   }
   if (status == CRPX_OK && !total_weight) status = CRPX_ERROR_INVALID_ARGUMENT;
@@ -519,47 +495,61 @@ crpx_tree_lengths_transform (const crpx_tree *tree, crpx_tree_scale mode, double
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!tree || (unsigned)mode > CRPX_SCALE_BOUNDED || (unsigned)missing > CRPX_LENGTHS_UNIT_IF_ABSENT || epsilon < 0 ||
+  if (!tree || (unsigned)mode > CRPX_SCALE_BOUNDED || (unsigned)missing > CRPX_LENGTHS_UNIT_IF_MISSING || epsilon < 0 ||
       !isfinite (epsilon))
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  double total = 0;
-  bool unit = false;
-  crpx_status s = metric (tree, missing, &unit, &total);
-  if (s) return CRPX_REPORT_STATUS (s);
+  crpx_branch_length_range range;
+  crpx_status s = check_metric_edges (tree, missing, &range);
+  if (s != CRPX_OK) return CRPX_REPORT_STATUS (s);
   size_t nodes = crpx_tree_node_count (tree);
   crpx_node_id root = crpx_tree_root (tree);
-  crpx_node_id a = crpx_tree_first_child (tree, root),
-               b = a == CRPX_NODE_NONE ? CRPX_NODE_NONE : crpx_tree_next_sibling (tree, a);
-  bool split = !crpx_tree_is_rooted (tree) && b != CRPX_NODE_NONE && crpx_tree_next_sibling (tree, b) == CRPX_NODE_NONE;
-  if (!split) a = b = CRPX_NODE_NONE;
-  if (unit && split) {
-    total -= 1;
-    crpx_diagnostic_message (CRPX_DIAGNOSTIC_INFO, __FILE__, __LINE__, __func__,
-                             "Dividing one unit equally across the unrooted storage edge");
-  }
+  crpx_metric_edges metric = crpx_private_metric_edges (tree, crpx_tree_is_rooted (tree));
+  crpx_node_id a = metric.first_half, b = metric.second_half;
+  bool split = a != CRPX_NODE_NONE;
   size_t edges = nodes - 1 - split;
-  double *values = calloc (nodes, sizeof (double));
+  double *values = calloc (nodes, sizeof (*values));
   if (!values) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
-  for (crpx_node_id i = 0; i < nodes; i++)
-    if (i != root) {
-      if (unit) values[i] = i == a || i == b ? 0.5 : 1;
-      else if ((s = crpx_tree_get_branch_length (tree, i, values + i))) goto done;
-    }
-  double scale = 1;
-  if (mode == CRPX_SCALE_TOTAL) scale = total;
-  if (mode == CRPX_SCALE_AVERAGE) scale = edges ? total / edges : 0;
-  if (mode == CRPX_SCALE_RESIZED) scale = (double)(nodes - split);
-  if (mode == CRPX_SCALE_BOUNDED) {
-    scale = INFINITY;
-    for (crpx_node_id i = 0; i < nodes; i++)
-      if (i != root && i != b) {
-        double v = values[i] + (i == a ? values[b] : 0);
-        if (v > epsilon && v < scale) scale = v;
-      }
+  double largest = 0;
+  for (crpx_node_id i = 0; i < nodes; ++i) if (i != root) {
+    s = crpx_tree_get_branch_length_or (tree, i, crpx_private_unit_edge (&metric, i), values + i);
+    if (s != CRPX_OK) goto done;
+    if (values[i] > largest) largest = values[i];
   }
-  if (!isfinite (scale) || scale <= 0) {
-    s = CRPX_ERROR_INVALID_ARGUMENT;
-    goto done;
+  double scale = 1;
+  bool half_scale = false;
+  bool relative = mode == CRPX_SCALE_TOTAL || mode == CRPX_SCALE_AVERAGE;
+  long double relative_sum = 0;
+  if (relative) {
+    if (!edges) { s = CRPX_ERROR_TOPOLOGY; goto done; }
+    if (largest == 0)
+      crpx_diagnostic_message (CRPX_DIAGNOSTIC_WARNING, __FILE__, __LINE__, __func__,
+                               "All branches are zero. Assigning equal lengths per biological edge for normalisation");
+    else for (size_t i = 0; i < nodes; ++i) relative_sum += (long double)values[i] / largest;
+    if (mode == CRPX_SCALE_AVERAGE) relative_sum /= edges;
+    if (divisor) {
+      long double divisor_value = relative_sum * largest;
+      if (divisor_value > DBL_MAX) { s = CRPX_ERROR_OVERFLOW; goto done; }
+      scale = (double)divisor_value;
+      if (largest && !scale) { s = CRPX_ERROR_OVERFLOW; goto done; }
+    }
+  } else if (mode == CRPX_SCALE_RESIZED) scale = (double)(nodes - split);
+  else if (mode == CRPX_SCALE_BOUNDED) {
+    scale = INFINITY;
+    for (crpx_node_id i = 0; i < nodes; ++i) if (i != root && i != b) {
+      double v = values[i] + (i == a ? values[b] : 0);
+      if (v > epsilon && v < scale) scale = v;
+    }
+    if (isinf (scale)) {
+      if (split && isinf (values[a] + values[b])) {
+        if (divisor) { s = CRPX_ERROR_OVERFLOW; goto done; }
+        half_scale = true;
+        scale = 0.5 * values[a] + 0.5 * values[b];
+      } else {
+        scale = 1;
+        crpx_diagnostic_message (CRPX_DIAGNOSTIC_WARNING, __FILE__, __LINE__, __func__,
+                                 "No branch exceeds the scaling threshold. Retaining input lengths");
+      }
+    }
   }
   crpx_tree *copy = NULL;
   s = crpx_tree_clone (tree, &copy);
@@ -567,10 +557,16 @@ crpx_tree_lengths_transform (const crpx_tree *tree, crpx_tree_scale mode, double
     if (i != root) {
       double v = values[i];
       bool half = i == a || i == b;
-      double full = half ? values[a] + values[b] : v;
-      /* Preserve the location of the storage root as a fraction of the edge. */
-      if (mode == CRPX_SCALE_NODAL) v = full > epsilon ? (half ? v / full : 1) : 0;
-      else if (mode != CRPX_SCALE_BOUNDED || full > epsilon) v /= scale;
+      if (relative) {
+        if (largest) v = (double)(((long double)v / largest) / relative_sum);
+        else v = crpx_private_unit_edge (&metric, i) / (mode == CRPX_SCALE_TOTAL ? edges : 1);
+      } else {
+        long double full = half ? (long double)values[a] + values[b] : v;
+        if (mode == CRPX_SCALE_NODAL) {
+          if (isinf (full)) v = (0.5 * v) / (0.5 * values[a] + 0.5 * values[b]);
+          else v = full > epsilon ? (half ? (double)(v / full) : 1) : 0;
+        } else if (mode != CRPX_SCALE_BOUNDED || full > epsilon) v = (half_scale ? 0.5 * v : v) / scale;
+      }
       s = isfinite (v) ? crpx_tree_set_branch_length (copy, i, v) : CRPX_ERROR_OVERFLOW;
     }
   if (s) crpx_tree_free (copy);
@@ -589,14 +585,13 @@ done:
 crpx_status
 crpx_tree_tip_diversity_loss (const crpx_tree *tree, crpx_tree_length_policy missing, double *loss, size_t capacity)
 {
-  if (!tree || !loss || (unsigned)missing > CRPX_LENGTHS_UNIT_IF_ABSENT)
+  if (!tree || !loss || (unsigned)missing > CRPX_LENGTHS_UNIT_IF_MISSING)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   size_t n = crpx_tree_node_count (tree), tips = crpx_tree_leaf_count (tree);
   if (!n) return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
   if (capacity < n) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
-  bool unit;
-  double total;
-  crpx_status status = metric (tree, missing, &unit, &total);
+  crpx_branch_length_range range;
+  crpx_status status = check_metric_edges (tree, missing, &range);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   if (n > SIZE_MAX / sizeof (double)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   crpx_tree_workspace *w = NULL;
@@ -635,8 +630,8 @@ crpx_tree_tip_diversity_loss (const crpx_tree *tree, crpx_tree_length_policy mis
     crpx_node_id v = post[i];
     if (v == root || (!rooted && below[v].count == tips)) continue;
     double length = !rooted && degree == 2 && crpx_tree_parent (tree, v) == root ? 0.5 : 1.0;
-    if (!unit) {
-      status = crpx_tree_get_branch_length (tree, v, &length);
+    if (range.present) {
+      status = crpx_tree_get_branch_length_or (tree, v, length, &length);
       if (status != CRPX_OK) break;
     }
     if (below[v].count == 1) loss[below[v].id] += length;
@@ -664,10 +659,9 @@ crpx_tree_diversity_new (const crpx_tree *tree, crpx_tree_length_policy missing,
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (!tree || (unsigned)missing > CRPX_LENGTHS_UNIT_IF_ABSENT) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  bool unit;
-  double total;
-  crpx_status status = metric (tree, missing, &unit, &total);
+  if (!tree || (unsigned)missing > CRPX_LENGTHS_UNIT_IF_MISSING) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  crpx_branch_length_range range;
+  crpx_status status = check_metric_edges (tree, missing, &range);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   size_t n = crpx_tree_node_count (tree);
   if (!n) return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
@@ -689,8 +683,8 @@ crpx_tree_diversity_new (const crpx_tree *tree, crpx_tree_length_policy missing,
     v->first = crpx_tree_first_child (tree, i);
     v->next = crpx_tree_next_sibling (tree, i);
     v->length = !p->rooted && degree == 2 && v->parent == p->root ? 0.5 : 1;
-    if (unit || i == p->root) continue;
-    status = crpx_tree_get_branch_length (tree, i, &v->length);
+    if (!range.present || i == p->root) continue;
+    status = crpx_tree_get_branch_length_or (tree, i, v->length, &v->length);
     if (status != CRPX_OK) {
       free (p);
       return CRPX_REPORT_STATUS (status);

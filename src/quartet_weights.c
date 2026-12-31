@@ -7,9 +7,10 @@
 
 struct crpx_quartet_weight_index {
   size_t taxa, vertices;
+  int path_exponent;
   crpx_node_id *pair_ancestor;
   uint32_t *depth;
-  double *paths;
+  double *paths, *original_paths;
 };
 void
 crpx_quartet_weight_index_free (crpx_quartet_weight_index *index)
@@ -17,6 +18,7 @@ crpx_quartet_weight_index_free (crpx_quartet_weight_index *index)
   if (!index) return;
   free (index->pair_ancestor);
   free (index->depth);
+  free (index->original_paths);
   free (index->paths);
   free (index);
 }
@@ -55,6 +57,7 @@ crpx_quartet_weight_index_new (const crpx_tree *tree, const crpx_node_id *tips, 
   if (!status) status = crpx_tree_workspace_refresh (walk, tree);
   crpx_quartet_weight_index *index = calloc (1, sizeof (*index));
   crpx_node_id *positions = malloc (nodes * sizeof (*positions)), *selected = malloc (nodes * sizeof (*selected));
+  double *edges = NULL;
   uint8_t *occupied = calloc (nodes, 1);
   if (!index || !positions || !selected || !occupied) status = CRPX_ERROR_ALLOCATION;
   if (status) goto done;
@@ -94,9 +97,47 @@ crpx_quartet_weight_index_new (const crpx_tree *tree, const crpx_node_id *tips, 
   const uint32_t *depth = crpx_tree_workspace_depth (walk);
   for (size_t i = 0; i < v; ++i) index->depth[i] = depth[selected[i]];
   quartet_preparation prep = {index, positions};
-  status = crpx_private_tree_paths (tree, walk, selected, v, NULL, NAN, with_lengths ? CRPX_PATH_LENGTHS : 0,
+  if (with_lengths) {
+    edges = calloc (nodes, sizeof (*edges));
+    if (!edges) { status = CRPX_ERROR_ALLOCATION; goto done; }
+    crpx_metric_edges metric = crpx_private_metric_edges (tree, false);
+    double largest = 0;
+    for (size_t node = 0; node < nodes; ++node) if (node != crpx_tree_root (tree)) {
+      status = crpx_private_metric_length (tree, (crpx_node_id)node, &metric, 1, edges + node);
+      if (status != CRPX_OK) goto done;
+      if (edges[node] > largest) largest = edges[node];
+    }
+    /* Ratios can exist even when a tip-to-tip path exceeds DBL_MAX. Use an exact power of two
+       only when needed. If scaling would round a subnormal edge, retain short paths in their original units too. */
+    if (largest >= DBL_MAX / nodes) {
+      int exponent;
+      frexp ((double)nodes, &exponent);
+      index->path_exponent = exponent;
+      for (size_t node = 0; node < nodes; ++node)
+        if (scalbn (scalbn (edges[node], -exponent), exponent) != edges[node]) {
+          status = crpx_private_tree_paths (tree, walk, selected, v, edges, NAN, CRPX_PATH_LENGTHS | CRPX_PATH_SATURATE,
+                                            store_quartet_path, &prep);
+          if (status != CRPX_OK) goto done;
+          index->original_paths = index->paths;
+          index->paths = malloc (crpx_private_path_pair_index (v, 0) * sizeof (double));
+          if (!index->paths) { status = CRPX_ERROR_ALLOCATION; goto done; }
+          break;
+        }
+      for (size_t node = 0; node < nodes; ++node) edges[node] = scalbn (edges[node], -exponent);
+    }
+    /* Warn once when four selected terminal edges are short enough for a capped ratio to be possible. */
+    size_t short_tips = 0;
+    double threshold = largest * (nodes / CRPX_QUARTET_MAX_PENDANT_RATIO);
+    for (size_t i = 0; i < taxa; ++i)
+      if (scalbn (edges[tips[i]], index->path_exponent) <= threshold) ++short_tips;
+    if (largest && short_tips >= 4)
+      crpx_diagnostic_message (CRPX_DIAGNOSTIC_WARNING, __FILE__, __LINE__, __func__,
+                               "Very short terminal edges: internal/longest-pendant weights are limited to 1e12");
+  }
+  status = crpx_private_tree_paths (tree, walk, selected, v, edges, NAN, with_lengths ? CRPX_PATH_LENGTHS : 0,
                                     store_quartet_path, &prep);
 done:
+  free (edges);
   free (selected);
   free (positions);
   free (occupied);
@@ -142,25 +183,42 @@ crpx_quartet_get_resolution_weight (const crpx_quartet_weight_index *index, cons
   if (right == left) code = 0;
   long double value = 1;
   if (method != CRPX_QUARTET_UNIT) {
-    long double internal = left == right ? 0 : index->paths[crpx_private_path_pair_index (left, right)];
+    size_t path[5];
+    path[0] = left == right ? SIZE_MAX : crpx_private_path_pair_index (left, right);
+    size_t count = method == CRPX_QUARTET_INTERNAL_LENGTH ? 1 : 5;
+    for (size_t i = 1; i < count; ++i) {
+      crpx_node_id end = junction[i-1] == left ? right : left;
+      path[i] = crpx_private_path_pair_index (tips[i-1], end);
+    }
+    const double *table = index->paths;
+    int exponent = index->path_exponent;
+    if (index->original_paths) {
+      /* Evaluate a short quartet in its own units, even on a tree with an unrelated enormous edge. */
+      bool fits = true;
+      for (size_t i = 0; i < count; ++i)
+        if (path[i] != SIZE_MAX && index->original_paths[path[i]] > DBL_MAX / 8) fits = false;
+      if (fits) { table = index->original_paths; exponent = 0; }
+    }
+    long double internal = left == right ? 0 : table[path[0]];
     value = internal;
-    if (method != CRPX_QUARTET_INTERNAL_LENGTH) {
+    if (count == 5) {
       long double total = internal, longest = 0;
-      for (size_t i = 0; i < 4; ++i) {
-        crpx_node_id end = junction[i] == left ? right : left;
-        double pendant = index->paths[crpx_private_path_pair_index (tips[i], end)];
+      for (size_t i = 1; i < count; ++i) {
+        double pendant = table[path[i]];
         total += pendant;
         if (pendant > longest) longest = pendant;
       }
       if (method == CRPX_QUARTET_TOTAL_LENGTH) value = total;
-      else {
-        long double denominator = method == CRPX_QUARTET_INTERNAL_OVER_TOTAL ? total : longest;
-        if (!denominator && internal > 0) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
-        value = denominator ? internal / denominator : 0;
-      }
+      else if (method == CRPX_QUARTET_INTERNAL_OVER_TOTAL) value = total ? internal / total : 0;
+      /* Test the reciprocal before division, even when the pendant path is subnormal. */
+      else if (internal > longest && longest / internal <= 1.0L / CRPX_QUARTET_MAX_PENDANT_RATIO)
+        value = CRPX_QUARTET_MAX_PENDANT_RATIO;
+      else value = longest ? internal / longest : 0;
     }
+    if (exponent && (method == CRPX_QUARTET_INTERNAL_LENGTH || method == CRPX_QUARTET_TOTAL_LENGTH))
+      value = scalbnl (value, exponent);
   }
-  if (!isfinite ((double)value)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  if (!isfinite (value) || value > DBL_MAX) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   *resolution = code;
   *weight = (double)value;
   return CRPX_OK;

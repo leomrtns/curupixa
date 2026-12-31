@@ -4,6 +4,7 @@
 /* Construct, traverse and rearrange trees with optional labels and branch lengths; analyses use separate workspaces. */
 #include "tree.h"
 #include "tree_edit.h"
+#include "tree_paths_internal.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -660,6 +661,22 @@ crpx_tree_clear_branch_length_impl (crpx_tree *tree, crpx_node_id node, crpx_tre
 }
 
 crpx_status
+crpx_tree_get_branch_length_range (const crpx_tree *tree, crpx_branch_length_range *range)
+{
+  if (!tree || !range) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  crpx_branch_length_range r = {0, 0, NAN, NAN};
+  for (size_t v = 0; v < tree->count; ++v) if (v != tree->root) {
+    double x = tree->lengths ? tree->lengths[v] : NAN;
+    if (isnan (x)) { ++r.missing; continue; }
+    if (!r.present || x < r.minimum) r.minimum = x;
+    if (!r.present || x > r.maximum) r.maximum = x;
+    ++r.present;
+  }
+  *range = r;
+  return CRPX_OK;
+}
+
+crpx_status
 crpx_tree_get_branch_length_or (const crpx_tree *tree, crpx_node_id node, double fallback, double *length)
 {
   if (!tree || !length || isinf (fallback)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
@@ -812,15 +829,33 @@ crpx_tree_spr_impl (crpx_tree *tree, crpx_node_id prune, crpx_node_id regraft, d
     if (ancestor == prune) return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
   if (tree->revision == UINT64_MAX) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   grandparent = tree->nodes[parent].parent;
+  bool changing_root = parent == tree->root || regraft == tree->root;
+  crpx_metric_edges edges = crpx_private_metric_edges (tree, tree->rooted);
+  bool complete_before_root_change = false;
   if (tree->lengths) {
-    collapsed_length = tree->lengths[parent] + tree->lengths[sister];
-    if (grandparent != CRPX_NODE_NONE && isinf (collapsed_length)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+    double above = tree->lengths[parent], below = tree->lengths[sister];
     target_length = tree->lengths[regraft];
     stem_length = tree->lengths[tree->root];
+    if ((grandparent != CRPX_NODE_NONE && (isnan (above) || isnan (below))) ||
+        (regraft != tree->root && isnan (target_length)) || (changing_root && !tree->rooted)) {
+      crpx_branch_length_range range;
+      crpx_tree_get_branch_length_range (tree, &range);
+      if (range.present && range.missing) {
+        if (grandparent != CRPX_NODE_NONE) {
+          crpx_private_read_path_edge (tree, parent, &edges, 1, &above);
+          crpx_private_read_path_edge (tree, sister, &edges, 1, &below);
+        }
+        if (regraft != tree->root) crpx_private_read_path_edge (tree, regraft, &edges, 1, &target_length);
+        /* A new storage root changes which missing edges would receive half a unit. */
+        complete_before_root_change = changing_root && !tree->rooted;
+      }
+    }
+    collapsed_length = above + below;
+    if (grandparent != CRPX_NODE_NONE && isinf (collapsed_length)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   }
   uint32_t categories = CRPX_TREE_CHANGE_TOPOLOGY | (tree->lengths ? CRPX_TREE_CHANGE_LENGTH : 0);
   if (parent == tree->root || regraft == tree->root) categories |= CRPX_TREE_CHANGE_ROOT;
-  crpx_status prepared = edit_prepare (tree, edit, 8, categories);
+  crpx_status prepared = edit_prepare (tree, edit, complete_before_root_change ? tree->count : 8, categories);
   if (prepared != CRPX_OK) return CRPX_REPORT_STATUS (prepared);
   if (edit && edit->enabled) {
     crpx_node_id affected[] = {parent,
@@ -832,6 +867,12 @@ crpx_tree_spr_impl (crpx_tree *tree, crpx_node_id prune, crpx_node_id regraft, d
                                child_predecessor (tree, grandparent, parent),
                                child_predecessor (tree, tree->nodes[regraft].parent, regraft)};
     for (size_t i = 0; i < 8; i++) edit_save (tree, edit, affected[i], categories);
+  }
+  if (complete_before_root_change) {
+    for (crpx_node_id v = 0; v < tree->count; ++v) if (v != tree->root && isnan (tree->lengths[v])) {
+      edit_save (tree, edit, v, CRPX_TREE_CHANGE_LENGTH);
+      crpx_private_read_path_edge (tree, v, &edges, 1, tree->lengths + v);
+    }
   }
   if (grandparent == CRPX_NODE_NONE) {
     tree->root = sister;
@@ -897,6 +938,23 @@ crpx_tree_reparent_impl (crpx_tree *tree, crpx_node_id node, crpx_node_id parent
   return CRPX_OK;
 }
 
+/* After a biological root is declared these two records represent separate branches. */
+static void
+materialise_root_halves (crpx_tree *tree, crpx_tree_edit *edit)
+{
+  if (!tree->lengths || tree->rooted) return;
+  crpx_metric_edges edges = crpx_private_metric_edges (tree, false);
+  crpx_node_id halves[] = {edges.first_half, edges.second_half};
+  if (halves[0] == CRPX_NODE_NONE || (!isnan (tree->lengths[halves[0]]) && !isnan (tree->lengths[halves[1]]))) return;
+  crpx_branch_length_range range;
+  crpx_tree_get_branch_length_range (tree, &range);
+  if (!range.present) return;
+  for (unsigned i = 0; i < 2; ++i) if (isnan (tree->lengths[halves[i]])) {
+    edit_save (tree, edit, halves[i], CRPX_TREE_CHANGE_LENGTH);
+    crpx_private_read_path_edge (tree, halves[i], &edges, 1, tree->lengths + halves[i]);
+  }
+}
+
 static crpx_status
 crpx_tree_reroot_impl (crpx_tree *tree, crpx_node_id node, crpx_tree_edit *edit)
 {
@@ -905,7 +963,16 @@ crpx_tree_reroot_impl (crpx_tree *tree, crpx_node_id node, crpx_tree_edit *edit)
   double edge_length = NAN, next_length, stem_length = NAN;
   if (!tree) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (!valid_node (tree, node)) return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
-  if (node == tree->root) return CRPX_OK;
+  if (node == tree->root) {
+    if (!tree->rooted && tree->lengths) {
+      if (tree->revision >= UINT64_MAX - 1 || tree->topology_revision >= UINT64_MAX - 1)
+        return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+      crpx_status s = edit_prepare (tree, edit, 2, CRPX_TREE_CHANGE_LENGTH | CRPX_TREE_CHANGE_ROOT);
+      if (s != CRPX_OK) return CRPX_REPORT_STATUS (s);
+      materialise_root_halves (tree, edit);
+    }
+    return CRPX_OK;
+  }
   if (tree->nodes[node].first_child == CRPX_NODE_NONE ||
       tree->nodes[tree->nodes[tree->root].first_child].next_sibling == CRPX_NODE_NONE)
     return CRPX_REPORT_STATUS (CRPX_ERROR_TOPOLOGY);
@@ -932,6 +999,7 @@ crpx_tree_reroot_impl (crpx_tree *tree, crpx_node_id node, crpx_tree_edit *edit)
         edit_save (tree, edit, child, CRPX_TREE_CHANGE_TOPOLOGY);
     }
   }
+  materialise_root_halves (tree, edit);
   if (tree->lengths) { edge_length = tree->lengths[node]; stem_length = tree->lengths[tree->root]; }
   current = node;
   parent = tree->nodes[node].parent;
@@ -1000,6 +1068,24 @@ crpx_tree_reroot_edge_impl (crpx_tree *tree, crpx_node_id child, double fraction
   copy.capacity = capacity;
   copy.revision = 1;
   crpx_node_id root = policy == CRPX_TREE_KEEP_OLD_ROOT ? (crpx_node_id)tree->count : old_root;
+  /* Splitting or joining an unannotated segment can discard the measured part of a path.
+     In a partly measured tree, complete the affected segments before the edit. */
+  bool half = !crpx_tree_is_rooted (tree) && tree->nodes[b].next_sibling == CRPX_NODE_NONE;
+  bool join_or_reinterpret = half || policy == CRPX_TREE_REUSE_BINARY_ROOT;
+  if (copy.lengths && (isnan (copy.lengths[child]) ||
+                       (join_or_reinterpret && (isnan (copy.lengths[a]) || isnan (copy.lengths[b]))))) {
+    crpx_branch_length_range range;
+    crpx_tree_get_branch_length_range (tree, &range);
+    if (range.present) {
+      if (isnan (copy.lengths[child])) copy.lengths[child] = half && parent == old_root ? 0.5 : 1;
+      if (join_or_reinterpret) {
+        if (isnan (copy.lengths[a])) copy.lengths[a] = half ? 0.5 : 1;
+        if (isnan (copy.lengths[b])) copy.lengths[b] = half ? 0.5 : 1;
+      }
+      crpx_diagnostic_message (CRPX_DIAGNOSTIC_WARNING, __FILE__, __LINE__, __func__,
+                               "Using unit lengths for missing segments affected by rerooting");
+    }
+  }
   double edge = copy.lengths ? copy.lengths[child] : NAN;
   double stem = copy.lengths ? copy.lengths[old_root] : NAN;
   double to_parent = edge * fraction, to_child = edge * (1 - fraction);
@@ -1025,7 +1111,9 @@ crpx_tree_reroot_edge_impl (crpx_tree *tree, crpx_node_id child, double fraction
     if (copy.lengths) { copy.lengths[a] = stem; copy.lengths[b] = joined; }
     copy.nodes[old_root] = (crpx_tree_node){CRPX_NODE_NONE, CRPX_NODE_NONE, CRPX_NODE_NONE};
   }
-  status = crpx_tree_reroot (&copy, parent);
+  /* The length policy was applied on the original orientation, before suppressing its root. */
+  copy.rooted = true;
+  status = crpx_tree_reroot_impl (&copy, parent, NULL);
   if (status != CRPX_OK) goto failed;
   detach_child (&copy, parent, child);
   copy.nodes[root] = (crpx_tree_node){CRPX_NODE_NONE, child, CRPX_NODE_NONE};

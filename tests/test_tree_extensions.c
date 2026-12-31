@@ -40,8 +40,8 @@ edge_cases (const char *text, crpx_tree_edge_root_policy policy)
         for (size_t j = 0; j < n; ++j)
           if (crpx_tree_first_child (source, (crpx_node_id)j) == CRPX_NODE_NONE) {
             double before, after;
-            OK (crpx_tree_patristic_distance (source, (crpx_node_id)i, (crpx_node_id)j, NAN, &before));
-            OK (crpx_tree_patristic_distance (tree, (crpx_node_id)i, (crpx_node_id)j, NAN, &after));
+            OK (crpx_tree_patristic_distance (source, (crpx_node_id)i, (crpx_node_id)j, 1, &before));
+            OK (crpx_tree_patristic_distance (tree, (crpx_node_id)i, (crpx_node_id)j, 1, &after));
             assert (fabs (before - after) < 1e-12);
           }
       }
@@ -56,6 +56,9 @@ root_policies (void)
 {
   edge_cases ("((A:1,B:2)X:3,(C:4,D:0)Y:5)R:23;", CRPX_TREE_REUSE_BINARY_ROOT);
   edge_cases ("(A:1,(B:2,(C:3,D:4):5):6)R:23;", CRPX_TREE_REUSE_BINARY_ROOT);
+  edge_cases ("[&U]((A,B:0)X:3,(C:4,D)Y)R:23;", CRPX_TREE_REUSE_BINARY_ROOT);
+  edge_cases ("[&U]((A,B:0)X:3,(C:4,D)Y)R:23;", CRPX_TREE_KEEP_OLD_ROOT);
+  edge_cases ("((A,B:0)X:3,(C:4,D)Y)R:23;", CRPX_TREE_REUSE_BINARY_ROOT);
   edge_cases ("(A:1,B:2)R:23;", CRPX_TREE_REUSE_BINARY_ROOT);
   edge_cases ("((A:1,B:2):3,C:4,D:0)R:23;", CRPX_TREE_KEEP_OLD_ROOT);
   edge_cases ("((A:1,B:2):3,(C:4,D:0):5)R:23;", CRPX_TREE_KEEP_OLD_ROOT);
@@ -85,6 +88,11 @@ root_policies (void)
   OK (crpx_tree_reroot_edge (tree, 1, .5, CRPX_TREE_REUSE_BINARY_ROOT, &result));
   assert (crpx_tree_get_branch_length (tree, 1, &a) == CRPX_ERROR_NOT_FOUND);
   OK (crpx_tree_validate (tree));
+  crpx_tree_free (tree);
+  OK (crpx_tree_new_from_newick ("[&U](A:3,B);", &tree, NULL));
+  OK (crpx_tree_reroot (tree, crpx_tree_root (tree)));
+  OK (crpx_tree_patristic_distance (tree, 1, 2, NAN, &a));
+  assert (a == 3.5 && crpx_tree_is_rooted (tree));
   crpx_tree_free (tree);
   OK (crpx_tree_new_from_newick ("(A:1e308,B:1e308);", &tree, NULL));
   assert (crpx_tree_reroot_edge (tree, 1, .5, CRPX_TREE_REUSE_BINARY_ROOT, &result) == CRPX_ERROR_OVERFLOW);

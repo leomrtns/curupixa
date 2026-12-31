@@ -139,7 +139,8 @@ main (void)
   OK (crpx_tree_set_branch_length (tree, v, -1));
   assert (crpx_tree_tip_diversity_shares (tree, true, 4, sums) == CRPX_ERROR_INVALID_ARGUMENT);
   OK (crpx_tree_clear_branch_length (tree, v));
-  assert (crpx_tree_silhouette (tree, true, pairs, 4, 2, items, NULL) == CRPX_ERROR_NOT_FOUND);
+  OK (crpx_tree_silhouette (tree, true, pairs, 4, 2, items, NULL));
+  for (size_t i = 0; i < 4; ++i) assert (fabs (items[i].width - 1.0/3) < 1e-12);
   OK (crpx_tree_silhouette (tree, false, pairs, 4, 2, items, NULL));
   crpx_tree_free (tree);
 

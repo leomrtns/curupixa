@@ -17,7 +17,8 @@ typedef struct {
   double weighted_rf, branch_score, length_scale, branch_scale;
 } crpx_tree_distance_result;
 /* tips lists distinct leaves in common taxon order. Other leaves remain in the input tree but do not contribute coordinates; this choice is
-   explicit, never inferred by intersecting labels. Complete nonnegative lengths required when with_lengths=true. root stem ignored. Unary
+   explicit, never inferred by intersecting labels. with_lengths=true preserves observed nonnegative lengths, omits the stem and uses one for a missing
+   edge (half for each missing segment at an unrooted binary storage root), with a warning. Unary
    split lengths are summed; the two sides of a binary storage root are combined for unrooted comparisons. Pair coordinates are computed
    together in postorder using direct nonnegative path sums, avoiding cancellation below large shared root paths. Requested-pair arrays use
    packed off-diagonal storage; unrooted preparations omit rooted KC coordinates, and with_lengths=false omits weighted coordinates.
@@ -78,13 +79,13 @@ crpx_status crpx_tree_comparison_cophenetic_endpoints (const crpx_tree_compariso
    terminal coordinates). Unrooted comparisons use the shared path from each possible reference tip k towards i and j, i<j, k distinct. The
    distance is the root mean square over k of the Euclidean vector distances. This Curupixa extension needs at least three selected tips.
    Both preparations must use the same rooting convention. Polytomies are retained. O(taxa^2) time, constant extra storage. Length mode
-   needs complete nonnegative lengths. */
+   uses the weights fixed at preparation. */
 crpx_status crpx_tree_comparison_cophenetic_topology (const crpx_tree_comparison *first,
                                                       const crpx_tree_comparison *second, double *distance);
 crpx_status crpx_tree_comparison_cophenetic_length (const crpx_tree_comparison *first,
                                                     const crpx_tree_comparison *second, double *distance);
 /*! Linear-space alternative for one cophenetic endpoint or path difference. Snapshot distinct leaves in
-   common taxon order. Rooted comparisons require logical roots. Length mode needs complete nonnegative edges.
+   common taxon order. Rooted comparisons require logical roots. Length mode uses the same per-edge fallback as crpx_tree_comparison_new().
    Polytomies and unary nodes are retained. Immutable after preparation, no source pointers survive.
    O(nodes) preparation, O(taxa * nodes) comparison time, O(nodes) retained and temporary space. */
 typedef struct crpx_cophenetic_index crpx_cophenetic_index;

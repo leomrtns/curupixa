@@ -230,7 +230,8 @@ test_policies (void)
   OK (crpx_tree_space_new (&space));
   OK (crpx_tree_space_add (space, tree, 2));
   double scores[3];
-  assert (crpx_tree_space_rogue_scores (space, NULL, CRPX_ROGUE_PATRISTIC, scores, NULL, 3) == CRPX_ERROR_NOT_FOUND);
+  OK (crpx_tree_space_rogue_scores (space, NULL, CRPX_ROGUE_PATRISTIC, scores, NULL, 3));
+  assert (!scores[0] && !scores[1] && !scores[2]);
   OK (crpx_tree_space_rogue_scores (space, NULL, CRPX_ROGUE_PATH_EDGES, scores, NULL, 3));
   assert (!scores[0] && !scores[1] && !scores[2]);
   crpx_tree_free (tree);

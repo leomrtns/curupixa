@@ -31,6 +31,13 @@ close_to (double actual, double expected)
 { assert (fabs (actual - expected) <= 1e-10 * fmax (1, fabs (expected))); }
 
 static void
+count_length_warnings (void *data, crpx_diagnostic_level level, const char *file, int line,
+                       const char *function, const char *message)
+{
+  (void)file; (void)line; (void)function;
+  if (level == CRPX_DIAGNOSTIC_WARNING && strstr (message, "missing branch lengths")) ++*(unsigned *)data;
+}
+static void
 check_quartet_weights (void)
 {
   crpx_node_id tips[4];
@@ -64,21 +71,78 @@ check_quartet_weights (void)
   close_to (s.squared_distance, 16 * 16 + 10 * 10);
   unsigned code = 9;
   double weight = -1;
-  assert (crpx_quartet_get_resolution_weight (index[4], positions, CRPX_QUARTET_INTERNAL_OVER_LONGEST_PENDANT, &code,
-                                              &weight) == CRPX_ERROR_OUT_OF_RANGE &&
-          code == 9 && weight == -1);
+  OK (crpx_quartet_get_resolution_weight (index[4], positions, CRPX_QUARTET_INTERNAL_OVER_LONGEST_PENDANT,
+                                         &code, &weight));
+  assert (code == 1 && weight == 1e12);
+  OK (crpx_quartet_compare_resolution_weights (index[4], index[2], CRPX_QUARTET_INTERNAL_OVER_LONGEST_PENDANT, &s));
+  assert (s.comparisons == 1);
+  close_to (s.squared_distance, 1e24 + 1);
   OK (crpx_quartet_get_resolution_weight (index[5], positions, CRPX_QUARTET_INTERNAL_LENGTH, &code, &weight));
   assert (code == 1 && weight == 1);
   for (size_t i = 0; i < 6; ++i) crpx_quartet_weight_index_free (index[i]);
   crpx_tree *tree = read_tree ("(A:1,B:2,C:0,D);");
   map_tips (tree, "ABCD", 4, tips);
-  assert (crpx_quartet_weight_index_new (tree, tips, 4, true, index) == CRPX_ERROR_NOT_FOUND && !index[0]);
+  unsigned warnings = 0;
+  crpx_diagnostic_handler old = crpx_diagnostic_set_handler (count_length_warnings, &warnings);
+  OK (crpx_quartet_weight_index_new (tree, tips, 4, true, index));
+  assert (warnings == 1);
+  crpx_diagnostic_set_handler (old.callback, old.user_data);
+  OK (crpx_quartet_get_resolution_weight (index[0], positions, CRPX_QUARTET_TOTAL_LENGTH, &code, &weight));
+  assert (code == 0 && weight == 4);
+  crpx_quartet_weight_index_free (index[0]);
   OK (crpx_quartet_weight_index_new (tree, tips, 4, false, index));
   OK (crpx_quartet_get_resolution_weight (index[0], positions, CRPX_QUARTET_UNIT, &code, &weight));
   assert (code == 0 && weight == 1);
   assert (crpx_quartet_get_resolution_weight (index[0], positions, CRPX_QUARTET_INTERNAL_LENGTH, &code, &weight) ==
           CRPX_ERROR_NOT_FOUND);
   crpx_quartet_weight_index_free (index[0]);
+  crpx_tree_free (tree);
+}
+
+/* Hand-computed four-tip paths: unit conversion cannot change a ratio or the observed split. */
+static void
+check_quartet_length_limits (void)
+{
+  const char *trees[] = {"(A:0,B:0,(C:0,D:0):0);", "(A,B,(C,D));",
+                         "((A,B),(C,D));", "(A:1e-300,B:0,(C:0,D:0):1e-290);",
+                         "(A:1e-300,B:0,(C:0,D:0):1e-285);", "(A:1e308,B:1e308,(C:1e308,D:1e308):1e308);"};
+  const double ratios[] = {0, 1, 1, 1e10, 1e12, 1};
+  size_t q[] = {0,1,2,3};
+  for (size_t i = 0; i < sizeof ratios / sizeof *ratios; ++i) {
+    crpx_node_id tips[4];
+    crpx_tree *tree = read_tree (trees[i]);
+    map_tips (tree, "ABCD", 4, tips);
+    crpx_quartet_weight_index *index;
+    OK (crpx_quartet_weight_index_new (tree, tips, 4, true, &index));
+    unsigned code;
+    double w;
+    OK (crpx_quartet_get_resolution_weight (index, q, CRPX_QUARTET_INTERNAL_OVER_LONGEST_PENDANT, &code, &w));
+    assert (code == 1);
+    close_to (w, ratios[i]);
+    if (i == 5) {
+      OK (crpx_quartet_get_resolution_weight (index, q, CRPX_QUARTET_INTERNAL_OVER_TOTAL, &code, &w));
+      close_to (w, 0.2);
+      assert (crpx_quartet_get_resolution_weight (index, q, CRPX_QUARTET_TOTAL_LENGTH, &code, &w) == CRPX_ERROR_OVERFLOW);
+      close_to (w, 0.2);
+    }
+    crpx_quartet_weight_index_free (index);
+    crpx_tree_free (tree);
+  }
+  /* A distant huge branch must not erase a subnormal central edge on the selected quartet. */
+  crpx_tree *tree = read_tree ("(A:0,B:0,((C:0,D:0):1,(E:1e308,F:1e308):1e308):0);");
+  crpx_node_id tips[6];
+  map_tips (tree, "ABCDEF", 6, tips);
+  double tiny = nextafter (0., 1.);
+  OK (crpx_tree_set_branch_length (tree, crpx_tree_parent (tree, tips[2]), tiny));
+  crpx_quartet_weight_index *index;
+  OK (crpx_quartet_weight_index_new (tree, tips, 6, true, &index));
+  unsigned code;
+  double value;
+  OK (crpx_quartet_get_resolution_weight (index, q, CRPX_QUARTET_INTERNAL_LENGTH, &code, &value));
+  assert (code == 1 && value == tiny);
+  OK (crpx_quartet_get_resolution_weight (index, q, CRPX_QUARTET_INTERNAL_OVER_LONGEST_PENDANT, &code, &value));
+  assert (value == 1e12);
+  crpx_quartet_weight_index_free (index);
   crpx_tree_free (tree);
 }
 
@@ -123,6 +187,7 @@ main (void)
   assert (counts.total == 5 && counts.resolved_agreement == 5);
   crpx_quartet_index_free (index);
   check_quartet_weights ();
+  check_quartet_length_limits ();
   puts ("quartet tests passed");
   return 0;
 }

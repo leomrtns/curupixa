@@ -37,12 +37,6 @@ crpx_tree_lca (const crpx_tree *tree, crpx_node_id first, crpx_node_id second, c
   return CRPX_OK;
 }
 
-static crpx_status
-edge_length (const crpx_tree *tree, crpx_node_id node, double missing_length, double *result)
-{
-  return crpx_private_tree_edge (tree, node, missing_length, result);
-}
-
 crpx_status
 crpx_tree_patristic_distance (const crpx_tree *tree, crpx_node_id first, crpx_node_id second, double missing_length,
                               double *result)
@@ -53,14 +47,15 @@ crpx_tree_patristic_distance (const crpx_tree *tree, crpx_node_id first, crpx_no
   if (!tree || !result || isinf (missing_length)) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   status = crpx_tree_lca (tree, first, second, &lca);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
+  crpx_metric_edges edges = crpx_private_metric_edges (tree, crpx_tree_is_rooted (tree));
   for (node = first; node != lca; node = crpx_tree_parent (tree, node)) {
-    status = edge_length (tree, node, missing_length, &length);
+    status = crpx_private_read_path_edge (tree, node, &edges, missing_length, &length);
     if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
     sum += length;
     if (!isfinite (sum)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   }
   for (node = second; node != lca; node = crpx_tree_parent (tree, node)) {
-    status = edge_length (tree, node, missing_length, &length);
+    status = crpx_private_read_path_edge (tree, node, &edges, missing_length, &length);
     if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
     sum += length;
     if (!isfinite (sum)) return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
@@ -152,15 +147,15 @@ patristic_all_tips (const crpx_tree *tree, double missing_length, crpx_distance_
   }
   status = crpx_distance_matrix_new (tips, &matrix);
   if (status != CRPX_OK) goto finished;
+  crpx_metric_edges edges = crpx_private_metric_edges (tree, crpx_tree_is_rooted (tree));
   const crpx_node_id *order = crpx_tree_workspace_postorder (workspace);
   for (size_t position = 0; position < nodes; ++position) {
     crpx_node_id node = order[position];
     for (crpx_node_id child = crpx_tree_first_child (tree, node); child != CRPX_NODE_NONE;
          child = crpx_tree_next_sibling (tree, child)) {
       double length;
-      status = edge_length (tree, child, missing_length, &length);
+      status = crpx_private_metric_length (tree, child, &edges, missing_length, &length);
       if (status != CRPX_OK) goto finished;
-      if (length < 0) { status = CRPX_ERROR_INVALID_ARGUMENT; goto finished; }
       for (crpx_node_id tip = head[child];; tip = next[tip]) {
         distance[tip] += length;
         if (!isfinite (distance[tip])) { status = CRPX_ERROR_OVERFLOW; goto finished; }

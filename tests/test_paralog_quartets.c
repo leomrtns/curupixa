@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "paralog_quartets.h"
 #include <assert.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -226,6 +227,18 @@ check_weighted_copy_quartets (void)
     OK (crpx_gene_species_quartet_weight_distance (weights, candidate, policy, &r));
     assert (r.squared_distance == costs[policy] && r.comparisons == (policy == CRPX_COPY_QUARTETS_ALL ? 2u : 1u));
   }
+  crpx_gene_quartet_weights_free (weights);
+  crpx_quartet_weight_index_free (candidate);
+  /* A species quartet with coincident pairs is valid for both observed gene copies. */
+  for (size_t i = 0; i < 4; ++i) OK (crpx_tree_set_branch_length (species, tips[i], 0));
+  OK (crpx_tree_clear_branch_length (gene, leaf (gene, "A1")));
+  OK (crpx_quartet_weight_index_new (species, tips, 4, true, &candidate));
+  OK (crpx_gene_quartet_weights_new (gene, map, 4, tags, CRPX_QUARTET_INTERNAL_OVER_LONGEST_PENDANT, &weights));
+  crpx_quartet_weight_distance r;
+  OK (crpx_gene_species_quartet_weight_distance (weights, candidate, CRPX_COPY_QUARTETS_ALL, &r));
+  /* A1 and A2 have terminal paths 2 and 5. Both central paths have length 4. */
+  double a = 1e12 - 2, b = 1e12 - 0.8;
+  assert (r.comparisons == 2 && fabs (r.squared_distance / (a*a+b*b) - 1) < 1e-14);
   crpx_gene_quartet_weights_free (weights);
   crpx_quartet_weight_index_free (candidate);
   free (map);

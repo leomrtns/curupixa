@@ -9,20 +9,20 @@
 extern "C" {
 #endif
 
-typedef enum { CRPX_LENGTHS_REQUIRE, CRPX_LENGTHS_UNIT_IF_ABSENT } crpx_tree_length_policy;
+typedef enum { CRPX_LENGTHS_REQUIRE, CRPX_LENGTHS_UNIT_IF_ABSENT, CRPX_LENGTHS_UNIT_IF_MISSING } crpx_tree_length_policy;
 typedef enum { CRPX_LENGTHS_FEATURE_MEAN, CRPX_LENGTHS_OLS, CRPX_LENGTHS_NNLS } crpx_tree_length_method;
 typedef struct {
   bool normalise_inputs; /* Divide each observation by its non-stem total before averaging. */
   crpx_tree_length_policy missing;
 } crpx_tree_length_options;
 typedef struct crpx_tree_length_model crpx_tree_length_model;
-/* Defaults: normalise observations, reject missing lengths. UNIT_IF_ABSENT explicitly uses one per stored non-root edge only when ALL such
-   edges lack lengths, with INFO diagnostic; partial annotations remain errors. Root stem is never a metric edge. */
+/* Defaults: normalise each observation and use UNIT_IF_MISSING. Missing edges receive one unit (half at
+   each side of an unrooted binary storage root), with a warning. UNIT_IF_ABSENT allows this only on wholly
+   unannotated trees. REQUIRE reports any missing edge. All policies exclude the root stem. */
 void crpx_tree_length_options_init (crpx_tree_length_options *options);
 /*! For each tip calculate the decrease in phylogenetic diversity on removing it. Write one value per node ID
    (zero at internal nodes). Rooted diversity connects tips to the biological root. Unrooted diversity spans the tips
-   alone. Exclude stems. Require complete nonnegative lengths, or explicitly select unit fallback for wholly absent
-   lengths (one unit across both halves of an unrooted degree-two storage root). O(nodes) time and scratch. */
+   alone. Exclude stems. The missing-length policy controls which edges can receive unit lengths. O(nodes) time and scratch. */
 crpx_status crpx_tree_tip_diversity_loss (const crpx_tree *tree, crpx_tree_length_policy missing,
                                           double *loss, size_t capacity);
 
@@ -54,7 +54,9 @@ crpx_status crpx_tree_diversity_membership (const crpx_tree_diversity *index, co
    this explicit request, never by a fallback hidden inside scoring. O(nodes) work/storage; failure sets out=NULL. */
 crpx_status crpx_tree_lengths_uniform (const crpx_tree *tree, double length, crpx_tree **out);
 /* Return an independent copy scaled to non-root total one, plus optional original total. Inputs are unchanged; no hidden scale metadata is
-   attached. Complete nonnegative finite lengths and positive representable total required. Root stem annotation is preserved unchanged.
+   attached. Use unit fallback for missing edges. A tree with edges of total zero gives equal shares per biological edge and
+   reports original_total=0 with a warning. A topology with no edges cannot be normalised. Requesting the original total
+   requires that it fit in a double. The root stem retains its annotation.
    Failure sets out=NULL and leaves original_total unchanged. O(nodes) work/storage. */
 crpx_status crpx_tree_lengths_normalise (const crpx_tree *tree, crpx_tree **out, double *original_total);
 /* Prepare immutable conditional clade/split means, or a mean patristic matrix for fixed-topology OLS or NNLS. Same unique taxon labels and logical
@@ -98,8 +100,9 @@ typedef enum {
    resized by node count, total by edge sum, bounded by shortest edge > epsilon.
    Nodal replaces each edge by the indicator length > epsilon. Unrooted degree-two
    storage roots split one edge whose halves are transformed jointly. Unary chains
-   retain separate edges. missing controls wholly absent lengths. Optional divisor
-   reports 1 for original/nodal. O(nodes) time and space. */
+   retain separate edges. missing controls imputation. For zero total, total and average scaling assign uniform biological
+   edges with a warning and report divisor zero. Bounded scaling retains every edge if none exceeds epsilon. Optional
+   divisor reports one for original/nodal. O(nodes) time and space. */
 crpx_status crpx_tree_lengths_transform (const crpx_tree *tree, crpx_tree_scale mode, double epsilon,
                                          crpx_tree_length_policy missing, crpx_tree **out, double *divisor);
 /* Like new_from_distances but drop NaN pairs from the least-squares design.

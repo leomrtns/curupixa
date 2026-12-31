@@ -1,6 +1,7 @@
 /* Copyright (C) 2026 Leonardo de Oliveira Martins
    SPDX-License-Identifier: MIT */
 #include "sampling.h"
+#include "tree_paths_internal.h"
 #include <math.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -294,17 +295,19 @@ crpx_tree_insert_tip (const crpx_tree *source, crpx_node_id child, double fracti
   if (child == crpx_tree_root (source) && !crpx_tree_is_rooted (source)) return crpx_tree_require_rooted (source);
   if (nodes > UINT32_MAX - 2 || nodes > SIZE_MAX / sizeof (const char *) - 2 || nodes > SIZE_MAX / sizeof (double) - 2)
     return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
-  crpx_status status =
-      crpx_tree_validate_policy (source, CRPX_TREE_REQUIRE_COMPLETE_LENGTHS | CRPX_TREE_REQUIRE_NONNEGATIVE_LENGTHS);
+  crpx_status status = crpx_tree_validate (source);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   crpx_node_id *parents = malloc ((nodes + 2) * sizeof (*parents));
   const char **labels = calloc (nodes + 2, sizeof (*labels));
   double *lengths = calloc (nodes + 2, sizeof (*lengths));
   if (!parents || !labels || !lengths) { status = CRPX_ERROR_ALLOCATION; goto done; }
+  crpx_metric_edges edges = crpx_private_metric_edges (source, crpx_tree_is_rooted (source));
   for (size_t node = 0; node < nodes; node++) {
     parents[node] = crpx_tree_parent (source, (crpx_node_id)node);
     labels[node] = crpx_tree_get_label (source, (crpx_node_id)node);
-    (void)crpx_tree_get_branch_length_or (source, (crpx_node_id)node, NAN, lengths + node);
+    status = node == crpx_tree_root (source) ? crpx_tree_get_branch_length_or (source, (crpx_node_id)node, NAN, lengths + node)
+                                           : crpx_private_metric_length (source, (crpx_node_id)node, &edges, 1, lengths + node);
+    if (status != CRPX_OK) goto done;
   }
   parents[nodes] = parents[child];
   parents[child] = (crpx_node_id)nodes;

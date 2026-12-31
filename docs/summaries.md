@@ -126,7 +126,7 @@ With default options, allow up to 1,000,000 evaluations of subsets or candidates
 
 ### Medoids and distance choice
 
-A medoid is an observed tree chosen to represent its cluster. `crpx_tree_space_find_medoids()` minimises the weighted mean distance to the nearest representative. Choose the distance in `options.medoid_distance` independently of the observation weights. Omission or `CRPX_MEDOID_DEFAULT` gives a warning and uses Robinson–Foulds distance (RF). Selecting RF explicitly suppresses this warning. An unavailable distance or invalid input returns an error. For example, missing lengths prevent a patristic comparison.
+A medoid is an observed tree chosen to represent its cluster. `crpx_tree_space_find_medoids()` minimises the weighted mean distance to the nearest representative. Choose the distance in `options.medoid_distance` independently of the observation weights. Omission or `CRPX_MEDOID_DEFAULT` gives a warning and uses Robinson–Foulds distance (RF). Selecting RF explicitly suppresses this warning. An unavailable distance or invalid input returns an error.
 
 | Suffix after `CRPX_MEDOID_` | Coordinates or cost | Uses branch lengths |
 | --- | --- | --- |
@@ -139,7 +139,7 @@ A medoid is an observed tree chosen to represent its cluster. `crpx_tree_space_f
 | `DSPR` | Mean of the two directions of the [greedy subtree pruning and regrafting distance (dSPR)](distances.md#greedy-dspr-and-hdist-conventions) in a common taxon order | No |
 | `CUSTOM` | Supply `custom_distance` and optional worker-owned `distance_state` | Callback determines this |
 
-Length comparisons require complete non-negative branch lengths in comparable units. To compare relative lengths use [normalised copies](rooting.md#assigning-branch-lengths). Triplets require rooted input. Quartets, assignment and dSPR compare unrooted relationships. Other built-ins follow the logical flag. For custom distances, the callback receives the original trees once per unordered pair. Supply a symmetric, finite, non-negative dissimilarity with zero diagonal.
+Length comparisons preserve non-negative edges in the supplied units and fill a missing edge with one unit, with a warning. In unrooted comparisons, each missing half at a binary storage root receives half a unit. The returned medoid retains its original annotations. To compare relative lengths use [normalised copies](rooting.md#assigning-branch-lengths). Triplets require rooted input. Quartets, assignment and dSPR compare unrooted relationships. Other built-ins follow the logical flag. For custom distances, the callback receives the original trees once per unordered pair. Supply a symmetric, finite, non-negative dissimilarity with zero diagonal.
 
 For normalised observation weights $p_i$ and proposed medoids $M$, `objective` is $\sum_i p_i\min_{j\in M}d(T_i,T_j)$. PAM first adds the candidate giving the smallest cost at each step, then takes the best improving exchange until convergence or the evaluation limit. Ties use entry order and each medoid assigns itself. Each `scores[j]` is the sum of contributions assigned to cluster $j$. Results are ranked by this fraction and `assignments[i]` indexes the ranked result. Together the clusters have `coverage` one.
 

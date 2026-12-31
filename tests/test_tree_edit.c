@@ -93,12 +93,12 @@ exercise_edit (crpx_tree_edit *edit, int operation)
 }
 
 static void
-check_roundtrips (void)
+check_roundtrips (const char *newick)
 {
   for (int operation = 0; operation < 12; operation++) {
     crpx_tree *tree, *original;
     crpx_tree_edit *edit;
-    OK (crpx_tree_new_from_newick (example, &tree, NULL));
+    OK (crpx_tree_new_from_newick (newick, &tree, NULL));
     OK (crpx_tree_clone (tree, &original));
     OK (crpx_tree_edit_new (true, &edit));
     size_t empty_storage = crpx_tree_edit_storage_size (edit);
@@ -367,7 +367,8 @@ check_allocation_failures (void)
 int
 main (void)
 {
-  check_roundtrips ();
+  check_roundtrips (example);
+  check_roundtrips ("[&U](((a:1,b:2)x,(c:3,d)y:5)q,(e,f:8)z:9)r:10;");
   check_bulk_and_guards ();
   check_opt_in_and_sidecars ();
   check_all_local_moves ();

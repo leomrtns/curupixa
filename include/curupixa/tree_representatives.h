@@ -76,7 +76,7 @@ void crpx_tree_representatives_free (crpx_tree_representatives *result);
    finite nonnegative likelihood factors, normalised to sum to one. Scores are sums of assigned normalised weights, ranked largest first.
    Entries with identical distance rows share one eligible representative. k=0 selects up to two representatives. Select
    options.medoid_distance explicitly. Omission warns and uses RF. An explicit choice that fails returns its error. Weighted RF, branch
-   score, patristic and cophenetic length require complete nonnegative lengths. Other built-ins ignore lengths. RF, branch scores, paths and
+   score, patristic and cophenetic length use nonnegative lengths with the unit fallback for missing edges. Other built-ins ignore lengths. RF, branch scores, paths and
    cophenetic coordinates follow logical rootedness. Quartets, assignment and bidirectional mean greedy dSPR use unrooted splits. Triplets
    require roots. Multifurcations remain unresolved. Store O(entries^2) distances plus per-tree indices during preparation. Exact for k=1
    with a complete search. A work limit returns a usable local result with exact=false. Schubert and Rousseeuw (2021),

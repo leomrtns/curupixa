@@ -41,8 +41,10 @@ crpx_status crpx_tree_quartet_distance (const crpx_tree *first, const crpx_node_
                                         const crpx_node_id *second_tips, size_t taxa, crpx_quartet_counts *counts);
 
 /*! An immutable index of selected tips and the junctions of their paths. Supply at least four distinct tips
-   in correspondence order. Either biological rooting and multifurcations are supported. Length mode requires
-   complete finite nonnegative edges (the root stem is excluded). Without lengths only UNIT is available. */
+   in correspondence order. Either biological rooting and multifurcations are supported. Length mode preserves finite nonnegative edges and uses one for each missing edge,
+   halved at an unrooted degree-two storage root. Quartets always use unrooted paths and exclude the stem.
+   Preparation warns on imputation and when very short terminal edges could reach the ratio limit.
+   Preparing topology alone makes only UNIT available. */
 typedef struct crpx_quartet_weight_index crpx_quartet_weight_index;
 typedef enum {
   CRPX_QUARTET_UNIT,
@@ -51,6 +53,8 @@ typedef enum {
   CRPX_QUARTET_INTERNAL_OVER_TOTAL,
   CRPX_QUARTET_TOTAL_LENGTH
 } crpx_quartet_weight;
+/* Maximum dimensionless internal/longest-pendant weight. */
+#define CRPX_QUARTET_MAX_PENDANT_RATIO 1e12
 typedef struct {
   uint64_t comparisons;
   double squared_distance, squared_upper_bound;
@@ -60,7 +64,8 @@ crpx_status crpx_quartet_weight_index_new (const crpx_tree *tree, const crpx_nod
 void crpx_quartet_weight_index_free (crpx_quartet_weight_index *index);
 size_t crpx_quartet_weight_index_taxa (const crpx_quartet_weight_index *index);
 /*! For four distinct positions return resolution (0=star, 1=ab|cd, 2=ac|bd, 3=ad|bc) and its weight.
-   Ratios use the induced four-tip paths. 0/0 has weight zero. Positive/0 is out of range. */
+   Both ratios give zero for zero internal length. For positive internal length b and longest pendant p,
+   the weight is b/max(p, 1e-12*b), including 1e12 at p=0. Raw lengths and squared sums must fit in a double. */
 crpx_status crpx_quartet_get_resolution_weight (const crpx_quartet_weight_index *index, const size_t tips[4],
                                                 crpx_quartet_weight method, unsigned *resolution, double *weight);
 /*! Sum squared differences over four resolution coordinates per quartet, placing the weight in the observed

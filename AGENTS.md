@@ -60,6 +60,8 @@ repeatedly: prioritise efficient evaluation, reusable preparation and workspaces
 testing.
 
 ## Verification
+When valid benchmark input exposes a potential bug, warn the user directly. Give the reproducer, caller impact and any temporary workaround, including what it changes. Record unresolved findings in `docs/developer.md` even when tests pass.
+
 Measure against saved inputs and baseline outputs. Retain significant gains with readable code and acceptable memory; save timings, allocations, correctness checks and limitations beside the experiment. Preserve baselines and keep benchmark dependencies optional.
 
 Run appropriate functional tests and installed-consumer checks when needed. CI handles portability; formatting/include-graph tools are optional. Preserve licence notices and provenance. Ask before system-wide changes, showing the command. Summarise outcomes without creating another report unless requested.

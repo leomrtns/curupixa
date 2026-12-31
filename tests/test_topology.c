@@ -168,7 +168,7 @@ test_distances (void)
 }
 
 static void
-test_spr_exhaustive (void)
+test_spr_exhaustive (const char *newick, bool rooted)
 {
   crpx_tree *original, *tree;
   crpx_node_id prune, target, a, b;
@@ -177,8 +177,8 @@ test_spr_exhaustive (void)
   crpx_status status;
   double before, after;
   char *old_text, *text;
-  OK (crpx_tree_new_from_newick ("(((A:1,B:2)X:3,C:4)Y:5,(D:6,E:7)Z:8)R:9;", &original, NULL));
-  OK (crpx_tree_set_rooted (original, true));
+  OK (crpx_tree_new_from_newick (newick, &original, NULL));
+  OK (crpx_tree_set_rooted (original, rooted));
   count = crpx_tree_node_count (original);
   OK (crpx_tree_to_newick (original, &old_text));
   for (prune = 0; prune < count; ++prune)
@@ -198,8 +198,8 @@ test_spr_exhaustive (void)
             if (crpx_tree_first_child (original, b) != CRPX_NODE_NONE) continue;
             OK (crpx_tree_is_ancestor (original, prune, b, &below_b));
             if (below_b) continue;
-            OK (crpx_tree_patristic_distance (original, a, b, NAN, &before));
-            OK (crpx_tree_patristic_distance (tree, a, b, NAN, &after));
+            OK (crpx_tree_patristic_distance (original, a, b, 1, &before));
+            OK (crpx_tree_patristic_distance (tree, a, b, 1, &after));
             CHECK (fabs (before - after) < 1e-10);
           }
         }
@@ -585,7 +585,9 @@ main (void)
   test_patristic_merges ();
   test_rf ();
   test_distances ();
-  test_spr_exhaustive ();
+  test_spr_exhaustive ("(((A:1,B:2)X:3,C:4)Y:5,(D:6,E:7)Z:8)R:9;", true);
+  test_spr_exhaustive ("(((A:0,B)X:3,C)Y,(D:6,E)Z:8)R:9;", true);
+  test_spr_exhaustive ("(((A:0,B)X:3,C)Y,(D:6,E)Z:8)R:9;", false);
   test_randomisation ();
   test_distance_construction ();
   test_collections ();

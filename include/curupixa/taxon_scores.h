@@ -15,7 +15,7 @@ typedef enum {
   CRPX_ROGUE_ASSIGNMENT, /**< Discordance attributed by one optimal matching of splits. */
   CRPX_ROGUE_DSPR,       /**< Frequency in the two directional pruning traces. */
   CRPX_ROGUE_PATH_EDGES, /**< Decrease in path norm on dropping incident pairs, keeping original edge counts. */
-  CRPX_ROGUE_PATRISTIC   /**< As above, using complete nonnegative branch lengths. */
+  CRPX_ROGUE_PATRISTIC   /**< As above, using nonnegative branch lengths and unit fallback on missing edges. */
 } crpx_rogue_method;
 
 /*! Use a worker-owned workspace. Enable tracing and leave the reverse trace available. Each taxon gets 0,

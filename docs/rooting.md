@@ -22,7 +22,7 @@ The [consensus chapter](summaries.md#shared-rooting) describes `crpx_tree_space_
 
 Both policies preserve vertex IDs and tip names. Internal labels stay with their vertices. Reassess support values or other annotations whose biological meaning depends on the original topology. The stem length above the root follows the new root and contributes to no pairwise tip distance.
 
-Splitting an edge of unknown length gives two unknown lengths. A sum involving an unknown length also stays unknown. Rerooting accepts signed lengths. An unrepresentable sum gives `CRPX_ERROR_OVERFLOW`.
+When a tree has some measured edges, a reroot that joins or divides a partly measured path first substitutes one for a missing segment. Each missing half of a binary storage root on an unrooted input receives 0.5. For example, joining a measured half of 3 to a missing half gives 3.5. The warning identifies the substitution. If all non-stem lengths are absent, rerooting preserves a topology-only tree. Rerooting accepts signed lengths. An unrepresentable sum gives `CRPX_ERROR_OVERFLOW`.
 
 A unary storage root returns `CRPX_ERROR_UNSUPPORTED`. Resolve its stem chain before rerooting. If the root has more than two children, use `CRPX_TREE_KEEP_OLD_ROOT`. Reuse requires a binary root.
 
@@ -44,7 +44,7 @@ The search covers every point of every edge, treating a binary storage root as a
 
 ### Input and output
 
-Supply a structurally valid tree with at least two tips and complete, finite, non-negative lengths on every edge. The root stem is ignored. Multifurcations and unary internal vertices are accepted. A unary storage root is rejected with `CRPX_ERROR_UNSUPPORTED`, because traversing its stem would add a terminal vertex without a taxon. Remove that stem or supply a different representation before selecting a root.
+Supply a structurally valid tree with at least two tips. Root estimation uses observed finite non-negative lengths and supplies one for missing edges with a warning. An unrooted binary storage root divides one unit across its two halves. The root stem is ignored. Multifurcations and unary internal vertices are accepted. A unary storage root is rejected with `CRPX_ERROR_UNSUPPORTED`, because traversing its stem would add a terminal vertex without a taxon. Remove that stem or supply a different representation before selecting a root.
 
 In `crpx_root_location`, `child` identifies an edge from its parent in the input and `score` gives the minimum in the table above. For an edge of length $l$, the position lies $x=l\,\mathtt{fraction}$ from the parent. Fractions zero and one denote existing vertices. Zero-length edges have fraction zero. Recalculate the location after any tree edit.
 
@@ -172,7 +172,7 @@ Use `<curupixa/tree_lengths.h>` to estimate edge lengths on a given tree. Use a 
 
 ### Normalisation and missing lengths
 
-`crpx_tree_lengths_normalise(tree, &copy, &original_total)` returns a copy whose non-root edges sum to one. The stem retains its annotation. Save the optional `original_total` to restore the scale. Every edge must have a finite non-negative length and the sum must be positive and representable.
+`crpx_tree_lengths_normalise(tree, &copy, &original_total)` returns a copy whose non-root edges sum to one. The stem retains its annotation. The function retains measured non-negative lengths and supplies unit weights for missing edges before scaling. If every edge is zero it warns, assigns equal shares per biological edge and reports an original total of zero. A single vertex has no edges to normalise. With a positive total, the optional `original_total` restores the completed tree’s scale. Pass `NULL` for that argument if the total might exceed the range of a double.
 
 ```c
 #include <curupixa/phylogenetics.h>
@@ -199,7 +199,9 @@ int main (void)
 
 `crpx_tree_lengths_uniform(tree,1,&copy)` sets every non-root length to one in a copy, including previously measured edges. It preserves the stem and other annotations. To supply a fallback for individual missing lengths, use `crpx_tree_get_branch_length_or()` with a finite default or NaN.
 
-`crpx_tree_length_options_init()` enables normalisation and requires complete lengths. Set `missing=CRPX_LENGTHS_UNIT_IF_ABSENT` to use one per stored edge when all lengths are absent. This choice emits an INFO diagnostic. Partial annotations return an error. Subdividing an edge with a degree-two vertex increases the unit path length by one.
+`crpx_tree_length_options_init()` enables normalisation and selects `CRPX_LENGTHS_UNIT_IF_MISSING`. It preserves every observed length and gives each missing edge one unit, or 0.5 per missing half at an unrooted binary storage root. The library warns when filling a gap. `CRPX_LENGTHS_REQUIRE` requires measurements everywhere. `CRPX_LENGTHS_UNIT_IF_ABSENT` accepts a wholly unannotated tree and rejects partial annotations.
+
+Other calculations use branch length as a model parameter. A zero evolutionary time gives an identity transition matrix in a fixed-length discrete character likelihood. Independent contrasts and the scalar Brownian fit require positive branch variances. Dated clocks require explicit times or rates. Supplying unit edges to those models is a modelling decision. A caller can request a completed tree using `crpx_tree_lengths_transform(tree, CRPX_SCALE_ORIGINAL, 0, CRPX_LENGTHS_UNIT_IF_MISSING, &copy, NULL)` and validate the model’s remaining requirements. [Character likelihoods](characters.md) · [Continuous traits](traits.md)
 
 A patristic distance is the sum of lengths along the path between two tips. For `crpx_tree_patristic_distance()` and `crpx_tree_patristic_matrix()` pass `NAN` as `missing_length` to require complete lengths or 1 to fill individual gaps. Path difference compares two such distance matrices.
 
@@ -283,13 +285,13 @@ crpx_status fit_lengths (const crpx_tree_space *space, const crpx_tree *represen
 
 Rooted diversity sums the lengths connecting the tips to the root, excluding the stem. An edge disappears when its only descendant tip disappears. Unrooted diversity sums the lengths connecting the tips to one another. An edge disappears when either side contains only the removed tip. In a two-tip unrooted tree each tip therefore accounts for the entire path. Losses from separate deletions need not add up to the loss from a joint deletion.
 
-Postorder accumulation gives each subtree’s tip count and the bitwise exclusive OR of its tip IDs. For a singleton the latter gives the tip ID directly. Applying exclusive OR with the whole tree’s value identifies a singleton on the opposite side. This handles unary paths and multifurcations in $O(V)$ time and storage for $V$ nodes. Require complete non-negative lengths or explicitly use `CRPX_LENGTHS_UNIT_IF_ABSENT` for a tree without lengths. The latter counts the halves of an unrooted degree-two storage root as one edge. Partial lengths return an error.
+Postorder accumulation gives each subtree’s tip count and the bitwise exclusive OR of its tip IDs. For a singleton the latter gives the tip ID directly. Applying exclusive OR with the whole tree’s value identifies a singleton on the opposite side. This handles unary paths and multifurcations in $O(V)$ time and storage for $V$ nodes. Require complete non-negative lengths or explicitly use `CRPX_LENGTHS_UNIT_IF_ABSENT` for a tree without lengths. The latter counts the halves of an unrooted degree-two storage root as one edge. For partial measurements select `CRPX_LENGTHS_UNIT_IF_MISSING`.
 
 - [Faith (1992)](https://doi.org/10.1016/0006-3207(92)91201-3) defines phylogenetic diversity using the lengths connecting the selected taxa.
 
 ## Edge transformations
 
-`crpx_tree_lengths_transform(tree, mode, epsilon, missing, &copy, &divisor)` transforms an independent copy in linear time and space. Supply a finite non-negative threshold `epsilon` in the input length units. The optional divisor gives the applied scale. All modes preserve polytomies, logical rootedness and the root stem. Use `CRPX_LENGTHS_REQUIRE` for complete non-negative lengths or `CRPX_LENGTHS_UNIT_IF_ABSENT` to supply unit lengths when all are absent. Partial annotations fail. Free the copy with `crpx_tree_free()`.
+`crpx_tree_lengths_transform(tree, mode, epsilon, missing, &copy, &divisor)` transforms an independent copy in linear time and space. Supply a finite non-negative threshold `epsilon` in the input length units. The optional divisor gives the applied scale. For an all-zero tree, total and average scaling assign equal weights to the biological edges and return a divisor of zero. Bounded scaling retains the original values and returns one when all edges fall below or at the threshold. All modes preserve polytomies, logical rootedness and the root stem. Use `CRPX_LENGTHS_REQUIRE` for complete non-negative lengths or `CRPX_LENGTHS_UNIT_IF_ABSENT` to supply unit lengths when all are absent. For partial measurements use `CRPX_LENGTHS_UNIT_IF_MISSING`. In `CRPX_SCALE_ORIGINAL` mode this produces a copy with missing edges filled and all measured lengths preserved. Free the copy with `crpx_tree_free()`.
 
 | Mode | Operation |
 | --- | --- |
@@ -300,7 +302,7 @@ Postorder accumulation gives each subtree’s tip count and the bitwise exclusiv
 | `CRPX_SCALE_TOTAL` | Divide by total length |
 | `CRPX_SCALE_BOUNDED` | Divide lengths above epsilon by the smallest such length, retaining shorter lengths |
 
-For scaling, count only vertices and edges of the underlying tree. In an unrooted tree a degree-two storage root divides one edge. Sum its lengths before applying a threshold or counting edges and preserve their proportions on output. Other unary subdivisions remain separate. Count a declared biological root as a vertex. The first two modes report divisor one. Undefined divisors return `CRPX_ERROR_INVALID_ARGUMENT`.
+For scaling, count only vertices and edges of the underlying tree. In an unrooted tree a degree-two storage root divides one edge. Sum its lengths before applying a threshold or counting edges and preserve their proportions on output. Other unary subdivisions remain separate. Count a declared biological root as a vertex. The first two modes report divisor one. Total and average scaling require at least one edge. Requesting a divisor outside the representable range gives `CRPX_ERROR_OVERFLOW`.
 
 To count unrooted internodes, unroot a copy first. On a path where each edge contributes one unit, subtract one from the length to get the number of intervening vertices.
 

@@ -1,6 +1,7 @@
 /* Copyright (C) 2026 Leonardo de Oliveira Martins
    SPDX-License-Identifier: MIT */
 #include "rooting.h"
+#include "tree_paths_internal.h"
 #include <float.h>
 #include <math.h>
 #include <stdlib.h>
@@ -73,8 +74,7 @@ locate (const crpx_tree *tree, crpx_rooting_workspace *workspace, crpx_root_loca
                              "Selecting another root for an already logically rooted tree");
 
   if (!tree || !out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
-  crpx_status status =
-      crpx_tree_validate_policy (tree, CRPX_TREE_REQUIRE_COMPLETE_LENGTHS | CRPX_TREE_REQUIRE_NONNEGATIVE_LENGTHS);
+  crpx_status status = crpx_tree_validate (tree);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   size_t n = crpx_tree_node_count (tree), ntips = crpx_tree_leaf_count (tree);
   crpx_node_id root = crpx_tree_root (tree), child = crpx_tree_first_child (tree, root);
@@ -85,6 +85,7 @@ locate (const crpx_tree *tree, crpx_rooting_workspace *workspace, crpx_root_loca
   status = reserve (w, n);
   if (status != CRPX_OK) goto done;
   w->count = n;
+  crpx_metric_edges edges = crpx_private_metric_edges (tree, crpx_tree_is_rooted (tree));
   long double scale = 0;
   for (crpx_node_id v = 0; v < n; v++) {
     double length = 0;
@@ -92,7 +93,7 @@ locate (const crpx_tree *tree, crpx_rooting_workspace *workspace, crpx_root_loca
     w->first[v] = crpx_tree_first_child (tree, v);
     w->next[v] = crpx_tree_next_sibling (tree, v);
     if (v != root) {
-      status = crpx_tree_get_branch_length (tree, v, &length);
+      status = crpx_private_metric_length (tree, v, &edges, 1, &length);
       if (status != CRPX_OK) goto done;
     }
     w->length[v] = length;
@@ -171,7 +172,12 @@ locate (const crpx_tree *tree, crpx_rooting_workspace *workspace, crpx_root_loca
         w->square[p] += w->square[v];
       }
     }
-    if (!denominator) { status = CRPX_ERROR_INVALID_ARGUMENT; goto done; }
+    if (!denominator) {
+      crpx_diagnostic_message (CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__,
+                               "MAD requires at least one positive tip-to-tip distance");
+      status = CRPX_ERROR_INVALID_ARGUMENT;
+      goto done;
+    }
     traverse (w, root);
   }
   w->value[root] = base;

@@ -212,7 +212,8 @@ main (void)
   CHECK (crpx_tree_root_midpoint (tree, workspace, &unchanged) == CRPX_OK && unchanged.score == 0);
   CHECK (crpx_tree_root_minvar (tree, workspace, &unchanged) == CRPX_OK && unchanged.score == 0);
   CHECK (crpx_tree_clear_branch_length (tree, 1) == CRPX_OK);
-  CHECK (crpx_tree_root_minvar (tree, workspace, &unchanged) != CRPX_OK);
+  CHECK (crpx_tree_root_minvar (tree, workspace, &unchanged) == CRPX_OK && fabs (unchanged.score) < 1e-12);
+  CHECK (crpx_tree_root_midpoint (tree, workspace, &unchanged) == CRPX_OK && unchanged.score == .5);
   CHECK (crpx_tree_set_branch_length (tree, 1, -1) == CRPX_OK);
   CHECK (crpx_tree_root_midpoint (tree, workspace, &unchanged) != CRPX_OK);
   crpx_tree_free (tree);

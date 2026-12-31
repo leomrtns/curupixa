@@ -105,7 +105,7 @@ static crpx_status score(const method *m, const preparation *a, const preparatio
     return s;
   }
   /* Apply the same four-coordinate squared distance to a fixed uniform sample.
-     A failed ratio is a property of this method and sample. Never discard a quartet. */
+     Every selected quartet contributes to both sums, including coincident tip pairs. */
   long double sum = 0, upper = 0;
   for (size_t i = 0; i < count; i++) {
     unsigned left, right;
@@ -119,6 +119,45 @@ static crpx_status score(const method *m, const preparation *a, const preparatio
   *value = (double)sum;
   *bound = (double)upper;
   return CRPX_OK;
+}
+
+/* Partition the actual squared score by whether either weight reached the specified limit. */
+typedef struct {
+  size_t seen, capped;
+  long double capped_score, ordinary_score;
+} ratio_audit;
+
+static crpx_status audit_quartet(const preparation pair[2], const size_t tips[4], ratio_audit *audit)
+{
+  unsigned left, right;
+  double a, b;
+  crpx_status s = crpx_quartet_get_resolution_weight(pair[0].quartets, tips, CRPX_QUARTET_INTERNAL_OVER_LONGEST_PENDANT, &left, &a);
+  if (!s) s = crpx_quartet_get_resolution_weight(pair[1].quartets, tips, CRPX_QUARTET_INTERNAL_OVER_LONGEST_PENDANT, &right, &b);
+  if (s) return s;
+  long double x = a, y = b, cost = left == right ? (x-y)*(x-y) : x*x+y*y;
+  ++audit->seen;
+  if (a == CRPX_QUARTET_MAX_PENDANT_RATIO || b == CRPX_QUARTET_MAX_PENDANT_RATIO) { ++audit->capped; audit->capped_score += cost; }
+  else audit->ordinary_score += cost;
+  return CRPX_OK;
+}
+
+static crpx_status audit_ratios(const preparation pair[2], size_t n, const quartet *sample, size_t count)
+{
+  ratio_audit audit = {0};
+  crpx_status s = CRPX_OK;
+  if (sample) {
+    for (size_t i = 0; !s && i < count; ++i) s = audit_quartet(pair, sample[i], &audit);
+  } else {
+    for (size_t a = 0; !s && a < n; ++a)
+      for (size_t b = a+1; !s && b < n; ++b)
+        for (size_t c = b+1; !s && c < n; ++c)
+          for (size_t d = c+1; !s && d < n; ++d) {
+            size_t tips[] = {a,b,c,d};
+            s = audit_quartet(pair, tips, &audit);
+          }
+  }
+  if (!s) printf("%zu\t%zu\t%.17Lg\t%.17Lg\n", audit.seen, audit.capped, audit.capped_score, audit.ordinary_score);
+  return s;
 }
 
 int main(int argc, char **argv)
@@ -157,6 +196,12 @@ int main(int argc, char **argv)
     free(tips);
     if (s) return 2;
   }
+  if (!strcmp(argv[6], "audit")) {
+    crpx_status s = m->group == QUARTET ? audit_ratios(prepared, n, sample, count) : CRPX_ERROR_INVALID_ARGUMENT;
+    for (int i = 0; i < 2; ++i) crpx_quartet_weight_index_free(prepared[i].quartets);
+    free(sample);
+    return s ? 2 : 0;
+  }
   crpx_status status = score(m, prepared, prepared+1, sample, count, &value, &bound);
   size_t calls = 0;
   if (timing && !status) {
@@ -167,11 +212,11 @@ int main(int argc, char **argv)
       elapsed = seconds() - start;
     } while (!status && elapsed < 0.003 && calls < 4096);
   }
-  /* The internal/longest ratio is undefined for positive internal and four zero pendant paths. */
-  const char *outcome = status == CRPX_OK ? "ok" : "undefined";
-  if (status && !(m->group == QUARTET && m->variant == CRPX_QUARTET_INTERNAL_OVER_LONGEST_PENDANT
-                  && status == CRPX_ERROR_OUT_OF_RANGE)) return 2;
-  printf("%s\t%.17g\t%.17g\t%.9g\t%.9g\t%zu\t%ld\n", outcome, value, bound, prep,
+  if (status || !isfinite(value)) {
+    fprintf(stderr, "%s failed on a valid benchmark pair: %s\n", m->name, crpx_status_string(status));
+    return 2;
+  }
+  printf("ok\t%.17g\t%.17g\t%.9g\t%.9g\t%zu\t%ld\n", value, bound, prep,
          calls ? elapsed/calls : NAN, calls, peak_kib());
   for (int i = 0; i < 2; i++) {
     crpx_tree_comparison_free(prepared[i].comparison);

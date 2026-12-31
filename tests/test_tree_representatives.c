@@ -99,7 +99,13 @@ check_medoid_distances (void)
   options.medoid_distance = CRPX_MEDOID_TRIPLET;
   assert (crpx_tree_space_find_medoids (space, 1, NULL, &options, &r) == CRPX_ERROR_UNSUPPORTED && !r);
   options.medoid_distance = CRPX_MEDOID_PATRISTIC;
-  assert (crpx_tree_space_find_medoids (space, 1, NULL, &options, &r) != CRPX_OK && !r);
+  OK (crpx_tree_space_find_medoids (space, 1, NULL, &options, &r));
+  double unit_objective = r->objective;
+  crpx_tree_representatives_free (r);
+  options.medoid_distance = CRPX_MEDOID_PATH_EDGES;
+  OK (crpx_tree_space_find_medoids (space, 1, NULL, &options, &r));
+  assert (r->objective == unit_objective);
+  crpx_tree_representatives_free (r);
   assert (warnings == 1);
   crpx_diagnostic_set_handler (old.callback, old.user_data);
   double value = 7;

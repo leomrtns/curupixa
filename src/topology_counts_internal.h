@@ -5,6 +5,7 @@
 #define CURUPIXA_TOPOLOGY_COUNTS_INTERNAL_H
 #include "quartet_distance.h"
 #include <math.h>
+#include <float.h>
 static inline crpx_status
 crpx_private_topology_counts_add (crpx_quartet_counts *counts, unsigned first, unsigned second)
 {
@@ -35,10 +36,9 @@ crpx_private_add_quartet_weights (crpx_quartet_accumulator *sum, unsigned x, lon
 static inline crpx_status
 crpx_private_finish_quartet_weights (const crpx_quartet_accumulator *sum, crpx_quartet_weight_distance *result)
 {
-  crpx_quartet_weight_distance value = {sum->comparisons, (double)sum->squared, (double)sum->bound};
-  if (!isfinite (value.squared_distance) || !isfinite (value.squared_upper_bound))
+  if (!isfinite (sum->squared) || sum->squared > DBL_MAX || !isfinite (sum->bound) || sum->bound > DBL_MAX)
     return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
-  *result = value;
+  *result = (crpx_quartet_weight_distance){sum->comparisons, (double)sum->squared, (double)sum->bound};
   return CRPX_OK;
 }
 #endif

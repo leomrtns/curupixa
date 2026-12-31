@@ -81,7 +81,8 @@ enum {
    and otherwise requires exactly two children per internal vertex (UNSUPPORTED on unary/polytomous trees). No inputs are retained. */
 crpx_status crpx_tree_validate_policy (const crpx_tree *tree, uint32_t requirements);
 /* Reparenting rejects cycles and moving the root. A node's branch length follows its incoming edge. Rerooting at an internal node reverses
-   path edges and shifts their lengths; the old root's stem length follows the new root. A tip target or a unary old root is rejected to
+   path edges and shifts their lengths; the old root's stem follows the new root. When a partly measured tree changes from unrooted to rooted,
+   a missing half at its old binary root receives half a unit before reorientation. A tip target or a unary old root is rejected to
    preserve the leaf/taxon set. Rerooting may create a polytomy at the new root and a unary node at the previous root. */
 crpx_status crpx_tree_reparent (crpx_tree *tree, crpx_node_id node, crpx_node_id parent);
 crpx_status crpx_tree_reroot (crpx_tree *tree, crpx_node_id node);
@@ -91,7 +92,8 @@ typedef enum { CRPX_TREE_REUSE_BINARY_ROOT, CRPX_TREE_KEEP_OLD_ROOT } crpx_tree_
    and labels remain attached to their nodes; reusing the artificial root moves its label with it. Reassess support metadata. Root stem
    follows the new root. Unary old-root chains return UNSUPPORTED; no nodes/labels are silently deleted. End fractions still insert a binary
    root with a zero edge when its length is known; use reroot() for an existing vertex. Zero edges and missing/signed lengths are supported;
-   missing sums stay missing. Every taxon and pairwise path length is preserved. No reference-counted node pointers exist: arrays may move,
+   in a partly annotated tree, missing segments affected by splitting or joining receive the unit fallback with a warning.
+   Trees with no measured edges retain missing annotations. Pairwise distances using that fallback are preserved on partly measured trees. No reference-counted node pointers exist: arrays may move,
    but stable IDs survive. Transactional O(nodes) scratch (proportional to reserved capacity) protects the original tree on error; outputs
    change only on success. */
 crpx_status crpx_tree_reroot_edge (crpx_tree *tree, crpx_node_id child, double fraction,
@@ -101,7 +103,8 @@ crpx_status crpx_tree_reroot_edge (crpx_tree *tree, crpx_node_id child, double f
 crpx_status crpx_tree_swap_subtrees (crpx_tree *tree, crpx_node_id first, crpx_node_id second);
 /* Rooted binary SPR reuses prune's parent as the new graft node. regraft identifies the edge above a node outside the pruned subtree;
    graft_fraction splits that edge between the graft and regraft. Suppression adds the old parent/sister edge lengths, preserving paths
-   amongst retained leaves. Missing lengths propagate as missing. At a root graft, the new edge to the old root has length zero; the stem
+   amongst retained leaves. On partly measured trees, missing segments used in sums or subdivisions receive unit lengths with a warning.
+   When the storage root of an unrooted tree moves, its unit metric is completed before changing the two half edges. At a root graft, the new edge to the old root has length zero; the stem
    follows the new root. Regrafting onto prune's parent/sister is rejected. Internal labels remain node-attached; callers must reassess
    support values after rearrangement. */
 crpx_status crpx_tree_spr (crpx_tree *tree, crpx_node_id prune, crpx_node_id regraft, double graft_fraction);
@@ -119,6 +122,13 @@ crpx_status crpx_tree_get_branch_length (const crpx_tree *tree, crpx_node_id nod
 crpx_status crpx_tree_get_branch_length_or (const crpx_tree *tree, crpx_node_id node, double fallback, double *length);
 /* True if any stored length is present, including a root stem. Check all required edges separately. */
 bool crpx_tree_has_branch_lengths (const crpx_tree *tree);
+/*! Stored incoming edges, excluding the root stem. The extrema include observed zeros and signed
+   estimates. Both are NaN when present is zero. O(nodes) time, constant space. */
+typedef struct {
+  size_t present, missing;
+  double minimum, maximum;
+} crpx_branch_length_range;
+crpx_status crpx_tree_get_branch_length_range (const crpx_tree *tree, crpx_branch_length_range *range);
 
 /* Reading policy only; tree objects continue to expose a single logical-rootedness boolean. FROM_INPUT honours an explicit leading
    [R]/[&R]/[U]/[&U] declaration and otherwise defaults rooted, including multifurcating roots. ROOTED/UNROOTED declare the input context

@@ -145,13 +145,13 @@ crpx_tree_comparison_new (const crpx_tree *tree, const crpx_node_id *tips, size_
   }
   const crpx_node_id *preorder = crpx_tree_workspace_preorder (traversal);
   const crpx_node_id *postorder = crpx_tree_workspace_postorder (traversal);
+  crpx_metric_edges edges = crpx_private_metric_edges (tree, rooted);
   for (size_t i = 0; i < nodes; i++) {
     crpx_node_id node = preorder[i], parent = crpx_tree_parent (tree, node);
     if (parent == CRPX_NODE_NONE) continue;
     if (with_lengths) {
-      status = crpx_tree_get_branch_length (tree, node, lengths + node);
+      status = crpx_private_metric_length (tree, node, &edges, 1, lengths + node);
       if (status != CRPX_OK) goto done;
-      if (!isfinite (lengths[node]) || lengths[node] < 0) { status = CRPX_ERROR_INVALID_ARGUMENT; goto done; }
     }
     if (heights) {
       heights[node] = heights[parent] + lengths[node];
@@ -683,23 +683,17 @@ crpx_cophenetic_index_new (const crpx_tree *tree, const crpx_node_id *tips, size
   position = calloc (nodes, sizeof (*position));
   if (!index->node || !index->tips || !position) goto done;
   const crpx_node_id *pre = crpx_tree_workspace_preorder (traversal);
-  crpx_node_id first = crpx_tree_first_child (tree, pre[0]);
-  crpx_node_id second = first == CRPX_NODE_NONE ? CRPX_NODE_NONE : crpx_tree_next_sibling (tree, first);
-  bool bridge = !rooted && second != CRPX_NODE_NONE && crpx_tree_next_sibling (tree, second) == CRPX_NODE_NONE;
+  crpx_metric_edges edges = crpx_private_metric_edges (tree, rooted);
   for (size_t i = 1; i < nodes; ++i) {
     crpx_node_id v = pre[i], parent = position[crpx_tree_parent (tree, v)];
     position[v] = i;
     coordinate_node *node = index->node + i;
     node->parent = parent;
     node->last = i;
-    node->edge = bridge && !parent ? 0.5 : 1;
+    node->edge = crpx_private_unit_edge (&edges, v);
     if (lengths) {
-      s = crpx_tree_get_branch_length (tree, v, &node->edge);
+      s = crpx_private_metric_length (tree, v, &edges, 1, &node->edge);
       if (s != CRPX_OK) goto done;
-      if (!isfinite (node->edge) || node->edge < 0) {
-        s = CRPX_ERROR_INVALID_ARGUMENT;
-        goto done;
-      }
     }
     if (rooted) {
       node->height = index->node[parent].height + node->edge;

@@ -62,7 +62,7 @@ At a rooted node with $d$ children, there are $(2d-3)!!$ labelled binary resolut
 
 ### Inserting a tip
 
-`crpx_tree_insert_tip()` returns a new tree with an additional labelled tip. Supply finite non-negative lengths on all existing non-root edges. For insertion within an edge, specify its child ID and a fraction strictly between zero and one, measured from the parent. The two resulting segments sum to the old length. Supply the length to the new tip separately. The input tree and its logical interpretation are preserved.
+`crpx_tree_insert_tip()` returns a new tree with an additional labelled tip. The new tree retains observed non-negative lengths and receives unit lengths on missing edges, with a warning. For insertion within an edge, specify its child ID and a fraction strictly between zero and one, measured from the parent. The two resulting segments sum to the old length. Supply the length to the new tip separately. The input tree and its logical interpretation are preserved.
 
 For insertion above a biological root, pass the root ID and use `stem_length` for the new edge to the old root. The old stem annotation follows the new root. The function requires rooted input for this case. Output IDs may differ in either case.
 
@@ -101,7 +101,7 @@ A nearest-neighbour interchange (NNI) exchanges two subtrees across an internal 
 
 The random calls use the tree's [logical rootedness](trees.md#logical-rootedness-and-downstream-migration). `crpx_tree_unroot()` changes the interpretation while retaining the lengths and links. `crpx_tree_nni()` uses the specified local parent and child relationships under either interpretation.
 
-Rooted SPR reuses the detached subtree's binary parent at the graft. Suppressing the old parent adds the lengths of the two retained segments. At the destination, `graft_fraction` divides the target length between the new segments. A missing length gives a missing sum or missing segments. Grafting above the root gives the old root an incoming length of zero and transfers the stem to the new root. These rules preserve pairwise distances among the leaves left behind.
+Rooted SPR reuses the detached subtree's binary parent at the graft. Suppressing the old parent adds the lengths of the two retained segments. At the destination, `graft_fraction` divides the target length between the new segments. On a partly annotated tree a missing segment used in a sum or subdivision receives a unit length, with a warning. If an unrooted SPR changes the storage root, the operation fills missing lengths before changing which edge is split in half. A wholly unannotated input can be rearranged as a topology. Grafting above the root gives the old root an incoming length of zero and transfers the stem to the new root. These rules preserve pairwise distances among the leaves left behind.
 
 ## Trying and undoing changes
 

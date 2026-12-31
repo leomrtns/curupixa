@@ -28,7 +28,7 @@ def read_alignment(path):
     return records
 
 
-def infer(path, executable, output):
+def infer(path, executable, output, minimum_length):
     records = read_alignment(path)
     # Hash order gives nested taxon samples and a stable label for every genome.
     names = sorted(records, key=lambda name: hashlib.sha256(name.encode()).digest())[:500]
@@ -48,7 +48,7 @@ def infer(path, executable, output):
                 with fasta.open("w") as data:
                     for i, name in enumerate(names[:n]):
                         data.write(f">T{i}\n{records[name][columns]}\n")
-                result = subprocess.run([executable, "--method", "bionj", "--distance", "p", str(fasta)],
+                result = subprocess.run([executable, "--method", "bionj", "--distance", "p", "--min-length", str(minimum_length), str(fasta)],
                                         capture_output=True, text=True, check=True)
                 print(n, partition, result.stderr.strip(), flush=True)
                 table.writerow([n, partition, result.stdout.strip()])
@@ -60,5 +60,6 @@ if __name__ == "__main__":
     parser.add_argument("alignment", type=Path)
     parser.add_argument("dna_tree")
     parser.add_argument("output", type=Path)
+    parser.add_argument("--min-length", type=float, default=0., help="Floor on exported edge lengths (zero reproduces the archived trees)")
     args = parser.parse_args()
-    infer(args.alignment, args.dna_tree, args.output)
+    infer(args.alignment, args.dna_tree, args.output, args.min_length)

@@ -18,6 +18,7 @@ extern "C" {
 crpx_status crpx_tree_is_ancestor (const crpx_tree *tree, crpx_node_id ancestor, crpx_node_id node, bool *result);
 crpx_status crpx_tree_lca (const crpx_tree *tree, crpx_node_id first, crpx_node_id second, crpx_node_id *result);
 /* The root's stem length is excluded. NaN missing_length requests an error for absent edges; a finite missing_length supplies a default.
+   At an unrooted binary storage root, each missing half receives half the default. Imputation emits a warning.
    Output arguments remain unchanged on failure. */
 crpx_status crpx_tree_patristic_distance (const crpx_tree *tree, crpx_node_id first, crpx_node_id second,
                                           double missing_length, double *result);
@@ -29,10 +30,10 @@ crpx_status crpx_tree_patristic_matrix (const crpx_tree *tree, double missing_le
                                         crpx_node_id **leaf_order);
 void crpx_tree_node_ids_free (crpx_node_id *nodes);
 /*! Group distances, silhouettes and diversity shares use n = leaf count. All arrays follow increasing tip
-   node ID, like patristic_matrix. Pass true for complete non-negative branch lengths or false to count
+   node ID, like patristic_matrix. Pass true to use nonnegative lengths, substituting one for missing edges with a warning, or false to count
    edges regardless of annotations. Exclude the stem. Count the two halves at an unrooted binary storage
    root as one edge in unit mode. Retain unary paths and multifurcations. Supply disjoint caller-owned
-   arrays and use outputs only on success. Missing required lengths give NOT_FOUND.
+   arrays and use outputs only on success. The two half-edge convention also applies to missing lengths.
 
    For labels[n] containing every group 0..k-1, write to sums[i*k+g] the sum of distances from tip i
    to group g, including self at zero. Require 1 <= k <= n. O(k * nodes) time and O(nodes) scratch. */

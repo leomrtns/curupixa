@@ -50,7 +50,7 @@ With $m$ entries, a fixed reference needs $m$ comparisons and storage for two pr
 | `CRPX_ROGUE_PATH_EDGES` | Decrease in the Euclidean path difference after omitting pairs involving $t$, in edge counts | `crpx_cophenetic_path_removal_scores()` |
 | `CRPX_ROGUE_PATRISTIC` | Same decrease in branch-length units | `crpx_cophenetic_path_removal_scores()` |
 
-Only the patristic option reads branch lengths. It requires a finite, non-negative length on every edge except the root stem. For the split methods on a single pair, prepare two `crpx_splitset` objects with `crpx_splitset_new_from_tree()`, assigning the same bit to each taxon in both trees. All pair functions write one score per tip in the order used at preparation. Check the status before reading output and free each set with `crpx_splitset_free()`.
+Only the patristic option reads branch lengths. It uses the observed non-negative lengths, excludes the root stem and supplies unit lengths for missing edges with a warning. For the split methods on a single pair, prepare two `crpx_splitset` objects with `crpx_splitset_new_from_tree()`, assigning the same bit to each taxon in both trees. All pair functions write one score per tip in the order used at preparation. Check the status before reading output and free each set with `crpx_splitset_free()`.
 
 Workers may share immutable preparations. Give each worker its own output buffers and a separate workspace for the approximate subtree prune and regraft distance (dSPR).
 
@@ -120,7 +120,7 @@ For `rules`, supply `NULL` or one signed byte per original node. A tip value of 
 
 Use exclusions to omit absent species or to measure sensitivity to a suspected outlier. Selecting high PD can favour a long isolated branch. For many families, share one immutable species snapshot and supply a separate mask and output per worker.
 
-The example requires measured branch lengths. Use `CRPX_LENGTHS_UNIT_IF_ABSENT` to allow a wholly unannotated tree. In that case each edge counts as one unit, with half a unit on each side of a binary storage root in an unrooted tree. Partial annotations, negative lengths and non-finite lengths cause errors. Both interpretations preserve paths through nodes with a single child and allow multifurcations.
+The example requires measured branch lengths. Use `CRPX_LENGTHS_UNIT_IF_ABSENT` to allow a wholly unannotated tree. In that case each edge counts as one unit, with half a unit on each side of a binary storage root in an unrooted tree. For a partly annotated tree, `CRPX_LENGTHS_UNIT_IF_MISSING` retains the observed non-negative values and fills only missing edges. Imputation emits a warning. Both interpretations preserve paths through nodes with a single child and allow multifurcations.
 
 ### Why one ordering works
 

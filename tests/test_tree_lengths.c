@@ -34,6 +34,54 @@ error (void *state, crpx_status status, const char *file, int line, const char *
   if (status != CRPX_OK) errors++;
 }
 static void
+check_missing_and_zero_scales (void)
+{
+  crpx_tree *tree, *copy;
+  crpx_branch_length_range r;
+  double original;
+  OK (crpx_tree_new_from_newick ("[&U]((A:0,B):0,C,D):999;", &tree, NULL));
+  OK (crpx_tree_get_branch_length_range (tree, &r));
+  assert (r.present == 2 && r.missing == 3 && r.minimum == 0 && r.maximum == 0);
+  OK (crpx_tree_lengths_normalise (tree, &copy, &original));
+  assert (original == 3);
+  near (distance (copy, "A", "B"), 1.0/3);
+  OK (crpx_tree_get_branch_length_range (tree, &r));
+  assert (r.missing == 3);
+  crpx_tree_free (copy);
+  OK (crpx_tree_insert_tip (tree, tip (tree, "B"), .5, 2, 0, "E", &copy));
+  near (distance (copy, "B", "E"), 2.5);
+  near (distance (copy, "B", "C"), 2);
+  crpx_tree_free (copy);
+  crpx_tree_free (tree);
+  OK (crpx_tree_new_from_newick ("[&U]((A:0,B:0):0,(C:0,D:0):0);", &tree, NULL));
+  OK (crpx_tree_lengths_normalise (tree, &copy, &original));
+  assert (original == 0);
+  near (distance (copy, "A", "C"), 3.0/5);
+  crpx_tree_free (copy);
+  OK (crpx_tree_lengths_transform (tree, CRPX_SCALE_BOUNDED, 0, CRPX_LENGTHS_REQUIRE, &copy, &original));
+  assert (original == 1 && distance (copy, "A", "C") == 0);
+  crpx_tree_free (copy);
+  crpx_tree_free (tree);
+  OK (crpx_tree_new_from_newick ("(A:1e308,B:1e308,C:1e308);", &tree, NULL));
+  OK (crpx_tree_lengths_normalise (tree, &copy, NULL));
+  near (distance (copy, "A", "B"), 2.0/3);
+  crpx_tree_free (copy);
+  original = 7;
+  assert (crpx_tree_lengths_normalise (tree, &copy, &original) == CRPX_ERROR_OVERFLOW && !copy && original == 7);
+  crpx_tree_free (tree);
+  OK (crpx_tree_new_from_newick ("[&U](A:1e308,B:1e308);", &tree, NULL));
+  OK (crpx_tree_lengths_transform (tree, CRPX_SCALE_BOUNDED, 0, CRPX_LENGTHS_REQUIRE, &copy, NULL));
+  near (distance (copy, "A", "B"), 1);
+  crpx_tree_free (copy);
+  crpx_tree_free (tree);
+  OK (crpx_tree_new_from_newick ("A:9;", &tree, NULL));
+  OK (crpx_tree_get_branch_length_range (tree, &r));
+  assert (!r.present && !r.missing && isnan (r.minimum) && isnan (r.maximum));
+  assert (crpx_tree_lengths_normalise (tree, &copy, NULL) == CRPX_ERROR_TOPOLOGY && !copy);
+  crpx_tree_free (tree);
+}
+
+static void
 evolution (void)
 {
   crpx_tree *truth, *t, *u;
@@ -171,6 +219,7 @@ main (void)
 {
   diversity ();
   check_bme_moves ();
+  check_missing_and_zero_scales ();
   evolution ();
   crpx_tree *t = NULL, *scaled = NULL, *fitted = NULL;
   double original = -1, v;
@@ -268,11 +317,12 @@ main (void)
   }
   crpx_tree_representatives_free (r);
   crpx_tree_space_free (space);
-  /* Unit fallback is opt-in and partial lengths still fail. */
+  /* Strict, wholly absent and per-edge fallbacks are distinct policies. */
   OK (crpx_tree_space_new (&space));
   OK (crpx_tree_space_add_newick (space, "(A,B,C);", NULL));
-  assert (crpx_tree_length_model_new (space, NULL, CRPX_LENGTHS_OLS, NULL, &model) == CRPX_ERROR_NOT_FOUND && !model);
   crpx_tree_length_options_init (&o);
+  o.missing = CRPX_LENGTHS_REQUIRE;
+  assert (crpx_tree_length_model_new (space, NULL, CRPX_LENGTHS_OLS, &o, &model) == CRPX_ERROR_NOT_FOUND && !model);
   o.missing = CRPX_LENGTHS_UNIT_IF_ABSENT;
   OK (crpx_tree_length_model_new (space, NULL, CRPX_LENGTHS_OLS, &o, &model));
   OK (crpx_tree_length_model_assign (model, crpx_tree_space_get (space, 0), &fitted));
@@ -283,6 +333,11 @@ main (void)
   OK (crpx_tree_space_new (&space));
   OK (crpx_tree_space_add_newick (space, "(A:1,B,C);", NULL));
   assert (crpx_tree_length_model_new (space, NULL, CRPX_LENGTHS_OLS, &o, &model) == CRPX_ERROR_NOT_FOUND && !model);
+  OK (crpx_tree_length_model_new (space, NULL, CRPX_LENGTHS_OLS, NULL, &model));
+  OK (crpx_tree_length_model_assign (model, crpx_tree_space_get (space, 0), &fitted));
+  near (distance (fitted, "A", "B"), 2.0 / 3);
+  crpx_tree_free (fitted);
+  crpx_tree_length_model_free (model);
   crpx_tree_space_free (space);
   /* Incompatible topology has unseen splits: absence is explicit, never copied from the target. */
   OK (crpx_tree_space_new (&space));

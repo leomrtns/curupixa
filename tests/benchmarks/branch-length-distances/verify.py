@@ -55,6 +55,8 @@ class Tree:
         lengths = {e: 1 + (e[0]*3 + e[1]*5) % 7 for e in shape}
         if profile == "double":
             lengths = {e: 2*x for e, x in lengths.items()}
+        if profile == "all_zero":
+            lengths = dict.fromkeys(shape, 0)
         if profile == "zero_pendants":
             lengths = {e: (x if min(e) >= n else 0) for e, x in lengths.items()}
 
@@ -127,7 +129,10 @@ def quartet(tree, tips, method):
         weight = total
     else:
         denominator = total if method == "quartet_internal_total" else max(pendant.values())
-        weight = internal/denominator if denominator else (math.nan if internal else 0)
+        if method == "quartet_internal_longest":
+            # Lower-bound the denominator in units of this quartet's internal length.
+            denominator = max(denominator, internal * 1e-12)
+        weight = internal/denominator if denominator else 0
     return split, weight
 
 
@@ -169,30 +174,27 @@ def fixtures(n):
     if n == 5:
         partial = {(0, 20), (1, 20), (20, 21), (2, 21), (3, 21), (4, 21)}
         cases.append(Tree(n, partial, min(partial)))
-    cases += [Tree(n, shapes[0], min(shapes[0]), p) for p in ("zero_pendants", "double")]
+    cases += [Tree(n, shapes[0], min(shapes[0]), p) for p in ("zero_pendants", "all_zero", "double")]
     return cases
 
 
 def verify(binary):
-    print("tips\tfixtures\tordered_pairs\tnumeric_agreements\texpected_undefined")
+    print("tips\tfixtures\tordered_pairs\tnumeric_agreements")
     for n in (4, 5):
         trees = fixtures(n)
-        numeric = undefined = 0
+        numeric = 0
         for a, b in product(trees, repeat=2):
             for method in METHODS:
                 roots = (False, True) if method.startswith("cophenetic") else (False,)
                 for rooted in roots:
                     want = expected(a, b, method, rooted)
                     status, score, bound, *_ = measure(binary, n, rooted, method, a.text, b.text)
-                    if math.isnan(want):
-                        assert status == "undefined", (method, a.text, b.text)
-                        undefined += 1
-                    else:
-                        assert status == "ok" and math.isclose(float(score), want, abs_tol=1e-10, rel_tol=1e-10), (
-                            method, rooted, a.text, b.text, score, want)
-                        assert math.isnan(float(bound)) or want <= float(bound)+1e-9
-                        numeric += 1
-        print(n, len(trees), len(trees)**2, numeric, undefined, sep="\t", flush=True)
+                    assert status == "ok" and math.isclose(float(score), want, abs_tol=1e-10, rel_tol=1e-10), (
+                        method, rooted, a.text, b.text, score, want)
+                    upper = float(bound)
+                    assert math.isnan(upper) or want <= upper or math.isclose(want, upper, rel_tol=1e-12, abs_tol=1e-12)
+                    numeric += 1
+        print(n, len(trees), len(trees)**2, numeric, sep="\t", flush=True)
 
 
 def empirical(binary, directory, output):
@@ -240,12 +242,46 @@ def empirical(binary, directory, output):
                     table.writerow([panel, pair, method, SAMPLE, status, float(score)/SAMPLE])
 
 
+def floor_sensitivity(binary, original, floored, output):
+    """Check the same biological trees with raw estimates and with the application's positive floor."""
+    def rows(directory):
+        with (directory / "trees.tsv").open() as source:
+            return {(int(r["tips"]), r["partition"]): r["newick"] for r in csv.DictReader(source, delimiter="\t")}
+    raw, positive = rows(original), rows(floored)
+    assert raw.keys() == positive.keys()
+    lengths = r":([\d.eE+-]+)"
+    for key, tree in raw.items():
+        assert re.sub(lengths, "", tree) == re.sub(lengths, "", positive[key])
+        expected_edges = [max(float(x), 1e-12) for x in re.findall(lengths, tree)]
+        assert expected_edges == list(map(float, re.findall(lengths, positive[key])))
+    with tempfile.TemporaryDirectory() as tmp, output.open("w") as dest:
+        table = csv.writer(dest, delimiter="\t", lineterminator="\n")
+        table.writerow("inferred_floor tips pair quartets capped_quartets capped_squared_distance other_squared_distance".split())
+        panel = Path(tmp) / "panel"
+        sample_quartets(500, panel)
+        for label, trees in [("0", raw), ("1e-12", positive)]:
+            for n in (24, 96, 500):
+                selected = {part: tree for (size, part), tree in trees.items() if size == n}
+                for pair, a, b in test_pairs(n, selected):
+                    count = math.comb(n,4) if n < 500 else SAMPLE
+                    result = measure(binary, n, False, "quartet_internal_longest", a, b, panel if n == 500 else "-", count, "audit")
+                    assert int(result[0]) == count
+                    table.writerow([label, n, pair, *result])
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("--empirical", type=Path, help="Directory containing trees.tsv and measurements.tsv")
     parser.add_argument("--output", type=Path, help="Directory for empirical validation tables")
+    parser.add_argument("--floor-sensitivity", nargs=2, type=Path, metavar=("RAW", "POSITIVE"),
+                        help="Compare saved raw and positive-floor trees, writing a TSV to --output")
     args = parser.parse_args()
+    if args.floor_sensitivity:
+        if not args.output:
+            parser.error("--floor-sensitivity needs an output TSV")
+        floor_sensitivity(args.binary.resolve(), *args.floor_sensitivity, args.output)
+        parser.exit()
     if args.empirical:
         if not args.output:
             parser.error("--empirical needs --output")

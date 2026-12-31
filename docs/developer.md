@@ -274,12 +274,14 @@ Share read-only objects where the header permits it. Give each worker exclusive 
 
 ### Header coverage
 
+The migration CSV records the choices and temporary workarounds made during the original port. Later releases added capabilities, including unrooted SPR, four-point distance completion and fixed-tree OLS and NNLS. For current availability use the component guides and installed headers. Future development can revisit any migration decision.
+
 The first column names the old header. The second gives the headers to include today, or a dash for an external or omitted facility. Where the interface changed, the last column explains how to adapt the data or calls. See [tree distances](distances.md) for Robinson–Foulds (RF) distance, split matching cost (h-distance) and the approximate number of subtree prune and regraft moves (dSPR). For gene trees, [reconciliation](reconciliation.md) counts duplications, losses and extra lineages under a lowest common ancestor (LCA) mapping.
 
 | biomcmc-lib header | Current header | How to adapt the calculation |
 | --- | --- | --- |
 | `alignment.h` | `alignment.h` | Read FASTA and the documented NEXUS subset. Access names, patterns, site mappings, DNA ambiguity and tip observations. Compute the proportion of differences and Jukes–Cantor or Kimura two-parameter distances. Replace format-specific legacy calls with the documented readers. |
-| `argtable3.h` | — | Link the third-party command-line parser separately. |
+| `argtable3.h` | — | The initial port left Argtable as a separate dependency. |
 | `bipartition.h` | `bipartition.h` | Each bit set owns its storage. Resize it, combine it with another set, take complements, count members or test containment. For splits, compare either orientation, check compatibility or store a canonical side. Padding bits stay zero. |
 | `char_vector.h` | `char_vector.h`, `alignment.h`, `file_compression.h` | Resize, set, append, select, sort, deduplicate and find strings. The vector copies the strings. Replace borrowed writable buffers and reference counting with owned vectors. Use separate interfaces for sequence parsing and file access. |
 | `clustering_goptics.h` | `clustering_goptics.h` | Use [OPTICS](graphs.md#optics) to order observations by density and extract DBSCAN clusters. The core distances, reachability distances and predecessors use $O(n)$ space for $n$ points. A full scan takes $O(n^2)$ distance queries. |
@@ -288,7 +290,7 @@ The first column names the old header. The second gives the headers to include t
 | `distance_matrix.h` | `distance_matrix.h` | Store each distance once in a packed symmetric matrix. Keep species means, minima and counts in separate fields in place of reusing the upper and lower triangles. |
 | `empirical_frequency.h` | `empirical_frequency.h` | Rank integer or floating-point observations by index. Build and merge weighted histograms of `int64_t` values and query modes and ranges. The `uint64_t` frequency counts have overflow checks. |
 | `file_compression.h` | `file_compression.h` | Use the same stream API for raw, gzip, bzip2, XZ and Zstandard files. It detects compression from the file signature, reads lines of variable length and reports errors to the caller. Enable each codec separately at build time. |
-| `fortune_cookies.h` | — | Provide random quotations and printing in the application. |
+| `fortune_cookies.h` | — | The initial port omitted the fortune reader and quotation selection. |
 | `genetree.h` | `tree.h`, `taxon_map.h`, `gene_species_distances.h`, `reconciliation.h`, `spr_distance.h` | Keep gene and species trees as separate objects. Map exact names or delimited fields to species and calculate RF, h-distance or dSPR on that map. Reconcile at a given root or search all edges. The best edge can differ between objectives. |
 | `gff3_format.h` | `gff3_format.h` | Owned GFF3 features, attributes, sequence regions, embedded FASTA and accessors. Coordinates use checked zero-based half-open intervals. See the header for semantic-validation limits. |
 | `hashfunctions.h` | `global/hash_functions.h`, `global/hash_functions_generators.h` | Choose the algorithm and seed explicitly. Byte keys can start at any address. Variants and names differ from biomcmc-lib, so regenerate stored hashes when migrating. |
@@ -344,7 +346,7 @@ See the [dSPR and hdist conventions](distances.md#greedy-dspr-and-hdist-conventi
 
 For guenomu branch integration, site patterns and phylogeny buffers, see [character models and likelihoods](characters.md#likelihood-and-parsimony) and the [reference likelihood audit](characters.md#likelihood-reference-audit). For tree collections and indexed deduplication see [trees](trees.md). Use [general phylogenetics](summaries.md) for consensus, support and credible sets and [inference](tree-distributions.md) for fitted distributions.
 
-For Markov chain Monte Carlo (MCMC), use the [proposal probabilities](moves.md#proposing-a-tree-topology) to calculate the Hastings ratio for a random move. Keep configuration parsing, model structure, chain state and checkpoints in the application.
+For Markov chain Monte Carlo (MCMC), use the [proposal probabilities](moves.md#proposing-a-tree-topology) to calculate the Hastings ratio for a random move. The initial port retained configuration parsing, model structure, chain state and checkpoints in guenomu.
 
 ### Trait-analysis additions
 
@@ -476,6 +478,9 @@ Discussion notes should retain the maintainer’s question, examples and alterna
 
 ### Gene families, their loci and species trees
 
+- High priority for reproducing earlier models: restore the short SPR sweep, its per-node weighted variant, the subtree-restricted SPR proposal and correlated quasi-random tree construction. Modern single-move SPR supplies a different proposal law. Compare eligible moves, transition frequencies and length handling on exhaustively enumerable trees before substituting a new proposal in guenomu. [Original rearrangements](https://github.com/leomrtns/biomcmc-lib/blob/d3cfbfe997b352e5c1a195d113131ce9ea81dbd9/lib/topology_randomise.c)
+- Develop a SimPhy-like application for simulating locus trees with duplication and loss within species trees and gene genealogies within loci. Evaluate reusable lineage-count and bounded-coalescent calculations against SimPhy on small known histories. Keep species, locus and gene identifiers, population sizes, time units and random streams explicit. Review the proposal work above alongside simulation, since older downstream models depend on the move laws. [SimPhy](https://github.com/adamallo/SimPhy)
+
 - Compare DLCpar’s labelled coalescent tree with the existing separate minimum duplication/loss and extra-lineage scores on a fixed species tree. A gene copy has both a species and a locus assignment. Locus history can separate a duplication from coalescence within a locus. Use SimPhy families with known species, locus and gene trees to check which reconciliations and counts are recoverable, including after removing the gene root. Measure the extra cost of inferring loci and the possibility of sharing work across root placements. [DLCpar](https://github.com/wutron/dlcpar) · [Wu et al. (2014)](https://doi.org/10.1101/gr.161968.113) · [SimPhy](https://github.com/adamallo/SimPhy)
 - For each edge of an unrooted gene tree, retain the species present on both sides before canonicalising species bipartitions. At a degree-three vertex compare the two sets pointing away from each possible root direction. Check which apparent duplications depend on the rooting, and what information about candidate root edges and ancestral orthogroups survives differential loss. Return the per-family evidence before designing an accumulator across families. [Species projection](paralogs.md#species-splits) · [FastOMA](https://github.com/DessimozLab/FastOMA)
 - Weight excess gene lineages crossing each original species branch by its length, first at a selected gene root, then across all roots using directional path sums. Compare optima with unit lengths and with missing species. This reconciliation uses the original species tree. The species MUL-tree with zero-length copy branches serves a different calculation. Also compare mean and minimum gene-copy patristic paths with the species path, giving each represented species pair equal weight and optionally fitting a common length scale.
@@ -520,6 +525,19 @@ Consider a read-only description of a run that records the original seed, genera
 Consider a tree description function for bindings that need a common report of rootedness, tip count, degree, length coverage and validation status. The [first program](README.md#first-program) uses accessors directly. Newick export already covers topology and labels.
 
 ### Outstanding algorithms and scale limits
+
+The original migration left the following capabilities for reassessment. The CSV remains a record of that migration. The high-priority tree proposal work is listed [with gene-family simulation](#gene-families-their-loci-and-species-trees).
+
+| Earlier capability | What a downstream developer can do today, and what remains open |
+| --- | --- |
+| Negative-length redistribution and simultaneous patristic scalings | Current transforms and patristic matrices cover the six individual scales. Check the legacy redistribution rule and whether producing six packed vectors together saves work. |
+| Sparse singular value decomposition | Sparse matrix products are available. Current SVD densifies its input. Sparse LAS2 and SVDLIBC file interchange remain open for large inputs. |
+| Grouped multi-$k$ sequence hashing and GC counts | The current iterator handles one $k$ at a time. Assess the grouped iterator and its GC summary together against separate passes. |
+| Binary-parsimony pair distances and gene-family matrix completion | Compare the older character-distance scalings and the completion of a family matrix from pooled minima, means and counts against today’s general distance routines. |
+| Tree probability files | Tree collections and credible sets exist. The legacy NEXUS `.trprobs` writer would simplify interchange with older clients. |
+| Command-line configuration and fortunes | Revisit Argtable-style parsing with command-line values taking precedence over the configuration file. The maintainer identifies the fortune collection as public domain. Its omission was a utility choice. |
+| Retired generators and mixers | Xorgens, Abyssinian, Moremur, RRMixer, NASAM and the historical Stafford entropy mixer have separate provenance histories. Keep permissions and sequence compatibility visible when considering reinstatement. [Recorded origins](history.md#variants-removed-pending-permission) |
+
 
 For [mixed models](regression.md#elimination-and-numerical-checks), compare sparse factorisation and iterative solves when several large factors are crossed. A likelihood also requires a log determinant. Measure its error and cost alongside the solve. Compare analytic derivatives with the current simplex on weakly identified components and boundary fits. Consider estimated intercept–slope correlation and shape profiling for count and Gamma models.
 

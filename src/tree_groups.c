@@ -1,6 +1,7 @@
 /* Copyright (C) 2026 Leonardo de Oliveira Martins
  * SPDX-License-Identifier: MIT */
 #include "topology_distance.h"
+#include "tree_paths_internal.h"
 #include <math.h>
 #include <stdlib.h>
 
@@ -43,23 +44,17 @@ prepare_walk (walk *w, const crpx_tree *tree, bool with_lengths, size_t n)
   w->tips = malloc (n * sizeof (*w->tips));
   if (!w->vertices || !w->tips) return CRPX_ERROR_ALLOCATION;
   crpx_node_id root = crpx_tree_root (tree);
-  size_t degree = 0;
-  for (crpx_node_id c = crpx_tree_first_child (tree, root); c != CRPX_NODE_NONE; c = crpx_tree_next_sibling (tree, c))
-    ++degree;
+  crpx_metric_edges edges = crpx_private_metric_edges (tree, w->rooted);
   for (size_t i = 0, tip = 0; i < w->nodes; ++i) {
     crpx_node_id id = (crpx_node_id)i;
     vertex *v = w->vertices + id;
     if (crpx_tree_first_child (tree, id) == CRPX_NODE_NONE) w->tips[tip++] = id;
     v->parent = crpx_tree_parent (tree, id);
     if (id == root) continue;
-    if (!with_lengths) { v->length = !w->rooted && degree == 2 && v->parent == root ? 0.5 : 1; continue; }
-    status = crpx_tree_get_branch_length_or (tree, id, NAN, &v->length);
-    if (status != CRPX_OK) return status;
-    if (!isfinite (v->length) || v->length < 0) {
-      crpx_diagnostic_message (
-          CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__,
-          "Tip scores with branch lengths require every non-stem length to be present and non-negative");
-      return isnan (v->length) ? CRPX_ERROR_NOT_FOUND : CRPX_ERROR_INVALID_ARGUMENT;
+    v->length = crpx_private_unit_edge (&edges, id);
+    if (with_lengths) {
+      status = crpx_private_metric_length (tree, id, &edges, 1, &v->length);
+      if (status != CRPX_OK) return status;
     }
   }
   return CRPX_OK;

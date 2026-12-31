@@ -40,7 +40,7 @@ The patristic distance between tips is the sum of lengths on the path connecting
 
 For a complete matrix, merge lists of descendant tips in postorder. Add the two downward distances where each pair of paths meets. This avoids subtracting two potentially large root distances. Each pair is written once. Rows follow increasing tip IDs.
 
-Use `crpx_tree_patristic_distance()` for one path. With `crpx_tree_patristic_matrix()` pass `NAN` from `<math.h>` to require lengths, or supply a finite non-negative replacement for each absent length. A replacement of one counts edges on a length-free tree. In a partially annotated tree it combines measured and imputed edges. The packed matrix stores one value per unordered pair, with linear working space and $O(VT)$ work for $V$ nodes and $T$ tips. This example assumes at least two tips.
+Use `crpx_tree_patristic_distance()` for one path. With `crpx_tree_patristic_matrix()` pass `NAN` from `<math.h>` to require lengths, or supply a finite non-negative replacement for each absent length. A replacement of one counts biological edges on a length-free tree. At a binary storage root on an unrooted tree, each missing half receives half the replacement. Imputation emits a warning. In a partially annotated tree it combines measured and imputed edges. The packed matrix stores one value per unordered pair, with linear working space and $O(VT)$ work for $V$ nodes and $T$ tips. This example assumes at least two tips.
 
 ```c
 #include <curupixa/phylogenetics.h>
@@ -67,7 +67,7 @@ crpx_status first_pair (const crpx_tree *tree, double *distance)
 
 To check whether a proposed classification agrees with a tree, give each tip its group label. A positive silhouette width means that the other members of its group are on average closer than the members of any competing group. A negative width identifies a tip closer on average to another group. For example, compare taxonomic classifications with the tree inferred from a marker. A long branch can also contribute substantial phylogenetic diversity. To quantify that contribution, compute each tip’s share of the total length.
 
-Supply the exact tip count $n$ and arrays in increasing tip node ID, as in `crpx_tree_patristic_matrix()`. Supply every group label from zero to $k-1$. The second argument in all three calls selects the distance. Use `true` for measured lengths or `false` for unit edges even if lengths are present. Measured lengths must be complete and non-negative. An absent length gives `CRPX_ERROR_NOT_FOUND`. In unit mode, count each side of a binary storage root on an unrooted tree as half an edge. Both modes preserve unary paths and multifurcations and exclude the stem above the root.
+Supply the exact tip count $n$ and arrays in increasing tip node ID, as in `crpx_tree_patristic_matrix()`. Supply every group label from zero to $k-1$. The second argument in all three calls selects the distance. Use `true` for measured lengths or `false` for unit edges even if lengths are present. The weighted calculation preserves observed non-negative lengths, including zero, and supplies one for a missing edge with a warning. In unit mode, count each side of a binary storage root on an unrooted tree as half an edge. Both modes preserve unary paths and multifurcations and exclude the stem above the root.
 
 ```c
 #include <curupixa/phylogenetics.h>
@@ -135,7 +135,7 @@ crpx_status prepare_unrooted_comparison (const crpx_tree *tree, const crpx_node_
 }
 ```
 
-To compare lengths, supply complete non-negative edge lengths and pass `true` for `with_lengths`. Otherwise `crpx_tree_comparison_compute_split_distances()` marks its length fields as `NAN` and functions that require lengths return an error. Free each preparation with `crpx_tree_comparison_free()`. For $V$ nodes, $T$ selected tips and $W=\lceil T/64\rceil$, preparation takes $O(VT+T^2+V W\log V)$ worst-case work and $O(VW+T^2)$ storage.
+To compare lengths, pass `true` for `with_lengths`. Each preparation uses the observed non-negative edges, supplies one for missing edges and emits a warning when it fills a gap. Under unrooted interpretation a missing segment at a binary storage root receives half a unit. To require observations throughout, call `crpx_tree_validate_policy(tree, CRPX_TREE_REQUIRE_COMPLETE_LENGTHS | CRPX_TREE_REQUIRE_NONNEGATIVE_LENGTHS)` before preparation. With `with_lengths=false`, `crpx_tree_comparison_compute_split_distances()` marks its length fields as `NAN` and functions that require lengths return an error. Free each preparation with `crpx_tree_comparison_free()`. For $V$ nodes, $T$ selected tips and $W=\lceil T/64\rceil$, preparation takes $O(VT+T^2+V W\log V)$ worst-case work and $O(VW+T^2)$ storage.
 
 Supply distinct tip IDs. The same position must identify the same taxon in the other tree's array. The object copies the numerical representation, so changes to the original tree require a new preparation. `crpx_tree_comparison_compute_split_distances()` returns RF, weighted RF and branch score together.
 
@@ -144,6 +144,8 @@ Topological RF counts differences in non-trivial clades or splits. For weighted 
 The preparation sorts splits once. Repeated comparisons merge the sorted lists in time linear in the number of stored words, with no further allocation.
 
 The result includes the number of selected taxa, the original tip counts and both split counts. For optional normalisation divide RF by the sum of the two split counts, weighted RF by `length_scale` (the sum of lengths in both representations) or branch score by `branch_scale` (the square root of the sum of squared lengths in both). Check that the denominator is positive. Report missing species separately.
+
+With every length zero, weighted RF and branch score are zero even for different topologies. Their normalising scales are also zero. A program reporting a normalised dissimilarity can report zero by convention and retain the raw zero denominator.
 
 Path difference is the Euclidean distance between the two vectors of pairwise tip distances. Choose lengths or edge counts. In the unrooted calculation a degree-two storage root is suppressed. Other unary vertices contribute to edge counts. `crpx_tree_path_difference()` always uses unrooted paths. The prepared comparison follows the requested orientation. All direct calls above require complete, unique matching labels.
 
@@ -173,7 +175,7 @@ Both calls write `count` results and optionally `count` statuses in input order.
 
 ### Cophenetic distances
 
-A cophenetic distance compares the paths shared by pairs of tips. The two direct cophenetic functions require matching logical rootedness. Their prepared equivalents use the orientation selected during preparation. Both accept polytomies. The topology function counts edges. The length function requires complete non-negative lengths.
+A cophenetic distance compares the paths shared by pairs of tips. The two direct cophenetic functions require matching logical rootedness. Their prepared equivalents use the orientation selected during preparation. Both accept polytomies. The topology function counts edges. The length function uses the same unit fallback on missing edges as split and path comparisons.
 
 On a rooted tree build two vectors, $m$ for edge counts and $M$ for lengths. Each contains one entry per pair and one extra entry per tip. For each pair record the distance from the root to the most recent common ancestor, in edges or length units. For each tip record one in $m$ and its terminal length in $M$.
 
@@ -359,10 +361,12 @@ Two trees can display the same quartet resolution with very different internal b
 | --- | --- |
 | One observation per quartet, including a star | `CRPX_QUARTET_UNIT` |
 | Internal path length $b$ | `CRPX_QUARTET_INTERNAL_LENGTH` |
-| $b/\max_i p_i$, or $b/T$ | `CRPX_QUARTET_INTERNAL_OVER_LONGEST_PENDANT`, `CRPX_QUARTET_INTERNAL_OVER_TOTAL` |
+| Internal/longest pendant (limit $10^{12}$), or $b/T$ | `CRPX_QUARTET_INTERNAL_OVER_LONGEST_PENDANT`, `CRPX_QUARTET_INTERNAL_OVER_TOTAL` |
 | Total induced length $T$ | `CRPX_QUARTET_TOTAL_LENGTH` |
 
-Each quartet has four coordinates, one for each of its three resolutions and one for a star. Only the observed coordinate receives weight. For weights 2 and 3 on the same resolution, the squared difference is 1. On different resolutions it is 13. With unit weights, the sum of squared differences is twice the ordinary quartet disagreement count. With internal-length weights, a star and a resolution of length zero contribute equally. For the ratios, an all-zero numerator and denominator gives weight zero. A positive internal length divided by a zero longest pendant length returns `CRPX_ERROR_OUT_OF_RANGE`.
+Each quartet has four coordinates, one for each of its three resolutions and one for a star. Only the observed coordinate receives weight. For weights 2 and 3 on the same resolution, the squared difference is 1. On different resolutions it is 13. With unit weights, the sum of squared differences is twice the ordinary quartet disagreement count. With internal-length weights, a star and a resolution of length zero contribute equally. Both ratios give weight zero when the internal length is zero.
+
+Two samples may have identical sequences within each of two distinct pairs. In the inferred quartet `(A:0,B:0,(C:0,D:0):0.266);`, the positive internal path separates AB from CD. Internal/total gives one. For internal/longest-pendant, Curupixá uses $b/\max(p,10^{-12}b)$ for $b>0$, where $p$ is the longest pendant path. This gives a finite weight of $10^{12}$ for that quartet and preserves the ordinary ratio up to the limit. Changing the length unit leaves both ratios unchanged. Preparation warns when four terminal edges are short enough that this limit could apply. A handful of such quartets can dominate the squared distance. The [70S experiment](https://github.com/leomrtns/curupixa/tree/main/tests/benchmarks/branch-length-distances) measures their contribution.
 
 ```c
 #include <curupixa/phylogenetics.h>
