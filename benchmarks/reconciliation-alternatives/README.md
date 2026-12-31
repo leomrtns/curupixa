@@ -56,3 +56,44 @@ Run `python3 benchmarks/reconciliation-alternatives/run.py --summary` to rebuild
 
 ## Current 0.4 API checks
 [api-0.4-validation.tar.gz](api-0.4-validation.tar.gz) contains the current C consumer, its commands/results and a five-repeat 500-tip timing check. All 42 saved corpus groups matched, with 58 checks including complete vectors and shared-index preparations. In that repeated random-corpus check, the preserved all-root API took 78.55 µs/call; current optimum-only RMQ took 58.50 µs, complete-vector RMQ 69.86 µs, and complete-vector shared-index preparation 63.14 µs. The last case's owned preparation+workspace+borrowed-index storage query totals about 173 kB, versus the original all-root/index queries' 193 kB. These are one-corpus checks; the older full experiment remains the broader comparison. The shared-index option preserves the former index-reuse use case without retaining another traversal implementation.
+
+## Fixed-species comparison with DynaDup
+
+We compared three event counts with the released DynaDup 2.3.2 fixed-species scorer (`-st`). We checked duplications, losses on the restricted species tree (`std` in this release), and losses from the species root (`bd`). Four small families gave 18 separately rooted trees. Curupixá matched the three counts at every supplied root and reproduced the complete multiset for each unrooted family. The large cases below have several gene copies per represented species, missing species within the family subtree and two successive speciations above it. Both programs returned the following counts.
+
+| Gene copies | Shape | Duplications | Restricted losses | Species-root losses |
+| ---: | --- | ---: | ---: | ---: |
+| 50 | Random | 27 | 126 | 164 |
+| 50 | Caterpillar | 46 | 343 | 603 |
+| 500 | Random | 285 | 3,535 | 4,159 |
+| 500 | Caterpillar | 495 | 31,577 | 57,611 |
+
+DynaDup accepts rooted gene inputs. For the small unrooted comparisons the Python driver suppresses the storage root, inserts a root on each gene edge and scores each orientation separately. The DynaDup release uses gene-tip names when restricting the species tree in its fixed-tree reporter. We gave one copy per represented species its species name, appended unique suffixes to additional copies, and supplied the suffix-removal mapping. For the illustrative species tree `(X,((A,Y),B))` and gene `(A,B)`, the release reports zero restricted losses and two species-root losses. The public source on GitHub has the restriction call commented out. The [release archive](https://github.com/smirarab/DynaDup/blob/60312b1dd1648e34081ff285283ff618b1b50627/DynaDup.2.3.2.zip) fixes which executable to compare. The SHA-256 of `mgd.2.3.2.jar` is `1f5e70bbc4ce1f7c4d6024d500cb083a1cf3b23433def55d4e5164a89ca88431`. The C regression additionally compares individual root mappings and lineage counts with independently rerooted trees and explicit species-edge walks.
+
+### Cost of selecting and reconstructing a root
+
+Median single-process CPU times in microseconds for 500-copy families follow. Each “selected counts” measurement includes the search under species-root losses and one query for all event counts at the loss-minimising root. “All scores” retains one record per evaluated root under full-species extra lineages. “Selected details” includes search, reconstruction, allocation and release of all per-node and per-branch arrays.
+
+| Shape | Gene root | Selected counts | Full-lineage optimum | All scores | Selected details |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Random | Supplied | 45.5 | 50.6 | 52.4 | 59.0 |
+| Random | All 997 edges | 84.8 | 85.7 | 83.8 | 83.7 |
+| Caterpillar | Supplied | 35.5 | 40.7 | 36.4 | 40.9 |
+| Caterpillar | All 997 edges | 69.6 | 71.7 | 82.4 | 93.4 |
+
+At 500 copies, retaining only optima used 104,236 workspace bytes for unrooted inputs. The full vector used 136,140 bytes. The difference is exactly 997 score records of 32 bytes each. Both calls compare every edge. Runtime varied between repetitions and neither order held across all shapes. The one-off detailed API on a rooted 500-copy caterpillar fell from 403 to 227 µs relative to commit `cd362dd` after replacing repeated species path walks. On the random rooted family it took 84 µs versus 81 µs previously. For the existing optimum-only API on 500-copy unrooted families, the random case took 82 µs versus 87 µs previously and the caterpillar took 75 µs versus 67 µs. These are measurements of one family per shape and size.
+
+[Raw CPU and wall times](dynadup-results.csv) include five runs per case on a single pinned logical CPU (AMD EPYC 9V74, Linux x86-64, GCC 14.2, Release shared libraries). The driver uses 2,000 repeated native calls per run at 50 copies and 200 at 500, after one warm-up. Input parsing and immutable species preparation take place before timing. The workspace column counts retained workspace bytes only. The Java measurements use OpenJDK 21 and 32 copies of the same rooted input per process. They include JVM startup, parsing, mapping and console output. Those rows measure end-to-end wall time per input family.
+
+### Replay
+
+Build and install the shared library, then compile the [C consumer](dynadup_comparison.c) against the installed package. Set `PKG_CONFIG_PATH` and the dynamic library search path to that installation. Extract the DynaDup archive with its sibling JARs. The [driver](compare_dynadup.py) generates the same trees and copy maps from a fixed seed.
+
+```sh
+cc -O3 -std=c17 benchmarks/reconciliation-alternatives/dynadup_comparison.c \
+  $(pkg-config --cflags --libs curupixa-gene-species) -o /tmp/dli-current
+python3 benchmarks/reconciliation-alternatives/compare_dynadup.py \
+  /tmp/dli-current /path/to/DynaDup/mgd.2.3.2.jar /tmp/dynadup-results.csv
+```
+
+To include the published baseline, compile the same C file with `-DDLI_PARENT` against a separate installation of commit `cd362dd`. Give each executable its own installation's shared-library search path (for example through a linker RPATH), then pass `--parent /path/to/baseline-executable` to the driver.

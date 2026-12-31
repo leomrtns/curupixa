@@ -7,9 +7,10 @@ Reconciliation maps a gene tree into a species tree. This gives a minimum number
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
 | [Map copies](#explicit-taxon-mapping) | [taxon_map.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/taxon_map.h) | `crpx_gene_species_map_labels()` |
-| [Optimise DL and ILS](#dlils-reconciliation) · [Many families](#several-gene-families) | [reconciliation.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/reconciliation.h) | `crpx_dli_species_new ()`, `crpx_dli_reconcile ()`, `crpx_dli_reconcile_batch()` |
+| [Optimise DL and ILS](#dlils-reconciliation) · [Many families](#several-gene-families) | [reconciliation.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/reconciliation.h) | `crpx_dli_species_new()`, `crpx_dli_reconcile()`, `crpx_dli_reconcile_batch()` |
+| [Choose loss and lineage conventions](#losses-and-lineages-for-missing-species) | [reconciliation.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/reconciliation.h) | `crpx_dli_reconcile_with_scopes()`, `crpx_dli_get_root_event_counts()` |
 | [Inspect every root](#complete-root-scores-and-arbitrary-mappings) | [reconciliation.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/reconciliation.h) | `crpx_dli_reconcile_all_roots()`, `crpx_dli_get_root_mapping()` |
-| [Per-node counts](#detailed-fixed-root-results) | [reconciliation.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/reconciliation.h) | `crpx_dli_reconcile_detailed()` |
+| [Per-node counts](#detailed-fixed-root-results) | [reconciliation.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/reconciliation.h) | `crpx_dli_get_root_details()`, `crpx_dli_reconcile_detailed()` |
 | [Optimise duplications, transfers and losses (DTL)](dtl.md) | [dtl.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/dtl.h) | `crpx_dtl_reconcile()` |
 
 ## Explicit taxon mapping
@@ -50,7 +51,7 @@ int main (void)
 
 ## DL/ILS reconciliation
 
-Use `crpx_dli_species_new()` to prepare an immutable copy of a rooted binary species tree. Share it among workers and create one mutable `crpx_dli_workspace` per worker. Call `crpx_dli_reconcile()` with the tip map and a rule for counting losses. Choose `CRPX_DLI_REPRESENTED_SPECIES` to remove species absent from the gene family before counting losses, or `CRPX_DLI_ALL_SPECIES` to retain them below the family's most recent common ancestor. After mapping, reconciliation uses the topology alone, independently of labels and lengths.
+Use `crpx_dli_species_new()` to prepare an immutable copy of a rooted binary species tree. Share it among workers and create one mutable `crpx_dli_workspace` per worker. Call `crpx_dli_reconcile()` with the tip map and a rule for counting losses. Choose a loss convention according to how the family was sampled and when it is assumed to have originated. This call counts extra lineages on the tree restricted to represented species. After mapping, reconciliation uses the topology alone, independently of labels and lengths.
 
 For a rooted gene tree the calculation uses its supplied root. For an unrooted gene tree it tests all possible root positions along edges, including terminal edges. An unrooted binary topology may have a degree-two storage root, which is suppressed, or a degree-three storage root, which remains an ordinary vertex. Other multifurcations and unary nodes return `CRPX_ERROR_UNSUPPORTED`. A gene tree with a single tip is valid.
 
@@ -82,9 +83,41 @@ crpx_status score_family (const crpx_tree *gene, const crpx_tree *species,
 
 For a representative 500-tip paralogous family, prepared DLI took 27 µs at the supplied root and 58 µs over all roots, compared with 46 µs and 80 µs for the previous routines on the same inputs. The [saved experiment](https://github.com/leomrtns/curupixa/blob/main/benchmarks/reconciliation-alternatives/README.md) includes other shapes, repeated runs and memory costs.
 
+### Losses and lineages for missing species
+
+Consider a gene tree `(A,B)` and species tree `(X,((A,Y),B))`. The two trees agree on the relationship between A and B. The loss count depends on whether the other species were sampled and how far back the gene is assumed to have existed.
+
+| Loss convention | Species branches counted | Losses in the example |
+| --- | --- | ---: |
+| `CRPX_DLI_REPRESENTED_SPECIES` | Remove absent species and contract paths with only one surviving child. | 0 |
+| `CRPX_DLI_ALL_SPECIES` | Retain every descendant branch of the common ancestor of A and B. | 1 (Y) |
+| `CRPX_DLI_FROM_SPECIES_ROOT` | Assume an ancestral copy at the species root. Each speciation above the family ancestor adds a loss on the other daughter branch. | 2 (X and Y) |
+
+For an unrooted gene the last two conventions rank root edges identically by losses. Their difference is the depth of the family's common ancestor in species edges, which is constant across gene rootings. A single observed copy can therefore have positive species-root losses.
+
+To optimise extra lineages, choose `CRPX_DLI_REPRESENTED_LINEAGES` to count on the contracted tree or `CRPX_DLI_FULL_SPECIES_LINEAGES` to count on each occupied original species edge. Paths through missing species can carry several gene lineages. Contracting these paths can change both the extra-lineage count and the ranking of gene roots.
+
+```c
+#include <curupixa/gene_species.h>
+
+crpx_status counts_at_loss_minimum (const crpx_tree *gene, const crpx_dli_species *species,
+                                    const crpx_node_id *map, crpx_dli_workspace *work,
+                                    crpx_dli_event_counts *counts)
+{
+  /* Score the declared gene root or find the minimum over the unrooted gene's edges. */
+  crpx_dli_result best;
+  crpx_status status = crpx_dli_reconcile (gene, species, map, CRPX_DLI_FROM_SPECIES_ROOT, work, &best);
+  if (status != CRPX_OK) return status;
+  /* Report all three loss counts and both lineage counts at this one loss-minimising root. */
+  return crpx_dli_get_root_event_counts (work, best.loss.first, best.loss.second, counts);
+}
+```
+
+To find the root minimising full-species extra lineages, use `crpx_dli_reconcile_with_scopes()` and read `best.ils`. Pass `NULL` for the final argument to keep only the optima. To inspect alternatives, pass the address of a `const crpx_dli_root_scores *` to receive one record per evaluated root. Both forms honour biological rootedness. After either call, `crpx_dli_get_root_event_counts()` takes constant time on a selected edge. Keep the species preparation alive while requesting counts or detailed reconciliations.
+
 ### Several gene families
 
-Use `crpx_dli_reconcile_batch()` to score many families against one species preparation. By default Curupixá estimates how many families to assign at a time from the [size of the first gene tree](performance.md#scheduling-small-jobs). For highly variable families, set `block_size = 1` to distribute individual jobs. Each `maps[i]` uses the node IDs of `genes[i]`. A batch may mix rooted and unrooted binary genes, paralogs and different sets of represented species. The same loss scope applies throughout. Each family costs the same as one scalar reconciliation and each worker needs enough space for the largest family it processes.
+Use `crpx_dli_reconcile_batch()` to score many families against one species preparation. By default Curupixá estimates how many families to assign at a time from the [size of the first gene tree](performance.md#scheduling-small-jobs). For highly variable families, set `block_size = 1` to distribute individual jobs. Each `maps[i]` uses the node IDs of `genes[i]`. A batch may mix rooted and unrooted binary genes, paralogs and different sets of represented species. The same loss scope applies throughout. Use `crpx_dli_reconcile_batch_with_scopes()` to choose both the loss and extra-lineage conventions for the batch. Each family costs the same as one scalar reconciliation and each worker needs enough space for the largest family it processes.
 
 ```c
 #include <curupixa/gene_species.h>
@@ -145,19 +178,25 @@ Mappings are optional caller-owned outputs. After success, query `crpx_dli_mappi
 
 `crpx_dli_reconcile_all_roots()` uses the same prepared species and worker types as `crpx_dli_reconcile()`. It deliberately examines every edge even if the gene tree is logically rooted, emitting a warning when it ignores the supplied biological root. It never changes either input. The returned `const crpx_dli_root_scores *` is a borrowed view of the workspace. Its `count` and `scores` describe every candidate. Its `best` field contains the same independent optimum records as the main API. Keep each candidate's duplication, loss and extra-lineage counts together when defining another joint objective.
 
-Storage for the full array of scores is allocated on the first request, retained for reuse and released by `crpx_dli_workspace_clear()` or `crpx_dli_workspace_free()`. Copy any needed entries before the next reconciliation or before clearing or freeing the workspace. Singleton genes return one record `(tip,NONE)` with zero scores. Binary degree-two and unrooted degree-three storage roots are supported. Other multifurcations require a specified biological model and return `CRPX_ERROR_UNSUPPORTED`.
+Storage for the full array of scores is allocated on the first request, retained for reuse and released by `crpx_dli_workspace_clear()` or `crpx_dli_workspace_free()`. Copy any needed entries before the next reconciliation or before clearing or freeing the workspace. Singleton genes return one record `(tip,CRPX_NODE_NONE)`. Their species-root loss count equals the depth of the mapped species tip. Binary degree-two and unrooted degree-three storage roots are supported. Other multifurcations require a specified biological model and return `CRPX_ERROR_UNSUPPORTED`.
 
-`crpx_dli_get_root_mapping()` accepts an edge from this view and writes its species-node mapping into caller-owned storage. You can query any candidate edge. The virtual-root convention, capacity query and original gene-node identities are the same as `crpx_dli_get_mapping()`. No input tree or species-snapshot pointer survives reconciliation, so copied mappings and result records are independent of their input lifetimes. Changing a tree's connectivity or interpretation requires another reconciliation.
+`crpx_dli_get_root_mapping()` accepts an edge from this view and writes its species-node mapping into caller-owned storage. You can query any candidate edge. The virtual-root convention, capacity query and original gene-node identities are the same as `crpx_dli_get_mapping()`. The workspace contains the information required to copy these mappings even after the species preparation is released. Changing a tree's connectivity or interpretation requires another reconciliation.
+
+To recover tied or near-optimal edges, use `crpx_dli_copy_near_optimal_roots()` on a complete view. Choose duplications, losses or extra lineages and supply the maximum excess in events above that family's minimum. Zero returns every tie under the chosen criterion. Pass `NULL, 0` for the destination and capacity to obtain the required record count. A short buffer returns `CRPX_ERROR_OUT_OF_RANGE` and its contents remain intact. Each copied record identifies the root edge and gives the three scores there.
 
 ## Detailed fixed-root results
 
-Choose `crpx_dli_reconcile_detailed()` when you need per-node duplication flags/loss counts and per-species lineage counts, or a one-off calculation with lower retained memory. Both inputs must be rooted and binary. This stateless interface returns an owned `crpx_dli_details`, released with `crpx_dli_details_free()`. Its mapping and arrays are borrowed from that result until destruction. Read the totals with `crpx_dli_details_duplications()`, `crpx_dli_details_losses()` and `crpx_dli_details_extra_lineages()`.
+After a prepared search, call `crpx_dli_get_root_details(work, first, second, &details)` for the edge of interest. The result owns its mapping, per-gene-node duplication flags and loss counts, and per-species-branch lineage counts. It uses the full species tree below the family ancestor regardless of how the edge was selected. Node indexing follows the mapping API, including the virtual root on an unrooted gene. Reconstruction costs $O(G+S)$ time and temporary storage. Release the result with `crpx_dli_details_free()`.
+
+For a one-off calculation with two supplied roots, use `crpx_dli_reconcile_detailed()`. Both inputs must be rooted and binary. This stateless interface returns an owned `crpx_dli_details`, released with `crpx_dli_details_free()`. Its mapping and arrays are borrowed from that result until destruction. Read the totals with `crpx_dli_details_duplications()`, `crpx_dli_details_losses()` and `crpx_dli_details_extra_lineages()`.
 
 Use gene node IDs to index `crpx_dli_details_mapping()`, `crpx_dli_details_duplication_nodes()` and `crpx_dli_details_node_losses()`. Each array contains `crpx_dli_details_gene_nodes()` entries. For the number of lineages crossing each species edge, use `crpx_dli_details_species_lineages()`, indexed by the species node at the lower end of that edge.
 
-This method uses full-species losses and explicit edge crossings below the mapped gene root. Its extra-lineage count includes occupied unary paths through unrepresented species, so it can differ from the prepared API's contracted represented-species ILS convention. On the saved 500-tip corpus its working heap was about 36 kB versus 136 kB for prepared fixed-root DLI, which retains a species index and reusable buffers. For repeated scoring, reuse a prepared species tree. Retaining only the three optima used less working memory than the previous implementation that retained every root. Requesting the full vector adds storage. Reusing an existing ancestry index can reduce preparation memory.
+This method uses full-species losses and explicit edge crossings below the mapped gene root. Its extra-lineage count includes occupied unary paths through unrepresented species, so it can differ from the prepared API's contracted represented-species ILS convention. The stateless routine locates each gene-node ancestor by walking species parent links. The prepared routine reuses the mappings from the two-pass search. Both accumulate branch crossings in one species postorder. See the [fixed-species comparison](https://github.com/leomrtns/curupixa/tree/main/benchmarks/reconciliation-alternatives#fixed-species-comparison-with-dynadup) for repeated calls on random and caterpillar trees.
 
 ## References
+
+- Bayzid and Warnow (2018), *Gene tree parsimony for incomplete gene trees: addressing true biological loss*, derives the loss criterion for a family present at the species root. [Paper](https://doi.org/10.1186/s13015-017-0120-1) · [DynaDup implementation](https://github.com/smirarab/DynaDup)
 
 - Zmasek and Eddy (2001), *A simple algorithm to infer gene duplication and speciation events on a gene tree*, Bioinformatics 17:821–828, doi:[10.1093/bioinformatics/17.9.821](https://doi.org/10.1093/bioinformatics/17.9.821) describe the lowest common ancestor rule for distinguishing duplications from speciations.
 - Maddison (1997), *Gene trees in species trees*, Systematic Biology 46:523–536, doi:[10.1093/sysbio/46.3.523](https://doi.org/10.1093/sysbio/46.3.523) describes gene lineages within species histories.

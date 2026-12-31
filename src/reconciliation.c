@@ -2,16 +2,8 @@
  * Copyright (C) 2019-2026 Leonardo de Oliveira Martins
  * SPDX-License-Identifier: MIT */
 /* Map a fixed rooted gene tree onto a rooted species tree and count duplications, losses and extra lineages. */
-#include "reconciliation.h"
+#include "reconciliation_details_internal.h"
 #include <stdlib.h>
-
-struct crpx_dli_details {
-  size_t gene_nodes, species_nodes;
-  uint64_t duplications, losses, extra_lineages;
-  crpx_node_id *mapping;
-  uint8_t *duplication_nodes;
-  uint64_t *node_losses, *lineages;
-};
 
 static bool
 is_binary (const crpx_tree *tree)
@@ -32,6 +24,31 @@ local_lca (const crpx_tree *species, const uint32_t *depth, crpx_node_id a, crpx
   while (depth[b] > depth[a]) b = crpx_tree_parent (species, b);
   while (a != b) { a = crpx_tree_parent (species, a); b = crpx_tree_parent (species, b); }
   return a;
+}
+
+crpx_status
+crpx_dli_details_allocate (size_t gn, size_t sn, crpx_dli_details **out, int64_t **balance)
+{
+  *out = NULL;
+  *balance = NULL;
+  if (gn > SIZE_MAX / sizeof (uint64_t) || sn > SIZE_MAX / sizeof (uint64_t)) return CRPX_ERROR_OVERFLOW;
+  crpx_dli_details *r = calloc (1, sizeof (*r));
+  if (!r) return CRPX_ERROR_ALLOCATION;
+  r->gene_nodes = gn;
+  r->species_nodes = sn;
+  r->mapping = malloc (gn * sizeof (*r->mapping));
+  r->duplication_nodes = calloc (gn, sizeof (*r->duplication_nodes));
+  r->node_losses = calloc (gn, sizeof (*r->node_losses));
+  r->lineages = calloc (sn, sizeof (*r->lineages));
+  *balance = calloc (sn, sizeof (**balance));
+  if (!r->mapping || !r->duplication_nodes || !r->node_losses || !r->lineages || !*balance) {
+    crpx_dli_details_free (r);
+    free (*balance);
+    *balance = NULL;
+    return CRPX_ERROR_ALLOCATION;
+  }
+  *out = r;
+  return CRPX_OK;
 }
 
 crpx_status
@@ -58,20 +75,11 @@ crpx_dli_reconcile_detailed (const crpx_tree *gene, const crpx_tree *species, co
     if (mapped >= sn || crpx_tree_first_child (species, mapped) != CRPX_NODE_NONE)
       return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   }
-  r = calloc (1, sizeof (*r));
-  if (!r) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
-  r->gene_nodes = gn;
-  r->species_nodes = sn;
-  r->mapping = malloc (gn * sizeof (*r->mapping));
-  r->duplication_nodes = calloc (gn, sizeof (*r->duplication_nodes));
-  r->node_losses = calloc (gn, sizeof (*r->node_losses));
-  r->lineages = calloc (sn, sizeof (*r->lineages));
-  if (!r->mapping || !r->duplication_nodes || !r->node_losses || !r->lineages) {
-    status = CRPX_ERROR_ALLOCATION;
-    goto done;
-  }
+  int64_t *balance;
+  status = crpx_dli_details_allocate (gn, sn, &r, &balance);
+  if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   status = crpx_tree_workspace_new (CRPX_TREE_WORKSPACE_TRAVERSAL, &gw);
-  if (status == CRPX_OK) status = crpx_tree_workspace_new (CRPX_TREE_WORKSPACE_DEPTH, &sw);
+  if (status == CRPX_OK) status = crpx_tree_workspace_new (CRPX_TREE_WORKSPACE_DEPTH | CRPX_TREE_WORKSPACE_TRAVERSAL, &sw);
   if (status == CRPX_OK) status = crpx_tree_workspace_refresh (gw, gene);
   if (status == CRPX_OK) status = crpx_tree_workspace_refresh (sw, species);
   if (status != CRPX_OK) goto done;
@@ -84,27 +92,15 @@ crpx_dli_reconcile_detailed (const crpx_tree *gene, const crpx_tree *species, co
     crpx_node_id a = r->mapping[left], b = r->mapping[right];
     crpx_node_id parent = local_lca (species, depth, a, b);
     r->mapping[node] = parent;
-    bool duplication = parent == a || parent == b;
-    r->duplication_nodes[node] = duplication;
-    r->duplications += duplication;
-    uint64_t paths = (uint64_t)(depth[a] - depth[parent]) + (uint64_t)(depth[b] - depth[parent]);
-    uint64_t losses = paths - (duplication ? 0 : 2);
-    if (r->losses > UINT64_MAX - losses) { status = CRPX_ERROR_OVERFLOW; goto done; }
-    r->node_losses[node] = losses;
-    r->losses += losses;
+    dli_record_branching (r, node, a, b, depth, balance);
   }
-  for (size_t node = 0; node < gn; ++node) {
-    crpx_node_id parent = crpx_tree_parent (gene, (crpx_node_id)node);
-    if (parent == CRPX_NODE_NONE) continue;
-    crpx_node_id to = r->mapping[parent];
-    for (crpx_node_id from = r->mapping[node]; from != to; from = crpx_tree_parent (species, from)) ++r->lineages[from];
-  }
-  for (size_t node = 0; node < sn; ++node) if (r->lineages[node] > 1) {
-    uint64_t extra = r->lineages[node] - 1;
-    if (r->extra_lineages > UINT64_MAX - extra) { status = CRPX_ERROR_OVERFLOW; goto done; }
-    r->extra_lineages += extra;
+  const crpx_node_id *species_post = crpx_tree_workspace_postorder (sw);
+  for (size_t i = 0; i < sn; ++i) {
+    crpx_node_id x = species_post[i];
+    dli_count_crossings (r, x, crpx_tree_parent (species, x), balance);
   }
 done:
+  free (balance);
   crpx_tree_workspace_free (gw);
   crpx_tree_workspace_free (sw);
   if (status != CRPX_OK) crpx_dli_details_free (r);

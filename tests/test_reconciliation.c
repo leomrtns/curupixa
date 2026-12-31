@@ -98,6 +98,25 @@ induced (const crpx_tree *species, crpx_node_id node, const bool *present)
   free (y);
   return r;
 }
+/* Trace every mapped gene edge up the species tree, independently of endpoint balances and score identities. */
+static void
+check_branch_crossings (const crpx_tree *gene, const crpx_tree *species, const crpx_dli_details *reference,
+                        const crpx_dli_details *candidate)
+{
+  const crpx_node_id *map = crpx_dli_details_mapping (reference);
+  uint64_t walked[32] = {0}, extra = 0;
+  size_t n;
+  for (size_t i = 0; i < crpx_tree_node_count (gene); ++i) {
+    crpx_node_id parent = crpx_tree_parent (gene, (crpx_node_id)i);
+    if (parent == CRPX_NODE_NONE) continue;
+    for (crpx_node_id x = map[i]; x != map[parent]; x = crpx_tree_parent (species, x)) ++walked[x];
+  }
+  const uint64_t *counted = crpx_dli_details_species_lineages (candidate, &n);
+  assert (n == crpx_tree_node_count (species) && !memcmp (walked, counted, n * sizeof (*walked)));
+  for (size_t i = 0; i < n; ++i) if (walked[i]) extra += walked[i] - 1;
+  assert (extra == crpx_dli_details_extra_lineages (candidate));
+}
+
 static void
 case_roots (const char *newick, const char *species_newick)
 {
@@ -130,7 +149,7 @@ case_roots (const char *newick, const char *species_newick)
     if (p != root) link_nodes (&g, (crpx_node_id)i, p);
   }
   link_nodes (&g, left, crpx_tree_next_sibling (gene, left));
-  for (unsigned scope = 0; scope < 2; ++scope) {
+  for (unsigned scope = 0; scope < 3; ++scope) {
     const crpx_dli_root_scores *r;
     crpx_dli_workspace *workspace;
     const crpx_dli_root_scores *view;
@@ -152,11 +171,14 @@ case_roots (const char *newick, const char *species_newick)
       copy_component (&g, gene, oriented, scores[i].second, scores[i].first, newroot, old_to_new);
       crpx_node_id mapped[32];
       crpx_dli_details *expected, *coal;
-      const crpx_tree *loss_species = scope ? reduced : species;
+      const crpx_tree *loss_species = scope == CRPX_DLI_REPRESENTED_SPECIES ? reduced : species;
       OK (crpx_gene_species_map_labels (oriented, loss_species, '|', 0, mapped, 32));
       OK (crpx_dli_reconcile_detailed (oriented, loss_species, mapped, &expected));
       assert (scores[i].duplications == crpx_dli_details_duplications (expected));
-      assert (scores[i].losses == crpx_dli_details_losses (expected));
+      uint64_t stem = 0;
+      crpx_node_id origin = crpx_dli_details_mapping (expected)[newroot];
+      for (crpx_node_id x = origin; x != crpx_tree_root (loss_species); x = crpx_tree_parent (loss_species, x)) ++stem;
+      assert (scores[i].losses == crpx_dli_details_losses (expected) + (scope == CRPX_DLI_FROM_SPECIES_ROOT ? stem : 0));
       OK (crpx_gene_species_map_labels (oriented, reduced, '|', 0, mapped, 32));
       OK (crpx_dli_reconcile_detailed (oriented, reduced, mapped, &coal));
       assert (scores[i].extra_lineages == crpx_dli_details_extra_lineages (coal));
@@ -167,6 +189,22 @@ case_roots (const char *newick, const char *species_newick)
       OK (crpx_dli_get_root_mapping (workspace, scores[i].first, scores[i].second, selected_mapping, 32));
       for (size_t node = 0; node < n; node++)
         assert (selected_mapping[node] == crpx_dli_details_mapping (full_mapping)[old_to_new[node]]);
+      crpx_dli_event_counts counts;
+      crpx_dli_details *details;
+      OK (crpx_dli_get_root_event_counts (workspace, scores[i].second, scores[i].first, &counts));
+      OK (crpx_dli_get_root_details (workspace, scores[i].second, scores[i].first, &details));
+      check_branch_crossings (oriented, species, full_mapping, details);
+      for (size_t node = 0; node < n; ++node) {
+        assert (crpx_dli_details_duplication_nodes (details)[node] ==
+                crpx_dli_details_duplication_nodes (full_mapping)[old_to_new[node]]);
+        assert (crpx_dli_details_node_losses (details)[node] == crpx_dli_details_node_losses (full_mapping)[old_to_new[node]]);
+      }
+      assert (counts.duplications == scores[i].duplications && counts.represented_losses == crpx_dli_details_losses (coal));
+      assert (counts.full_losses == crpx_dli_details_losses (full_mapping));
+      assert (counts.full_extra_lineages == crpx_dli_details_extra_lineages (details));
+      assert (counts.represented_extra_lineages == scores[i].extra_lineages);
+      if (scope != CRPX_DLI_REPRESENTED_SPECIES) assert (counts.species_root_losses == counts.full_losses + stem);
+      crpx_dli_details_free (details);
       crpx_dli_details_free (full_mapping);
       crpx_dli_details_free (expected);
       crpx_dli_details_free (coal);
@@ -210,6 +248,34 @@ case_roots (const char *newick, const char *species_newick)
           assert (!memcmp (actual, expected_map, n * sizeof (*actual)));
         }
       }
+    }
+    /* Full-species optima and the excess filter must agree with independent scans over each candidate. */
+    const crpx_dli_root_scores *all;
+    OK (crpx_dli_reconcile_with_scopes (gene, fast_species, map, (crpx_dli_loss_scope)scope,
+                                        CRPX_DLI_FULL_SPECIES_LINEAGES, fast, &summary, &all));
+    assert (all->count == count);
+    uint64_t minimum = UINT64_MAX;
+    for (size_t k = 0; k < count; ++k) {
+      crpx_dli_event_counts counts;
+      OK (crpx_dli_get_root_event_counts (workspace, scores[k].first, scores[k].second, &counts));
+      assert (all->scores[k].losses == scores[k].losses && all->scores[k].extra_lineages == counts.full_extra_lineages);
+      if (counts.full_extra_lineages < minimum) minimum = counts.full_extra_lineages;
+    }
+    assert (summary.ils.extra_lineages == minimum);
+    for (uint64_t gap = 0; gap <= 2; ++gap) {
+      size_t needed, copied = 0;
+      crpx_dli_root_score selected[32];
+      OK (crpx_dli_copy_near_optimal_roots (all, CRPX_DLI_ILS, gap, NULL, 0, &needed));
+      selected[0].first = CRPX_NODE_NONE;
+      assert (crpx_dli_copy_near_optimal_roots (all, CRPX_DLI_ILS, gap, selected, needed-1, &copied)
+              == CRPX_ERROR_OUT_OF_RANGE && copied == needed && selected[0].first == CRPX_NODE_NONE);
+      OK (crpx_dli_copy_near_optimal_roots (all, CRPX_DLI_ILS, gap, selected, needed, &copied));
+      size_t j = 0;
+      for (size_t k = 0; k < count; ++k) if (all->scores[k].extra_lineages <= minimum + gap) {
+        assert (!memcmp (&selected[j], &all->scores[k], sizeof (selected[j])));
+        ++j;
+      }
+      assert (j == copied && copied == needed);
     }
     OK (crpx_tree_set_rooted (gene, true));
     crpx_dli_details *fixed;
@@ -360,6 +426,49 @@ test_workspace (void)
   crpx_dli_species_free (index);
   crpx_tree_free (species);
 }
+/* Y is lost below the common ancestor of A and B. X is lost only if the gene predates that ancestor. */
+static void
+test_family_origin (void)
+{
+  crpx_tree *species, *gene;
+  crpx_dli_species *prepared;
+  crpx_dli_workspace *work;
+  crpx_node_id map[8];
+  OK (crpx_tree_new_from_newick ("(X,((A,Y),B));", &species, NULL));
+  OK (crpx_dli_species_new (species, &prepared));
+  OK (crpx_dli_workspace_new (&work));
+  const char *examples[] = {"(A,B);", "[&U] (A,B);", "[&U] A;", "A;"};
+  for (unsigned i = 0; i < 4; ++i) {
+    OK (crpx_tree_new_from_newick (examples[i], &gene, NULL));
+    OK (crpx_gene_species_map_labels (gene, species, 0, 0, map, 8));
+    crpx_dli_result best;
+    const crpx_dli_root_scores *view;
+    OK (crpx_dli_reconcile_with_scopes (gene, prepared, map, CRPX_DLI_FROM_SPECIES_ROOT,
+                                        CRPX_DLI_FULL_SPECIES_LINEAGES, work, &best, &view));
+    assert (view->count == 1 && best.rootings == 1);
+    crpx_dli_root_score root = best.loss;
+    crpx_dli_event_counts counts;
+    OK (crpx_dli_get_root_event_counts (work, root.first, root.second, &counts));
+    assert (!counts.duplications && !counts.represented_losses && !counts.represented_extra_lineages && !counts.full_extra_lineages);
+    assert (counts.full_losses == (i < 2) && counts.species_root_losses == (i < 2 ? 2 : 3));
+    assert (root.losses == counts.species_root_losses && !root.extra_lineages);
+    crpx_dli_details *details;
+    OK (crpx_dli_get_root_details (work, root.first, root.second, &details));
+    assert (crpx_dli_details_losses (details) == counts.full_losses);
+    crpx_dli_details_free (details);
+    assert (crpx_dli_get_root_details (work, CRPX_NODE_NONE, CRPX_NODE_NONE, &details) == CRPX_ERROR_NOT_FOUND && !details);
+    best.rootings = 99;
+    assert (crpx_dli_reconcile_with_scopes (gene, prepared, map, CRPX_DLI_ALL_SPECIES, (crpx_dli_lineage_scope)99,
+                                            work, &best, &view) == CRPX_ERROR_INVALID_ARGUMENT);
+    assert (!view && best.rootings == 99);
+    assert (crpx_dli_get_root_event_counts (work, root.first, root.second, &counts) == CRPX_ERROR_INVALID_ARGUMENT);
+    crpx_tree_free (gene);
+  }
+  crpx_dli_workspace_free (work);
+  crpx_dli_species_free (prepared);
+  crpx_tree_free (species);
+}
+
 /* Fixed-root event interpretation needs both roots; two-pass gene rooting does not. */
 static void
 test_root_contract (void)
@@ -415,6 +524,10 @@ test_fast_shapes (void)
     crpx_dli_details *reference;
     OK (crpx_dli_reconcile_detailed (copy, s, copied_map, &reference));
     assert (!memcmp (actual, crpx_dli_details_mapping (reference), crpx_tree_node_count (copy) * sizeof (*actual)));
+    crpx_dli_details *details;
+    OK (crpx_dli_get_root_details (w, best[k].first, best[k].second, &details));
+    check_branch_crossings (copy, s, reference, details);
+    crpx_dli_details_free (details);
     crpx_dli_details_free (reference);
     crpx_tree_free (copy);
   }
@@ -510,6 +623,14 @@ test_family_batch (void)
   maps[1] = mb;
   OK (crpx_dli_reconcile_batch (species, genes, maps, 4, CRPX_DLI_ALL_SPECIES, w, 1, results, NULL, NULL));
   assert (results[0].rootings == 1 && results[1].rootings == 5 && !crpx_dli_mapping_size (w[0]));
+  OK (crpx_dli_reconcile_batch_with_scopes (species, genes, maps, 4, CRPX_DLI_FROM_SPECIES_ROOT,
+                                             CRPX_DLI_FULL_SPECIES_LINEAGES, w, 2, results, &plan, statuses));
+  for (size_t i = 0; i < 4; ++i) {
+    OK (statuses[i]);
+    OK (crpx_dli_reconcile_with_scopes (genes[i], species, maps[i], CRPX_DLI_FROM_SPECIES_ROOT,
+                                        CRPX_DLI_FULL_SPECIES_LINEAGES, w[0], &expected, NULL));
+    assert (!memcmp (&expected, &results[i], sizeof expected));
+  }
   crpx_dli_workspace_free (w[0]);
   crpx_dli_workspace_free (w[1]);
   crpx_dli_species_free (species);
@@ -521,6 +642,7 @@ test_family_batch (void)
 int
 main (void)
 {
+  test_family_origin ();
   test_family_batch ();
   test_independent_optima ();
   test_fast_shapes ();
@@ -529,6 +651,7 @@ main (void)
   test_map ();
   test_single_and_polytomy ();
   test_workspace ();
+  case_roots ("((A|1,A|2),(((C|2,C|1),D|1),B|1));", "((((A,B),X),Y),(C,D));");
   const char *trees[] = {"((A|1,B|1),(C|1,D|1));",
                          "((A|1,C|1),(B|1,D|1));",
                          "(((A|1,A|2),C|1),(B|1,D|1));",

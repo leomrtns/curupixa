@@ -6,7 +6,7 @@ A gene family can contain several copies of a gene in one species and none in an
 
 | Topic | Methods |
 | --- | --- |
-| [Gene duplication, loss and ILS](reconciliation.md) | Count duplications, losses and extra lineages associated with incomplete lineage sorting (ILS). Score a fixed gene root or search all edges and extract mappings. |
+| [Gene duplication, loss and ILS](reconciliation.md) | Count duplications, losses and extra lineages associated with incomplete lineage sorting (ILS). Choose how to count missing species. Retrieve the best or near-optimal gene roots, their mappings and per-branch lineage counts. |
 | [Distances and paralog quartets](paralogs.md) | Compare gene copies or project gene splits onto species, account for missing taxa, combine distances across families, count tanglegram crossings and score agreement on sets of four species. |
 
 To include horizontal gene transfer, use [duplication, transfer and loss (DTL) reconciliation](dtl.md) in general phylogenetics. It uses the same tip map and minimises an explicit sum of event costs.
