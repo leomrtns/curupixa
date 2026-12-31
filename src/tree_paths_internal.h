@@ -14,6 +14,18 @@ typedef crpx_status (*crpx_tree_path_visitor) (void *state, size_t a, size_t b, 
 #include <stdlib.h>
 #include <math.h>
 #include <float.h>
+/* Pack only off-diagonal coordinates: scoring never uses duplicated upper triangles or diagonal MRCA entries. */
+static inline size_t
+crpx_private_path_pair_index (size_t a, size_t b)
+{
+  if (a < b) {
+    size_t swap = a;
+    a = b;
+    b = swap;
+  }
+  return a % 2 ? a * ((a - 1) / 2) + b : (a / 2) * (a - 1) + b;
+}
+
 /* An explicit fallback is an ordinary optional read; only final missingness is an error. */
 static inline crpx_status
 crpx_private_tree_edge (const crpx_tree *tree, crpx_node_id node, double fallback, double *value)

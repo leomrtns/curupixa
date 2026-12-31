@@ -349,6 +349,13 @@ main (void)
   assert (!memcmp (&r, &before, sizeof (r)));
   crpx_tree_free (gene);
   crpx_tree_free (species);
+  /* Common cherries (E,F) and (C,G) are still two tips each in the original assignment. */
+  OK (crpx_tree_new_from_newick ("(D,(A,B),((F,E),(G,C)));", &gene, NULL));
+  OK (crpx_tree_new_from_newick ("(B,((C,G),D),(A,(F,E)));", &species, NULL));
+  OK (crpx_tree_spr_distance (gene, species, w, &r));
+  assert (r.hdist == 5 && r.reduced_hdist == 3);
+  crpx_tree_free (gene);
+  crpx_tree_free (species);
   assert (crpx_spr_workspace_storage_size (w) > empty);
   crpx_spr_workspace_clear (w);
   assert (crpx_spr_workspace_storage_size (w) == empty);

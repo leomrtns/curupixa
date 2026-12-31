@@ -40,6 +40,36 @@ uint64_t crpx_quartet_disagreements (const crpx_quartet_counts *counts);
 crpx_status crpx_tree_quartet_distance (const crpx_tree *first, const crpx_node_id *first_tips, const crpx_tree *second,
                                         const crpx_node_id *second_tips, size_t taxa, crpx_quartet_counts *counts);
 
+/*! An immutable index of selected tips and the junctions of their paths. Supply at least four distinct tips
+   in correspondence order. Either biological rooting and multifurcations are supported. Length mode requires
+   complete finite nonnegative edges (the root stem is excluded). Without lengths only UNIT is available. */
+typedef struct crpx_quartet_weight_index crpx_quartet_weight_index;
+typedef enum {
+  CRPX_QUARTET_UNIT,
+  CRPX_QUARTET_INTERNAL_LENGTH,
+  CRPX_QUARTET_INTERNAL_OVER_LONGEST_PENDANT,
+  CRPX_QUARTET_INTERNAL_OVER_TOTAL,
+  CRPX_QUARTET_TOTAL_LENGTH
+} crpx_quartet_weight;
+typedef struct {
+  uint64_t comparisons;
+  double squared_distance, squared_upper_bound;
+} crpx_quartet_weight_distance;
+crpx_status crpx_quartet_weight_index_new (const crpx_tree *tree, const crpx_node_id *tips, size_t taxa,
+                                           bool with_lengths, crpx_quartet_weight_index **out);
+void crpx_quartet_weight_index_free (crpx_quartet_weight_index *index);
+size_t crpx_quartet_weight_index_taxa (const crpx_quartet_weight_index *index);
+/*! For four distinct positions return resolution (0=star, 1=ab|cd, 2=ac|bd, 3=ad|bc) and its weight.
+   Ratios use the induced four-tip paths. 0/0 has weight zero. Positive/0 is out of range. */
+crpx_status crpx_quartet_get_resolution_weight (const crpx_quartet_weight_index *index, const size_t tips[4],
+                                                crpx_quartet_weight method, unsigned *resolution, double *weight);
+/*! Sum squared differences over four resolution coordinates per quartet, placing the weight in the observed
+   coordinate only. The returned bound is the sum of squared weights of both inputs (disjoint resolutions).
+   Quadratic preparation storage, constant-time queries, O(taxa^4) comparison, no enumeration storage. */
+crpx_status crpx_quartet_compare_resolution_weights (const crpx_quartet_weight_index *first,
+                                                     const crpx_quartet_weight_index *second,
+                                                     crpx_quartet_weight method, crpx_quartet_weight_distance *result);
+
 /* Earlier API names remain available for existing clients. See docs/api-migration.csv. */
 crpx_status crpx_quartet_topology (const crpx_quartet_index *index, size_t a, size_t b, size_t c, size_t d,
                                    unsigned *topology);

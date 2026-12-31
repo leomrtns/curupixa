@@ -148,7 +148,7 @@ Reserve each workspace exclusively until return. The batch invalidates mapping q
 
 ### Recurrence and lineage identity
 
-For a leaf use its mapped species. For an internal gene node whose two children map to species nodes $a,b$, let $m=\mathrm{LCA}(a,b)$ be their lowest common ancestor. Count one duplication ($d=1$) if $m=a$ or $m=b$, and a speciation ($d=0$) otherwise. With $h$ the depth in species edges, the number of losses added at this node is $h(a)+h(b)-2h(m)-2(1-d)$. A speciation accounts for the first edge towards each child without a loss.
+The caller identifies the species of each gene copy. The reconciliation assigns each internal gene node to the lowest common ancestor $m$ of its children’s assignments $a$ and $b$ in the original species tree. We count one duplication ($d=1$) when either child has the same assignment as its parent, and a speciation ($d=0$) otherwise. If $h$ is depth in species edges, this gene node contributes $h(a)+h(b)-2h(m)-2(1-d)$ losses. At a speciation, each child inherits one of the first two species branches, accounting for the subtraction of two.
 
 For `CRPX_DLI_ALL_SPECIES` use the full species topology below the family's most recent common ancestor (MRCA). For `CRPX_DLI_REPRESENTED_SPECIES` remove absent species and contract paths with just one surviving child before counting depth. The original node IDs remain available for mappings.
 

@@ -7,15 +7,16 @@ For two trees on the same taxa, choose a distance according to what could differ
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
 | [RF](#rf-distance) · [Path lengths](#path-matrices) | [topology_distance.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/topology_distance.h), [distance_matrix.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/distance_matrix.h) | `crpx_tree_rf_distance()`, `crpx_tree_patristic_matrix()` |
+| [Branch lengths in H-distance](#matching-splits-with-branch-lengths) · [Two cophenetic endpoints](#cophenetic-distances) | `tree_comparison.h` | `crpx_tree_comparison_split_matching_h_distance()`, `crpx_tree_comparison_cophenetic_endpoints()` |
 | [Groups of tips and diversity shares](#groups-of-tips-and-diversity-shares) | `topology_distance.h` | `crpx_tree_group_distance_sums()`, `crpx_tree_silhouette()`, `crpx_tree_tip_diversity_shares()` |
 | [Branch scores, path difference and cophenetic distances](#tree-comparisons) · [Many trees](#one-reference-and-many-trees) | [tree_comparison.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_comparison.h), [tip_correspondence.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tip_correspondence.h) | `crpx_tip_correspondence_new()`, `crpx_tree_comparison_new()` |
 | [Split RF and assignment](#choosing-a-distance) | [bipartition.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/bipartition.h), [splitset_distances.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/splitset_distances.h) | `crpx_splitset_new_from_tree()`, `crpx_splitset_compare()` |
 | [Approximate dSPR](#greedy-dspr-and-hdist-conventions) · [Many trees](#one-reference-and-many-trees) | [spr_distance.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/spr_distance.h) | `crpx_tree_spr_distance()`, `crpx_spr_compare_packed()` |
-| [Triplets and quartets](#ordinary-quartet-comparisons) | [quartet_distance.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/quartet_distance.h), [triplet_distance.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/triplet_distance.h) | `crpx_tree_quartet_distance()`, `crpx_tree_triplet_distance()` |
+| [Triplets and quartets](#ordinary-quartet-comparisons) · [Quartet weights](#comparing-quartet-resolutions-and-weights) | [quartet_distance.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/quartet_distance.h), [triplet_distance.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/triplet_distance.h) | `crpx_tree_quartet_distance()`, `crpx_tree_triplet_distance()` |
 | [Linkage, UPGMA, NJ and BioNJ](#distance-based-construction) | [upgma.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/upgma.h) | `crpx_tree_new_upgma()`, `crpx_tree_new_neighbour_joining()`, `crpx_tree_new_bionj()` |
 | [Balanced minimum evolution](#balanced-minimum-evolution) | [minimum_evolution.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/minimum_evolution.h) | `crpx_bme_score()`, `crpx_bme_optimise_nni()` |
 
-For trees with several gene copies per species, see [gene-to-species comparisons](paralogs.md#mapped-tree-distances). For linked tip orders or tips whose removal improves agreement, see [tanglegrams](tanglegrams.md) and [taxon scores](taxon-scores.md).
+For trees with several gene copies per species, see [gene-to-species comparisons](paralogs.md#distances-between-a-gene-tree-and-a-species-tree). For linked tip orders or tips whose removal improves agreement, see [tanglegrams](tanglegrams.md) and [taxon scores](taxon-scores.md).
 
 ## RF distance
 
@@ -113,7 +114,7 @@ Most single comparisons match taxa by name. Triplet and quartet comparisons requ
 | Topological RF | `crpx_tree_rf_distance()` | `crpx_splitset_compare()` for unrooted splits |
 | Split assignment | Prepare two sets with `crpx_splitset_new_from_tree()` | `crpx_splitset_compare()` |
 | [Greedy dSPR](#greedy-dspr-and-hdist-conventions) | `crpx_tree_spr_distance()` | `crpx_splitset_spr_distance()` |
-| [Triplets and quartets](#ordinary-quartet-comparisons) | `crpx_tree_triplet_distance()`, `crpx_tree_quartet_distance()` | `crpx_triplet_index_compare()`, `crpx_quartet_index_compare()` |
+| [Triplets and quartets](#ordinary-quartet-comparisons) · [Quartet weights](#comparing-quartet-resolutions-and-weights) | `crpx_tree_triplet_distance()`, `crpx_tree_quartet_distance()` | `crpx_triplet_index_compare()`, `crpx_quartet_index_compare()` |
 | [Crossing fraction](#tanglegrams-with-unequal-sizes) | `crpx_tanglegram_workspace_new_matched()` then `crpx_tanglegram_score()` | `crpx_tanglegram_crossing_fraction()` after scoring or search |
 | RF, weighted RF and branch score | `crpx_tree_compute_weighted_split_distances()` | `crpx_tree_comparison_compute_split_distances()` |
 | Cophenetic edge counts | `crpx_tree_cophenetic_topology_distance()` | `crpx_tree_comparison_cophenetic_topology()` |
@@ -194,6 +195,10 @@ $$
 
 The identity combines all reference tips in quadratic time. The packed preparation stores each path once. It caches exact integer row sums for topology. For lengths it subtracts corresponding coordinates before summing each row to preserve small differences. Each repeated call needs constant additional space. The [comparison test](https://github.com/leomrtns/curupixa/blob/main/tests/test_comparative.c) checks it against explicit enumeration of triples. Both variants are available for [medoid selection](summaries.md#medoids-and-distance-choice).
 
+For both answers in one call, `crpx_tree_comparison_cophenetic_endpoints(a, b, &distance, &bound)` returns `distance.topology` in edges and `distance.length` in the supplied branch-length units. The preparations use the same tip order and both include lengths. Their `rooted` setting selects the published rooted Kendall–Colijn endpoints or Curupixá’s unrooted shared-path definition above. The original rooted interpolation remains available when a particular value of $\lambda$ is of interest.
+
+The optional fourth argument receives a separate upper bound for each endpoint. On rooted trees, each pair coordinate lies between zero and the largest common-ancestor depth observed in either tree. The length endpoint also includes one terminal coordinate per tip, bounded by the longest pendant edge. On unrooted trees, each reference tip has $\binom{n-1}{2}$ coordinates bounded by the largest tip-to-tip path. These ranges give conservative Euclidean bounds. Division by a positive bound expresses the discrepancy as a fraction of that bound. These denominators can vary from pair to pair. The raw distances preserve the original units.
+
 #### Choosing storage for repeated comparisons
 
 The [tree appendix](tree-algorithms.md#all-possible-reference-tips) derives the quadratic formula and explains the precision trade-off between cached sums and pairwise subtraction.
@@ -246,7 +251,7 @@ Comparison indices pack off-diagonal pair coordinates, omit rooted KC coordinate
 
 ### Choosing a distance
 
-Use RF to count splits present in only one tree. To measure how many taxon memberships would have to change to align disagreeing splits, use minimum-cost assignment. Greedy dSPR estimates how many subtree pruning and regrafting (SPR) moves separate the trees. The two `crpx_gene_species_*` calls below require `<curupixa/gene_species.h>` and `curupixa::gene_species`. See [mapped comparisons](paralogs.md#mapped-tree-distances) for other gene-to-species operations.
+Use RF to count splits present in only one tree. To measure how many taxon memberships would have to change to align disagreeing splits, use minimum-cost assignment. Greedy dSPR estimates how many subtree pruning and regrafting (SPR) moves separate the trees. The two `crpx_gene_species_*` calls below require `<curupixa/gene_species.h>` and `curupixa::gene_species`. See [mapped comparisons](paralogs.md#distances-between-a-gene-tree-and-a-species-tree) for other gene-to-species operations.
 
 | Entry point | Result and assumptions |
 | --- | --- |
@@ -267,6 +272,36 @@ To work with one side of a split, read its full width with `crpx_bipartition_siz
 
 For an independent editable side, use `crpx_bipartition_clone()`, or `crpx_bipartition_copy()` to reuse a destination of equal width. To start a new set, `crpx_bipartition_clear()` removes all members and `crpx_bipartition_set_singleton()` sets the specified bit and clears all others. `crpx_bipartition_resize()` preserves the common prefix and clears any new bits. Release owned sets with `crpx_bipartition_free()`.
 
+### Matching splits with branch lengths
+
+H-distance compares the internal edges of two unrooted trees on the same ordered tips. Cutting an edge partitions the tips into two sets. For each possible pair of edges, the matching cost counts how many tips change sides. Curupixá can also charge for differences in the length of the cut edge and in a measurement on each side of the cut. It tries both orientations of the second split and keeps the cheaper one. Thus neither the storage root nor the choice of which side to write first determines the cost.
+
+For aligned sides $A,B$ and $C,D$, let $h=|A\mathbin{\triangle} C|$, let $l_1,l_2$ be the cut-edge lengths, and let $f$ measure one side. The cost for this orientation is $h+u(l_1-l_2)^2+v[(f(A)-f(C))^2+(f(B)-f(D))^2]$. The non-negative coefficients $u,v$ determine the penalty in tip-mismatch units per squared unit of length. Either coefficient may be zero. With both zero the result is the unweighted minimum-cost split matching. All internal splits participate, even identical splits whose lengths differ. For unequal split counts the shorter list is padded with empty splits of zero length. A real split matched to an empty split incurs the smaller-side tip count plus its length penalties. This is a dissimilarity with squared penalties.
+
+| Measurement on one side of the cut | Choice in `tree_comparison.h` |
+| --- | --- |
+| Sum of all edge lengths on that side, optionally divided by its number of tips | `CRPX_H_SUBTREE_TOTAL_LENGTH`, `CRPX_H_SUBTREE_LENGTH_PER_TIP` |
+| Mean, shortest or longest path from the cut endpoint to a tip on that side | `CRPX_H_MEAN_TIP_PATH`, `CRPX_H_SHORTEST_TIP_PATH`, `CRPX_H_LONGEST_TIP_PATH` |
+| Shortest or longest branch immediately incident to that endpoint on that side | `CRPX_H_SHORTEST_ADJACENT_BRANCH`, `CRPX_H_LONGEST_ADJACENT_BRANCH` |
+
+All measurements exclude the cut edge. They describe the tree induced by the selected tips, with consecutive edges on a unary path combined. For example, if two tips share a path of length 3 before their paths continue for 1 and 5, total subtree length divided by two is $(3+1+5)/2=4.5$. Mean distance to a tip is $[(3+1)+(3+5)]/2=6$.
+
+```c
+#include <curupixa/phylogenetics.h>
+
+/* a and b were prepared with rooted=false, with_lengths=true and matching tip order. */
+crpx_status compare_internal_edges (const crpx_tree_comparison *a, const crpx_tree_comparison *b,
+                                    double *cost, double *upper_bound)
+{
+  /* Charge one unit per squared length difference of matched edges.
+     Charge half a unit per squared difference between the longest paths on corresponding sides. */
+  return crpx_tree_comparison_split_matching_h_distance (a, b, 1.0, CRPX_H_LONGEST_TIP_PATH,
+                                                         0.5, cost, upper_bound);
+}
+```
+
+The solver finds a minimum-cost assignment on the original tips, before any common-cherry collapse. For $t$ tips and $s$ distinct induced edges, the cost matrix and solution take $O(s^2\lceil t/64\rceil+s^3)$ time and $O(s^2)$ temporary space. For optional normalisation, the last argument returns an upper bound of $m(\lfloor t/2\rfloor+uL^2+2vF^2)$, where $m$ is the larger internal-edge count, $L$ is the largest internal-edge length and $F$ is the largest selected side measurement in either input. Passing `NULL` skips the bound. For frequent topology-only comparisons, `crpx_splitset_compare()` can first remove identical splits at zero cost.
+
 ### Greedy dSPR and hdist conventions
 
 A cherry is a pair of tips sharing an internal neighbour. If both trees have that cherry, the two tips can be treated as a single group when searching for disagreements. See [splits and pruning](tree-algorithms.md#splits-and-pruning) for timings and tie handling.
@@ -275,7 +310,7 @@ The heuristic removes shared splits from consideration, merges shared cherries, 
 
 This is a heuristic. The result can differ from the exact SPR distance in either direction and need not satisfy the metric axioms. Ties, taxon order and the order of the two trees can affect it. `crpx_tree_spr_distance()` assigns bits in the first tree's tip ID order. Explicit split sets let you choose this order. The calculation stops when either list of disagreeing splits is empty, so a poorly resolved tree can have positive RF and zero estimated dSPR against a fully resolved tree.
 
-The fields `hdist` and `reduced_hdist` use genefam-dist's historical convention of zero cost for an unmatched split. In `crpx_splitset_compare()` that cost equals the size of the smaller side. Both conventions agree for equal counts of unique splits, including fully resolved unrooted binary trees on the same taxa. Use the positive penalty if unequal resolution should incur a cost. Both report unnormalised costs.
+The field `hdist` is the first minimum-cost assignment on the original taxon set. The implementation separates identical splits before matching and still counts the individual tips in every common cherry. The field `reduced_hdist` records the first assignment **after** the SPR procedure collapses common cherries. Later pruning rounds do not add to it. This second value describes an intermediate stage of pruning and can differ from H-distance on the original trees. Both legacy fields allow an unmatched split at zero cost. The standalone split comparison charges its smaller-side tip count. These padding conventions agree when the split counts are equal. For `(D,(A,B),((F,E),(G,C)));` and `(B,((C,G),D),(A,(F,E)));`, the original H-distance is 5. After the common cherries E–F and C–G are collapsed, the first reduced assignment costs 3.
 
 For two quartets with different resolutions, the last pair of splits contributes RF 2, h-distance 2 and dSPR 1. Across 160 seeded random pairs of binary trees with 4–12 taxa, all RF results and all non-degenerate h-distances matched the reference. The reference returned zero in 18 cases with one pair of splits left. SPR counts matched in 134 pairs. Counts of moves and of removals spanning both sides of a split can differ when the assignment solver and split processing resolve ties differently.
 
@@ -289,7 +324,7 @@ For $a,b$ input splits and $T$ taxa, temporary storage costs $O((a+b)\lceil T/64
 
 #### Original taxa in approximate SPR pruning
 
-Enable `crpx_spr_workspace_set_record_pruned_taxa(workspace, true)` before a comparison to retain its history. Traces follow original taxa through collapsed groups and reduced bit positions. Returned indices use the input splitset bit order or the first tree's leaf-node order. [SPR interface](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/spr_distance.h) · [Distance conventions](paralogs.md#mapped-tree-distances)
+Enable `crpx_spr_workspace_set_record_pruned_taxa(workspace, true)` before a comparison to retain its history. Traces follow original taxa through collapsed groups and reduced bit positions. Returned indices use the input splitset bit order or the first tree's leaf-node order. [SPR interface](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/spr_distance.h) · [Distance conventions](paralogs.md#distances-between-a-gene-tree-and-a-species-tree)
 
 | Functions | Contract |
 | --- | --- |
@@ -313,6 +348,42 @@ For one pair of trees, pass two arrays of tip IDs in the same taxon order to `cr
 `crpx_quartet_index_new()` prepares topological pairwise distances between selected, distinct tips. The arrays for two trees must list corresponding tips in the same order. Extra unselected tips are permitted. Labels and branch lengths are ignored. `crpx_quartet_index_get_topology()` returns the induced topology of one quartet, including unresolved topology. `crpx_quartet_index_compare()` returns resolved agreement, resolved conflict, one-sided resolution and jointly unresolved counts. `crpx_quartet_disagreements()` counts unequal topologies, treating two unresolved quartets as agreement. The separate counts permit another weighting or normalisation without repeating enumeration.
 
 Preparation uses an ancestry index and costs $O(V\log V+N^2\log V)$ time and $O(N^2)$ retained storage for $V$ nodes and $N$ selected tips. Repeated comparison allocates no memory and enumerates all $\binom{N}{4}$ quartets. Reserve exact enumeration for modest taxon counts. Specialised large-scale packages can count quartets in less than quartic time.
+
+### Comparing quartet resolutions and weights
+
+Two trees can display the same quartet resolution with very different internal branch lengths. In each tree, the four tips define a connected subtree with one internal path and four pendant paths. Let $b$ be the internal path length, $p_i$ a pendant path length, and $T=b+\sum_{i=1}^4p_i$. A four-way branching has $b=0$. An internal edge of measured length zero retains its topological resolution. The connectivity determines which quartet is displayed.
+
+| Weight assigned to the displayed resolution | Choice in `quartet_distance.h` |
+| --- | --- |
+| One observation per quartet, including a star | `CRPX_QUARTET_UNIT` |
+| Internal path length $b$ | `CRPX_QUARTET_INTERNAL_LENGTH` |
+| $b/\max_i p_i$, or $b/T$ | `CRPX_QUARTET_INTERNAL_OVER_LONGEST_PENDANT`, `CRPX_QUARTET_INTERNAL_OVER_TOTAL` |
+| Total induced length $T$ | `CRPX_QUARTET_TOTAL_LENGTH` |
+
+Each quartet has four coordinates, one for each of its three resolutions and one for a star. Only the observed coordinate receives weight. For weights 2 and 3 on the same resolution, the squared difference is 1. On different resolutions it is 13. With unit weights, the sum of squared differences is twice the ordinary quartet disagreement count. With internal-length weights, a star and a resolution of length zero contribute equally. For the ratios, an all-zero numerator and denominator gives weight zero. A positive internal length divided by a zero longest pendant length returns `CRPX_ERROR_OUT_OF_RANGE`.
+
+```c
+#include <curupixa/phylogenetics.h>
+
+/* left and right contain corresponding, distinct tip IDs from the two trees. */
+crpx_status compare_quartet_lengths (const crpx_tree *a, const crpx_node_id *left,
+                                     const crpx_tree *b, const crpx_node_id *right, size_t n,
+                                     crpx_quartet_weight_distance *score)
+{
+  crpx_quartet_weight_index *x = NULL, *y = NULL;
+  crpx_status s = crpx_quartet_weight_index_new (a, left, n, true, &x);
+  if (!s) s = crpx_quartet_weight_index_new (b, right, n, true, &y);
+  /* Changing the weight method reuses the same two indices. */
+  if (!s) s = crpx_quartet_compare_resolution_weights (x, y, CRPX_QUARTET_INTERNAL_OVER_TOTAL, score);
+  crpx_quartet_weight_index_free (y);
+  crpx_quartet_weight_index_free (x);
+  return s;
+}
+```
+
+The result gives the number of comparisons, the sum of squared differences and an upper bound for that sum. The bound is the sum of the squared input weights and is attained when every quartet with positive weight in both trees has different resolutions. Division by a positive bound gives a fraction between zero and one. A zero bound means both scores contain only zeros. These are geometric weights. Their interpretation as statistical support would require a separate model. Weighted ASTRAL also uses branch information, with a different weighting rule. [Zhang and Mirarab (2022)](https://doi.org/10.1093/molbev/msac215)
+
+Preparation requires at least four selected tips. Either rooting and multifurcations are supported. Length mode uses complete non-negative edges. The index stores pairwise ancestors and paths between the selected tips and their junctions. Direct sums along the paths preserve short internal edges even when the pendant paths are much longer. For $V$ input nodes and $n$ selected tips, preparation takes $O(Vn+n^2)$ time and $O(V+n^2)$ peak space. One quartet costs constant time via `crpx_quartet_get_resolution_weight()`. Comparing two indices enumerates all $\binom{n}{4}$ quartets without storing them. For families with repeated species, see [quartet weights for gene copies](paralogs.md#quartet-weights-for-gene-copies).
 
 ### Tanglegrams with unequal sizes
 

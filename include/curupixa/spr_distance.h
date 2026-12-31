@@ -14,7 +14,8 @@ extern "C" {
 typedef struct crpx_spr_workspace crpx_spr_workspace;
 typedef struct {
   size_t rf, spr, spr_extra;
-  uint64_t hdist, reduced_hdist;
+  uint64_t hdist;         /**< Assignment before common-cherry collapse, on all original taxa. */
+  uint64_t reduced_hdist; /**< First assignment after cherry collapse, a pruning diagnostic. */
 } crpx_spr_result;
 /* Optional worker-owned scratch: construction allocates no split/assignment arrays. Capacity is reused until clear/free. No borrowed input
    pointers survive a call. */

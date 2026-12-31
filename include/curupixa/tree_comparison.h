@@ -44,6 +44,36 @@ crpx_status crpx_tree_comparison_compute_split_distances_batch (const crpx_tree_
                                                                 crpx_tree_distance_result *results,
                                                                 const crpx_execution_options *options,
                                                                 crpx_status *statuses);
+typedef enum {
+  CRPX_H_SUBTREE_TOTAL_LENGTH,
+  CRPX_H_SUBTREE_LENGTH_PER_TIP,
+  CRPX_H_MEAN_TIP_PATH,
+  CRPX_H_SHORTEST_TIP_PATH,
+  CRPX_H_LONGEST_TIP_PATH,
+  CRPX_H_SHORTEST_ADJACENT_BRANCH,
+  CRPX_H_LONGEST_ADJACENT_BRANCH
+} crpx_h_subtree_weight;
+/*! Minimum-cost matching of all nontrivial unrooted splits on the original taxa. Each aligned pair costs
+   its number of mismatched taxa plus edge_weight times the squared length difference of the two edges and
+   side_weight times the sum of squared differences of the selected measurements on their two sides. Choose the cheaper orientation.
+   Pad only to equalise counts, using the empty split with zero lengths. Weights are finite and nonnegative.
+   Positive coefficients require both preparations with lengths. Optional upper_bound uses the maximum observed
+   lengths and split count. O(s^3 + s^2 ceil(taxa/64)) time, O(s^2) scratch for O(s) edges including pendants.
+   Results remain unchanged on failure. */
+crpx_status crpx_tree_comparison_split_matching_h_distance (const crpx_tree_comparison *first,
+                                                            const crpx_tree_comparison *second, double edge_weight,
+                                                            crpx_h_subtree_weight method, double side_weight,
+                                                            double *distance, double *upper_bound);
+typedef struct {
+  double topology, length;
+} crpx_cophenetic_endpoints;
+/*! Return the two rooted Kendall-Colijn endpoints or both unrooted shared-path distances.
+   Requires two length preparations with matching orientation and taxon order. Optional bounds use the maxima
+   of the observed coordinate ranges. O(taxa^2) time, constant scratch. No interpolation parameter. */
+crpx_status crpx_tree_comparison_cophenetic_endpoints (const crpx_tree_comparison *first,
+                                                       const crpx_tree_comparison *second,
+                                                       crpx_cophenetic_endpoints *distances,
+                                                       crpx_cophenetic_endpoints *bounds);
 /* Cophenetic vectors, topology and length endpoints separately. Rooted comparisons give the Kendall-Colijn endpoints (MRCA depth plus
    terminal coordinates). Unrooted comparisons use the shared path from each possible reference tip k towards i and j, i<j, k distinct. The
    distance is the root mean square over k of the Euclidean vector distances. This Curupixa extension needs at least three selected tips.

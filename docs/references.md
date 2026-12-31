@@ -114,7 +114,7 @@ See [original sources and licence notices](generators.md#original-sources-and-li
 
 ### Split distances and all-root reconciliation
 
-- Leonardo de Oliveira Martins's `topology_splitset.c` and `topology_mrca.c` from [guenomu](https://bitbucket.org/leomrtns/guenomu) and the newer [genefam-dist](https://github.com/leomrtns/genefam-dist), originally released under GPL-2.0-or-later and relicensed here under MIT with the author’s confirmed rights. Curupixá keeps temporary arrays in separate analysis objects. It uses an ancestor index in place of a quadratic table of most recent common ancestors and computes split disagreements when needed. The [distance guide](paralogs.md#mapped-tree-distances) records conventions, corrections and heuristic differences.
+- Leonardo de Oliveira Martins's `topology_splitset.c` and `topology_mrca.c` from [guenomu](https://bitbucket.org/leomrtns/guenomu) and the newer [genefam-dist](https://github.com/leomrtns/genefam-dist), originally released under GPL-2.0-or-later and relicensed here under MIT with the author’s confirmed rights. Curupixá keeps temporary arrays in separate analysis objects. It uses an ancestor index in place of a quadratic table of most recent common ancestors and computes split disagreements when needed. The [distance guide](paralogs.md#distances-between-a-gene-tree-and-a-species-tree) records conventions, corrections and heuristic differences.
 
 ### DL/ILS reconciliation
 

@@ -88,7 +88,7 @@ With one order fixed, each binary node has two possible orders for its descendan
 
 ## One reference and many families
 
-For one family, the [mapped distances chapter](paralogs.md#mapped-tree-distances) describes `crpx_gene_species_tanglegram_new()`. For repeated comparisons, prepare the species tree once with `crpx_tanglegram_tree_new(species, &reference)`. Workers may share the immutable reference. Each gene tip has one mapping indexed by its original node ID. Several tips may map to the same species. Species without copies remain in the order.
+For one family, the [gene–species distance chapter](paralogs.md#distances-between-a-gene-tree-and-a-species-tree) describes `crpx_gene_species_tanglegram_new()`. For repeated comparisons, prepare the species tree once with `crpx_tanglegram_tree_new(species, &reference)`. Workers may share the immutable reference. Each gene tip has one mapping indexed by its original node ID. Several tips may map to the same species. Species without copies remain in the order.
 
 ```c
 #include <curupixa/phylogenetics.h>

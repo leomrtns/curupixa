@@ -608,9 +608,73 @@ mixed_trees (void)
   crpx_mixed_plan_free (alternate);
 }
 
+static void
+check_distance_value (double actual, double expected)
+{ assert (fabs (actual - expected) <= 1e-10 * fmax (1, fabs (expected))); }
+static void
+check_h_and_cophenetic (void)
+{
+  const char *texts[] = {"(A:1,B:3,(C:2,(D:4,E:6):7):5);", "(D:4,B:3,E:6,A:1,C:2);", "(A:1,B:3,(C:2,(D:4,E:6):5):7);",
+                         "((E:6,D:4):3,(C:2,(B:3,A:1):5):4);"};
+  crpx_tree *trees[4];
+  crpx_tree_comparison *prepared[4];
+  crpx_node_id tips[5];
+  for (size_t i = 0; i < 4; ++i) {
+    OK (crpx_tree_new_from_newick (texts[i], trees + i, NULL));
+    map (trees[i], 5, tips);
+    OK (crpx_tree_comparison_new (trees[i], tips, 5, false, true, prepared + i));
+  }
+  /* Against a star both internal splits are matched to empty rows. These endpoint
+     measurements were enumerated on paper, excluding the focal edge in each case. */
+  const double sides[][4] = {
+      {4, 19, 10, 11}, {2, 19. / 3, 5, 11. / 3}, {2, 26. / 3, 5, 16. / 3}, {1, 2, 4, 2}, {3, 13, 6, 8}, {1, 2, 4, 2},
+      {3, 7, 6, 5}};
+  for (unsigned mode = 0; mode <= CRPX_H_LONGEST_ADJACENT_BRANCH; ++mode) {
+    double cost, bound, expected = 4 + 74;
+    for (size_t i = 0; i < 4; ++i) expected += sides[mode][i] * sides[mode][i];
+    OK (crpx_tree_comparison_split_matching_h_distance (prepared[0], prepared[1], 1, mode, 1, &cost, &bound));
+    check_distance_value (cost, expected);
+    assert (cost <= bound);
+    OK (crpx_tree_comparison_split_matching_h_distance (prepared[1], prepared[0], 1, mode, 1, &cost, NULL));
+    check_distance_value (cost, expected);
+    OK (crpx_tree_comparison_split_matching_h_distance (prepared[0], prepared[3], 1, mode, 1, &cost, NULL));
+    check_distance_value (cost, 0);
+  }
+  /* Both trees have the same two splits. Exchanging their partners costs two membership
+     differences, while insisting on identical partners costs eight in squared length. */
+  double cost;
+  OK (crpx_tree_comparison_split_matching_h_distance (prepared[0], prepared[2], 1, CRPX_H_MEAN_TIP_PATH, 0, &cost,
+                                                      NULL));
+  check_distance_value (cost, 2);
+  for (size_t rooted = 0; rooted <= 1; ++rooted) {
+    crpx_tree_comparison *a, *b;
+    crpx_cophenetic_endpoints endpoints, bounds;
+    map (trees[0], 5, tips);
+    OK (crpx_tree_comparison_new (trees[0], tips, 5, rooted, true, &a));
+    map (trees[1], 5, tips);
+    OK (crpx_tree_comparison_new (trees[1], tips, 5, rooted, true, &b));
+    OK (crpx_tree_comparison_cophenetic_endpoints (a, b, &endpoints, &bounds));
+    OK (crpx_tree_comparison_cophenetic_topology (a, b, &cost));
+    check_distance_value (cost, endpoints.topology);
+    OK (crpx_tree_comparison_cophenetic_length (a, b, &cost));
+    check_distance_value (cost, endpoints.length);
+    assert (bounds.topology >= endpoints.topology && bounds.length >= endpoints.length);
+    if (rooted)
+      assert (crpx_tree_comparison_split_matching_h_distance (a, b, 0, CRPX_H_MEAN_TIP_PATH, 0, &cost, NULL) ==
+              CRPX_ERROR_INVALID_ARGUMENT);
+    crpx_tree_comparison_free (a);
+    crpx_tree_comparison_free (b);
+  }
+  for (size_t i = 0; i < 4; ++i) {
+    crpx_tree_comparison_free (prepared[i]);
+    crpx_tree_free (trees[i]);
+  }
+}
+
 int
 main (void)
 {
+  check_h_and_cophenetic ();
   mixed_trees ();
   compare_distances ();
   check_path_scales ();

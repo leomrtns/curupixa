@@ -178,9 +178,66 @@ projection (void)
   crpx_distance_matrix_free (h);
 }
 
+static void
+check_weighted_copy_quartets (void)
+{
+  /* The copies A1 and A2 support different resolutions with identical central lengths. */
+  crpx_tree *gene, *species;
+  OK (crpx_tree_new_from_newick ("[&U]((A1:1,B:1):2,(A2:1,C:1):2,D:1);", &gene, NULL));
+  OK (crpx_tree_new_from_newick ("(A:1,B:1,(C:1,D:1):2);", &species, NULL));
+  crpx_node_id tips[4] = {leaf (species, "A"), leaf (species, "B"), leaf (species, "C"), leaf (species, "D")};
+  crpx_quartet_weight_index *candidate;
+  OK (crpx_quartet_weight_index_new (species, tips, 4, true, &candidate));
+  size_t n = crpx_tree_node_count (gene), *map = calloc (n, sizeof (*map));
+  uint8_t *tags = calloc (n, 1);
+  assert (map && tags);
+  for (size_t i = 0; i < n; ++i)
+    if (crpx_tree_get_label (gene, i)) map[i] = crpx_tree_get_label (gene, i)[0] - 'A';
+  crpx_gene_quartet_weights *weights;
+  OK (crpx_gene_quartet_weights_new (gene, map, 4, NULL, CRPX_QUARTET_INTERNAL_LENGTH, &weights));
+  const double expected[] = {8, 2, 2, 2, 2, 0};
+  for (int policy = CRPX_COPY_QUARTETS_ALL; policy <= CRPX_COPY_QUARTETS_PLURALITY_SKIP_TIES; ++policy) {
+    crpx_quartet_weight_distance r;
+    OK (crpx_gene_species_quartet_weight_distance (weights, candidate, policy, &r));
+    assert (r.squared_distance == expected[policy] && r.squared_distance <= r.squared_upper_bound);
+    assert (r.comparisons == (policy == CRPX_COPY_QUARTETS_ALL                   ? 2u
+                              : policy == CRPX_COPY_QUARTETS_PLURALITY_SKIP_TIES ? 0u
+                                                                                 : 1u));
+  }
+  crpx_gene_quartet_weights_free (weights);
+  assert (crpx_gene_quartet_weights_new (gene, map, 4, tags, CRPX_QUARTET_UNIT, &weights) == CRPX_ERROR_UNSUPPORTED);
+  free (map);
+  free (tags);
+  crpx_tree_free (gene);
+  /* For a tagged duplication of A, A1 and A2 yield one speciation class. */
+  OK (crpx_tree_new_from_newick ("(((A1:1,A2:4):1,B:2):2,(C:2,D:1):2);", &gene, NULL));
+  n = crpx_tree_node_count (gene);
+  map = calloc (n, sizeof (*map));
+  tags = calloc (n, 1);
+  assert (map && tags);
+  for (size_t i = 0; i < n; ++i)
+    if (crpx_tree_get_label (gene, i)) map[i] = crpx_tree_get_label (gene, i)[0] - 'A';
+  tags[crpx_tree_parent (gene, leaf (gene, "A1"))] = 1;
+  OK (crpx_gene_quartet_weights_new (gene, map, 4, tags, CRPX_QUARTET_TOTAL_LENGTH, &weights));
+  /* Gene totals are 11 and 14, species total 6. */
+  const double costs[] = {89, 42.25, 25, 64, 42.25, 42.25};
+  for (int policy = CRPX_COPY_QUARTETS_ALL; policy <= CRPX_COPY_QUARTETS_PLURALITY_SKIP_TIES; ++policy) {
+    crpx_quartet_weight_distance r;
+    OK (crpx_gene_species_quartet_weight_distance (weights, candidate, policy, &r));
+    assert (r.squared_distance == costs[policy] && r.comparisons == (policy == CRPX_COPY_QUARTETS_ALL ? 2u : 1u));
+  }
+  crpx_gene_quartet_weights_free (weights);
+  crpx_quartet_weight_index_free (candidate);
+  free (map);
+  free (tags);
+  crpx_tree_free (gene);
+  crpx_tree_free (species);
+}
+
 int
 main (void)
 {
+  check_weighted_copy_quartets ();
   projection ();
   check_family ("(((A1,A2),B),(C,D));", false, false);
   check_family ("((((A1,A2),B),C),D);", false, true);

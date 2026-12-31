@@ -7,16 +7,18 @@ A species may have several copies of a gene following duplication. These copies 
 | Guide | Public headers | Calls to start with |
 | --- | --- | --- |
 | [Species projection](#species-splits) · [Reduce family distances](#family-distances) | [species_projection.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/species_projection.h) | `crpx_species_projection_new_from_gene_splitset()`, `crpx_family_distances_add()` |
-| [Mapped distances and tanglegrams](#mapped-tree-distances) | [gene_species_distances.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/gene_species_distances.h) | `crpx_gene_species_split_distances()`, `crpx_gene_species_spr_distance()` |
-| [Paralogy-aware quartets](#paralogy-aware-quartet-objective) | [paralog_quartets.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/paralog_quartets.h) | `crpx_paralog_quartets_new()`, `crpx_paralog_quartets_score()` |
+| [Gene–species distances and tanglegrams](#distances-between-a-gene-tree-and-a-species-tree) | [gene_species_distances.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/gene_species_distances.h) | `crpx_gene_species_split_distances()`, `crpx_gene_species_spr_distance()` |
+| [Paralogy-aware quartets](#paralogy-aware-quartet-objective) · [Weights and copy choices](#quartet-weights-for-gene-copies) | [paralog_quartets.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/paralog_quartets.h) | `crpx_paralog_quartets_new()`, `crpx_paralog_quartets_score()` |
 
 For constructing a map from names, see the [reconciliation chapter](reconciliation.md#explicit-taxon-mapping).
 
-## Mapped tree distances
+<a id="mapped-tree-distances"></a>
+
+## Distances between a gene tree and a species tree
 
 To work at the level of gene copies, give each copy one position in both trees. Use a mapping array indexed by gene node ID with a species tip ID for each gene tip. For each species split, set a bit for every copy from a species on the chosen side. A species absent from this family contributes no bits. Use the resulting pair of split sets with the general phylogenetics distance routines.
 
-| Quantity | Mapped entry point | Reusable calculation |
+| Quantity | Gene–species API function | Reusable calculation |
 | --- | --- | --- |
 | Unrooted Robinson–Foulds (RF) distance and split assignment | `crpx_gene_species_split_distances()` | `crpx_splitset_compare()` |
 | Approximate unrooted subtree prune and regraft distance (dSPR) | `crpx_gene_species_spr_distance()` | `crpx_splitset_spr_distance()` with one `crpx_spr_workspace` per worker |
@@ -52,7 +54,7 @@ The separate [tree distances chapter](distances.md#choosing-a-distance) gives th
 
 ### Branch lengths and rooted comparisons
 
-Pass `rooted` and `with_lengths` to `crpx_gene_species_comparison_new()`, then use `pair->gene` and `pair->species` as the two inputs to the repeated calculations above. Rooted comparisons require two rooted trees. Length coordinates require complete non-negative edges. Each species tip with several copies becomes a polytomy with zero-length terminal edges. Its original incoming length remains. Retain `gene_copies`, `represented_species` and `total_species` alongside the distance to record coverage. Release the pair with `crpx_gene_species_comparison_free()`.
+Pass `rooted` and `with_lengths` to `crpx_gene_species_comparison_new()`, then use `pair->gene` and `pair->species` as the two inputs to the repeated calculations above. Rooted comparisons require two rooted trees. Length coordinates require complete non-negative edges. For distance calculations the species tree becomes a MUL-tree. Each species tip with several gene copies retains its incoming edge and receives one zero-length terminal edge per copy. All copies thus lie at the original species tip for patristic distances. Both the [split-matching H-distance](distances.md#matching-splits-with-branch-lengths) and the [two cophenetic endpoints](distances.md#cophenetic-distances) use the same comparison functions as for ordinary trees, on `pair->gene` and `pair->species`. Reconciliation uses the original species tree. Retain `gene_copies`, `represented_species` and `total_species` alongside the distance to record coverage. Release the pair with `crpx_gene_species_comparison_free()`.
 
 For ordinary quartet or rooted triplet distances, the prepared indices require distinct tip IDs. One-to-one mappings can supply these directly. For paralogs, the species quartet objective below selects speciation relationships. It has different units from a quartet distance among all gene copies.
 
@@ -73,6 +75,37 @@ Call `crpx_paralog_quartets_score()` with a candidate species quartet index in m
 The score follows Definitions 1–5 of [Zhang et al. (2020)](https://doi.org/10.1093/molbev/msaa139). For $g$ gene tips, preparation considers $\binom{g}{4}$ quartets with logarithmic ancestor queries and sorts the qualifying records. Release the input arrays after preparation and the prepared classes with `crpx_paralog_quartets_free()` after the last score. Scoring a candidate takes linear time in the number of retained classes and allocates no memory.
 
 ASTRAL-Pro roots and tags gene trees and searches a constrained set of bipartitions by dynamic programming. For a [local nearest-neighbour interchange search](tree-search.md#independent-optimisation-and-acceptance) in Curupixá, supply the root and tags and minimise the negative agreement count.
+
+### Quartet weights for gene copies
+
+Four species can be represented by several sets of four gene copies, and the copy choices may display conflicting resolutions. `crpx_gene_quartet_weights_new()` accepts one species index per gene tip, given in an array indexed by gene node ID. With `duplication_nodes=NULL`, the calculation groups all choices of one copy per species by their four species names (represented by indices). It works on an unrooted gene tree and retains multifurcations. With duplication tags on a rooted binary gene tree, the calculation uses the speciation classes described above. In both cases, a group records how many choices display each resolution and the variation in their weights. Each group can be compared with many candidate species trees.
+
+```c
+#include <curupixa/gene_species.h>
+
+/* species was prepared in the same species order as the integers in species_of_node. */
+crpx_status compare_gene_family (const crpx_tree *gene, const size_t *species_of_node,
+                                 const crpx_quartet_weight_index *species, crpx_quartet_weight_distance *result)
+{
+  crpx_gene_quartet_weights *family = NULL;
+  /* Use all choices of four different species, with the internal quartet path as weight. */
+  crpx_status s = crpx_gene_quartet_weights_new (gene, species_of_node, crpx_quartet_weight_index_taxa (species),
+                                                 NULL, CRPX_QUARTET_INTERNAL_LENGTH, &family);
+  if (!s) s = crpx_gene_species_quartet_weight_distance (family, species, CRPX_COPY_QUARTETS_MEAN, result);
+  crpx_gene_quartet_weights_free (family);
+  return s;
+}
+```
+
+| Policy for several copy choices in one group | Contribution to the squared distance |
+| --- | --- |
+| `CRPX_COPY_QUARTETS_ALL` | Compare each copy quartet with the species quartet, then add the squared discrepancies. Species with many copies supply more comparisons. |
+| `CRPX_COPY_QUARTETS_MEAN`, `MINIMUM`, `MAXIMUM` (same prefix) | For each resolution take the mean, minimum or maximum weight among choices displaying it. Multiply by the fraction of all choices displaying that resolution. Compare the resulting four coordinates with the species quartet once. |
+| `CRPX_COPY_QUARTETS_PLURALITY_SHARE_TIES`, `CRPX_COPY_QUARTETS_PLURALITY_SKIP_TIES` | Use the most frequent resolution and its mean weight. If several resolutions tie for most frequent, divide each winning coordinate’s mean weight by the number tied, or omit the group. |
+
+For example, two copies of A can give `AB|CD` and `AC|BD`, both with internal length 2. If the species tree displays `AB|CD` with length 2, the squared distance summed over both copies is 8. Averaging their coordinates gives weights 1 and 1 on the two resolutions and a squared distance of 2. Omitting tied pluralities reports zero comparisons for this group. The returned count distinguishes an omitted group from one that agreed exactly.
+
+The species tree index can be shared across gene families. Preparation examines the four-tip subsets of each gene tree, and stores summaries only for distinct groups. Scoring takes linear time in the number of groups and allocates no memory. The upper bound is the sum of the squared coordinate norms of the observations actually compared, using the selected policy. The same [five quartet weights](distances.md#comparing-quartet-resolutions-and-weights) are available for both inputs.
 
 ## Species splits
 
