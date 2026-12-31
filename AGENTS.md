@@ -1,4 +1,5 @@
 Keep this as the only agent-instruction file.
+Edit `AGENTS.md` only when the user explicitly requests that edit, and limit it to the requested scope.
 Be concise and improve existing files before adding guides, audits or checklists.
 We must strive to have fewer files, simple paths and documentation organised by public headers and build targets.
 Do not copy personal information or copyrighted material into the repository.

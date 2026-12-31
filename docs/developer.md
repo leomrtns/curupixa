@@ -468,7 +468,15 @@ To obtain just the independent minima, call `crpx_dli_reconcile()`. If you need 
 
 ## Development roadmap
 
-These are questions for future work. The linked guides describe the functions available today.
+Read this roadmap after each pull and when resuming work. Record ideas from discussions here when deferring them, along with the question still open, any blocker and the next concrete step. At the end of a round, update what remains and link completed work to its guide or technical appendix.
+
+### Gene-family reconciliation and quartets
+
+For [duplication, loss and extra-lineage scores](reconciliation.md), distinguish the choice of root from the score reported there. If a caller asks for full-species extra lineages at the root already selected for duplications or losses, retain that root’s counts and calculate its extra-lineage score once. To find the root that minimises full-species extra lineages, compare $L-2D$ across edges using the existing two-pass traversal, where $L$ counts losses below the family ancestor on the full species tree and $D$ counts duplications. The remaining terms in the score are constant within a family. Benchmark these two requests separately from returning all root scores. For downstream comparisons across families, allow recovery of tied roots and roots within a caller-specified number of events of the family minimum, retaining each edge and its counts.
+
+Start with small binary gene trees with paralogs and missing species. For $n$ gene copies, count the $H$ occupied species edges below the family’s common ancestor once per family. Verify $L-2D+2(n-1)-H$ at each root against explicit lineage crossings. For branch counts at a chosen root, add one at the lower and subtract one at the upper end of each mapped gene edge, then sum from the species tips towards the root. Compare every resulting branch count with an explicit path walk. Test the three loss conventions on the same trees. Restricting to represented species contracts paths. Retaining all branches below the family ancestor counts losses along those paths. Assuming the family was present at the species root adds the depth of the family ancestor in species edges. [Bayzid and Warnow (2018)](https://doi.org/10.1186/s13015-017-0120-1)
+
+For the next quartet investigation, compare two reusable operations on tagged gene families with paralogs. One would emit eligible species quartets incrementally. The other would score a supplied species bipartition directly from the tagged family tree. The explicit Q variant of wQFM-GDL allocates a four-dimensional species count table. Its T variant calculates aggregate scores without enumerating quartets. Establish how each weights repeated copies and compare counts on hand-enumerated families with Curupixá’s [ASTRAL-Pro quartet classes](paralogs.md#paralogy-aware-quartet-objective). Measure peak memory and time separately for emitting quartets and scoring a bipartition. The quartet score measures agreement with the proposed partition, whereas reconciliation supplies duplication and loss counts. [Rafi et al. (2026)](https://doi.org/10.1007/978-3-032-26891-4_8) · [wQFM-GDL implementation](https://github.com/abdur-rafi/wQFM-GDL)
 
 ### Subset selection, distances and sequences
 
