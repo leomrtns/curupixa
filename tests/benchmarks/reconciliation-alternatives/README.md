@@ -53,8 +53,8 @@ For the 500-tip random corpus, measured working heap above common inputs (retain
 From the library root, the following commands regenerate the summary and figures from the published tables. New files go to `build/reconciliation-results/`. Summary generation uses Python’s standard library, and plotting also requires Matplotlib.
 
 ```sh
-python3 tools/benchmarks/reconciliation-alternatives/run.py --summary
-python3 tools/benchmarks/reconciliation-alternatives/run.py --plot --input build/reconciliation-results
+python3 tests/benchmarks/reconciliation-alternatives/run.py --summary
+python3 tests/benchmarks/reconciliation-alternatives/run.py --plot --input build/reconciliation-results
 ```
 
 Running the same script without either flag replays Curupixá revision `8bae908` in an isolated Git worktree, where the original driver builds the executables, validates small paired cases and runs the measurements. This requires CMake, a C17 compiler, Python, Linux `taskset` and GNU linker allocation wrapping. Use `--output DIR` to keep the resulting records for a particular machine. To analyse those records, pass `--input DIR` to `--summary` or `--plot`.
@@ -97,9 +97,9 @@ At 500 copies, retaining only optima used 104,236 workspace bytes for unrooted i
 Build and install the shared library, then compile the [C consumer](dynadup_comparison.c) against the installed package. Set `PKG_CONFIG_PATH` and the dynamic library search path to that installation. Extract the DynaDup archive with its sibling JARs. The [driver](compare_dynadup.py) generates the same trees and copy maps from a fixed seed.
 
 ```sh
-cc -O3 -std=c17 tools/benchmarks/reconciliation-alternatives/dynadup_comparison.c \
+cc -O3 -std=c17 tests/benchmarks/reconciliation-alternatives/dynadup_comparison.c \
   $(pkg-config --cflags --libs curupixa-gene-species) -o /tmp/dli-current
-python3 tools/benchmarks/reconciliation-alternatives/compare_dynadup.py \
+python3 tests/benchmarks/reconciliation-alternatives/compare_dynadup.py \
   /tmp/dli-current /path/to/DynaDup/mgd.2.3.2.jar /tmp/dynadup-results.csv
 ```
 

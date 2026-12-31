@@ -24,7 +24,7 @@ A first gene family with unusually few tips, early stopping in DNA comparisons, 
 
 ### Timings
 
-The [batch measurements](https://github.com/leomrtns/curupixa/blob/main/tools/benchmarks/batches.tsv) give elapsed microseconds per whole batch. Each row below shows the median of seven timing blocks. The scalar column gives the time for a loop of individual calls. The remaining columns give times at three requested thread limits with the default block size. The full file also contains an eight-thread request and explicit single-item blocks. The host exposed five logical CPUs with a four-CPU time quota. An eight-thread request could therefore use at most five workers.
+The [batch measurements](https://github.com/leomrtns/curupixa/blob/main/tests/benchmarks/batches.tsv) give elapsed microseconds per whole batch. Each row below shows the median of seven timing blocks. The scalar column gives the time for a loop of individual calls. The remaining columns give times at three requested thread limits with the default block size. The full file also contains an eight-thread request and explicit single-item blocks. The host exposed five logical CPUs with a four-CPU time quota. An eight-thread request could therefore use at most five workers.
 
 | Work per batch | Scalar loop (µs) | Budget 1 (µs) | Budget 2 (µs) | Budget 4 (µs) |
 | --- | ---: | ---: | ---: | ---: |
@@ -52,7 +52,7 @@ For 128 draws of eight rows from a set of 512 using [determinantal sampling](div
 
 ### Reproducing the batch measurements
 
-The [driver](https://github.com/leomrtns/curupixa/blob/main/tools/benchmarks/batches.c) uses deterministic inputs. Each tree size has one random binary reference and six queries with exchanged tip labels. For reconciliation, the driver assigns two gene copies to each represented species. It first scores rooted gene trees, then searches over root placements on unrooted gene trees. Character models use eight patterns, four states and branch lengths of 0.125. The numerical experiments use 12 features, eight centres or eight selected rows. The DNA experiment uses eight symbols including ambiguities and gaps.
+The [driver](https://github.com/leomrtns/curupixa/blob/main/tests/benchmarks/batches.c) uses deterministic inputs. Each tree size has one random binary reference and six queries with exchanged tip labels. For reconciliation, the driver assigns two gene copies to each represented species. It first scores rooted gene trees, then searches over root placements on unrooted gene trees. Character models use eight patterns, four states and branch lengths of 0.125. The numerical experiments use 12 features, eight centres or eight selected rows. The DNA experiment uses eight symbols including ambiguities and gaps.
 
 Preparation precedes timing. One warm-up call determines the repetitions per block. `CLOCK_MONOTONIC` measures each block, including batch setup, dispatch, completion and disposal of cluster results. The driver checks an output statistic for every item against its scalar value. Separate tests compare complete sampled indices, partitions and individual fields. In an extra untimed call, GNU linker wrappers count requests to `malloc`, `calloc` and `realloc` from linked objects. They exclude internal allocations by shared runtimes. The counts describe warmed workspaces. Interpret the timings in light of the shared host, the small set of repeated queries and the use of related trees for dSPR.
 
@@ -64,7 +64,7 @@ CC=gcc cmake -S . -B "$b" -DCMAKE_BUILD_TYPE=Release \
   -DBUILD_SHARED_LIBS=OFF -DCURUPIXA_ENABLE_OPENMP=ON
 cmake --build "$b" --target curupixa_gene_species
 gcc -O3 -std=c17 -fopenmp -Iinclude -I"$b/include/curupixa/global" \
-  tools/benchmarks/batches.c -L"$b" -lcurupixa_gene_species -lcurupixa_phylogenetics \
+  tests/benchmarks/batches.c -L"$b" -lcurupixa_gene_species -lcurupixa_phylogenetics \
   -lcurupixa_runtime -lcurupixa_core -lm \
   -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc -o "$b/batches"
 OMP_WAIT_POLICY=PASSIVE OMP_MAX_ACTIVE_LEVELS=2 "$b/batches" > "$b/batches.tsv"
@@ -87,7 +87,7 @@ cmake --build build/races
 
 For DNA comparison the largest consistent gain in portable builds came from looking up ambiguity codes in a table and accumulating integer counts. Each code represents a set of possible bases under the convention of the International Union of Pure and Applied Chemistry (IUPAC). On 4,096 mixed sites, the time per `crpx_dna_compare()` call fell from 23.8 to 10.5 µs with GCC and from 32.4 to 12.5 µs with Clang. When a cutoff applies, the function must still report counts for the exact prefix ending at the first difference beyond the threshold.
 
-The [driver](https://github.com/leomrtns/curupixa/blob/main/tools/benchmarks/vectorisation.c) compares the same public calls at `cda8ab8` and after the change (`table` in the [measurements](https://github.com/leomrtns/curupixa/blob/main/tools/benchmarks/vectorisation.tsv)). Each cell gives median CPU time per call before → after. The bit set columns use nanoseconds and the others use microseconds.
+The [driver](https://github.com/leomrtns/curupixa/blob/main/tests/benchmarks/vectorisation.c) compares the same public calls at `cda8ab8` and after the change (`table` in the [measurements](https://github.com/leomrtns/curupixa/blob/main/tests/benchmarks/vectorisation.tsv)). Each cell gives median CPU time per call before → after. The bit set columns use nanoseconds and the others use microseconds.
 
 The AVX2/FMA builds enable 256-bit vector instructions and fused multiply-add operations. LTO denotes link-time optimisation. ACGT and Mixed compare complete DNA rows. Cutoff 8 stops after the ninth difference. The two exclusive OR (XOR) columns count differences between bit sets of the indicated lengths. Facility measures the [facility location calculation](diversity.md#coverage-and-representation).
 
@@ -125,7 +125,7 @@ CC=gcc cmake -S "$src" -B "$b" -DCMAKE_BUILD_TYPE=Release \
   -DBUILD_SHARED_LIBS=OFF -DCURUPIXA_ENABLE_OPENMP=OFF
 cmake --build "$b" --target curupixa_phylogenetics
 gcc -O3 -std=c17 -I"$src/include" -I"$b/include/curupixa/global" \
-  -c tools/benchmarks/vectorisation.c -o "$b/driver.o"
+  -c tests/benchmarks/vectorisation.c -o "$b/driver.o"
 gcc -O3 "$b/driver.o" "$b"/libcurupixa_{phylogenetics,runtime,core}.a \
   -lm -Wl,--wrap=malloc,--wrap=calloc -o "$b/driver"
 # Pick a CPU available to the process. Supply the four leading TSV fields.

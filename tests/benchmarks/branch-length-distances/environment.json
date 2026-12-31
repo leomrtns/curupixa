@@ -1,0 +1,14 @@
+{
+  "library_source": "0524984b299490356af3e774061a4abcedded0f7",
+  "published_dna_tree_source": "5c6901482b70eed4164f478a930897c5b6ca49da",
+  "system": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "python": "3.12.14",
+  "cpu_affinity": 0,
+  "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+  "seed": 17031,
+  "repetitions": 3,
+  "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+  "flags": "CMake Release (-O3 -DNDEBUG), serial; study driver -std=c17 -O3",
+  "executable_sha256": "0484e6c1acddd087ab5089021519c0fc8a3208e692f33924b5f58502c3035d5b",
+  "trees_sha256": "dad6a592e49f11480079019ad5e702a570430f296413435476b3c368358946ab"
+}

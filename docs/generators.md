@@ -123,7 +123,7 @@ Repeated local shared-library runs of ten million draws per case put worker-stre
 
 ### Measuring streams
 
-The [saved timings](https://github.com/leomrtns/curupixa/blob/main/tools/benchmarks/random-stream.tsv) compare revision `cda8ab8` with the stream extensions. On an AMD EPYC 9V74 with GCC 14.2 and a static Release build, bounded draws below 1009 took 5.69 ns each previously, 2.90 ns with the scalar update and 1.99 ns in buffers of 1024. Each time is the median CPU time over seven runs of 4,194,304 draws on one pinned logical CPU. The driver excludes setup, samples the last output per block for its checksum and allocates no heap in the draw loops. The 32-bit generator emits half as many bits per call as the 64-bit generators. CPU frequency and contention affect comparisons.
+The [saved timings](https://github.com/leomrtns/curupixa/blob/main/tests/benchmarks/random-stream.tsv) compare revision `cda8ab8` with the stream extensions. On an AMD EPYC 9V74 with GCC 14.2 and a static Release build, bounded draws below 1009 took 5.69 ns each previously, 2.90 ns with the scalar update and 1.99 ns in buffers of 1024. Each time is the median CPU time over seven runs of 4,194,304 draws on one pinned logical CPU. The driver excludes setup, samples the last output per block for its checksum and allocates no heap in the draw loops. The 32-bit generator emits half as many bits per call as the 64-bit generators. CPU frequency and contention affect comparisons.
 
 Compile the [optional driver](https://github.com/leomrtns/curupixa/blob/main/tests/dieharder_rng.c) against a static runtime build. To repeat the baseline, use the same driver with `-DCRPX_BASELINE` against that revision's headers and libraries.
 

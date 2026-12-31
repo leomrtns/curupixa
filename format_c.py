@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Leonardo de Oliveira Martins; SPDX-License-Identifier: MIT
 """Apply the shared wide C style: clang-format plus small, token-preserving compaction.
 
-Usage: python3 tools/format_c.py [--check] [--clang-format /path/to/clang-format] [files...]
+Usage: python3 format_c.py [--check] [--clang-format /path/to/clang-format] [files...]
 clang-format 19 is the tested version. Code targets 120 columns; prose comments
 target 140. Structured examples, tables, licence text and long URLs are preserved.
 The post-pass joins short control blocks and for/if pairs that clang-format
@@ -15,7 +15,7 @@ import shutil
 import subprocess
 import textwrap
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parent
 LEX = re.compile(r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|/\*.*?\*/|//[^\n]*', re.S)
 
 
@@ -114,7 +114,7 @@ def main():
             # maintained roots so build trees and generated config stay out.
             names=[str(p.relative_to(ROOT)) for folder in ('src','include','tests','examples','python')
                    for p in (ROOT/folder).rglob('*') if p.is_file() and p.name!='config.h']
-        paths=sorted({ROOT/p for p in names if p.endswith(('.c','.h')) and p.split('/')[0] in
+        paths=sorted({ROOT/p for p in names if not p.startswith('tests/benchmarks/') and p.endswith(('.c','.h')) and p.split('/')[0] in
                       ('src','include','tests','examples','python') and (ROOT/p).is_file()})
     changed=[]
     for path in paths:

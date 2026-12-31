@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT
    Linux, Release static libraries. Use -DBASELINE and B pointing to a build of 1ae38a9 for the previous scores.
    Compile with current headers, omit -DBASELINE for the current build.
-   cc -std=c17 -O3 -Iinclude -I"$B"/include/curupixa/global tools/benchmarks/taxon-scores.c -L"$B" -lcurupixa_phylogenetics -lcurupixa_runtime \
+   cc -std=c17 -O3 -Iinclude -I"$B"/include/curupixa/global tests/benchmarks/taxon-scores.c -L"$B" -lcurupixa_phylogenetics -lcurupixa_runtime \
      -lcurupixa_core -lm -lz -l:libbz2.so.1 -lzstd -l:liblzma.so.5 -Wl,--wrap=malloc,--wrap=calloc -o /tmp/taxon
    /tmp/taxon
    Five blocks, median CPU microseconds per call. Counts are requested malloc/calloc bytes and calls per operation

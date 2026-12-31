@@ -1,4 +1,4 @@
-# Shared C layout. tools/format_c.py adds short multi-statement blocks and
+# Shared C layout. format_c.py adds short multi-statement blocks and
 # for/if compaction, wraps prose comments at 140 and joins closing delimiters.
 BasedOnStyle: LLVM
 IndentWidth: 2

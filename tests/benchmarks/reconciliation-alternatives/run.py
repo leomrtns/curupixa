@@ -13,7 +13,7 @@ def replay_historical(destination):
     if not checkout.exists():invoke(['git','worktree','add','--detach',checkout,revision],cwd=repository)
     actual=invoke(['git','rev-parse','HEAD'],cwd=checkout,stdout=subprocess.PIPE).stdout.strip()
     if actual!=revision:raise RuntimeError('Historical replay checkout has a different revision')
-    # This path belongs to the recorded revision. Its experiment predates tools/benchmarks.
+    # This path belongs to the recorded revision. Its experiment predates tests/benchmarks.
     invoke(['python3',checkout/'benchmarks/reconciliation-alternatives/run.py'],cwd=checkout)
     output=checkout/'benchmarks/reconciliation-alternatives'
     for name in ['raw.csv','summary.csv','metadata.json','commands.jsonl','verification.json','timeouts.json','inputs.tar.gz']:

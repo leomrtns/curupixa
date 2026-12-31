@@ -4,7 +4,7 @@
    cc -c -O3 -Iinclude/curupixa /tmp/previous.c -o /tmp/previous.o \
      -Dcrpx_tanglegram_workspace_new=old_new -Dcrpx_tanglegram_optimise=old_search \
      -Dcrpx_tanglegram_workspace_free=old_free
-   cc -std=c17 -O3 -Iinclude/curupixa tools/benchmarks/tanglegram.c /tmp/previous.o -L"$B" \
+   cc -std=c17 -O3 -Iinclude/curupixa tests/benchmarks/tanglegram.c /tmp/previous.o -L"$B" \
      -lcurupixa_phylogenetics -lcurupixa_runtime -lcurupixa_core -lm -lz -l:libbz2.so.1 -lzstd -l:liblzma.so.5 \
      -Wl,--wrap=malloc,--wrap=calloc -o /tmp/tangle
    /tmp/tangle > /tmp/tanglegram.tsv

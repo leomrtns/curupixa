@@ -31,7 +31,7 @@ Curupixá reads an unmarked Newick tree as rooted. For example, `(A,B,C)` has th
 
 [Public headers](include/curupixa/) declare the API. When updating a client, use the [migration guide](docs/developer.md#public-api-naming-and-migration) to find the current name for an earlier call. [Source files](src/) contain implementations and private headers. Builds that compiled `lib/*.c` directly now use `src/*.c`. Use the exported CMake targets or pkg-config packages to obtain the include and link flags.
 
-[Tests](tests/) check library results against known expectations. [Examples](examples/) show short C and Python calls to the public API. [Library benchmarks](tools/benchmarks/) contain optional experiments and their measurements. For independently buildable applications, see [Curupixá applications](https://github.com/leomrtns/curupixa-apps).
+[Tests](tests/) check library results against known expectations. [Examples](examples/) show short C and Python calls to the public API. [Library benchmarks](tests/benchmarks/) contain optional experiments and their measurements. For independently buildable applications, see [Curupixá applications](https://github.com/leomrtns/curupixa-apps).
 
 ## Build and test
 

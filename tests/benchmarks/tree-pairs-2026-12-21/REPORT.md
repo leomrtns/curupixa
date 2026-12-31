@@ -75,7 +75,7 @@ The benchmark covers one serial worker, two tree sizes, one seed/corpus per size
 [Raw Release measurements](O3/raw.csv), [raw LTO measurements](LTO/raw.csv), [timing summaries](summary.csv), [ratios](ratios.csv), [heap measurements](memory.csv), [paired scientific outputs](paired-scores.csv) and [LTO effects](lto-effects.csv) are ordinary CSV files. The input/score archives preserve every tree, move and repetition. Metadata and command manifests identify compilers, native library revisions, CPU affinity, flags and timeouts. `analyse.py` regenerates figures from these saved files without rerunning the benchmark.
 
 ## Directory relocation
-The experiment now lives directly under `tools/benchmarks/`, with its harness in `native-library-comparison/`. Historical metadata, command manifests and source archives retain their original paths as provenance. Use the current reproduction instructions for the new paths.
+The experiment now lives directly under `tests/benchmarks/`, with its harness in `native-library-comparison/`. Historical metadata, command manifests and source archives retain their original paths as provenance. Use the current reproduction instructions for the new paths.
 
 ## Retained optimisation trials
 These trials compare the frozen `ede4b67` library against changes to dSPR, patristic matrices and ancestry queries. Both use static GCC `-O3 -DNDEBUG` builds, the same saved inputs, CPU affinity and five process repetitions. Allocation measurements use separate executables. The original baseline files above are unchanged.

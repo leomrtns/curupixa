@@ -20,7 +20,7 @@ if BUILD_INFERENCE
 pkgconfig_DATA += curupixa-inference.pc
 endif
 EXTRA_DIST = CMakeLists.txt cmake/config.h.in cmake/curupixaConfig.cmake.in cmake/InstallPkgConfig.cmake.in \
-  .clang-format tools/format_c.py AGENTS.md cmake/umbrella.h.in tools/dependency_graph.py \
+  .clang-format format_c.py AGENTS.md cmake/umbrella.h.in docs/dependency_graph.py \
   $(wildcard docs/*.md) $(wildcard docs/*.svg) $(wildcard docs/*.csv) $(wildcard docs/*.html) $(wildcard docs/*.png) \
   curupixa.pc.in curupixa-core.pc.in curupixa-runtime.pc.in curupixa-phylogenetics.pc.in curupixa-gene-species.pc.in curupixa-inference.pc.in \
   tests/check_graph_clustering_reference.py tests/check_probability_reference.py examples/python_api.py examples/discrete_characters.c \
