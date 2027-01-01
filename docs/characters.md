@@ -22,7 +22,7 @@ Likelihood measures how probable the observations are under a specified tree and
 
 ## Likelihood and parsimony
 
-For a tree with tips A, B and C and complete non-negative lengths, this function scores one binary site. The states in `states` follow the order in `names`. On success, `*log_likelihood` is the natural logarithm of the probability of observing 0, 0 and 1 under a symmetric two-state model. The [complete example](https://github.com/leomrtns/curupixa/blob/main/examples/discrete_characters.c) compares three branch models and parsimony.
+For a tree with tips A, B and C, this function scores one binary site. It retains measured non-negative lengths and fills each missing edge with one unit, reporting a warning. The states in `states` follow the order in `names`. On success, `*log_likelihood` is the natural logarithm of the probability of observing 0, 0 and 1 under a symmetric two-state model. The [complete example](https://github.com/leomrtns/curupixa/blob/main/examples/discrete_characters.c) compares three branch models and parsimony.
 
 ```c
 #include <curupixa/phylogenetics.h>
@@ -187,7 +187,7 @@ The example gives `-8.49930607` for fixed lengths and `-8.66311532` for independ
 
 ### Selecting the grid
 
-Supply strictly increasing points in the time units used to specify the rates. Replace each exact biological zero by a small positive duration, normally `CRPX_LENGTH_FLOOR` ($10^{-12}$). Use the same positive replacement for grid construction and lookup. Positive values below the replacement keep their values. Include the replacement in the table if the tree contains zeros. Missing lengths on lookup edges give `CRPX_ERROR_NOT_FOUND`. The tree itself retains the original lengths.
+Supply strictly increasing points in the time units used to specify the rates. For table lookup, choose a positive zero replacement at the observed length scale. `CRPX_LENGTH_FLOOR` denotes the smallest positive representable double and serves as a fallback when no scale is available. Use the same positive replacement for grid construction and lookup. Positive values below the replacement keep their values. Include the replacement in the table if the tree contains zeros. Missing lengths receive one unit per biological edge with a warning. An exact table must include that duration. Otherwise lookup reports the missing point or an out-of-range duration. The tree itself retains the original lengths.
 
 | Function in `length_grid.h` | Selection and intended use |
 | --- | --- |

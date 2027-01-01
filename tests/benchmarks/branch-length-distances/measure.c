@@ -3,12 +3,13 @@
 #define _POSIX_C_SOURCE 200809L
 #include <curupixa/phylogenetics.h>
 #include <math.h>
+#include <float.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
-typedef enum { H, QUARTET, COPHENETIC, PATH } family;
+typedef enum { H, QUARTET, COPHENETIC, PATH, SPLIT } family;
 typedef struct {
   const char *name;
   family group;
@@ -22,6 +23,18 @@ static const method methods[] = {
   {"quartet_internal_total", QUARTET, true, CRPX_QUARTET_INTERNAL_OVER_TOTAL},
   {"quartet_internal_longest", QUARTET, true, CRPX_QUARTET_INTERNAL_OVER_LONGEST_PENDANT},
   {"quartet_total", QUARTET, true, CRPX_QUARTET_TOTAL_LENGTH},
+  {"quartet_internal_shortest", QUARTET, true, CRPX_QUARTET_INTERNAL_OVER_SHORTEST_PENDANT},
+  {"quartet_internal_mean", QUARTET, true, CRPX_QUARTET_INTERNAL_OVER_MEAN_PENDANT},
+  {"quartet_fraction_longest", QUARTET, true, CRPX_QUARTET_INTERNAL_FRACTION_LONGEST_PENDANT},
+  {"quartet_fraction_shortest", QUARTET, true, CRPX_QUARTET_INTERNAL_FRACTION_SHORTEST_PENDANT},
+  {"quartet_fraction_mean", QUARTET, true, CRPX_QUARTET_INTERNAL_FRACTION_MEAN_PENDANT},
+  {"h_subtree_total", H, true, CRPX_H_SUBTREE_TOTAL_LENGTH},
+  {"h_subtree_per_tip", H, true, CRPX_H_SUBTREE_LENGTH_PER_TIP},
+  {"h_shortest_tip", H, true, CRPX_H_SHORTEST_TIP_PATH},
+  {"h_longest_tip", H, true, CRPX_H_LONGEST_TIP_PATH},
+  {"h_shortest_adjacent", H, true, CRPX_H_SHORTEST_ADJACENT_BRANCH},
+  {"h_longest_adjacent", H, true, CRPX_H_LONGEST_ADJACENT_BRANCH},
+  {"weighted_split_l1", SPLIT, true, 0}, {"branch_score_l2", SPLIT, true, 1},
   {"cophenetic_topology", COPHENETIC, false, 0}, {"cophenetic_length", COPHENETIC, true, 0},
   {"path_topology", PATH, false, 0}, {"path_length", PATH, true, 0}
 };
@@ -86,6 +99,13 @@ static crpx_status load_tree(crpx_tree **tree, crpx_node_id *tips, size_t n, boo
 static crpx_status score(const method *m, const preparation *a, const preparation *b, const quartet *sample,
                          size_t count, double *value, double *bound)
 {
+  if (m->group == SPLIT) {
+    crpx_tree_distance_result result;
+    crpx_status status = crpx_tree_comparison_compute_split_distances(a->comparison, b->comparison, &result);
+    if (!status) { *value = m->variant ? result.branch_score : result.weighted_rf;
+                  *bound = m->variant ? result.branch_scale : result.length_scale; }
+    return status;
+  }
   if (m->group == H)
     return crpx_tree_comparison_split_matching_h_distance(a->comparison, b->comparison, m->lengths,
                m->variant < 0 ? CRPX_H_MEAN_TIP_PATH : (crpx_h_subtree_weight)m->variant,
@@ -113,57 +133,28 @@ static crpx_status score(const method *m, const preparation *a, const preparatio
     crpx_status s = crpx_quartet_get_resolution_weight(a->quartets, sample[i], m->variant, &left, &x);
     if (!s) s = crpx_quartet_get_resolution_weight(b->quartets, sample[i], m->variant, &right, &y);
     if (s) return s;
-    sum += left == right ? (x-y)*(x-y) : x*x+y*y;
-    upper += x*x+y*y;
+    long double u = x, v = y;
+    sum += left == right ? (u-v)*(u-v) : u*u+v*v;
+    upper += u*u+v*v;
   }
+  if (sum > DBL_MAX || upper > DBL_MAX) return CRPX_ERROR_OVERFLOW;
   *value = (double)sum;
   *bound = (double)upper;
   return CRPX_OK;
 }
 
-/* Partition the actual squared score by whether either weight reached the specified limit. */
-typedef struct {
-  size_t seen, capped;
-  long double capped_score, ordinary_score;
-} ratio_audit;
-
-static crpx_status audit_quartet(const preparation pair[2], const size_t tips[4], ratio_audit *audit)
+static void diagnostics(void *data, crpx_diagnostic_level level, const char *file, int line,
+                        const char *function, const char *message)
 {
-  unsigned left, right;
-  double a, b;
-  crpx_status s = crpx_quartet_get_resolution_weight(pair[0].quartets, tips, CRPX_QUARTET_INTERNAL_OVER_LONGEST_PENDANT, &left, &a);
-  if (!s) s = crpx_quartet_get_resolution_weight(pair[1].quartets, tips, CRPX_QUARTET_INTERNAL_OVER_LONGEST_PENDANT, &right, &b);
-  if (s) return s;
-  long double x = a, y = b, cost = left == right ? (x-y)*(x-y) : x*x+y*y;
-  ++audit->seen;
-  if (a == CRPX_QUARTET_MAX_PENDANT_RATIO || b == CRPX_QUARTET_MAX_PENDANT_RATIO) { ++audit->capped; audit->capped_score += cost; }
-  else audit->ordinary_score += cost;
-  return CRPX_OK;
-}
-
-static crpx_status audit_ratios(const preparation pair[2], size_t n, const quartet *sample, size_t count)
-{
-  ratio_audit audit = {0};
-  crpx_status s = CRPX_OK;
-  if (sample) {
-    for (size_t i = 0; !s && i < count; ++i) s = audit_quartet(pair, sample[i], &audit);
-  } else {
-    for (size_t a = 0; !s && a < n; ++a)
-      for (size_t b = a+1; !s && b < n; ++b)
-        for (size_t c = b+1; !s && c < n; ++c)
-          for (size_t d = c+1; !s && d < n; ++d) {
-            size_t tips[] = {a,b,c,d};
-            s = audit_quartet(pair, tips, &audit);
-          }
-  }
-  if (!s) printf("%zu\t%zu\t%.17Lg\t%.17Lg\n", audit.seen, audit.capped, audit.capped_score, audit.ordinary_score);
-  return s;
+  (void)data; (void)level; (void)file; (void)line;
+  fprintf(stderr, "%s: %s\n", function, message);
 }
 
 int main(int argc, char **argv)
 {
-  if (argc != 7) {
-    fprintf(stderr, "Usage: measure tips rooted(0/1) method quartet-list|- sample-count check|time\n");
+  crpx_diagnostic_set_handler(diagnostics, NULL);
+  if (argc != 7 && argc != 8) {
+    fprintf(stderr, "Usage: measure tips rooted(0/1) method quartet-list|- sample-count check|time [scale: original|nodal|average|resized|total|bounded]\n");
     return 2;
   }
   size_t n = strtoul(argv[1], NULL, 10), count = strtoul(argv[5], NULL, 10);
@@ -187,6 +178,16 @@ int main(int argc, char **argv)
     crpx_tree *tree = NULL;
     crpx_node_id *tips = calloc(n, sizeof *tips);
     if (!tips || load_tree(&tree, tips, n, rooted)) return 2;
+    if (argc == 8) {
+      const char *scales[] = {"original", "nodal", "average", "resized", "total", "bounded"};
+      unsigned scale = 0;
+      while (scale < 6 && strcmp(argv[7], scales[scale])) ++scale;
+      crpx_tree *copy = NULL;
+      crpx_status transformed = scale == 6 ? CRPX_ERROR_INVALID_ARGUMENT :
+        crpx_tree_lengths_transform(tree, scale, 0, CRPX_LENGTHS_UNIT_IF_MISSING, &copy, NULL);
+      if (transformed) { fprintf(stderr, "Length transform failed: %s\n", crpx_status_string(transformed)); return 2; }
+      crpx_tree_free(tree); tree = copy;
+    }
     double start = seconds();
     crpx_status s = m->group == QUARTET
       ? crpx_quartet_weight_index_new(tree, tips, n, m->lengths, &prepared[i].quartets)
@@ -194,13 +195,7 @@ int main(int argc, char **argv)
     prep += seconds() - start;
     crpx_tree_free(tree);
     free(tips);
-    if (s) return 2;
-  }
-  if (!strcmp(argv[6], "audit")) {
-    crpx_status s = m->group == QUARTET ? audit_ratios(prepared, n, sample, count) : CRPX_ERROR_INVALID_ARGUMENT;
-    for (int i = 0; i < 2; ++i) crpx_quartet_weight_index_free(prepared[i].quartets);
-    free(sample);
-    return s ? 2 : 0;
+    if (s) { fprintf(stderr, "Preparation failed: %s\n", crpx_status_string(s)); return 2; }
   }
   crpx_status status = score(m, prepared, prepared+1, sample, count, &value, &bound);
   size_t calls = 0;

@@ -2,6 +2,7 @@
 /* Poisson indel process on an observed alignment (Bouchard-Côté & Jordan, 2013).
    Integrate over insertion positions including the stationary root population.
    Each observed column descends from one insertion. A deletion is absorbing. */
+#include "tree_paths_internal.h"
 #include "sequence_models.h"
 #include "likelihood_kernel_internal.h"
 #include "prob_distribution.h"
@@ -93,6 +94,7 @@ prepare_indel_edges (crpx_poisson_indel_workspace *w, const crpx_tree *tree, con
   const crpx_node_id *order = crpx_tree_workspace_postorder (w->traversal);
   crpx_node_id root = crpx_tree_root (tree);
   *visible = 0;
+  crpx_metric_edges missing = crpx_private_metric_edges (tree, crpx_tree_is_rooted (tree));
   for (size_t i = 0; i < crpx_tree_node_count (tree); ++i) {
     crpx_node_id v = order[i], child = crpx_tree_first_child (tree, v);
     indel_node *node = w->node + v;
@@ -105,7 +107,7 @@ prepare_indel_edges (crpx_poisson_indel_workspace *w, const crpx_tree *tree, con
     node->log_deletion = 0;
     if (v != root) {
       double t;
-      crpx_status status = crpx_tree_get_branch_length (tree, v, &t);
+      crpx_status status = crpx_private_metric_length (tree, v, &missing, 1, &t);
       if (status) return status;
       if (!isfinite (t) || t < 0) return CRPX_ERROR_INVALID_ARGUMENT;
       status = crpx_private_likelihood_prepare_kernel (model, t, CRPX_BRANCH_FIXED, &node->kernel, NULL);

@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: MIT */
 /* Fit Brownian trait models, reconstruct ancestral traits and calculate independent contrasts. */
 /* Felsenstein (1985), Phylogenies and the comparative method, doi:10.1086/284325. */
+#include "tree_paths_internal.h"
 #include "continuous_traits.h"
 #include "gaussian_internal.h"
 #include <string.h>
@@ -51,13 +52,17 @@ prepare_trait_tree (const crpx_tree *tree, const crpx_node_id *tips, const doubl
   index->length = calloc (index->nodes, sizeof (double));
   index->values = malloc (index->nodes * d * sizeof (double));
   if (!index->length || !index->values) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);
+  crpx_metric_edges missing = crpx_private_metric_edges (tree, true);
   for (size_t node = 0; node < index->nodes; ++node) {
     index->values[node * d] = NAN;
     if (node != index->root) {
-      status = crpx_tree_get_branch_length (tree, (crpx_node_id)node, index->length + node);
+      status = crpx_private_metric_length (tree, (crpx_node_id)node, &missing, 1, index->length + node);
       if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
-      if (!isfinite (index->length[node]) || index->length[node] <= 0)
+      if (!isfinite (index->length[node]) || index->length[node] <= 0) {
+        crpx_diagnostic_message (CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__,
+                                 "Brownian and contrast calculations require positive edge variances; zero can give a singular density");
         return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+      }
     }
   }
   for (size_t i = 0; i < count; ++i) {

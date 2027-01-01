@@ -287,7 +287,7 @@ crpx_gene_quartet_weights_new (const crpx_tree *gene, const size_t *species_of_n
 {
   if (!out) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   *out = NULL;
-  if (method < CRPX_QUARTET_UNIT || method > CRPX_QUARTET_TOTAL_LENGTH)
+  if (method < CRPX_QUARTET_UNIT || method > CRPX_QUARTET_INTERNAL_FRACTION_MEAN_PENDANT)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   crpx_gene_quartet_weights *weights = calloc (1, sizeof (*weights));
   if (!weights) return CRPX_REPORT_STATUS (CRPX_ERROR_ALLOCATION);

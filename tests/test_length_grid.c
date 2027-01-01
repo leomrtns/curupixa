@@ -272,7 +272,16 @@ independent_lengths (void)
   crpx_likelihood_workspace *w;
   OK (crpx_likelihood_workspace_new (&w));
   double score;
-  assert (crpx_likelihood_evaluate (tree, data, grid, NULL, w, &score) == CRPX_ERROR_NOT_FOUND);
+  assert (crpx_likelihood_evaluate (tree, data, grid, NULL, w, &score) == CRPX_ERROR_OUT_OF_RANGE);
+  /* Missing durations use unit edges; check against the independently supplied completion. */
+  double missing_score, supplied_score;
+  OK (crpx_likelihood_evaluate (tree, data, base, NULL, w, &missing_score));
+  for (crpx_node_id i = 0; i < crpx_tree_node_count (tree); ++i)
+    if (i != crpx_tree_root (tree)) OK (crpx_tree_set_branch_length (tree, i, 1));
+  OK (crpx_likelihood_evaluate (tree, data, base, NULL, w, &supplied_score));
+  assert (missing_score == supplied_score);
+  for (crpx_node_id i = 0; i < crpx_tree_node_count (tree); ++i)
+    if (i != crpx_tree_root (tree)) OK (crpx_tree_clear_branch_length (tree, i));
   for (int i = 0; i < 2; ++i) {
     /* Each edge independently damps the binary contrast by E[exp(-2T)].
        Multiplicity two squares the averaged pattern probability. */

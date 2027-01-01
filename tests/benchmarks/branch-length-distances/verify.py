@@ -60,11 +60,15 @@ class Tree:
         if profile == "zero_pendants":
             lengths = {e: (x if min(e) >= n else 0) for e, x in lengths.items()}
 
+        if profile in ("tiny", "large"):
+            lengths = {e: math.ldexp(x, -400 if profile == "tiny" else 400) for e, x in lengths.items()}
+
         def length(edges):
             return sum(lengths[e] for e in edges)
 
         # Cutting an edge identifies its tips without reference to Newick orientation.
         self.splits = []
+        self.profiles = {}
         self.cuts = []
         for u, v in sorted(shape):
             e = edge(u, v)
@@ -74,6 +78,16 @@ class Tree:
             if min(len(side), len(other)) >= 2:
                 means = [sum(length(paths_from[w][i]) for i in s)/len(s) for w, s in [(u, side), (v, other)]]
                 self.splits.append((side, lengths[e], means))
+                for endpoint, away, tips in [(u, v, side), (v, u, other)]:
+                    component = {w for w in g if e not in paths_from[endpoint][w]}
+                    subtree_total = sum(x for branch, x in lengths.items() if set(branch) <= component)
+                    tip_paths = [length(paths_from[endpoint][i]) for i in tips]
+                    adjacent = [lengths[edge(endpoint, w)] for w in g[endpoint] if w != away]
+                    choices = dict(h_subtree_total=subtree_total, h_subtree_per_tip=subtree_total/len(tips),
+                                   h_mean_tip=sum(tip_paths)/len(tips), h_shortest_tip=min(tip_paths),
+                                   h_longest_tip=max(tip_paths), h_shortest_adjacent=min(adjacent, default=0),
+                                   h_longest_adjacent=max(adjacent, default=0))
+                    for method, value in choices.items(): self.profiles[frozenset(tips), method] = value
 
         self.vectors = {}
         pairs = list(combinations(range(n), 2))
@@ -128,10 +142,14 @@ def quartet(tree, tips, method):
     elif method == "quartet_total":
         weight = total
     else:
-        denominator = total if method == "quartet_internal_total" else max(pendant.values())
-        if method == "quartet_internal_longest":
-            # Lower-bound the denominator in units of this quartet's internal length.
-            denominator = max(denominator, internal * 1e-12)
+        pendant_values = list(pendant.values())
+        p = (min(pendant_values) if method.endswith("shortest") else
+             sum(pendant_values)/4 if method.endswith("mean") else max(pendant_values))
+        positive = [length for length in [length for _, length in tree.cuts] if length > 0]
+        m = min(positive, default=0)
+        below = math.nextafter(m, 0) or m
+        denominator = (total if method == "quartet_internal_total" else
+                       internal+p if method.startswith("quartet_fraction") else max(p, below))
         weight = internal/denominator if denominator else 0
     return split, weight
 
@@ -146,6 +164,12 @@ def expected(a, b, method, rooted):
             j, y = quartet(b, tips, method)
             score += (x-y)**2 if i == j else x*x+y*y
         return score
+    if method in ("weighted_split_l1", "branch_score_l2"):
+        def canonical(tree):
+            return {min(tuple(sorted(side)), tuple(sorted(tree.tips-side))): length for side, length in tree.cuts}
+        x, y = canonical(a), canonical(b)
+        delta = [abs(x.get(k, 0)-y.get(k, 0)) for k in x.keys() | y.keys()]
+        return sum(delta) if method.endswith("l1") else math.hypot(*delta)
     count = max(len(a.splits), len(b.splits))
     empty = (set(), 0, [0, 0])
     left = a.splits + [empty]*(count-len(a.splits))
@@ -159,8 +183,10 @@ def expected(a, b, method, rooted):
             value = len(s ^ match)
             if method != "h_topology":
                 value += (length-other)**2
-            if method == "h_mean_tip":
-                value += sum((p-q)**2 for p, q in zip(means, profile))
+            if method not in ("h_topology", "h_edge"):
+                for sa, sb in [(s, match), (a.tips-s, a.tips-match)]:
+                    value += (a.profiles.get((frozenset(sa), method), 0) -
+                              b.profiles.get((frozenset(sb), method), 0))**2
             scores.append(value)
         return min(scores)
     return min(sum(cost(x, y) for x, y in zip(left, perm)) for perm in permutations(right))
@@ -174,7 +200,7 @@ def fixtures(n):
     if n == 5:
         partial = {(0, 20), (1, 20), (20, 21), (2, 21), (3, 21), (4, 21)}
         cases.append(Tree(n, partial, min(partial)))
-    cases += [Tree(n, shapes[0], min(shapes[0]), p) for p in ("zero_pendants", "all_zero", "double")]
+    cases += [Tree(n, shapes[0], min(shapes[0]), p) for p in ("zero_pendants", "all_zero", "double", "tiny", "large")]
     return cases
 
 
@@ -242,46 +268,13 @@ def empirical(binary, directory, output):
                     table.writerow([panel, pair, method, SAMPLE, status, float(score)/SAMPLE])
 
 
-def floor_sensitivity(binary, original, floored, output):
-    """Check the same biological trees with raw estimates and with the application's positive floor."""
-    def rows(directory):
-        with (directory / "trees.tsv").open() as source:
-            return {(int(r["tips"]), r["partition"]): r["newick"] for r in csv.DictReader(source, delimiter="\t")}
-    raw, positive = rows(original), rows(floored)
-    assert raw.keys() == positive.keys()
-    lengths = r":([\d.eE+-]+)"
-    for key, tree in raw.items():
-        assert re.sub(lengths, "", tree) == re.sub(lengths, "", positive[key])
-        expected_edges = [max(float(x), 1e-12) for x in re.findall(lengths, tree)]
-        assert expected_edges == list(map(float, re.findall(lengths, positive[key])))
-    with tempfile.TemporaryDirectory() as tmp, output.open("w") as dest:
-        table = csv.writer(dest, delimiter="\t", lineterminator="\n")
-        table.writerow("inferred_floor tips pair quartets capped_quartets capped_squared_distance other_squared_distance".split())
-        panel = Path(tmp) / "panel"
-        sample_quartets(500, panel)
-        for label, trees in [("0", raw), ("1e-12", positive)]:
-            for n in (24, 96, 500):
-                selected = {part: tree for (size, part), tree in trees.items() if size == n}
-                for pair, a, b in test_pairs(n, selected):
-                    count = math.comb(n,4) if n < 500 else SAMPLE
-                    result = measure(binary, n, False, "quartet_internal_longest", a, b, panel if n == 500 else "-", count, "audit")
-                    assert int(result[0]) == count
-                    table.writerow([label, n, pair, *result])
-
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("--empirical", type=Path, help="Directory containing trees.tsv and measurements.tsv")
     parser.add_argument("--output", type=Path, help="Directory for empirical validation tables")
-    parser.add_argument("--floor-sensitivity", nargs=2, type=Path, metavar=("RAW", "POSITIVE"),
-                        help="Compare saved raw and positive-floor trees, writing a TSV to --output")
     args = parser.parse_args()
-    if args.floor_sensitivity:
-        if not args.output:
-            parser.error("--floor-sensitivity needs an output TSV")
-        floor_sensitivity(args.binary.resolve(), *args.floor_sensitivity, args.output)
-        parser.exit()
     if args.empirical:
         if not args.output:
             parser.error("--empirical needs --output")

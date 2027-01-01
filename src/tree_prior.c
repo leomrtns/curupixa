@@ -5,6 +5,7 @@
 #include "clock.h"
 #include "prob_distribution.h"
 #include <math.h>
+#include <float.h>
 #include <stdlib.h>
 #include <stdio.h>
 
@@ -137,7 +138,7 @@ crpx_tree_prior_log_density (const crpx_tree_prior *prior, const crpx_tree *tree
       if (length <= 0 || !isfinite (length)) { status = CRPX_ERROR_INVALID_ARGUMENT; goto done; }
       double candidate = ages[child] + length;
       if (!isfinite (candidate)) { status = CRPX_ERROR_OVERFLOW; goto done; }
-      if (!first && fabs (candidate - ages[node]) > 1e-9 * fmax (1, candidate)) {
+      if (!first && fabs (candidate - ages[node]) > (double)(nodes * DBL_EPSILON) * fmax (fabs (candidate), fabs (ages[node]))) {
         status = CRPX_ERROR_INVALID_ARGUMENT;
         goto done;
       }

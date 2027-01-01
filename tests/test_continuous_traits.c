@@ -288,10 +288,13 @@ test_pic_and_failures (void)
           CRPX_ERROR_INVALID_ARGUMENT);
   assert (crpx_pic_calculate (tree, nodes, values, 3, &pic) == CRPX_ERROR_INVALID_ARGUMENT && !pic);
   OK (crpx_tree_clear_branch_length (tree, nodes[0]));
-  assert (crpx_pic_calculate (tree, nodes, values, 3, &pic) == CRPX_ERROR_NOT_FOUND && !pic);
-  assert (crpx_brownian_evaluate_multivariate (tree, nodes, rows, 3, factor, NULL, &score, NULL, NULL) ==
-          CRPX_ERROR_NOT_FOUND);
-  assert (score == saved);
+  OK (crpx_pic_calculate (tree, nodes, values, 3, &pic));
+  crpx_pic_result_free (pic);
+  OK (crpx_brownian_evaluate_multivariate (tree, nodes, rows, 3, factor, NULL, &score, NULL, NULL));
+  double imputed = score;
+  OK (crpx_tree_set_branch_length (tree, nodes[0], 1));
+  OK (crpx_brownian_evaluate_multivariate (tree, nodes, rows, 3, factor, NULL, &score, NULL, NULL));
+  assert (score == imputed);
   crpx_covariance_free (factor);
   crpx_tree_free (tree);
 }

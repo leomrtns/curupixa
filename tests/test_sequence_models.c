@@ -357,7 +357,13 @@ test_indel_pair (crpx_poisson_indel_workspace *w, const crpx_substitution_model 
   assert (r.log_likelihood == -HUGE_VAL && r.expected_columns == theta);
   crpx_tree_free (tree);
   OK (crpx_tree_new_from_newick ("(A,B);", &tree, NULL));
-  assert (crpx_poisson_indel_evaluate_likelihood (tree, data, m, 3, 2, w, &r) == CRPX_ERROR_NOT_FOUND);
+  OK (crpx_poisson_indel_evaluate_likelihood (tree, data, m, 3, 2, w, &r));
+  double imputed = r.log_likelihood;
+  for (crpx_node_id v = 0; v < crpx_tree_node_count (tree); ++v)
+    if (v != crpx_tree_root (tree))
+      OK (crpx_tree_set_branch_length (tree, v, 1));
+  OK (crpx_poisson_indel_evaluate_likelihood (tree, data, m, 3, 2, w, &r));
+  assert (r.log_likelihood == imputed);
   crpx_character_data_free (data);
   crpx_tree_free (tree);
 }

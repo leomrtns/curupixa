@@ -5,6 +5,7 @@
 #include "core.h"
 #include <assert.h>
 #include <math.h>
+#include <float.h>
 
 #define OK(call) assert ((call) == CRPX_OK)
 
@@ -143,9 +144,40 @@ partitions (void)
   crpx_count_min_free (cms);
 }
 
+/* Identical observations and changes of distance units must not create positive rounding artefacts. */
+static void
+estimated_zeros (void)
+{
+  const double scales[] = {1, 0x1p-700, 0x1p700};
+  for (size_t k = 0; k < 3; ++k) {
+    crpx_distance_matrix_t matrix;
+    OK (crpx_distance_matrix_new (4, &matrix));
+    const double lengths[] = {0, 0, .1, .2};
+    for (size_t i = 1; i < 4; ++i) for (size_t j = 0; j < i; ++j)
+      OK (crpx_distance_matrix_set (matrix, i, j, scales[k] * (lengths[i] + lengths[j])));
+    for (crpx_join_method method = CRPX_JOIN_NJ; method <= CRPX_JOIN_BIONJ; ++method) {
+      crpx_dendrogram *d;
+      OK (crpx_dendrogram_new (matrix, method, false, &d));
+      const crpx_merge *rows = crpx_dendrogram_merges (d);
+      double total[7] = {0};
+      for (size_t i = 0; i < 3; ++i) {
+        assert (rows[i].first_length >= 0 && rows[i].second_length >= 0);
+        /* Both observations at the origin must have a zero path to their first common merge. */
+        if (rows[i].first < 2) assert (rows[i].first_length == 0);
+        if (rows[i].second < 2) assert (rows[i].second_length == 0);
+        total[4+i] = total[rows[i].first] + total[rows[i].second] + rows[i].first_length + rows[i].second_length;
+      }
+      assert (fabs (total[6] / scales[k] - .3) < 32 * DBL_EPSILON);
+      crpx_dendrogram_free (d);
+    }
+    crpx_distance_matrix_free (matrix);
+  }
+}
+
 int
 main (void)
 {
+  estimated_zeros ();
   partitions ();
   neighbours ();
   /* Points at 0,1,3,7. The final average is (7+6+4)/3. */

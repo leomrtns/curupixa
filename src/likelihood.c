@@ -4,6 +4,7 @@
 /* Felsenstein (1981), Evolutionary trees from DNA sequences: a maximum likelihood approach, doi:10.1007/BF01734359. */
 /* Evaluate discrete-state tree likelihoods with reusable numerical storage and optional prepared tip mapping. */
 #include "likelihood.h"
+#include "tree_paths_internal.h"
 #include "likelihood_session.h"
 #include "substitution_model_internal.h"
 #include "likelihood_kernel_internal.h"
@@ -320,7 +321,8 @@ cache_matrix (const crpx_substitution_model *m, size_t patterns, crpx_branch_mod
    biological zero to a positive length or integrates out all edge lengths. */
 static crpx_status
 prepare_edge (const crpx_tree *tree, const crpx_substitution_model *model, const crpx_likelihood_options *o,
-              crpx_node_id node, crpx_node_id first, crpx_node_id second, crpx_log_kernel *kernel, double *matrix)
+              crpx_node_id node, crpx_node_id first, crpx_node_id second, crpx_log_kernel *kernel, double *matrix,
+              crpx_metric_edges *missing)
 {
   if (node == second && model->grid) {
     memset (kernel, 0, sizeof (*kernel));
@@ -333,7 +335,7 @@ prepare_edge (const crpx_tree *tree, const crpx_substitution_model *model, const
   else if (o->edge_values) value = o->edge_values[node];
   else if (o->branch_mode == CRPX_BRANCH_SITEWISE_EXPONENTIAL) value = o->mean_branch_length;
   else {
-    crpx_status status = crpx_tree_get_branch_length (tree, node, &value);
+    crpx_status status = crpx_private_metric_length (tree, node, missing, 1, &value);
     if (status != CRPX_OK) return status;
   }
   if (!isfinite (value) || value < 0) return CRPX_ERROR_INVALID_ARGUMENT;
@@ -428,6 +430,7 @@ evaluate_core (const crpx_tree *tree, const crpx_character_data *data, const crp
     if (status) goto done;
   }
   double *next_matrix = w->matrices;
+  crpx_metric_edges missing = crpx_private_metric_edges (tree, crpx_tree_is_rooted (tree));
   for (size_t node = 0; node < nodes; ++node) if (node != root) {
     const crpx_substitution_model *edge = crpx_branch_model_at (models, node);
     double *matrix = NULL;
@@ -435,7 +438,7 @@ evaluate_core (const crpx_tree *tree, const crpx_character_data *data, const crp
       matrix = next_matrix;
       next_matrix += states * states;
     }
-    status = prepare_edge (tree, edge, o, (crpx_node_id)node, first, second, kernels + node, matrix);
+    status = prepare_edge (tree, edge, o, (crpx_node_id)node, first, second, kernels + node, matrix, &missing);
     if (status) goto done;
   }
   status = reserve_doubles (&w->partials, &w->partial_capacity, blocks * nodes * states);
@@ -866,13 +869,14 @@ prepare_session_kernels (crpx_likelihood_session *s, const crpx_substitution_mod
     if (!global && memcmp (s->bank[0]->matrices, s->bank[1]->matrices, count * sizeof (double))) global = true;
   }
   memset (s->dirty, 0, s->nodes);
+  crpx_metric_edges missing = crpx_private_metric_edges (s->tree, crpx_tree_is_rooted (s->tree));
   for (size_t node = 0; node < s->nodes; node++) {
     crpx_node_id child = crpx_tree_first_child (s->tree, (crpx_node_id)node);
     if ((child == CRPX_NODE_NONE) != (s->tip_index[node] != SIZE_MAX)) return CRPX_ERROR_INVALID_ARGUMENT;
     crpx_log_kernel kernel;
     if (node == root) memset (&kernel, 0, sizeof kernel);
     else {
-      crpx_status status = prepare_edge (s->tree, model, o, (crpx_node_id)node, first, second, &kernel, NULL);
+      crpx_status status = prepare_edge (s->tree, model, o, (crpx_node_id)node, first, second, &kernel, NULL, &missing);
       if (status) return status;
     }
     unsigned int slot = s->selected[node];

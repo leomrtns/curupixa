@@ -41,6 +41,9 @@ typedef struct {
    preserve_negative affects only NJ/BioNJ output limbs (see docs/graphs.md).
    All constructors borrow inputs, return an owned result or set *out=NULL
    on failure. Ties are deterministic. */
+/* With preserve_negative=false, positive limbs within input-scale cancellation uncertainty become zero.
+   The tolerance uses n times the floating-point spacing of the largest input distance and is capped
+   below the smallest positive input distance. This reporting correction leaves joining reductions intact. */
 crpx_status crpx_dendrogram_new (const struct crpx_distance_matrix_struct *distances, crpx_join_method method,
                                  bool preserve_negative, crpx_dendrogram **out);
 /* Single linkage from a connected, nonnegative spanning tree (Prim or

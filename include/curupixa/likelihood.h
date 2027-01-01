@@ -97,6 +97,9 @@ crpx_status crpx_likelihood_evaluate_truncated (const crpx_likelihood_binding *b
    transitions in log space (time times maximum exit rate <= 2048). Default FIXED uses ordinary
    double transitions, so individual probabilities below the representable range may become zero. Zero-probability data return OK with -INFINITY; zero-weight patterns do not contribute to
    the total. On failure the scalar output is unchanged and cached views become invalid. */
+/* Fixed-length evaluation supplies unit durations for missing edges, halved at an unrooted binary
+   storage root, with one warning per evaluation. Measured zeros retain the identity transition.
+   Explicit edge_values are validated as supplied. Exact grids must contain the effective durations. */
 crpx_status crpx_likelihood_evaluate (const crpx_tree *tree, const crpx_character_data *data,
                                       const crpx_substitution_model *model, const crpx_likelihood_options *options,
                                       crpx_likelihood_workspace *workspace, double *log_likelihood);

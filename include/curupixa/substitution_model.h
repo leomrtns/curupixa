@@ -92,7 +92,7 @@ crpx_status crpx_substitution_model_compute_transition_matrix_gamma (const crpx_
    Stochastic bridges and derivatives require the original instantaneous rates. */
 typedef enum { CRPX_LENGTH_EXACT, CRPX_LENGTH_NEAREST, CRPX_LENGTH_INTERPOLATE } crpx_length_lookup;
 /* Points must increase strictly after mapping zero to the supplied positive proxy
-   (usually CRPX_LENGTH_FLOOR). Apply the same replacement to input lengths. EXACT
+   (chosen from the observed scale; CRPX_LENGTH_FLOOR is the representable fallback). Apply the same replacement to input lengths. EXACT
    requires a match. NEAREST selects the closer endpoint in length units (ties go
    down, outside lengths use the closest end). INTERPOLATE mixes adjacent matrices
    linearly and rejects extrapolation. Lookup costs O(log count). */

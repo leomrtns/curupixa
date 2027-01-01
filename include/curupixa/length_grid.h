@@ -3,7 +3,7 @@
    \brief Choose reusable branch lengths for transition tables.
 
    Supply finite nonnegative lengths. The positive finite parameter zero replaces each
-   exact zero. Pass CRPX_LENGTH_FLOOR for a default in the model's time units. Positive lengths keep their
+   exact zero. Use a replacement derived from the observed scale. CRPX_LENGTH_FLOOR is only the smallest positive representable fallback when no scale is available. Positive lengths keep their
    original values even below that threshold. Pass only real edges, excluding the root stem
    and any identity that represents a collapsed half-edge. Outputs are caller-owned,
    strictly increasing and usable only on success. No function retains input or output.
@@ -13,12 +13,13 @@
 #ifndef CURUPIXA_LENGTH_GRID_H
 #define CURUPIXA_LENGTH_GRID_H
 #include <stddef.h>
+#include <float.h>
 #include "status.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#define CRPX_LENGTH_FLOOR 1e-12
+#define CRPX_LENGTH_FLOOR DBL_TRUE_MIN
 
 /*! Write count points including the two endpoints, equally spaced in time or log time.
    After zero replacement require minimum < maximum for count >= 2, equality for count = 1.

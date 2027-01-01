@@ -23,10 +23,30 @@ check_age_overflow (void)
   crpx_tree_free (tree);
 }
 
+/* The chronological validity decision must survive a change of time units. */
+static void
+check_ultrametric_scale (void)
+{
+  for (int exponent = -400; exponent <= 400; exponent += 400) {
+    crpx_tree *tree;
+    OK (crpx_tree_new_from_newick ("(A:1,B:2);", &tree, NULL));
+    for (crpx_node_id v = 1; v < 3; ++v) {
+      double length;
+      OK (crpx_tree_get_branch_length (tree, v, &length));
+      OK (crpx_tree_set_branch_length (tree, v, ldexp (length, exponent)));
+    }
+    crpx_tree_prior prior = {CRPX_TREE_PRIOR_COALESCENT, 1, 0, 1, ldexp (1, exponent)};
+    double score = 17;
+    assert (crpx_tree_prior_log_density (&prior, tree, &score) == CRPX_ERROR_INVALID_ARGUMENT && score == 17);
+    crpx_tree_free (tree);
+  }
+}
+
 int
 main (void)
 {
   check_age_overflow ();
+  check_ultrametric_scale ();
   crpx_rng_stream stream;
   crpx_rng_stream_init (&stream, 42, 0);
   for (unsigned kind = 0; kind < 4; kind++)

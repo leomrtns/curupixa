@@ -591,7 +591,8 @@ mixed_trees (void)
   OK (crpx_phylogenetic_mixed_plan_new (tree, tips, 6, &trait, NULL, 0, NULL, &alternate));
   crpx_mixed_plan *invalid;
   OK (crpx_tree_clear_branch_length (tree, ids[2]));
-  assert (crpx_phylogenetic_mixed_plan_new (tree, tips, 6, &trait, NULL, 0, NULL, &invalid) != CRPX_OK && !invalid);
+  OK (crpx_phylogenetic_mixed_plan_new (tree, tips, 6, &trait, NULL, 0, NULL, &invalid));
+  crpx_mixed_plan_free (invalid);
   crpx_tree_free (tree);
   crpx_mixed_options opt;
   crpx_mixed_options_init (&opt, CRPX_GLM_BINOMIAL);

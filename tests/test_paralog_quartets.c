@@ -237,7 +237,7 @@ check_weighted_copy_quartets (void)
   crpx_quartet_weight_distance r;
   OK (crpx_gene_species_quartet_weight_distance (weights, candidate, CRPX_COPY_QUARTETS_ALL, &r));
   /* A1 and A2 have terminal paths 2 and 5. Both central paths have length 4. */
-  double a = 1e12 - 2, b = 1e12 - 0.8;
+  double a = 1 - 2, b = 1 - 0.8;
   assert (r.comparisons == 2 && fabs (r.squared_distance / (a*a+b*b) - 1) < 1e-14);
   crpx_gene_quartet_weights_free (weights);
   crpx_quartet_weight_index_free (candidate);

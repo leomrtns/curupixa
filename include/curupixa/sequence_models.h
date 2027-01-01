@@ -7,6 +7,8 @@
 #define CURUPIXA_SEQUENCE_MODELS_H
 #include "character_data.h"
 #include "substitution_model.h"
+/* Tree edge durations retain observed values. Missing durations receive one per biological edge
+   with a warning. Model-specific positive-variance and non-negative-length requirements still apply. */
 #ifdef __cplusplus
 extern "C" {
 #endif

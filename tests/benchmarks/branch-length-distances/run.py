@@ -16,7 +16,10 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 METHODS = ("h_topology", "h_edge", "h_mean_tip", "quartet_unit", "quartet_internal",
            "quartet_internal_total", "quartet_internal_longest", "quartet_total",
-           "path_topology", "path_length", "cophenetic_topology", "cophenetic_length")
+           "quartet_internal_shortest", "quartet_internal_mean", "quartet_fraction_longest",
+           "quartet_fraction_shortest", "quartet_fraction_mean", "h_subtree_total", "h_subtree_per_tip",
+           "h_shortest_tip", "h_longest_tip", "h_shortest_adjacent", "h_longest_adjacent",
+           "weighted_split_l1", "branch_score_l2", "path_topology", "path_length", "cophenetic_topology", "cophenetic_length")
 SEED = 17031
 SAMPLE = 8192
 

@@ -10,6 +10,8 @@
 #include "gaussian.h"
 /* Unrooted trees return UNSUPPORTED. Choose and report a biological rooting before fitting.
    For stationary root-independent OU covariance see phylogenetic_regression.h. */
+/* Tree edge durations retain observed values. Missing durations receive one per biological edge
+   with a warning. Model-specific positive-variance and non-negative-length requirements still apply. */
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -60,7 +62,7 @@ const double *crpx_brownian_result_variances (const crpx_brownian_result *result
    Optional variance_factors[nodes] multiply the original diffusion covariance to give
    each node's marginal covariance. Inputs are borrowed, outputs caller-owned and
    disjoint. Errors leave outputs unchanged. INVALID_ARGUMENT covers incomplete
-   observations, UNSUPPORTED unrooted trees, NOT_FOUND absent lengths, OVERFLOW
+   observations, UNSUPPORTED unrooted trees, OVERFLOW
    unrepresentable arithmetic and ALLOCATION failed scratch allocation.
    O(nodes*d + count*d^2) work and O(nodes*d) scratch after covariance preparation. */
 crpx_status crpx_brownian_evaluate_multivariate (const crpx_tree *tree, const crpx_node_id *tip_nodes,

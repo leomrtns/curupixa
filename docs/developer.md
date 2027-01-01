@@ -468,6 +468,21 @@ The table maps the former entry points to their replacements. Historical benchma
 
 To obtain just the independent minima, call `crpx_dli_reconcile()`. If you need every candidate, copy the borrowed vector before reusing the workspace. The [gene/species example](https://github.com/leomrtns/curupixa/blob/main/examples/gene_species_distances.c) demonstrates that path.
 
+### Branch-length validity and numerical scale
+
+The [branch-length distance study](https://github.com/leomrtns/curupixa/tree/main/tests/benchmarks/branch-length-distances) records the zero-terminal-path failure and its subsequent fixes. The earlier fixed cap and fixed positive export floor were temporary conventions. They were replaced by measured-range and bounded quartet weights and by input-scale rounding of estimated joining lengths. The experimental comparison is exploratory. Choice of a branch weighting requires evidence across the intended scientific inputs.
+
+| Operations reviewed | Validity and remaining limits |
+| --- | --- |
+| Weighted splits, H-distance, cophenetic and path distances, quartets, their gene–species adapters | Retain observed zeros, fill missing edges with unit weights and warn. Check the original and six transformed length conventions. Raw squared weights may exceed double precision on deliberately extreme inputs. Bounded quartet fractions avoid this particular growth. |
+| Tree normalisation, branch-length fitting, diversity and representatives | Validate non-negative metrics, exclude the stem and combine an unrooted binary storage root. All-zero total/average normalisation assigns equal biological edge weights with a warning. OLS may report signed estimates when explicitly requested. |
+| Rooting, pruning, insertion and reversible edits | Conserve the lengths of split and joined paths and keep missing annotations distinguishable. Midpoint/minimum-variance rooting accept zero paths. MAD requires some positive tip-to-tip separation. Existing edit tests compare paths before and after rerooting and SPR. |
+| Discrete-state likelihoods, rate categories, Poisson indels, Brownian/PIC and comparative covariance | Shared readers now supply missing unit durations with a warning. Exact observed zeros retain identity transitions in discrete models. Brownian/PIC require positive edge variances under their current density implementation. Singular covariances require an explicitly chosen measurement-error or variance model. |
+| Clocks and time-tree priors | Calendar constraints remain explicit. Arbitrarily replacing a missing duration cannot ensure ultrametricity. The prior's age-consistency tolerance follows the actual ages and floating-point rounding. Zero durations and unequal tip ages remain outside its documented continuous-time density. |
+| Reconciliation, topology-only moves, parsimony and minimum-evolution scores | Their topology-only definitions omit edge weights. Tree reconstruction, state likelihoods and weighted-distance APIs provide separate length-aware operations. |
+
+The original benchmark checked only five quartet weights and three H configurations. The expanded study covers all current quartet and H weighting choices, both logical rooting interpretations where defined, source alignments and reproducible modifications. Further work should assess the effect of uncertain estimated short edges, common calibration across a tree distribution, and genuinely singular Brownian histories without introducing an arbitrary positive variance.
+
 ## Development roadmap
 
 Read this roadmap after each pull and when resuming work. Record ideas from discussions here when deferring them, along with the question still open, any blocker and the next concrete step. At the end of a round, update what remains and link completed work to its guide or technical appendix.

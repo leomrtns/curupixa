@@ -3,6 +3,7 @@
  * Reimplementation of biomcmc-lib distance-based tree construction.
  * BioNJ equations follow Gascuel (1997), doi:10.1093/oxfordjournals.molbev.a025808. */
 #include "dendrogram.h"
+#include <float.h>
 #include "union_find_internal.h"
 #include <math.h>
 #include <stdlib.h>
@@ -326,6 +327,26 @@ crpx_dendrogram_new (const struct crpx_distance_matrix_struct *distances, crpx_j
   if (status == CRPX_OK)
     status = (method != CRPX_JOIN_NJ && method != CRPX_JOIN_BIONJ) ? chain_clustering (matrix, d)
                                                                    : neighbour_joining (matrix, d, preserve_negative);
+  if (status == CRPX_OK && !preserve_negative) {
+    /* Bound cancellation at the input scale, retaining a smaller observed separation. */
+    double largest = 0, smallest = INFINITY;
+    for (size_t i = 1; i < n; ++i) for (size_t j = 0; j < i; ++j) {
+      double value;
+      crpx_distance_matrix_get (distances, i, j, &value);
+      if (value > largest) largest = value;
+      if (value > 0 && value < smallest) smallest = value;
+    }
+    double spacing = largest - nextafter (largest, 0);
+    long double tolerance = fminl ((long double)smallest / 2, (long double)n * spacing);
+    size_t rounded = 0;
+    for (size_t i = 0; i + 1 < n; ++i) {
+      double *limbs[] = {&d->rows[i].first_length, &d->rows[i].second_length};
+      for (size_t j = 0; j < 2; ++j)
+        if (*limbs[j] > 0 && *limbs[j] <= tolerance) { *limbs[j] = 0; ++rounded; }
+    }
+    if (rounded) crpx_diagnostic_message (CRPX_DIAGNOSTIC_WARNING, __FILE__, __LINE__, __func__,
+                                          "Estimated branches within input-scale rounding uncertainty were set to zero");
+  }
   free (matrix);
   if (status == CRPX_OK) *out = d;
   else free (d);

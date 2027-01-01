@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* Yang (1994) rate categories and Lewis (2001) variable-character conditioning.
    Mix likelihoods over categories before conditioning on inclusion. See docs/site-models.md. */
+#include "tree_paths_internal.h"
 #include "site_models.h"
 #include "likelihood_kernel_internal.h"
 #include "reconstruction.h"
@@ -182,13 +183,14 @@ scale_edges (calculation *a, const crpx_likelihood_options *base, double rate)
     if (w->nodes <= (base->collapse_binary_root ? 3u : 1u)) return CRPX_OK;
     return scale_parameter (base->mean_branch_length, rate, zero, &a->options.mean_branch_length);
   }
+  crpx_metric_edges missing = crpx_private_metric_edges (a->tree, crpx_tree_is_rooted (a->tree));
   for (size_t i = 0; i < w->nodes; ++i) {
     w->edges[i] = 0;
     if (i == root || (base->collapse_binary_root && crpx_tree_parent (a->tree, (crpx_node_id)i) == root)) continue;
     double v;
     if (base->edge_values) v = base->edge_values[i];
     else {
-      crpx_status s = crpx_tree_get_branch_length (a->tree, (crpx_node_id)i, &v);
+      crpx_status s = crpx_private_metric_length (a->tree, (crpx_node_id)i, &missing, 1, &v);
       if (s != CRPX_OK) return s;
     }
     crpx_status s = scale_parameter (v, rate, zero, &w->edges[i]);

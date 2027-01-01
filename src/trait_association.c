@@ -1,5 +1,6 @@
 /* Copyright (C) 2026 Leonardo de Oliveira Martins
    SPDX-License-Identifier: MIT */
+#include "tree_paths_internal.h"
 #include "trait_association.h"
 #include "gaussian_internal.h"
 #include <math.h>
@@ -111,13 +112,14 @@ crpx_trait_compute_binary_dispersion (const crpx_tree *tree, const crpx_node_id 
   }
   const crpx_node_id *order = crpx_tree_workspace_postorder (workspace->traversal);
   long double total = 0;
+  crpx_metric_edges missing = crpx_private_metric_edges (tree, true);
   for (size_t i = 0; i < nodes; i++) {
     crpx_node_id node = order[i], first = crpx_tree_first_child (tree, node);
     if (first == CRPX_NODE_NONE) continue;
     crpx_node_id second = crpx_tree_next_sibling (tree, first);
     double first_length, second_length;
-    status = crpx_tree_get_branch_length (tree, first, &first_length);
-    if (status == CRPX_OK) status = crpx_tree_get_branch_length (tree, second, &second_length);
+    status = crpx_private_metric_length (tree, first, &missing, 1, &first_length);
+    if (status == CRPX_OK) status = crpx_private_metric_length (tree, second, &missing, 1, &second_length);
     if (status != CRPX_OK) goto done;
     if (first_length <= 0 || second_length <= 0) { status = CRPX_ERROR_INVALID_ARGUMENT; goto done; }
     if (!isfinite (first_length + workspace->variances[first]) ||

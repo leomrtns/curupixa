@@ -51,8 +51,8 @@ check_quartet_weights (void)
     OK (crpx_quartet_weight_index_new (tree, tips, 4, true, index + i));
     crpx_tree_free (tree);
   }
-  const double expected[] = {1, 6, 1.5, 0.375, 16};
-  for (unsigned mode = CRPX_QUARTET_UNIT; mode <= CRPX_QUARTET_TOTAL_LENGTH; ++mode) {
+  const double expected[] = {1, 6, 1.5, 0.375, 16, 6, 2.4, .6, 6.0/7, 12.0/17};
+  for (unsigned mode = CRPX_QUARTET_UNIT; mode <= CRPX_QUARTET_INTERNAL_FRACTION_MEAN_PENDANT; ++mode) {
     unsigned topology;
     double weight;
     OK (crpx_quartet_get_resolution_weight (index[0], positions, mode, &topology, &weight));
@@ -73,12 +73,14 @@ check_quartet_weights (void)
   double weight = -1;
   OK (crpx_quartet_get_resolution_weight (index[4], positions, CRPX_QUARTET_INTERNAL_OVER_LONGEST_PENDANT,
                                          &code, &weight));
-  assert (code == 1 && weight == 1e12);
+  assert (code == 1);
+  close_to (weight, 1);
   OK (crpx_quartet_compare_resolution_weights (index[4], index[2], CRPX_QUARTET_INTERNAL_OVER_LONGEST_PENDANT, &s));
   assert (s.comparisons == 1);
-  close_to (s.squared_distance, 1e24 + 1);
+  close_to (s.squared_distance, 1 + 1);
   OK (crpx_quartet_get_resolution_weight (index[5], positions, CRPX_QUARTET_INTERNAL_LENGTH, &code, &weight));
-  assert (code == 1 && weight == 1);
+  assert (code == 1);
+  close_to (weight, 1);
   for (size_t i = 0; i < 6; ++i) crpx_quartet_weight_index_free (index[i]);
   crpx_tree *tree = read_tree ("(A:1,B:2,C:0,D);");
   map_tips (tree, "ABCD", 4, tips);
@@ -106,7 +108,7 @@ check_quartet_length_limits (void)
   const char *trees[] = {"(A:0,B:0,(C:0,D:0):0);", "(A,B,(C,D));",
                          "((A,B),(C,D));", "(A:1e-300,B:0,(C:0,D:0):1e-290);",
                          "(A:1e-300,B:0,(C:0,D:0):1e-285);", "(A:1e308,B:1e308,(C:1e308,D:1e308):1e308);"};
-  const double ratios[] = {0, 1, 1, 1e10, 1e12, 1};
+  const double ratios[] = {0, 1, 1, 1e10, 1e15, 1};
   size_t q[] = {0,1,2,3};
   for (size_t i = 0; i < sizeof ratios / sizeof *ratios; ++i) {
     crpx_node_id tips[4];
@@ -141,14 +143,41 @@ check_quartet_length_limits (void)
   OK (crpx_quartet_get_resolution_weight (index, q, CRPX_QUARTET_INTERNAL_LENGTH, &code, &value));
   assert (code == 1 && value == tiny);
   OK (crpx_quartet_get_resolution_weight (index, q, CRPX_QUARTET_INTERNAL_OVER_LONGEST_PENDANT, &code, &value));
-  assert (value == 1e12);
+  close_to (value, 1);
   crpx_quartet_weight_index_free (index);
   crpx_tree_free (tree);
+}
+
+/* An independently specified range sweep includes identical pairs and arbitrarily small observations. */
+static void
+check_pendant_range (void)
+{
+  const double terminals[] = {0, 0x1p-900, 0x1p-100, .001, .1, 1, 0x1p100, 0x1p900};
+  for (size_t i = 0; i < sizeof terminals / sizeof *terminals; ++i) {
+    crpx_tree *tree = read_tree ("[&U](A:0,B:0,(C:0,D:0):1);");
+    crpx_node_id tips[4];
+    map_tips (tree, "ABCD", 4, tips);
+    for (size_t j = 0; j < 4; ++j) OK (crpx_tree_set_branch_length (tree, tips[j], terminals[i]));
+    crpx_quartet_weight_index *index;
+    OK (crpx_quartet_weight_index_new (tree, tips, 4, true, &index));
+    size_t positions[] = {0,1,2,3};
+    for (int method = CRPX_QUARTET_INTERNAL_FRACTION_LONGEST_PENDANT;
+         method <= CRPX_QUARTET_INTERNAL_FRACTION_MEAN_PENDANT; ++method) {
+      unsigned resolution;
+      double weight;
+      OK (crpx_quartet_get_resolution_weight (index, positions, method, &resolution, &weight));
+      assert (resolution == 1 && weight >= 0 && weight <= 1);
+      close_to (weight, 1 / (1 + terminals[i]));
+    }
+    crpx_quartet_weight_index_free (index);
+    crpx_tree_free (tree);
+  }
 }
 
 int
 main (void)
 {
+  check_pendant_range ();
   crpx_tree *first, *second, *star, *unary;
   crpx_node_id a[5], b[5], c[5], d[5];
   crpx_quartet_counts counts;

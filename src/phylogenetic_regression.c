@@ -131,11 +131,12 @@ prepare_context (const crpx_tree *tree, const crpx_node_id *tips, size_t count,
       return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   }
   const crpx_node_id *order = crpx_tree_workspace_preorder (context->traversal);
+  crpx_metric_edges missing = crpx_private_metric_edges (tree, crpx_tree_is_rooted (tree));
   for (size_t i = 0; i < context->nodes; i++) {
     crpx_node_id node = order[i], parent = crpx_tree_parent (tree, node);
     if (parent == CRPX_NODE_NONE) continue;
     double length;
-    status = crpx_tree_get_branch_length (tree, node, &length);
+    status = crpx_private_metric_length (tree, node, &missing, 1, &length);
     if (status != CRPX_OK) break;
     if (!isfinite (length) || length < 0) { status = CRPX_ERROR_INVALID_ARGUMENT; break; }
     if (ou) {
@@ -281,13 +282,14 @@ crpx_phylogenetic_mixed_plan_new (const crpx_tree *tree, const crpx_node_id *tip
     status = CRPX_ERROR_ALLOCATION;
     goto done;
   }
+  crpx_metric_edges missing = crpx_private_metric_edges (tree, crpx_tree_is_rooted (tree));
   for (size_t j = 0; j < nodes; j++) {
     crpx_node_id node = order[j], up = crpx_tree_parent (tree, node);
     preorder_index[node] = j;
     parent[j] = up == CRPX_NODE_NONE ? SIZE_MAX : preorder_index[up];
     double length = 0;
     if (up != CRPX_NODE_NONE) {
-      status = crpx_tree_get_branch_length (tree, node, &length);
+      status = crpx_private_metric_length (tree, node, &missing, 1, &length);
       if (status || !isfinite (length) || length < 0) {
         crpx_diagnostic_message (CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__,
                                  "Phylogenetic random effects require finite non-negative lengths on all edges.");
