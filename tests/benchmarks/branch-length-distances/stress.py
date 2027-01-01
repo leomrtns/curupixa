@@ -128,6 +128,7 @@ def alterations(tree):
     yield "self", tree
     yield "missing_one", replace_lengths(tree, lambda i, x: None if i == 0 else x)
     yield "missing_all", LENGTH.sub("", tree)
+    yield "zero_one", replace_lengths(tree, lambda i, x: 0 if i == 0 else x)
     yield "all_zero", replace_lengths(tree, lambda i, x: 0)
     yield "all_unit", replace_lengths(tree, lambda i, x: 1)
     yield "tiny_one", replace_lengths(tree, lambda i, x: math.ldexp(1, -900) if i == 0 else x)
