@@ -139,6 +139,8 @@ crpx_tree_prior_log_density (const crpx_tree_prior *prior, const crpx_tree *tree
       double candidate = ages[child] + length;
       if (!isfinite (candidate)) { status = CRPX_ERROR_OVERFLOW; goto done; }
       if (!first && fabs (candidate - ages[node]) > (double)(nodes * DBL_EPSILON) * fmax (fabs (candidate), fabs (ages[node]))) {
+        crpx_diagnostic_message (CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__,
+                                 "A time-tree prior requires equal tip-to-root ages within rounding uncertainty at the observed scale");
         status = CRPX_ERROR_INVALID_ARGUMENT;
         goto done;
       }

@@ -137,7 +137,7 @@ static crpx_status score(const method *m, const preparation *a, const preparatio
     sum += left == right ? (u-v)*(u-v) : u*u+v*v;
     upper += u*u+v*v;
   }
-  if (sum > DBL_MAX || upper > DBL_MAX) return CRPX_ERROR_OVERFLOW;
+  if (sum > DBL_MAX) return CRPX_ERROR_OVERFLOW;
   *value = (double)sum;
   *bound = (double)upper;
   return CRPX_OK;

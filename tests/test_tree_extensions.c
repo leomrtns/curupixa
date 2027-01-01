@@ -149,9 +149,41 @@ validation (void)
   assert (crpx_tree_validate_policy (tree, UINT32_C (256)) == CRPX_ERROR_INVALID_ARGUMENT);
   crpx_tree_free (tree);
 }
+/* Splitting a subnormal edge must conserve it even when the requested first half rounds to zero. */
+static void
+subnormal_splits (void)
+{
+  double tiny = nextafter (0., 1.);
+  for (int operation = 0; operation < 2; ++operation) {
+    crpx_tree *tree;
+    OK (crpx_tree_new_from_newick (operation ? "[&U]((A:0,B:0):0,C:0,D:0);" : "[&U](A:0,B:0,C:0);", &tree, NULL));
+    crpx_node_id a = CRPX_NODE_NONE, c = CRPX_NODE_NONE;
+    for (crpx_node_id v = 0; v < crpx_tree_node_count (tree); ++v) {
+      const char *name = crpx_tree_get_label (tree, v);
+      if (name && !strcmp (name, "A")) a = v;
+      if (name && !strcmp (name, "C")) c = v;
+    }
+    OK (crpx_tree_set_branch_length (tree, operation ? c : a, tiny));
+    if (operation) OK (crpx_tree_spr (tree, a, c, .5));
+    else {
+      crpx_node_id root;
+      OK (crpx_tree_reroot_edge (tree, a, .5, CRPX_TREE_KEEP_OLD_ROOT, &root));
+    }
+    double total = 0;
+    for (crpx_node_id v = 0; v < crpx_tree_node_count (tree); ++v) if (v != crpx_tree_root (tree)) {
+      double length;
+      OK (crpx_tree_get_branch_length (tree, v, &length));
+      total += length;
+    }
+    assert (total == tiny);
+    crpx_tree_free (tree);
+  }
+}
+
 int
 main (void)
 {
+  subnormal_splits ();
   root_policies ();
   build_stars ();
   validation ();

@@ -60,6 +60,6 @@ if __name__ == "__main__":
     parser.add_argument("alignment", type=Path)
     parser.add_argument("dna_tree")
     parser.add_argument("output", type=Path)
-    parser.add_argument("--min-length", type=float, default=0., help="Floor on exported edge lengths (zero reproduces the archived trees)")
+    parser.add_argument("--min-length", type=float, default=0., help="Floor on exported edge lengths (zero retains the estimator's reported zeros)")
     args = parser.parse_args()
     infer(args.alignment, args.dna_tree, args.output, args.min_length)

@@ -898,7 +898,7 @@ crpx_tree_spr_impl (crpx_tree *tree, crpx_node_id prune, crpx_node_id regraft, d
     tree->nodes[parent].next_sibling = target_next;
     if (tree->lengths) {
       tree->lengths[parent] = target_length * graft_fraction;
-      tree->lengths[regraft] = target_length * (1 - graft_fraction);
+      tree->lengths[regraft] = target_length - tree->lengths[parent];
     }
   }
   tree->nodes[parent].first_child = prune;
@@ -1088,7 +1088,8 @@ crpx_tree_reroot_edge_impl (crpx_tree *tree, crpx_node_id child, double fraction
   }
   double edge = copy.lengths ? copy.lengths[child] : NAN;
   double stem = copy.lengths ? copy.lengths[old_root] : NAN;
-  double to_parent = edge * fraction, to_child = edge * (1 - fraction);
+  /* The remainder preserves the edge when one requested segment underflows. */
+  double to_parent = edge * fraction, to_child = edge - to_parent;
   if (policy == CRPX_TREE_REUSE_BINARY_ROOT) {
     double joined = copy.lengths ? copy.lengths[a] + copy.lengths[b] : NAN;
     if (isinf (joined)) { status = CRPX_ERROR_OVERFLOW; goto failed; }

@@ -170,6 +170,8 @@ def compare(args, out, records):
                     pairs.append(("identical_versus_"+variant, variants["identical"]["newick"], variants[variant]["newick"]))
             if estimator != "bionj" and (source, n, "bionj") in groups:
                 pairs.append(("versus_bionj", reference, groups[source, n, "bionj"]["original"]["newick"]))
+            if n == 8 and estimator == "bionj":
+                pairs += [("self_"+label, tree, tree) for label, tree in alterations(reference) if label != "self"]
             for label, first, other in pairs:
                 for scale in SCALES:
                     # All size-96 cases use original and total scaling. All six scalings are checked at 8/24 tips.
@@ -182,7 +184,7 @@ def compare(args, out, records):
                             fields = run.stdout.strip().split("\t")
                             status = "ok" if run.returncode == 0 else "error"
                             rows.append(dict(source=source, tips=n, estimator=estimator, case=label, scale=scale,
-                                             method=method, rooted=int(rooted), status=status,
+                                             method=method, rooted=int(rooted), quartets=count if method.startswith("quartet") else 0, status=status,
                                              score=fields[1] if status == "ok" else "",
                                              bound=fields[2] if status == "ok" else "",
                                              prep_s=fields[3] if status == "ok" else "",
@@ -190,6 +192,58 @@ def compare(args, out, records):
                                              peak_kib=fields[6] if status == "ok" else "", diagnostics=run.stderr.strip()))
             print("compared", source, n, estimator, len(rows), flush=True)
     write(out/"stress-measurements.tsv.gz", rows)
+
+
+def record_environment(args):
+    libraries = {}
+    linked = subprocess.check_output(["ldd", str(args.measure)], text=True)
+    for line in linked.splitlines():
+        if "libcurupixa" in line and "=>" in line:
+            path = Path(line.split("=>", 1)[1].split()[0])
+            libraries[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    metadata = dict(library_source=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+                    apps_source=subprocess.check_output(["git", "-C", str(args.apps), "rev-parse", "HEAD"], text=True).strip(),
+                    driver_sha256=hashlib.sha256(args.measure.read_bytes()).hexdigest(), library_sha256=libraries,
+                    seed=SEED, sampled_quartets=2048, exhaustive_through_tips=8, search_round_limit=4,
+                    cpu_affinity=sorted(os.sched_getaffinity(0)),
+                    compiler=subprocess.check_output(["cc", "--version"], text=True).splitlines()[0])
+    (args.output/"stress-environment.json").write_text(json.dumps(metadata, indent=2)+"\n")
+
+
+def check_results(out):
+    with gzip.open(out/"stress-measurements.tsv.gz", "rt") as f:
+        rows = list(csv.DictReader(f, delimiter="\t"))
+    checks = dict(finite_scores=0, nonnegative_scores=0, self_comparisons=0,
+                  bounded_fractions=0, scale_invariance=0, explicit_failure_messages=0)
+    unexpected = []
+    topology = {"quartet_unit", "h_topology", "path_topology", "cophenetic_topology"}
+    ratios = {"quartet_internal_longest", "quartet_internal_shortest", "quartet_internal_mean", "quartet_internal_total",
+              "quartet_fraction_longest", "quartet_fraction_shortest", "quartet_fraction_mean"}
+    for row in rows:
+        case, method, scale = row["case"], row["method"], row["scale"]
+        if row["status"] != "ok":
+            checks["explicit_failure_messages"] += 1
+            allowed = case in ("negative_one", "tiny_one", "huge_one", "self_negative_one", "self_tiny_one", "self_huge_one")
+            if not row["diagnostics"] or not allowed: unexpected.append(row)
+            if "fraction" in method and case not in ("negative_one", "self_negative_one"): unexpected.append(row)
+            continue
+        value = float(row["score"])
+        checks["finite_scores"] += 1
+        checks["nonnegative_scores"] += 1
+        if not math.isfinite(value) or value < 0: unexpected.append(row)
+        if case.startswith("self"):
+            checks["self_comparisons"] += 1
+            if value != 0: unexpected.append(row)
+        if "fraction" in method:
+            checks["bounded_fractions"] += 1
+            if value > 2 * math.comb(int(row["tips"]), 4): unexpected.append(row)
+        if case in ("tiny_units", "huge_units") and (scale in ("average", "total", "bounded") or method in ratios or method in topology):
+            checks["scale_invariance"] += 1
+            if value != 0: unexpected.append(row)
+    result = dict(records=len(rows), assertions=checks, unexpected=unexpected[:20], unexpected_count=len(unexpected))
+    (out/"stress-checks.json").write_text(json.dumps(result, indent=2)+"\n")
+    if unexpected: raise RuntimeError(f"{len(unexpected)} unexpected outcomes; see stress-checks.json")
+    return result
 
 
 if __name__ == "__main__":
@@ -207,4 +261,6 @@ if __name__ == "__main__":
         with (args.output/"stress-inputs.tsv").open() as f: records = list(csv.DictReader(f, delimiter="\t"))
     else:
         records = infer(args, args.output)
+    record_environment(args)
     compare(args, args.output, records)
+    check_results(args.output)

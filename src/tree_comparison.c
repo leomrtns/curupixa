@@ -579,10 +579,9 @@ crpx_tree_comparison_split_matching_h_distance (const crpx_tree_comparison *a, c
       }
       bound = (double)(n * ((long double)(a->taxa / 2) + h_length_penalty (edge_weight, edge_max) +
                             2 * h_length_penalty (side_weight, side_max)));
-      if (!isfinite (bound)) {
-        status = CRPX_ERROR_OVERFLOW;
-        goto done;
-      }
+      if (!isfinite (bound))
+        crpx_diagnostic_message (CRPX_DIAGNOSTIC_WARNING, __FILE__, __LINE__, __func__,
+                                 "The H-distance is finite but its upper bound exceeds double precision and is reported as infinity");
     }
   }
   *distance = value;

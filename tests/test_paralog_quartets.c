@@ -2,6 +2,7 @@
 #include "paralog_quartets.h"
 #include <assert.h>
 #include <math.h>
+#include <float.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -74,6 +75,7 @@ check_family (const char *newick, bool two_loci, bool pectinate)
 
 #include "species_projection.h"
 #include <math.h>
+#include <float.h>
 static void
 projection (void)
 {
@@ -228,6 +230,24 @@ check_weighted_copy_quartets (void)
     assert (r.squared_distance == costs[policy] && r.comparisons == (policy == CRPX_COPY_QUARTETS_ALL ? 2u : 1u));
   }
   crpx_gene_quartet_weights_free (weights);
+  crpx_quartet_weight_index_free (candidate);
+  /* Independent induced paths for A1BCD and A2BCD cover every weight and copy aggregation. */
+  OK (crpx_quartet_weight_index_new (species, tips, 4, true, &candidate));
+  const double first_weight[] = {1, 4, 2, 4.0/11, 11, 4, 16.0/7, 2.0/3, .8, 16.0/23};
+  const double second_weight[] = {1, 4, .8, 4.0/14, 14, 4, 1.6, 4.0/9, .8, 8.0/13};
+  const double candidate_weight[] = {1, 2, 2, 1.0/3, 6, 2, 2, 2.0/3, 2.0/3, 2.0/3};
+  for (int method = CRPX_QUARTET_UNIT; method <= CRPX_QUARTET_INTERNAL_FRACTION_MEAN_PENDANT; ++method) {
+    OK (crpx_gene_quartet_weights_new (gene, map, 4, tags, method, &weights));
+    double x = first_weight[method], y = second_weight[method], v = candidate_weight[method];
+    double combined[] = {0, (x+y)/2, fmin (x,y), fmax (x,y), (x+y)/2, (x+y)/2};
+    for (int policy = CRPX_COPY_QUARTETS_ALL; policy <= CRPX_COPY_QUARTETS_PLURALITY_SKIP_TIES; ++policy) {
+      crpx_quartet_weight_distance result;
+      OK (crpx_gene_species_quartet_weight_distance (weights, candidate, policy, &result));
+      double expected_cost = policy ? (combined[policy]-v)*(combined[policy]-v) : (x-v)*(x-v)+(y-v)*(y-v);
+      assert (fabs (result.squared_distance-expected_cost) <= 64 * DBL_EPSILON * fmax (1, expected_cost));
+    }
+    crpx_gene_quartet_weights_free (weights);
+  }
   crpx_quartet_weight_index_free (candidate);
   /* A species quartet with coincident pairs is valid for both observed gene copies. */
   for (size_t i = 0; i < 4; ++i) OK (crpx_tree_set_branch_length (species, tips[i], 0));

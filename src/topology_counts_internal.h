@@ -36,8 +36,11 @@ crpx_private_add_quartet_weights (crpx_quartet_accumulator *sum, unsigned x, lon
 static inline crpx_status
 crpx_private_finish_quartet_weights (const crpx_quartet_accumulator *sum, crpx_quartet_weight_distance *result)
 {
-  if (!isfinite (sum->squared) || sum->squared > DBL_MAX || !isfinite (sum->bound) || sum->bound > DBL_MAX)
+  if (!isfinite (sum->squared) || sum->squared > DBL_MAX)
     return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
+  if (!isfinite (sum->bound) || sum->bound > DBL_MAX)
+    crpx_diagnostic_message (CRPX_DIAGNOSTIC_WARNING, __FILE__, __LINE__, __func__,
+                             "The quartet distance is finite but its upper bound exceeds double precision and is reported as infinity");
   *result = (crpx_quartet_weight_distance){sum->comparisons, (double)sum->squared, (double)sum->bound};
   return CRPX_OK;
 }

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "quartet_distance.h"
+#include "tree_comparison.h"
 #include <math.h>
 #include <assert.h>
 #include <stdio.h>
@@ -174,10 +175,33 @@ check_pendant_range (void)
   }
 }
 
+/* An optional normalisation bound must not invalidate a representable distance. */
+static void
+check_bound_overflow (void)
+{
+  crpx_tree *tree = read_tree ("[&U](A:1e200,B:1,(C:1,D:1):1e200);");
+  crpx_node_id tips[4];
+  map_tips (tree, "ABCD", 4, tips);
+  crpx_quartet_weight_index *index;
+  OK (crpx_quartet_weight_index_new (tree, tips, 4, true, &index));
+  crpx_quartet_weight_distance distance;
+  OK (crpx_quartet_compare_resolution_weights (index, index, CRPX_QUARTET_INTERNAL_LENGTH, &distance));
+  assert (distance.squared_distance == 0 && isinf (distance.squared_upper_bound));
+  crpx_quartet_weight_index_free (index);
+  crpx_tree_comparison *comparison;
+  OK (crpx_tree_comparison_new (tree, tips, 4, false, true, &comparison));
+  double score, bound;
+  OK (crpx_tree_comparison_split_matching_h_distance (comparison, comparison, 1, CRPX_H_MEAN_TIP_PATH, 0, &score, &bound));
+  assert (score == 0 && isinf (bound));
+  crpx_tree_comparison_free (comparison);
+  crpx_tree_free (tree);
+}
+
 int
 main (void)
 {
   check_pendant_range ();
+  check_bound_overflow ();
   crpx_tree *first, *second, *star, *unary;
   crpx_node_id a[5], b[5], c[5], d[5];
   crpx_quartet_counts counts;
