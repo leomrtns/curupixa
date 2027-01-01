@@ -5,6 +5,8 @@ warning and score so an unsuccessful calculation remains visible in the study.
 """
 import argparse
 import csv
+import sys
+from collections import Counter
 import gzip
 import hashlib
 import itertools
@@ -15,6 +17,7 @@ from pathlib import Path
 import random
 import re
 import subprocess
+import shutil
 import tempfile
 import time
 
@@ -23,6 +26,11 @@ from run import METHODS, measure, SEED
 SCALES = ("original", "nodal", "average", "resized", "total", "bounded")
 LENGTH = re.compile(r":([+\-\d.eE]+)")
 
+
+
+def compact_diagnostics(text):
+    counts = Counter(text.strip().splitlines())
+    return "\n".join(line + (f" [repeated {count} times]" if count > 1 else "") for line, count in counts.items())
 
 def fasta(path):
     rows = []
@@ -101,12 +109,23 @@ def infer(args, out, designs=None):
                                       recipe=json.dumps(recipe, separators=(",", ":")),
                                       alignment_sha256=hashlib.sha256(text.encode()).hexdigest(),
                                       seconds=time.perf_counter()-start, status=run.returncode,
-                                      newick=run.stdout.strip(), diagnostics=run.stderr.strip())
+                                      newick=run.stdout.strip(), diagnostics=compact_diagnostics(run.stderr))
                         records.append(record)
                         print(source, n, variant, estimator, run.returncode, flush=True)
     write(out/"stress-inputs.tsv", records)
+    check_inference_records(records)
     return records
 
+
+
+def check_inference_records(records):
+    for row in records:
+        if not int(row["status"]): continue
+        expected = (row["source"] == "operon" and int(row["tips"]) == 96 and
+                    row["estimator"] in ("nj", "bionj") and "0 usable sites" in row["diagnostics"])
+        if not expected:
+            raise RuntimeError(f"Unexpected inference failure for {row['source']}, {row['tips']} tips, "
+                               f"{row['variant']}, {row['estimator']}: {row['diagnostics']}")
 
 def write(path, records):
     opener = gzip.open if path.suffix == ".gz" else open
@@ -146,7 +165,7 @@ def alterations(tree):
     yield "permuted_labels", re.sub(r"T\d+", lambda m: mapping[m[0]], tree)
 
 
-def compare(args, out, records):
+def compare(args, out, records, estimators=None, cases=None):
     successful = [r for r in records if int(r["status"]) == 0]
     rows = []
     groups = {}
@@ -163,6 +182,7 @@ def compare(args, out, records):
             path.write_text("".join(" ".join(map(str, q))+"\n" for q in sorted(choices)))
             samples[n] = path, len(choices)
         for (source, n, estimator), variants in groups.items():
+            if estimators and estimator not in estimators: continue
             if "original" not in variants: continue
             reference = variants["original"]["newick"]
             pairs = [(variant, reference, r["newick"]) for variant, r in variants.items() if variant != "original"]
@@ -175,6 +195,7 @@ def compare(args, out, records):
             if n == 8 and estimator == "bionj":
                 pairs += [("self_"+label, tree, tree) for label, tree in alterations(reference) if label != "self"]
             for label, first, other in pairs:
+                if cases and label not in cases: continue
                 for scale in SCALES:
                     # All size-96 cases use original and total scaling. All six scalings are checked at 8/24 tips.
                     if n >= 96 and scale not in ("original", "total"): continue
@@ -191,7 +212,7 @@ def compare(args, out, records):
                                              bound=fields[2] if status == "ok" else "",
                                              prep_s=fields[3] if status == "ok" else "",
                                              score_s=fields[4] if status == "ok" else "",
-                                             peak_kib=fields[6] if status == "ok" else "", diagnostics=run.stderr.strip()))
+                                             peak_kib=fields[6] if status == "ok" else "", diagnostics=compact_diagnostics(run.stderr)))
             print("compared", source, n, estimator, len(rows), flush=True)
     write(out/"stress-measurements.tsv.gz", rows)
 
@@ -203,7 +224,18 @@ def record_environment(args):
         if "libcurupixa" in line and "=>" in line:
             path = Path(line.split("=>", 1)[1].split()[0])
             libraries[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
-    metadata = dict(library_source=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+    applications = {}
+    application_libraries = {}
+    for name, executable in (("dna-tree", args.dna), ("discrete-branches", args.discrete)):
+        path = Path(shutil.which(str(executable)) or executable)
+        applications[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+        linked = subprocess.check_output(["ldd", str(path)], text=True)
+        for line in linked.splitlines():
+            if "libcurupixa" in line and "=>" in line:
+                library = Path(line.split("=>", 1)[1].split()[0])
+                application_libraries[library.name] = hashlib.sha256(library.read_bytes()).hexdigest()
+    metadata = dict(application_sha256=applications, application_library_sha256=application_libraries,
+                    experiment_script_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), library_source=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
                     apps_source=subprocess.check_output(["git", "-C", str(args.apps), "rev-parse", "HEAD"], text=True).strip(),
                     driver_sha256=hashlib.sha256(args.measure.read_bytes()).hexdigest(), library_sha256=libraries,
                     seed=SEED, sampled_quartets=2048, exhaustive_through_tips=8, search_round_limit=4,
@@ -213,6 +245,7 @@ def record_environment(args):
 
 
 def check_results(out):
+    csv.field_size_limit(sys.maxsize)
     with gzip.open(out/"stress-measurements.tsv.gz", "rt") as f:
         rows = list(csv.DictReader(f, delimiter="\t"))
     checks = dict(finite_scores=0, nonnegative_scores=0, self_comparisons=0,

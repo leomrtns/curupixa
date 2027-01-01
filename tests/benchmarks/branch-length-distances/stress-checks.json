@@ -1,0 +1,15 @@
+{
+  "records": 109926,
+  "assertions": {
+    "finite_scores": 102766,
+    "nonnegative_scores": 102766,
+    "self_comparisons": 9672,
+    "bounded_fractions": 10026,
+    "scale_invariance": 8448,
+    "explicit_failure_messages": 7160
+  },
+  "unexpected": [],
+  "unexpected_count": 0,
+  "normal_positive_edge_lower_bound": 1.670140300007496e-293,
+  "subnormal_scenarios": "Covered separately by the C regression suite, including unit conversion."
+}

@@ -218,10 +218,35 @@ check_bound_overflow (void)
   crpx_tree_free (tree);
 }
 
+/* A predecessor near the subnormal limit must not impose a large relative change of length. */
+static void
+check_subnormal_units (void)
+{
+  for (unsigned scale = 1; scale <= 8; scale *= 2) {
+    crpx_tree *tree = read_tree ("[&U](A:0,B:0,(C:0,D:0):1,E:1);");
+    crpx_node_id all[5], tips[4];
+    map_tips (tree, "ABCDE", 5, all);
+    for (size_t i = 0; i < 4; ++i) tips[i] = all[i];
+    double tiny = nextafter (0., 1.) * scale;
+    OK (crpx_tree_set_branch_length (tree, crpx_tree_parent (tree, all[2]), 20*tiny));
+    OK (crpx_tree_set_branch_length (tree, all[4], 2*tiny));
+    crpx_quartet_weight_index *index;
+    OK (crpx_quartet_weight_index_new (tree, tips, 4, true, &index));
+    size_t quartet[] = {0,1,2,3};
+    unsigned code;
+    double weight;
+    OK (crpx_quartet_get_resolution_weight (index, quartet, CRPX_QUARTET_INTERNAL_OVER_LONGEST_PENDANT, &code, &weight));
+    close_to (weight, 10);
+    crpx_quartet_weight_index_free (index);
+    crpx_tree_free (tree);
+  }
+}
+
 int
 main (void)
 {
   check_pendant_range ();
+  check_subnormal_units ();
   check_bound_overflow ();
   crpx_tree *first, *second, *star, *unary;
   crpx_node_id a[5], b[5], c[5], d[5];

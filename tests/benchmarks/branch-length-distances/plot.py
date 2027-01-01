@@ -2,6 +2,7 @@
 import argparse
 import csv
 import gzip
+import sys
 from pathlib import Path
 from statistics import median
 
@@ -55,12 +56,13 @@ def plot(directory, output):
 
 
 def plot_stress(directory, output):
+    csv.field_size_limit(sys.maxsize)
     with gzip.open(directory/"stress-measurements.tsv.gz", "rt") as source:
         data = list(csv.DictReader(source, delimiter="\t"))
     data = [r for r in data if r["tips"] == "24" and r["scale"] == "original" and r["status"] == "ok"]
     estimators = ["nj", "bionj", "full", "grid4", "grid8"]
-    definitions = [("quartet_internal_", "o", "Measured minimum"), ("quartet_fraction_", "^", "Internal fraction")]
-    summaries = [("shortest", "#aa6633", "Minimum"), ("mean", "#00796b", "Mean"), ("longest", "#424e9c", "Maximum")]
+    definitions = [("quartet_internal_", "o", "Ratio"), ("quartet_fraction_", "^", "Fraction")]
+    summaries = [("shortest", "#aa6633", "Shortest terminal path"), ("mean", "#00796b", "Mean terminal path"), ("longest", "#424e9c", "Longest terminal path")]
     fig, axes = plt.subplots(2, 2, figsize=(10, 6.8), sharey=True, layout="constrained")
     for ax, (source, snps) in zip(axes.flat, [(s, k) for s in ("consensus", "operon") for k in (1, 8)]):
         for group, (prefix, marker, definition) in enumerate(definitions):

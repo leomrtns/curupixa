@@ -70,7 +70,7 @@ size_t crpx_quartet_weight_index_taxa (const crpx_quartet_weight_index *index);
    INTERNAL_OVER_{LONGEST,SHORTEST,MEAN}_PENDANT gives b/max(p,m-epsilon), where b is the internal path,
    p is the chosen summary of four pendant paths and m is the smallest positive biological edge of the
    entire prepared tree. epsilon is the gap to the representable predecessor of m, with m retained
-   if its predecessor is zero. The two halves of a binary storage root count as one edge.
+   if that gap exceeds DBL_EPSILON*m or the predecessor is zero. The two halves of a binary storage root count as one edge.
    No positive edges gives zero weight. Positive paths at or above m retain the original ratio.
    INTERNAL_FRACTION_* gives b/(b+p), a bounded alternative. All ratios give zero when b=0.
    The range is measured once in O(nodes) time. Raw lengths and squared sums must fit in a double. */

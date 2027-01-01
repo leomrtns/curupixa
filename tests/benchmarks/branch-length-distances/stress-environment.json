@@ -1,0 +1,53 @@
+{
+  "application_sha256": {
+    "dna-tree": "f34e778f28654d756320204b825dff0c364cfa715339753a3d3e958332ad8ab2",
+    "discrete-branches": "9f9f50653ae5056d9bc86a15812ca64010e468b9168ed4cb19ea5bd46d6cbe6a"
+  },
+  "application_library_sha256": {
+    "libcurupixa_phylogenetics.so.3": "d17868153f69849d94563b12ad3ac6b3a74b6502887e5f41b75fa2c9fcf350ca",
+    "libcurupixa_runtime.so.2": "b8b2a93f8a5641782863a3f631d19bb3b1cff089cb8f017ab1466ef783811a5e",
+    "libcurupixa_core.so.0": "137458653f30212b78ced850a3ca6ffa7f89ed741a470ad04378c7586733a4cd"
+  },
+  "experiment_script_sha256": "ef3fa9554660762368fa31c3c90795d8fb622cfc9cf54a5ca4d9eb98874f5693",
+  "library_source": "b9482a320d671162188ff138e7eb3b18ef299d2d",
+  "apps_source": "631e5806f2118cf6754e05d5f720b8dc92c982b1",
+  "driver_sha256": "79e2484c5668cb4b635ad442cc917d7e9da37c78a09bae3378865a433d65c4a5",
+  "library_sha256": {
+    "libcurupixa_phylogenetics.so.3": "d17868153f69849d94563b12ad3ac6b3a74b6502887e5f41b75fa2c9fcf350ca",
+    "libcurupixa_core.so.0": "137458653f30212b78ced850a3ca6ffa7f89ed741a470ad04378c7586733a4cd"
+  },
+  "seed": 17031,
+  "sampled_quartets": 2048,
+  "exhaustive_through_tips": 8,
+  "search_round_limit": 4,
+  "cpu_affinity": [
+    0
+  ],
+  "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+  "reused_measurements": {
+    "estimators": [
+      "nj",
+      "bionj"
+    ],
+    "records": 49662,
+    "original_apps_source": "fe69a306c5b96fedfa901dccafd93b73c3b2003b",
+    "verified_identical_alignments_and_newick": true,
+    "original_environment": {
+      "library_source": "b9482a320d671162188ff138e7eb3b18ef299d2d",
+      "apps_source": "fe69a306c5b96fedfa901dccafd93b73c3b2003b",
+      "driver_sha256": "79e2484c5668cb4b635ad442cc917d7e9da37c78a09bae3378865a433d65c4a5",
+      "library_sha256": {
+        "libcurupixa_phylogenetics.so.3": "d17868153f69849d94563b12ad3ac6b3a74b6502887e5f41b75fa2c9fcf350ca",
+        "libcurupixa_core.so.0": "137458653f30212b78ced850a3ca6ffa7f89ed741a470ad04378c7586733a4cd"
+      },
+      "seed": 17031,
+      "sampled_quartets": 2048,
+      "exhaustive_through_tips": 8,
+      "search_round_limit": 4,
+      "cpu_affinity": [
+        0
+      ],
+      "compiler": "cc (Debian 14.2.0-19) 14.2.0"
+    }
+  }
+}

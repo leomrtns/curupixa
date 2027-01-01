@@ -105,7 +105,7 @@ crpx_status compare_gene_family (const crpx_tree *gene, const size_t *species_of
 
 For example, two copies of A can give `AB|CD` and `AC|BD`, both with internal length 2. If the species tree displays `AB|CD` with length 2, the squared distance summed over both copies is 8. Averaging their coordinates gives weights 1 and 1 on the two resolutions and a squared distance of 2. Omitting tied pluralities reports zero comparisons for this group. The returned count distinguishes an omitted group from one that agreed exactly.
 
-The species tree index can be shared across gene families. Preparation examines the four-tip subsets of each gene tree, and stores summaries only for distinct groups. Scoring takes linear time in the number of groups and allocates no memory. The upper bound is the sum of the squared coordinate norms of the observations actually compared, using the selected policy. The same [five quartet weights](distances.md#comparing-quartet-resolutions-and-weights) are available for both inputs.
+The species tree index can be shared across gene families. Preparation examines the four-tip subsets of each gene tree, and stores summaries only for distinct groups. Scoring takes linear time in the number of groups and allocates no memory. The upper bound is the sum of the squared coordinate norms of the observations actually compared, using the selected policy. The same [ten quartet weights](distances.md#comparing-quartet-resolutions-and-weights) are available for both inputs.
 
 ## Species splits
 

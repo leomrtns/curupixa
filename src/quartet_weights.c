@@ -5,6 +5,14 @@
 #include "tree_paths_internal.h"
 #include "topology_counts_internal.h"
 
+/* A numerical epsilon must remain small relative to the measured minimum. */
+static long double
+minimum_weight_denominator (long double minimum)
+{
+  long double below = minimum <= DBL_MAX ? nextafter ((double)minimum, 0) : nextafterl (minimum, 0);
+  return below > 0 && minimum - below <= DBL_EPSILON * minimum ? below : minimum;
+}
+
 struct crpx_quartet_weight_index {
   size_t taxa, vertices;
   int path_exponent, minimum_exponent;
@@ -122,8 +130,7 @@ crpx_quartet_weight_index_new (const crpx_tree *tree, const crpx_node_id *tips, 
       crpx_diagnostic_message (CRPX_DIAGNOSTIC_WARNING, __FILE__, __LINE__, __func__,
                                "Zero edges present: pendant ratios use the measured minimum when their denominator is too small");
     if (isfinite (minimum)) {
-      long double below = minimum <= DBL_MAX ? nextafter ((double)minimum, 0) : nextafterl (minimum, 0);
-      index->minimum_positive = below > 0 ? below : minimum;
+      index->minimum_positive = minimum_weight_denominator (minimum);
     }
     /* Ratios can exist even when a tip-to-tip path exceeds DBL_MAX. Use an exact power of two
        only when needed. If scaling would round a subnormal edge, retain short paths in their original units too. */
@@ -152,8 +159,7 @@ crpx_quartet_weight_index_new (const crpx_tree *tree, const crpx_node_id *tips, 
         if (node == metric.first_half) value += edges[metric.second_half];
         if (value > 0 && value < minimum) minimum = value;
       }
-      long double below = nextafter ((double)minimum, 0);
-      index->minimum_positive = below > 0 ? below : minimum;
+      index->minimum_positive = minimum_weight_denominator (minimum);
       index->minimum_exponent = index->path_exponent;
     }
   }
