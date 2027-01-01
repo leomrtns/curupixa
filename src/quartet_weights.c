@@ -177,8 +177,10 @@ crpx_quartet_weight_index_new (const crpx_tree *tree, const crpx_node_id *tips, 
        Retain that minimum in scaled units instead of treating the positive edge as zero. */
     if (!index->minimum_positive && largest) {
       minimum = minimum_positive_biological_edge (tree, edges);
-      index->minimum_positive = minimum_weight_denominator (minimum);
-      index->minimum_exponent = index->path_exponent;
+      if (isfinite (minimum)) {
+        index->minimum_positive = minimum_weight_denominator (minimum);
+        index->minimum_exponent = index->path_exponent;
+      }
     }
   }
   status = crpx_private_tree_paths (tree, walk, selected, v, edges, NAN, with_lengths ? CRPX_PATH_LENGTHS : 0,
