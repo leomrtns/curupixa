@@ -24,6 +24,11 @@ crpx_tree_prior_sample (const crpx_tree_prior *prior, size_t leaves, const char 
   crpx_status status = validate_prior (prior);
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   if (!leaves || !uniform) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (prior->kind == CRPX_TREE_PRIOR_BOUNDED_COALESCENT && leaves > CRPX_COALESCENT_MAX_LINEAGES) {
+    crpx_diagnostic_message (CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__,
+                             "The bounded coalescent prior supports at most 512 tips");
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
+  }
   if (leaves > UINT32_MAX / 2 || leaves > SIZE_MAX / 4 / sizeof (size_t))
     return CRPX_REPORT_STATUS (CRPX_ERROR_OVERFLOW);
   size_t nodes = 2 * leaves - 1, root = 0;
@@ -58,7 +63,12 @@ crpx_tree_prior_sample (const crpx_tree_prior *prior, size_t leaves, const char 
   } else {
     double age = 0;
     double birth = prior->birth_rate, death = prior->kind == CRPX_TREE_PRIOR_YULE ? 0 : prior->death_rate;
-    for (size_t i = 0; i + 1 < leaves; i++) {
+    if (prior->kind == CRPX_TREE_PRIOR_BOUNDED_COALESCENT) {
+      status = crpx_coalescent_sample_branch_merger_times_given_final_count (
+          leaves, 1, prior->origin_age, prior->coalescent_scale, uniform, state, times, leaves - 1);
+      if (status != CRPX_OK) goto done;
+    }
+    for (size_t i = 0; prior->kind != CRPX_TREE_PRIOR_BOUNDED_COALESCENT && i + 1 < leaves; i++) {
       double draw;
       status = crpx_sample_uniform (uniform, state, &draw);
       if (status != CRPX_OK) goto done;
@@ -75,7 +85,8 @@ crpx_tree_prior_sample (const crpx_tree_prior *prior, size_t leaves, const char 
       }
       if (!isfinite (times[i]) || times[i] <= 0) { status = CRPX_ERROR_OVERFLOW; goto done; }
     }
-    if (prior->kind != CRPX_TREE_PRIOR_COALESCENT) qsort (times, leaves - 1, sizeof (*times), compare_double);
+    if (prior->kind != CRPX_TREE_PRIOR_COALESCENT && prior->kind != CRPX_TREE_PRIOR_BOUNDED_COALESCENT)
+      qsort (times, leaves - 1, sizeof (*times), compare_double);
     for (size_t i = 0; i < leaves; i++) active[i] = i;
     for (size_t remaining = leaves; remaining > 1; remaining--) {
       size_t first, second, node = leaves + (leaves - remaining);
@@ -113,6 +124,11 @@ crpx_tree_prior_log_density (const crpx_tree_prior *prior, const crpx_tree *tree
   if (status != CRPX_OK) return CRPX_REPORT_STATUS (status);
   size_t leaves = crpx_tree_leaf_count (tree), nodes = crpx_tree_node_count (tree);
   if (!leaves) return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+  if (prior->kind == CRPX_TREE_PRIOR_BOUNDED_COALESCENT && leaves > CRPX_COALESCENT_MAX_LINEAGES) {
+    crpx_diagnostic_message (CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__,
+                             "The bounded coalescent prior supports at most 512 tips");
+    return CRPX_REPORT_STATUS (CRPX_ERROR_OUT_OF_RANGE);
+  }
   double score = 0;
   if (prior->kind == CRPX_TREE_PRIOR_UNIFORM) {
     for (size_t i = 2; i <= leaves; i++) score -= log (2 * (double)i - 3);
@@ -150,12 +166,25 @@ crpx_tree_prior_log_density (const crpx_tree_prior *prior, const crpx_tree *tree
     times[count++] = ages[node];
   }
   qsort (times, count, sizeof (*times), compare_double);
-  if (prior->kind == CRPX_TREE_PRIOR_COALESCENT) {
+  if (prior->kind == CRPX_TREE_PRIOR_COALESCENT || prior->kind == CRPX_TREE_PRIOR_BOUNDED_COALESCENT) {
     double previous = 0;
     for (size_t i = 0; i < count; i++) {
       double remaining = (double)(leaves - i), rate = remaining * (remaining - 1) / (2 * prior->coalescent_scale);
       score -= log (prior->coalescent_scale) + rate * (times[i] - previous);
       previous = times[i];
+    }
+    if (prior->kind == CRPX_TREE_PRIOR_BOUNDED_COALESCENT) {
+      if (count && times[count - 1] >= prior->origin_age) score = -INFINITY;
+      else {
+        double probabilities[CRPX_COALESCENT_MAX_LINEAGES + 1];
+        /* Ordinary output avoids irrelevant tail-log overflow when completion is well represented. */
+        bool logarithms = prior->origin_age < prior->coalescent_scale;
+        status = crpx_coalescent_compute_lineage_count_probabilities (
+            leaves, prior->origin_age, prior->coalescent_scale, logarithms,
+            probabilities, CRPX_COALESCENT_MAX_LINEAGES + 1);
+        if (status != CRPX_OK) goto done;
+        score -= logarithms ? probabilities[1] : log (probabilities[1]);
+      }
     }
   } else {
     double birth = prior->birth_rate, death = prior->kind == CRPX_TREE_PRIOR_YULE ? 0 : prior->death_rate;
@@ -250,12 +279,18 @@ crpx_tree_resolution_log_probability (const crpx_tree *constraint, const crpx_no
 static crpx_status
 validate_prior (const crpx_tree_prior *prior)
 {
-  if (!prior || prior->kind < CRPX_TREE_PRIOR_UNIFORM || prior->kind > CRPX_TREE_PRIOR_COALESCENT)
+  if (!prior || prior->kind < CRPX_TREE_PRIOR_UNIFORM || prior->kind > CRPX_TREE_PRIOR_BOUNDED_COALESCENT)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
   if (prior->kind == CRPX_TREE_PRIOR_UNIFORM) return CRPX_OK;
-  if (prior->kind == CRPX_TREE_PRIOR_COALESCENT)
-    return CRPX_REPORT_STATUS (
-        isfinite (prior->coalescent_scale) && prior->coalescent_scale > 0 ? CRPX_OK : CRPX_ERROR_INVALID_ARGUMENT);
+  if (prior->kind == CRPX_TREE_PRIOR_COALESCENT || prior->kind == CRPX_TREE_PRIOR_BOUNDED_COALESCENT) {
+    if (!isfinite (prior->coalescent_scale) || prior->coalescent_scale <= 0 ||
+        (prior->kind == CRPX_TREE_PRIOR_BOUNDED_COALESCENT && (!isfinite (prior->origin_age) || prior->origin_age <= 0))) {
+      crpx_diagnostic_message (CRPX_DIAGNOSTIC_ERROR, __FILE__, __LINE__, __func__,
+                               "Coalescent priors need a positive pairwise time scale; the bounded prior also needs a positive origin age");
+      return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);
+    }
+    return CRPX_OK;
+  }
   if (!isfinite (prior->birth_rate) || prior->birth_rate <= 0 || !isfinite (prior->origin_age) ||
       prior->origin_age <= 0)
     return CRPX_REPORT_STATUS (CRPX_ERROR_INVALID_ARGUMENT);

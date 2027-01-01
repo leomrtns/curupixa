@@ -62,7 +62,7 @@ set(curupixa_phylogenetics_sources
 set(curupixa_gene_species_sources
   src/reconciliation.c src/reconciliation_dli.c src/taxon_map.c src/gene_species_distances.c src/species_projection.c src/paralog_quartets.c)
 set(curupixa_inference_sources
-  src/inference.c src/tree_search.c src/tree_prior.c src/molecular_clock.c src/tree_distribution.c)
+  src/inference.c src/tree_search.c src/tree_prior.c src/coalescent.c src/molecular_clock.c src/tree_distribution.c)
 
 set(curupixa_headers
   include/curupixa/centroids.h include/curupixa/reduction.h include/curupixa/transforms.h include/curupixa/affine.h
@@ -294,11 +294,11 @@ if(CURUPIXA_BUILD_TESTS)
   foreach(test_name tree_groups tree_lengths taxon_scores rooting core tree tree_edit rootedness tree_summary tree_representatives agreement_reference rootedness_phylo summary_review tree_distribution runtime concurrency statistics probability hashing rng_hash graph assignment kmedoids sequence_hash topology topology_proposal alignment
       gff3 phylogenetics svd clustering algorithms
       character_analysis substitution_model site_models length_grid sequence_models state_models likelihood likelihood_prepared likelihood_session continuous_traits reconstruction tree_extensions tree_allocation
-      spr reconciliation quartet tanglegram dtl ccp inference tree_search paralog_quartets comparative tree_priors asr_sampling clocks)
+      spr reconciliation quartet tanglegram dtl ccp inference tree_search paralog_quartets comparative tree_priors coalescent asr_sampling clocks)
     if(NOT CURUPIXA_BUILD_GENE_SPECIES AND test_name MATCHES "^(algorithms|phylogenetics|spr|reconciliation|paralog_quartets)$")
       continue()
     endif()
-    if(NOT CURUPIXA_BUILD_INFERENCE AND test_name MATCHES "^(ccp|inference|tree_search|tree_priors|clocks|tree_distribution|summary_review)$")
+    if(NOT CURUPIXA_BUILD_INFERENCE AND test_name MATCHES "^(ccp|inference|tree_search|tree_priors|coalescent|clocks|tree_distribution|summary_review)$")
       continue()
     endif()
     add_executable(test_${test_name} tests/test_${test_name}.c)
@@ -306,7 +306,7 @@ if(CURUPIXA_BUILD_TESTS)
     set(test_library curupixa_phylogenetics)
     if(test_name MATCHES "^(algorithms|phylogenetics|spr|reconciliation|paralog_quartets)$")
       set(test_library curupixa_gene_species)
-    elseif(test_name MATCHES "^(ccp|inference|tree_search|tree_priors|clocks|tree_distribution|summary_review)$")
+    elseif(test_name MATCHES "^(ccp|inference|tree_search|tree_priors|coalescent|clocks|tree_distribution|summary_review)$")
       set(test_library curupixa_inference)
     endif()
     target_link_libraries(test_${test_name} PRIVATE ${test_library} Threads::Threads)

@@ -8,13 +8,14 @@ Use a tree prior to specify probabilities for topologies and, if needed, branchi
 | --- | --- | --- |
 | [Topology and time priors](#tree-priors) | [tree_prior.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_prior.h) | `crpx_tree_prior_sample()`, `crpx_tree_prior_log_density()` |
 | [Resolve a constraint tree](#constraint-resolutions) | [tree_prior.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_prior.h) | `crpx_tree_resolution_sample()`, `crpx_tree_resolution_log_probability()` |
+| [Coalescence within a population branch](#finite-population-branches) | [tree_prior.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/tree_prior.h) | `crpx_coalescent_compute_lineage_count_probabilities()`, `crpx_coalescent_sample_branch_merger_times()`, `crpx_coalescent_sample_branch_merger_times_given_final_count()` |
 | [Draw or score rates](#molecular-clocks) | [molecular_clock.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/molecular_clock.h) | `crpx_clock_sample_rates()`, `crpx_clock_evaluate_rate_log_density()` |
 | [Convert ages and rates](#dates-rates-and-likelihood) | [clock.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/clock.h) | `crpx_clock_compute_ages_from_lengths()`, `crpx_clock_compute_lengths_from_ages()` |
 | [Particle weights and resampling](#numerical-smc-primitives) | [particle_weights.h](https://github.com/leomrtns/curupixa/blob/main/include/curupixa/particle_weights.h) | `crpx_particle_normalise_log_weights()`, `crpx_particle_choose_next_temperature()`, `crpx_particle_resample_indices()` |
 
 ## Tree priors
 
-Initialise a `crpx_tree_prior` with its kind and relevant parameters, then call `crpx_tree_prior_sample()` or `crpx_tree_prior_log_density()`. All four kinds return rooted binary trees with contemporary tips. Supply labels to copy or pass `NULL` for numeric names. Free each sampled tree with `crpx_tree_free()`.
+Initialise a `crpx_tree_prior` with its kind and relevant parameters, then call `crpx_tree_prior_sample()` or `crpx_tree_prior_log_density()`. All kinds return rooted binary trees with contemporary tips. Supply labels to copy or pass `NULL` for numeric names. Free each sampled tree with `crpx_tree_free()`.
 
 | Prior kind | Conditioning and parameters |
 | --- | --- |
@@ -22,10 +23,13 @@ Initialise a `crpx_tree_prior` with its kind and relevant parameters, then call 
 | `CRPX_TREE_PRIOR_YULE` | Tip count and fixed origin age, positive birth rate, complete extant sampling. |
 | `CRPX_TREE_PRIOR_BIRTH_DEATH` | The same conditioning, with a non-negative death rate that may equal or exceed the birth rate. |
 | `CRPX_TREE_PRIOR_COALESCENT` | Kingman coalescent with constant pairwise waiting-time scale, for example $2N_e$ generations for diploids with effective population size $N_e$. |
+| `CRPX_TREE_PRIOR_BOUNDED_COALESCENT` | The same coalescent conditioned on every tip sharing one ancestor before positive `origin_age`. At most 512 tips. |
 
 Under Yule and birth–death priors, the returned tree contains only extant lineages and their ancestors. The origin marks the start of the process. The crown is the most recent common ancestor of the extant tips. The stem between them is omitted. All branching ages, including the crown age, are sampled conditional on being younger than `origin_age`.
 
 In the coalescent, with $k$ extant lineages, draw an exponential wait at rate $\binom{k}{2}/s$ for `coalescent_scale` $s$. Choose the merging pair uniformly.
+
+The bounded coalescent restricts the crown age to be younger than `origin_age`; it omits the stem from that crown to the deadline. Its log density equals the ordinary coalescent log density minus $\log P(N(\texttt{origin_age})=1)$, where $N(t)$ counts the lineages remaining after time $t$ backwards from the tips. A supplied tree whose crown reaches or exceeds the deadline has log density `-INFINITY`. Conditioning on the deadline changes the times and preserves the ordinary coalescent's distribution of merging pairs. The [technical appendix](tree-algorithms.md#finite-branch-and-bounded-coalescence) derives the sampler and describes its relation to SimPhy.
 
 The density refers to labelled trees with unordered children and to branching ages sorted in time. Each unordered pair of children contributes once. Supply a rooted binary tree. Dated priors require positive durations and contemporary tips. Changing time units changes the density. The uniform topology prior ignores lengths.
 
@@ -56,6 +60,62 @@ int main (void)
 ### Constraint resolutions
 
 `crpx_tree_resolution_sample()` draws a binary refinement of a constraint tree. It keeps each original relationship, assigns zero length to new edges and rejects unary constraints. To evaluate a binary candidate with the same logical rootedness, supply `crpx_tree_resolution_log_probability()` with both sets of tip IDs in matching taxon order. An incompatible candidate has log probability minus infinity. See [resolution counts](moves.md#constructing-trees-and-resolving-constraints) for the rooted and unrooted normalisers.
+
+## Finite population branches
+
+A species or locus branch can contain several gene lineages. `crpx_coalescent_compute_lineage_count_probabilities()` returns the distribution of their number at the older end, given their number at the younger end, a duration and a constant pairwise time scale. Index the output by the remaining count: entry zero is included. Zero and one lineage are absorbing. A positive count cannot reach zero through coalescence. Counts from zero to 512 are supported.
+
+`crpx_coalescent_sample_branch_merger_times()` draws the merger times that occur before the older end and reports the remaining count. `crpx_coalescent_sample_branch_merger_times_given_final_count()` instead conditions on a specified count there. Setting that count to one gives a bounded coalescent within the branch. Each returned time measures elapsed time backwards from the branch's younger end. To assemble a gene tree, the calling simulator chooses a pair uniformly from the active lineages at each time and carries the remaining lineages into the ancestral population. This separation allows populations containing several copies per species without imposing a locus-history representation.
+
+```c
+#include <curupixa/inference.h>
+#include <curupixa/random_stream.h>
+#include <stdio.h>
+
+static double uniform (void *state)
+{
+  return crpx_rng_stream_double (state);  /* Each worker owns its stream. */
+}
+
+static void diagnostic (void *state, crpx_diagnostic_level level,
+                        const char *file, int line, const char *function,
+                        const char *message)
+{
+  (void)state; (void)file; (void)line;
+  fprintf (stderr, "%s [%d]: %s\n", function, (int)level, message);
+}
+
+int main (void)
+{
+  crpx_rng_stream stream;
+  crpx_rng_stream_init (&stream, 6195, 0);
+  crpx_diagnostic_handler previous = crpx_diagnostic_set_handler (diagnostic, NULL);
+  double probabilities[5], times[3];
+  /* Four copies enter a branch lasting 500 generations. The pairwise scale
+     is 2000 generations, for example 2Ne with diploid Ne=1000. */
+  crpx_status status = crpx_coalescent_compute_lineage_count_probabilities (
+      4, 500, 2000, false, probabilities, 5);
+  if (status == CRPX_OK)
+    printf ("Probability of one surviving lineage: %.6f\n", probabilities[1]);
+  /* Condition on two survivors: exactly two mergers, without rejecting
+     ordinary histories until this endpoint happens to occur. */
+  if (status == CRPX_OK)
+    status = crpx_coalescent_sample_branch_merger_times_given_final_count (
+        4, 2, 500, 2000, uniform, &stream, times, 3);
+  if (status == CRPX_OK)
+    printf ("Merger times in generations: %.6f %.6f\n", times[0], times[1]);
+  crpx_diagnostic_set_handler (previous.callback, previous.user_data);
+  return status != CRPX_OK;
+}
+```
+
+Supply a finite duration greater than or equal to zero and a finite positive `coalescent_scale`, in the same time unit. These branch operations receive counts and times, so the calling simulator supplies their biological direction. Whole-tree priors return logically rooted trees and require rooted trees when evaluating densities. A species-tree topology, its polytomies and any incoming lineage assignments remain the simulator's responsibility.
+
+The probability call writes `initial_lineages+1` values. Request logarithms with `log_probabilities=true` for rare transitions. Ordinary probabilities can underflow to zero. A conditional sampler uses `initial_lineages-final_lineages` output slots; the ordinary sampler needs capacity for `max(initial_lineages-1,0)`. Time arrays and scalar outputs remain unchanged on failure, although the random stream may advance. No-merger branches need no time array or callback. Impossible conditioning returns `CRPX_ERROR_NOT_FOUND` with an explanatory diagnostic. Invalid callbacks, insufficient capacity and non-finite parameters return recoverable errors.
+
+When count, duration and scale repeat, the caller can retain the returned probability vector and share it read-only. Merger-time sampling runs independently and does not calculate that vector.
+
+The samplers allocate no heap memory and reserve up to 12 KiB of automatic scratch space at the 512-lineage limit. The conditioned sampler uses linear work per rejection attempt, with a limit of one million attempts. Exponential tilting makes short-deadline conditioning practical even when its probability is extremely small. If two times cannot be distinguished in double precision, the call returns `CRPX_ERROR_NUMERIC` and explains the time-resolution problem; it inserts no length floor. Probability evaluation uses the shared Markov-chain routines and a stable spectral calculation. Its quadratic temporary storage and greater time cost are separate from merger-time sampling. The [appendix](tree-algorithms.md#finite-branch-and-bounded-coalescence) gives the numerical choices and checks.
 
 ## Molecular clocks
 
@@ -115,6 +175,7 @@ The [phyloSMC program](https://github.com/leomrtns/phyloSMC) combines these oper
 
 - [Gernhard (2008)](https://doi.org/10.1016/j.jtbi.2008.04.005). Conditioning reconstructed birth–death trees.
 - [Kingman (1982)](https://doi.org/10.1016/0304-4149(82)90011-4). Pairwise coalescent waiting times.
+- [Mallo, de Oliveira Martins and Posada (2016)](https://doi.org/10.1093/sysbio/syv082). SimPhy composes species, locus and gene histories, including lineage-count probabilities and bounded coalescence. Curupixá exposes the single-population components independently.
 - [Drummond et al. (2006)](https://doi.org/10.1371/journal.pbio.0040088). Independent relaxed clocks.
 - [Thorne et al. (1998)](https://doi.org/10.1093/oxfordjournals.molbev.a025892). Rate autocorrelation in molecular dating. Curupixá uses the midpoint convention above.
 - [Del Moral, Doucet and Jasra (2006)](https://doi.org/10.1111/j.1467-9868.2006.00553.x) describe sequential Monte Carlo samplers.

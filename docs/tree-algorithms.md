@@ -8,6 +8,7 @@ Several algorithms need different information from the same tree. This appendix 
 | --- | --- |
 | What should each tree store? | [Connectivity and traversal](#connectivity-and-traversal), [stable paths](#path-lengths-and-shared-edges) |
 | When can repeated likelihood calculations reuse transitions? | [Gamma integration, length grids, interpolation and measurements](#integrating-a-branch-parameter) |
+| How can a simulator condition coalescence on a population boundary? | [Finite-branch and bounded coalescence](#finite-branch-and-bounded-coalescence) |
 | How do several moves lead to the same topology? | [Proposal probabilities for seven tips](#four-ways-to-propose-the-same-tree) |
 | Which comparisons can reuse work? | [Splits and subtree moves](#splits-and-pruning), [gene reconciliation](#directional-reconciliation) |
 | Which information must a summary retain? | [Tree distributions](#relationships-and-divisions), [taxon scores](#phylogenetic-diversity) |
@@ -351,6 +352,60 @@ The Certify column records the former AUTO policy. CERTIFY and the previous exha
 A separate [fixed-order benchmark](https://github.com/leomrtns/curupixa/blob/main/tests/benchmarks/taxon-scores.tsv) used a fixed permutation of 500 links. Scoring the supplied rooted layout took 4.5 µs and gave 61,575 crossings. Alternating to convergence took 182 µs and reduced the count to 56,330. Neither call allocated memory after preparation.
 
 For 500 copies against 250 species, a fresh pair requested about 99.5 kB versus 67.7 kB previously. Sharing the reference and rebinding the workspace reduced amortised requests to 25.0 kB and 4.8 allocations per family over 20 families. These figures sum requested bytes, excluding allocator overhead and internal library allocations. Live memory and elapsed time can vary independently of allocation volume.
+
+## Finite-branch and bounded coalescence
+
+The [finite-population APIs](priors.md#finite-population-branches), declared in `tree_prior.h`, calculate the number of gene lineages surviving a species or locus branch and sample the times at which lineages merge. They assume one constant-size population within that branch. The calling simulator specifies its time direction, population scale and incoming gene lineages. Separate branch calls can then be composed along a rooted species or locus tree. Propagating endpoint distributions and assigning daughter loci require additional calculations.
+
+### Lineage transition probabilities
+
+With pairwise time scale $s$, $k$ lineages merge at total rate $\lambda_k=k(k-1)/(2s)$. The lineage count is a pure-death continuous-time Markov chain: its rate matrix has $Q_{k,k}=-\lambda_k$, $Q_{k,k-1}=\lambda_k$, and all other entries zero. Counts zero and one are absorbing. Its transition probability is $p_{n,j}(T)=[\exp(TQ)]_{n,j}$. The scale is explicit: for the usual diploid convention with time in generations, $s=2N_e$. When comparing another implementation, matching the numerical scale in its rates matters more than a parameter's name.
+
+For distinct rates an exact spectral expression is
+
+$$
+p_{n,j}(T)=\left(\prod_{r=j+1}^n\lambda_r\right)\sum_{k=j}^n\frac{\exp(-\lambda_kT)}{\prod_{\substack{r=j\\r\ne k}}^n(\lambda_r-\lambda_k)}.
+$$
+
+The terms alternate in sign. At short durations a very small probability results from severe cancellation between larger terms. Evaluating the expression in ordinary precision can therefore yield zero or a negative result for a possible transition. Curupixá uses positive uniformisation through the shared Markov-chain evaluator in that regime. Ordinary arithmetic handles well-represented outputs; logarithmic arithmetic preserves rare transitions. Stable spectral sums recover small high-count tails without repeated logarithmic calculations over the whole chain.
+
+Let $u=T/s$. A spectral sum is used when $u\ge1$, or when the ratio of its first two term magnitudes, $(n-j)(2j+1)e^{-ju}/(n+j)$, is at most one half. The remaining ratios decrease. A compensated sum then avoids the cancellation encountered at short times. Ordinary Markov outputs above $\sqrt{\texttt{DBL\_MIN}}$ can be converted directly to logs; this is a choice of numerical evaluation, not a probability cutoff. If any remaining output needs the logarithmic Markov action, the whole vector is reevaluated that way. Each shared evaluator call stays within its documented time–rate budget. When $\lambda_nT<\texttt{DBL\_EPSILON}/4$, the leading path term has relative error bounded by $e^{\lambda_nT}-1$; evaluating its logarithm also preserves transitions when the ratio $T/s$ itself underflows. Ordinary probabilities below the representable range become zero; a logarithm too large in magnitude for a double returns `CRPX_ERROR_OVERFLOW` with a diagnostic.
+
+Two and three entering lineages give useful independent checks. In units with $s=1$, $p_{2,1}(T)=1-e^{-T}$ and $p_{3,1}(T)=(1-e^{-T})^2(2+e^{-T})/2$. The regression suite checks these formulas, the composition identity $p_{n,j}(a+b)=\sum_kp_{n,k}(a)p_{k,j}(b)$, zero-length branches and changes of time units over powers of two. It also verifies ordinary-sampler frequencies against the probabilities and preserves outputs after invalid parameters or random callbacks.
+
+### Sampling times conditional on the older-end count
+
+Suppose $n$ lineages enter and exactly $j<n$ must remain at time $T$. Write $\Delta_k$ for the wait at count $k$, for $k=n,n-1,\ldots,j+1$, and $S=\sum_k\Delta_k<T$. Conditional on the endpoint, the density of these waits is
+
+$$
+f(\Delta_n,\ldots,\Delta_{j+1}\mid N(T)=j)=\frac{\left(\prod_{k=j+1}^n\lambda_k\right)\exp\left[-\lambda_jT-\sum_{k=j+1}^n(\lambda_k-\lambda_j)\Delta_k\right]}{p_{n,j}(T)}\,\mathbb{1}(S<T).
+$$
+
+Thus the waits have the law of independent exponentials with rates $\lambda_k-\lambda_j$, conditional on their sum being below $T$. Conditioning ordinary Kingman waits on merely reaching $j$ before the boundary would give the wrong law when $j>1$: it omits the requirement of no further merger during the rest of the branch. For example, the single wait for $3\to2$ is a truncated exponential of rate $\lambda_3-\lambda_2=2/s$.
+
+For efficient rejection sampling, use duration fractions $w_k=\Delta_k/T$ and dimensionless rates $a_k=(\lambda_k-\lambda_j)T$. Draw independent exponentials of rates $a_k+c$. Reject if their sum exceeds one; otherwise accept with probability
+
+$$
+A=\exp\left[c\left(\sum_kw_k-1\right)\right].
+$$
+
+The accepted density is proportional to $\exp(-\sum_ka_kw_k)$ on the required simplex, which gives the conditional law above. If $\sum_k1/a_k\le1$, use $c=0$. Otherwise bisection selects $c>0$ satisfying $\sum_k1/(a_k+c)=1$, with $c\le n-j$. The choice affects efficiency; the rejection factor preserves the same target law for any non-negative $c$. Proposal means are cached within each call so repeated attempts need only exponential draws and products in the ordinary range. Logarithmic means preserve physical times when their fraction of an extremely long duration underflows.
+
+As the deadline tends to zero, the $n-j$ merger times approach ordered independent uniforms in $(0,T)$. For $d=n-j$, the expected first and last times then approach $T/(d+1)$ and $dT/(d+1)$. The tests check both limits for a very rare $128\to1$ endpoint. They also compare first- and last-merger distributions at finite deadlines with analytic conditional probabilities. The two-tip bounded-tree density is numerically integrated to one.
+
+The full-tree option `CRPX_TREE_PRIOR_BOUNDED_COALESCENT` uses $j=1$ and chooses each merging pair uniformly. Since total rates depend only on the active count, the times are independent of these pair choices, even after conditioning on the deadline. The output is logically rooted and binary, with tip ages zero. Density evaluation validates rootedness, bifurcation, positive durations and ultrametricity. Its normalising constant is $p_{n,1}(T)$; an extra stem to the deadline is omitted.
+
+For a deadline at least one pairwise time scale into the past, completion has a well-represented probability. Bounded-density evaluation uses the ordinary probability there, so an unrepresentable logarithm for an unused high-count tail cannot reject an otherwise valid tree. Shorter deadlines use the log probability. A regression combines a small coalescent scale with the largest finite deadline to check this distinction.
+
+### SimPhy comparison and scope
+
+The optional [comparison script](https://github.com/leomrtns/curupixa/blob/main/tests/benchmarks/coalescent.py) checks lineage probabilities against an independent high-precision spectral expression and compares SimPhy's original ordinary-precision formula on small counts. It also checks SimPhy's bounded first-merger CDF against $1-e^{-\lambda_nw}p_{n,1}(T-w)/p_{n,1}(T)$. The external SimPhy functions are compiled without modifying their bodies; a local factorial routine evaluated in double precision supplies their only GSL call. Here the reference parameter `Ne` equals Curupixá's pairwise scale in the numerical rates. The full SimPhy simulator, its arbitrary-precision alternatives and its optional numerical libraries are outside this comparison. Saved measurements and numerical errors accompany the script.
+
+These components leave the mapping between species, loci and gene copies with the caller. A complete multilocus coalescent must propagate distributions of lineage counts through the locus tree and condition designated daughter loci on their duplication boundaries. A forward duplication–loss history must also retain extinct loci when required. The reconstructed extant birth–death prior has different conditioning and cannot substitute for those histories. These extensions remain in the [simulation roadmap](developer.md#gene-families-their-loci-and-species-trees).
+
+- [Kingman (1982)](https://doi.org/10.1016/0304-4149(82)90011-4) defines the exchangeable pairwise coalescent.
+- Tavaré (1984), *Line-of-descent and genealogical processes, and their applications in population genetics models*, gives the finite lineage-count transition probabilities.
+- [Mallo, de Oliveira Martins and Posada (2016)](https://doi.org/10.1093/sysbio/syv082) describe SimPhy's species, locus and gene simulation framework and its bounded-coalescent calculations.
 
 ## Sources and revision history
 

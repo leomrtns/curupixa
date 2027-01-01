@@ -177,6 +177,7 @@ The [regression implementation](traits.md#continuous-traits-and-regression) uses
 - [Hobolth and Stone (2009)](https://doi.org/10.1214/09-AOAS247). Histories of a continuous-time Markov chain given both endpoint states.
 - [Gernhard (2008)](https://doi.org/10.1016/j.jtbi.2008.04.005). Conditioned reconstructed birth–death trees.
 - [Kingman (1982)](https://doi.org/10.1016/0304-4149(82)90011-4). Kingman coalescent.
+- [Mallo, de Oliveira Martins and Posada (2016)](https://doi.org/10.1093/sysbio/syv082). SimPhy simulates species, locus and gene trees. See the [finite-population APIs](priors.md#finite-population-branches) for independently reusable lineage-count and bounded-coalescent calculations.
 - [Bratley and Fox (1988)](https://doi.org/10.1145/42288.214372). Sobol sequence direction numbers.
 
 See [comparative methods](traits.md) and [tree sampling](priors.md#tree-priors) for conditioning assumptions and limits.
