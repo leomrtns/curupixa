@@ -242,11 +242,36 @@ check_subnormal_units (void)
   }
 }
 
+/* Subdividing a measured edge or retaining a root prefix cannot change quartet weights. */
+static void
+check_unary_length_invariance (void)
+{
+  const char *texts[] = {"[&U](A:0,B:0,(C:0,D:0):1);",
+                        "[&U](A:0,B:0,((C:0,D:0):.5):.5);",
+                        "[&U]((A:0,B:0,(C:0,D:0):1):.001);"};
+  for (size_t i = 0; i < 3; ++i) {
+    crpx_tree *tree = read_tree (texts[i]);
+    crpx_node_id tips[4];
+    map_tips (tree, "ABCD", 4, tips);
+    crpx_quartet_weight_index *index;
+    OK (crpx_quartet_weight_index_new (tree, tips, 4, true, &index));
+    size_t quartet[] = {0,1,2,3};
+    unsigned code;
+    double weight;
+    OK (crpx_quartet_get_resolution_weight (index, quartet, CRPX_QUARTET_INTERNAL_OVER_LONGEST_PENDANT, &code, &weight));
+    assert (code == 1);
+    close_to (weight, 1);
+    crpx_quartet_weight_index_free (index);
+    crpx_tree_free (tree);
+  }
+}
+
 int
 main (void)
 {
   check_pendant_range ();
   check_subnormal_units ();
+  check_unary_length_invariance ();
   check_bound_overflow ();
   crpx_tree *first, *second, *star, *unary;
   crpx_node_id a[5], b[5], c[5], d[5];

@@ -22,7 +22,7 @@ Every inferred tree is compared with its altered-sequence versions and with cont
 
 ## Weight definitions and coverage
 
-For an induced quartet, $b$ is the path separating its two tip pairs. The four pendant paths run from each tip to its nearest junction. Let $p$ be their minimum, mean or maximum. Let $m$ be the smallest positive biological edge in the entire prepared tree. The two records of an unrooted binary storage root count as one edge.
+For an induced quartet, $b$ is the path separating its two tip pairs. The four pendant paths run from each tip to its nearest junction. Let $p$ be their minimum, mean or maximum. Let $m$ be the smallest positive biological edge in the entire prepared tree. Complete paths through degree-two vertices count as one edge, including the two records of an unrooted binary storage root. A unary root prefix is excluded.
 
 The measured-minimum ratio is $b/\max(p,m-\epsilon)$. The denominator $m-\epsilon$ is the representable predecessor of $m$, with $m$ retained when its predecessor is zero or the gap exceeds machine precision times $m$. The ordinary ratio applies for $p\geq m$. The bounded internal fraction is $b/(b+p)$. Both give zero for $b=0$. The internal/total fraction uses the sum of the four pendant paths. An all-zero tree has zero length weights. These are explicit definitions, independent of a biological interpretation of lengths.
 
@@ -91,7 +91,7 @@ Specialised tqDist independently counts unweighted quartet disagreements at all 
 
 ## Reproduce
 
-The driver uses only installed public headers and libraries. The source library used here is `b9482a3` and the applications are `631e580`. Matplotlib produces the figures. The optional empirical oracle uses Python `tqdist==1.0`. From a checkout, with `prefix` naming an installed shared-library build and `apps` naming curupixa-apps, the following commands reproduce the two panels.
+The driver uses only installed public headers and libraries. The timed source library used here is `b9482a3` and the applications are `631e580`. Matplotlib produces the figures. The optional empirical oracle uses Python `tqdist==1.0`. From a checkout, with `prefix` naming an installed shared-library build and `apps` naming curupixa-apps, the following commands reproduce the two panels.
 
 ```sh
 study="$PWD/tests/benchmarks/branch-length-distances"
@@ -114,7 +114,7 @@ python3 "$study/plot.py" "$out" "$out/stress-results.svg" --stress
 python3 "$study/stress.py" "$out/measure" "$apps" dna-tree discrete-branches "$out" --replay
 ```
 
-`infer.py` can generate fresh estimates from the original alignment. Its output follows the current estimator's rounding convention. Reproducing the historical estimates byte for byte requires the archived library and application versions. The frozen Newick files suffice to repeat every primary distance calculation.
+`infer.py` can generate fresh estimates from the original alignment. Its output follows the current estimator's rounding convention. The subsequent subnormal-epsilon and unary-subdivision guards are covered by separate C regression cases. The panel’s conservative positive-edge lower bound is recorded in `stress-checks.json`. Reproducing the historical estimates byte for byte requires the archived library and application versions. The frozen Newick files suffice to repeat every primary distance calculation.
 
 - Saitou and Nei (1987) define neighbour joining. [Paper](https://doi.org/10.1093/oxfordjournals.molbev.a040454)
 - Gascuel (1997) gives the BioNJ estimator and variance-based reduction. [Paper](https://doi.org/10.1093/oxfordjournals.molbev.a025808)

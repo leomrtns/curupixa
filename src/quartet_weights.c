@@ -13,6 +13,35 @@ minimum_weight_denominator (long double minimum)
   return below > 0 && minimum - below <= DBL_EPSILON * minimum ? below : minimum;
 }
 
+/* Each maximal path is visited once, suppressing degree-two vertices and a unary root prefix. */
+static long double
+minimum_positive_biological_edge (const crpx_tree *tree, const double *edges)
+{
+  crpx_node_id root = crpx_tree_root (tree), first = crpx_tree_first_child (tree, root);
+  crpx_metric_edges metric = crpx_private_metric_edges (tree, false);
+  bool unary_root = first != CRPX_NODE_NONE && crpx_tree_next_sibling (tree, first) == CRPX_NODE_NONE;
+  long double minimum = INFINITY, root_path = 0;
+  for (crpx_node_id node = 0; node < crpx_tree_node_count (tree); ++node) {
+    crpx_node_id child = crpx_tree_first_child (tree, node);
+    if (node == root || (child != CRPX_NODE_NONE && crpx_tree_next_sibling (tree, child) == CRPX_NODE_NONE)) continue;
+    long double length = edges[node];
+    crpx_node_id parent = crpx_tree_parent (tree, node);
+    while (parent != root) {
+      child = crpx_tree_first_child (tree, parent);
+      if (crpx_tree_next_sibling (tree, child) != CRPX_NODE_NONE) break;
+      length += edges[parent];
+      parent = crpx_tree_parent (tree, parent);
+    }
+    if (parent == root) {
+      if (unary_root) continue;
+      if (metric.first_half != CRPX_NODE_NONE) { root_path += length; continue; }
+    }
+    if (length > 0 && length < minimum) minimum = length;
+  }
+  if (root_path > 0 && root_path < minimum) minimum = root_path;
+  return minimum;
+}
+
 struct crpx_quartet_weight_index {
   size_t taxa, vertices;
   int path_exponent, minimum_exponent;
@@ -116,13 +145,7 @@ crpx_quartet_weight_index_new (const crpx_tree *tree, const crpx_node_id *tips, 
       if (status != CRPX_OK) goto done;
       if (edges[node] > largest) largest = edges[node];
     }
-    /* Merge the two records of a storage-root edge before measuring the biological minimum. */
-    long double minimum = INFINITY;
-    for (size_t node = 0; node < nodes; ++node) if (node != crpx_tree_root (tree) && node != metric.second_half) {
-      long double value = edges[node];
-      if (node == metric.first_half) value += edges[metric.second_half];
-      if (value > 0 && value < minimum) minimum = value;
-    }
+    long double minimum = minimum_positive_biological_edge (tree, edges);
     bool has_zero = false;
     for (size_t node = 0; node < nodes; ++node)
       if (node != crpx_tree_root (tree) && edges[node] == 0) has_zero = true;
@@ -153,12 +176,7 @@ crpx_quartet_weight_index_new (const crpx_tree *tree, const crpx_node_id *tips, 
     /* On platforms where long double equals double, a joined root edge can exceed its range.
        Retain that minimum in scaled units instead of treating the positive edge as zero. */
     if (!index->minimum_positive && largest) {
-      minimum = INFINITY;
-      for (size_t node = 0; node < nodes; ++node) if (node != crpx_tree_root (tree) && node != metric.second_half) {
-        long double value = edges[node];
-        if (node == metric.first_half) value += edges[metric.second_half];
-        if (value > 0 && value < minimum) minimum = value;
-      }
+      minimum = minimum_positive_biological_edge (tree, edges);
       index->minimum_positive = minimum_weight_denominator (minimum);
       index->minimum_exponent = index->path_exponent;
     }
