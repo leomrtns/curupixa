@@ -174,10 +174,33 @@ estimated_zeros (void)
   }
 }
 
+/* A small observed pair distance must survive a much larger distance elsewhere. */
+static void
+retain_small_observation (void)
+{
+  crpx_distance_matrix_t matrix;
+  OK (crpx_distance_matrix_new (5, &matrix));
+  double tiny = 0x1p-60;
+  double values[] = {tiny, 1, 1, 1, 1, 1, 1, 1, 1, 1};
+  for (size_t i = 1; i < 5; ++i) for (size_t j = 0; j < i; ++j)
+    OK (crpx_distance_matrix_set (matrix, i, j, values[i * (i-1)/2 + j]));
+  for (crpx_join_method method = CRPX_JOIN_NJ; method <= CRPX_JOIN_BIONJ; ++method) {
+    crpx_dendrogram *d;
+    OK (crpx_dendrogram_new (matrix, method, false, &d));
+    const crpx_merge *first = crpx_dendrogram_merges (d);
+    assert (first->first < 2 && first->second < 2);
+    assert (first->first_length > 0 && first->second_length > 0);
+    assert (first->first_length + first->second_length == tiny);
+    crpx_dendrogram_free (d);
+  }
+  crpx_distance_matrix_free (matrix);
+}
+
 int
 main (void)
 {
   estimated_zeros ();
+  retain_small_observation ();
   partitions ();
   neighbours ();
   /* Points at 0,1,3,7. The final average is (7+6+4)/3. */

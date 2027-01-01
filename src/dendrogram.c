@@ -337,7 +337,7 @@ crpx_dendrogram_new (const struct crpx_distance_matrix_struct *distances, crpx_j
       if (value > 0 && value < smallest) smallest = value;
     }
     double spacing = largest - nextafter (largest, 0);
-    long double tolerance = fminl ((long double)smallest / 2, (long double)n * spacing);
+    long double tolerance = fminl (nextafter (smallest / 2, 0), (long double)n * spacing);
     size_t rounded = 0;
     for (size_t i = 0; i + 1 < n; ++i) {
       double *limbs[] = {&d->rows[i].first_length, &d->rows[i].second_length};
