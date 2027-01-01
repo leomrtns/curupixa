@@ -500,7 +500,10 @@ prepare_h_edges (const crpx_tree_comparison *tree, bool need_sides, crpx_h_subtr
       edge->bits = tree->splits + i * tree->words;
       edge->edge = tree->edge_lengths[i];
     }
-  return need_sides && *count ? h_edge_neighbourhoods (tree, method, *out) : CRPX_OK;
+  crpx_status status = need_sides && *count ? h_edge_neighbourhoods (tree, method, *out) : CRPX_OK;
+  if (!status && need_sides) for (size_t i = 0; i < *count; ++i)
+    if (!isfinite ((*out)[i].sides[0]) || !isfinite ((*out)[i].sides[1])) return CRPX_ERROR_OVERFLOW;
+  return status;
 }
 
 static long double
@@ -542,30 +545,36 @@ crpx_tree_comparison_split_matching_h_distance (const crpx_tree_comparison *a, c
   if (status) goto done;
   size_t n = rows > cols ? rows : cols;
   if (n) {
-    if (n > SIZE_MAX / n / sizeof (*costs)) {
-      status = CRPX_ERROR_OVERFLOW;
-      goto done;
-    }
-    costs = malloc (n * n * sizeof (*costs));
-    assignment = malloc (n * sizeof (*assignment));
-    if (!costs || !assignment) {
-      status = CRPX_ERROR_ALLOCATION;
-      goto done;
-    }
+    long double feasible = 0;
     for (size_t i = 0; i < n; ++i)
-      for (size_t j = 0; j < n; ++j) {
-        costs[i * n + j] = (double)h_edge_cost (i < rows ? left + i : &empty, j < cols ? right + j : &empty, a->taxa,
-                                                a->words, edge_weight, side_weight);
-        if (!isfinite (costs[i * n + j])) {
-          status = CRPX_ERROR_OVERFLOW;
-          goto done;
-        }
+      feasible += h_edge_cost (i < rows ? left + i : &empty, i < cols ? right + i : &empty,
+                               a->taxa, a->words, edge_weight, side_weight);
+    if (isnan (feasible)) { status = CRPX_ERROR_OVERFLOW; goto done; }
+    /* Costs above a feasible total cannot improve the optimum. */
+    if (feasible > 0) {
+      if (n > SIZE_MAX / n / sizeof (*costs)) { status = CRPX_ERROR_OVERFLOW; goto done; }
+      costs = malloc (n * n * sizeof (*costs));
+      assignment = malloc (n * sizeof (*assignment));
+      if (!costs || !assignment) {
+        status = CRPX_ERROR_ALLOCATION;
+        goto done;
       }
-    status = crpx_assignment_solve_jv (costs, n, n, assignment, &value);
-    if (status) goto done;
-    if (!isfinite (value)) {
-      status = CRPX_ERROR_OVERFLOW;
-      goto done;
+      for (size_t i = 0; i < n; ++i)
+        for (size_t j = 0; j < n; ++j) {
+          costs[i * n + j] = (double)fminl (feasible, h_edge_cost (i < rows ? left + i : &empty,
+                                                  j < cols ? right + j : &empty, a->taxa,
+                                                  a->words, edge_weight, side_weight));
+          if (!isfinite (costs[i * n + j])) {
+            status = CRPX_ERROR_OVERFLOW;
+            goto done;
+          }
+        }
+      status = crpx_assignment_solve_jv (costs, n, n, assignment, &value);
+      if (status) goto done;
+      if (!isfinite (value)) {
+        status = CRPX_ERROR_OVERFLOW;
+        goto done;
+      }
     }
     if (upper_bound) {
       /* Either orientation costs at most the maximum length penalties. One has <= floor(taxa/2) mismatches. */

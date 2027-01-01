@@ -35,7 +35,7 @@ def fasta(path):
     return sorted(rows, key=lambda x: hashlib.sha256(x[0].encode()).digest())
 
 
-def inputs(rows, n, variant, screen=False):
+def inputs(rows, n, variant, screen=False, two_pairs=False):
     # Evenly spaced columns keep at most 2,048 characters from the full alignment.
     stride = math.ceil(len(rows[0][1])/2048)
     if screen:
@@ -51,6 +51,8 @@ def inputs(rows, n, variant, screen=False):
     names = [name for name, _ in rows[:n]]
     sequences = [sequence[::stride] for _, sequence in rows[:n]]
     changed = []
+    if two_pairs:
+        sequences[1], sequences[3] = sequences[0], sequences[2]
     if variant != "original":
         sequences[1] = sequences[0]
         count = {"identical": 0, "snp1": 1, "snp8": 8}[variant]
@@ -63,11 +65,11 @@ def inputs(rows, n, variant, screen=False):
             changed.append([i, old, characters[i]])
         sequences[1] = "".join(characters)
     text = "".join(f">T{i}\n{sequence}\n" for i, sequence in enumerate(sequences))
-    return text, dict(original_names=names, overlap_screen=screen, column_stride=stride, changed_columns=changed,
-                      copied_from_taxon=(0 if variant != "original" else None), sites=len(sequences[0]))
+    return text, dict(original_names=names, overlap_screen=screen, two_identical_pairs=two_pairs, column_stride=stride, changed_columns=changed,
+                      copied_from_taxon=(0 if variant != "original" or two_pairs else None), sites=len(sequences[0]))
 
 
-def infer(args, out):
+def infer(args, out, designs=None):
     sources = [("consensus", args.apps/"data/70s-resolution/16S23S5S_consensus.fasta.gz"),
                ("operon", args.apps/"data/70s-resolution/operon.fasta.gz")]
     records = []
@@ -75,9 +77,9 @@ def infer(args, out):
         alignment = Path(temp)/"input.fa"
         for source, path in sources:
             rows = fasta(path)
-            for n, screen in ((8, False), (24, False), (96, False), (96, True)):
+            for n, screen, two_pairs in (designs or ((4, False, True), (8, False, False), (24, False, False), (96, False, False), (96, True, False))):
                 for variant in ("original", "identical", "snp1", "snp8"):
-                    text, recipe = inputs(rows, n, variant, screen)
+                    text, recipe = inputs(rows, n, variant, screen, two_pairs)
                     alignment.write_text(text)
                     estimators = ["nj", "bionj"] + (["full", "grid4", "grid8"] if n <= 24 else [])
                     for estimator in estimators:
@@ -93,7 +95,7 @@ def infer(args, out):
                             run = subprocess.run(command, capture_output=True, text=True, timeout=300)
                         except subprocess.TimeoutExpired:
                             run = subprocess.CompletedProcess(command, 124, "", "Inference exceeded the recorded 300-second limit")
-                        record = dict(source=source+ ("-overlap" if screen else ""), source_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+                        record = dict(source=source+ ("-two-pairs" if two_pairs else "-overlap" if screen else ""), source_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
                                       tips=n, variant=variant, estimator=estimator,
                                       command=json.dumps([x.replace(str(alignment), "INPUT.fa") for x in command]),
                                       recipe=json.dumps(recipe, separators=(",", ":")),
@@ -152,7 +154,7 @@ def compare(args, out, records):
         groups.setdefault((r["source"], int(r["tips"]), r["estimator"]), {})[r["variant"]] = r
     with tempfile.TemporaryDirectory() as temp:
         samples = {}
-        for n in (8, 24, 96, 500):
+        for n in (4, 8, 24, 96, 500):
             path = Path(temp)/f"quartets{n}"
             choices = list(itertools.combinations(range(n), 4)) if n <= 8 else set()
             rng = random.Random(SEED+n)
@@ -223,7 +225,7 @@ def check_results(out):
         case, method, scale = row["case"], row["method"], row["scale"]
         if row["status"] != "ok":
             checks["explicit_failure_messages"] += 1
-            allowed = case in ("negative_one", "tiny_one", "huge_one", "self_negative_one", "self_tiny_one", "self_huge_one")
+            allowed = case in ("negative_one", "tiny_one", "huge_one", "self_negative_one")
             if not row["diagnostics"] or not allowed: unexpected.append(row)
             if "fraction" in method and case not in ("negative_one", "self_negative_one"): unexpected.append(row)
             continue

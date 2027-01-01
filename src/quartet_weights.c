@@ -7,7 +7,7 @@
 
 struct crpx_quartet_weight_index {
   size_t taxa, vertices;
-  int path_exponent;
+  int path_exponent, minimum_exponent;
   long double minimum_positive;
   crpx_node_id *pair_ancestor;
   uint32_t *depth;
@@ -143,7 +143,19 @@ crpx_quartet_weight_index_new (const crpx_tree *tree, const crpx_node_id *tips, 
         }
       for (size_t node = 0; node < nodes; ++node) edges[node] = scalbn (edges[node], -exponent);
     }
-
+    /* On platforms where long double equals double, a joined root edge can exceed its range.
+       Retain that minimum in scaled units instead of treating the positive edge as zero. */
+    if (!index->minimum_positive && largest) {
+      minimum = INFINITY;
+      for (size_t node = 0; node < nodes; ++node) if (node != crpx_tree_root (tree) && node != metric.second_half) {
+        long double value = edges[node];
+        if (node == metric.first_half) value += edges[metric.second_half];
+        if (value > 0 && value < minimum) minimum = value;
+      }
+      long double below = nextafter ((double)minimum, 0);
+      index->minimum_positive = below > 0 ? below : minimum;
+      index->minimum_exponent = index->path_exponent;
+    }
   }
   status = crpx_private_tree_paths (tree, walk, selected, v, edges, NAN, with_lengths ? CRPX_PATH_LENGTHS : 0,
                                     store_quartet_path, &prep);
@@ -205,9 +217,16 @@ crpx_quartet_get_resolution_weight (const crpx_quartet_weight_index *index, cons
     int exponent = index->path_exponent;
     if (index->original_paths) {
       /* Evaluate a short quartet in its own units, even on a tree with an unrelated enormous edge. */
+      bool minimum_method = method == CRPX_QUARTET_INTERNAL_OVER_SHORTEST_PENDANT ||
+                            method == CRPX_QUARTET_INTERNAL_FRACTION_SHORTEST_PENDANT;
       bool fits = true;
-      for (size_t i = 0; i < count; ++i)
-        if (path[i] != SIZE_MAX && index->original_paths[path[i]] > DBL_MAX / 8) fits = false;
+      double shortest = DBL_MAX;
+      for (size_t i = 0; i < count; ++i) if (path[i] != SIZE_MAX) {
+        double value = index->original_paths[path[i]];
+        if (i && value < shortest) shortest = value;
+        if ((!minimum_method || !i) && value > DBL_MAX / 8) fits = false;
+      }
+      if (minimum_method && shortest > DBL_MAX / 8) fits = false;
       if (fits) { table = index->original_paths; exponent = 0; }
     }
     long double internal = left == right ? 0 : table[path[0]];
@@ -230,7 +249,7 @@ crpx_quartet_get_resolution_weight (const crpx_quartet_weight_index *index, cons
         if (method == CRPX_QUARTET_INTERNAL_OVER_MEAN_PENDANT ||
             method == CRPX_QUARTET_INTERNAL_FRACTION_MEAN_PENDANT) pendant = pendant_sum / 4;
         long double denominator = method >= CRPX_QUARTET_INTERNAL_FRACTION_LONGEST_PENDANT
-          ? pendant + internal : fmaxl (pendant, scalbnl (index->minimum_positive, -exponent));
+          ? pendant + internal : fmaxl (pendant, scalbnl (index->minimum_positive, index->minimum_exponent - exponent));
         value = internal && denominator ? internal / denominator : 0;
       }
     }

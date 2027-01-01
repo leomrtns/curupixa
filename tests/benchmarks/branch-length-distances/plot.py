@@ -1,6 +1,7 @@
 """Plot observed quartet disagreement and the cost of preparing and comparing two 500-tip trees."""
 import argparse
 import csv
+import gzip
 from pathlib import Path
 from statistics import median
 
@@ -53,9 +54,38 @@ def plot(directory, output):
         output.write_text("\n".join(line.rstrip() for line in output.read_text().splitlines()) + "\n")
 
 
+def plot_stress(directory, output):
+    with gzip.open(directory/"stress-measurements.tsv.gz", "rt") as source:
+        data = list(csv.DictReader(source, delimiter="\t"))
+    data = [r for r in data if r["tips"] == "24" and r["scale"] == "original" and r["status"] == "ok"]
+    estimators = ["nj", "bionj", "full", "grid4", "grid8"]
+    definitions = [("quartet_internal_", "o", "Measured minimum"), ("quartet_fraction_", "^", "Internal fraction")]
+    summaries = [("shortest", "#aa6633", "Minimum"), ("mean", "#00796b", "Mean"), ("longest", "#424e9c", "Maximum")]
+    fig, axes = plt.subplots(2, 2, figsize=(10, 6.8), sharey=True, layout="constrained")
+    for ax, (source, snps) in zip(axes.flat, [(s, k) for s in ("consensus", "operon") for k in (1, 8)]):
+        for group, (prefix, marker, definition) in enumerate(definitions):
+            for summary, (suffix, colour, label) in enumerate(summaries):
+                points = [next(r for r in data if r["source"] == source and r["estimator"] == estimator and
+                               r["case"] == f"identical_versus_snp{snps}" and r["method"] == prefix+suffix) for estimator in estimators]
+                values = [float(r["score"])/float(r["bound"]) if float(r["bound"]) else 0 for r in points]
+                ax.scatter([i+(group*3+summary-2.5)*.08 for i in range(5)], values, color=colour, marker=marker,
+                           s=28, label=f"{definition}, {label.lower()}")
+        ax.set(title=f"{source.capitalize()}, {snps} introduced SNP{'s' if snps != 1 else ''}", ylim=(-.025, 1.025))
+        ax.set_xticks(range(5), ["NJ", "BioNJ", "Continuous", "4 lengths", "8 lengths"])
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.grid(axis="y", alpha=.2)
+    for ax in axes[:, 0]: ax.set_ylabel("Squared distance / sum of squared weights")
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="outside lower center", ncol=3, frameon=False, fontsize=9)
+    matplotlib.rcParams["svg.hashsalt"] = "branch-length-stress"
+    fig.savefig(output, metadata={"Date": None})
+    plt.close(fig)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--stress", action="store_true")
     args = parser.parse_args()
-    plot(args.directory, args.output)
+    (plot_stress if args.stress else plot)(args.directory, args.output)

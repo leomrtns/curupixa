@@ -108,8 +108,8 @@ check_quartet_length_limits (void)
 {
   const char *trees[] = {"(A:0,B:0,(C:0,D:0):0);", "(A,B,(C,D));",
                          "((A,B),(C,D));", "(A:1e-300,B:0,(C:0,D:0):1e-290);",
-                         "(A:1e-300,B:0,(C:0,D:0):1e-285);", "(A:1e308,B:1e308,(C:1e308,D:1e308):1e308);"};
-  const double ratios[] = {0, 1, 1, 1e10, 1e15, 1};
+                         "(A:1e-300,B:0,(C:0,D:0):1e-285);", "(A:1e308,B:1e308,(C:1e308,D:1e308):1e308);", "((A:0,B:0):1e308,(C:0,D:0):1e308);"};
+  const double ratios[] = {0, 1, 1, 1e10, 1e15, 1, 1};
   size_t q[] = {0,1,2,3};
   for (size_t i = 0; i < sizeof ratios / sizeof *ratios; ++i) {
     crpx_node_id tips[4];
@@ -145,6 +145,17 @@ check_quartet_length_limits (void)
   assert (code == 1 && value == tiny);
   OK (crpx_quartet_get_resolution_weight (index, q, CRPX_QUARTET_INTERNAL_OVER_LONGEST_PENDANT, &code, &value));
   close_to (value, 1);
+  crpx_quartet_weight_index_free (index);
+  crpx_tree_free (tree);
+  /* The shortest pendant stays zero even when a different pendant requires scaled paths. */
+  tree = read_tree ("(A:0,B:0,(C:0,D:1e308):1);");
+  map_tips (tree, "ABCD", 4, tips);
+  OK (crpx_tree_set_branch_length (tree, crpx_tree_parent (tree, tips[2]), tiny));
+  OK (crpx_quartet_weight_index_new (tree, tips, 4, true, &index));
+  OK (crpx_quartet_get_resolution_weight (index, q, CRPX_QUARTET_INTERNAL_OVER_SHORTEST_PENDANT, &code, &value));
+  assert (value == 1);
+  OK (crpx_quartet_get_resolution_weight (index, q, CRPX_QUARTET_INTERNAL_FRACTION_SHORTEST_PENDANT, &code, &value));
+  assert (value == 1);
   crpx_quartet_weight_index_free (index);
   crpx_tree_free (tree);
 }
@@ -193,6 +204,16 @@ check_bound_overflow (void)
   double score, bound;
   OK (crpx_tree_comparison_split_matching_h_distance (comparison, comparison, 1, CRPX_H_MEAN_TIP_PATH, 0, &score, &bound));
   assert (score == 0 && isinf (bound));
+  crpx_tree_comparison_free (comparison);
+  crpx_tree_free (tree);
+  tree = read_tree ("[&U](A:1e200,B:1,(C:1,(D:2,E:3):2e200):1e200);");
+  crpx_node_id five[5];
+  map_tips (tree, "ABCDE", 5, five);
+  OK (crpx_tree_comparison_new (tree, five, 5, false, true, &comparison));
+  for (int method = CRPX_H_SUBTREE_TOTAL_LENGTH; method <= CRPX_H_LONGEST_ADJACENT_BRANCH; ++method) {
+    OK (crpx_tree_comparison_split_matching_h_distance (comparison, comparison, 1, method, 1, &score, &bound));
+    assert (score == 0 && isinf (bound));
+  }
   crpx_tree_comparison_free (comparison);
   crpx_tree_free (tree);
 }

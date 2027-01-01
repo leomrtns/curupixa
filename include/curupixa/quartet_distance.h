@@ -79,6 +79,7 @@ crpx_status crpx_quartet_get_resolution_weight (const crpx_quartet_weight_index 
 /*! Sum squared differences over four resolution coordinates per quartet, placing the weight in the observed
    coordinate only. The returned bound is the sum of squared weights of both inputs (disjoint resolutions).
    A finite distance is retained with a warning and infinite bound if only that bound overflows.
+   Normalise only when the bound is finite and positive.
    Quadratic preparation storage, constant-time queries, O(taxa^4) comparison, no enumeration storage. */
 crpx_status crpx_quartet_compare_resolution_weights (const crpx_quartet_weight_index *first,
                                                      const crpx_quartet_weight_index *second,

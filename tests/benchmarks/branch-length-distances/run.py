@@ -11,6 +11,7 @@ import platform
 import random
 import re
 import subprocess
+import shutil
 import tempfile
 
 HERE = Path(__file__).resolve().parent
@@ -68,6 +69,8 @@ def benchmark(binary, input_dir, out, repeats, library_revision, build_flags):
                 jobs.extend((n, label, a, b, m, root, r) for root, r in itertools.product(roots, range(1, repeats+1)))
     random.Random(SEED).shuffle(jobs)
     out.mkdir(parents=True, exist_ok=True)
+    if (input_dir / "trees.tsv").resolve() != (out / "trees.tsv").resolve():
+        shutil.copyfile(input_dir / "trees.tsv", out / "trees.tsv")
     cpu = min(os.sched_getaffinity(0))
     os.sched_setaffinity(0, {cpu})
     with tempfile.TemporaryDirectory() as tmp, (out / "measurements.tsv").open("w") as dest:

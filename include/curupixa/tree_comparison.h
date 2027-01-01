@@ -61,7 +61,8 @@ typedef enum {
    Positive coefficients require both preparations with lengths. Optional upper_bound uses the maximum observed
    lengths and split count. O(s^3 + s^2 ceil(taxa/64)) time, O(s^2) scratch for O(s) edges including pendants.
    Results remain unchanged on failure. */
-/* If only the optional upper bound overflows, return the finite distance and an infinite bound with a warning. */
+/* If only the optional upper bound overflows, return the finite distance and an infinite bound with a warning.
+   Use the bound for normalisation only when finite and positive. */
 crpx_status crpx_tree_comparison_split_matching_h_distance (const crpx_tree_comparison *first,
                                                             const crpx_tree_comparison *second, double edge_weight,
                                                             crpx_h_subtree_weight method, double side_weight,
